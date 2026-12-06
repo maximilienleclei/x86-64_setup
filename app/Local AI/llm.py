@@ -80,6 +80,8 @@ def named_preset_choice(mode, name):
 
 
 def preset_label(profile):
+    if 'name' in profile:  # a peer's preset, as the peer lists it
+        return profile['name']
     return f'{MODEL_NAMES[profile["mode"]][profile["model"]]}-{context_label(profile["context"]).lower()}'
 
 
@@ -119,6 +121,44 @@ def online_machines():
     return {peer.get('HostName') for peer in (status.get('Peer') or {}).values() if peer.get('Online')}
 
 
+PEER_LIST_AGE = 60  # seconds a peer's list is reused (the gateway asks at every request)
+
+
+def peer_list_file(peer):
+    return ROOT / f'peer-{peer}-presets.json'
+
+
+def ask_peer(peer):
+    """The peer's presets, as its own installed controller lists them; None when it cannot be asked."""
+    try:
+        result = subprocess.run(ssh_command(peer, 'profiles', '--json', '--own'), capture_output=True, text=True, timeout=20)
+        rows = json.loads(result.stdout) if result.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return None
+    valid = isinstance(rows, list) and all(
+        isinstance(row, dict) and isinstance(row.get('name'), str) and row.get('mode') == peer
+        and type(row.get('context')) is int for row in rows)
+    return rows if valid else None
+
+
+def peer_rows(peer, host):
+    """The peer's presets as it offers them now: its image may be newer (or older) than this one's, so its
+    own list counts. This machine's copy of its presets when it cannot be asked. Reused for PEER_LIST_AGE."""
+    path = peer_list_file(peer)
+    rows = None
+    with contextlib.suppress(OSError, ValueError):
+        if time.time() - path.stat().st_mtime < PEER_LIST_AGE:
+            rows = json.loads(path.read_text())
+    if rows is None:
+        # A failed answer is kept as long, so an unreachable peer costs one SSH timeout a minute, not one a request.
+        rows = ask_peer(peer) or rows_for(peer)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f'.{path.name}.{os.getpid()}')
+        temporary.write_text(json.dumps(rows) + '\n')
+        temporary.replace(path)
+    return [{**row, 'port': port_of(peer, host)} for row in rows]
+
+
 def port_of(mode, host):
     """Where host reaches mode's model: its own on 8080, a peer's through that peer's tunnel port."""
     return 8080 if mode == host else MANIFEST['hosts'][mode]['remote_port']
@@ -133,11 +173,16 @@ def peer_file(peer):
 
 
 def start_profile(preset):
-    """A preset of this machine, or of its peer."""
-    for mode in offered_modes(local_host()):
-        if named_preset_choice(mode, preset):
-            return resolve_profile(mode, preset)
-    example = next(iter(named_presets(local_host())))
+    """A preset of this machine (resolved here), or of a peer (as the peer lists it; the peer resolves it)."""
+    host = local_host()
+    if named_preset_choice(host, preset):
+        return resolve_profile(host, preset)
+    if isinstance(preset, str):
+        for peer in peers_of(host):
+            for row in peer_rows(peer, host):
+                if preset.lower() in (row['name'], row['name'][:-1]):
+                    return {'mode': peer, 'name': row['name'], 'context': row['context'], 'engine': row.get('engine')}
+    example = next(iter(named_presets(host)))
     raise argparse.ArgumentTypeError(f'Unknown preset on this machine. Run llm.py profiles for choices; e.g. {example}.')
 
 
@@ -822,8 +867,8 @@ def profile_groups():
     except RuntimeError:
         return [rows_for(mode) for mode in MANIFEST['profiles']]
     online = online_machines()
-    modes = [mode for mode in offered_modes(host) if mode == host or online is None or mode in online]
-    return [rows_for(mode, port=port_of(mode, host)) for mode in modes]
+    peers = [peer for peer in peers_of(host) if online is None or peer in online]
+    return [rows_for(host)] + [peer_rows(peer, host) for peer in peers]
 
 
 def rows_for(mode, port=8080):
@@ -862,6 +907,7 @@ def main():
     release.add_argument('--for', dest='holder', default='self', metavar='HOST', help=argparse.SUPPRESS)
     listing = commands.add_parser('profiles', help='List this machine\'s presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')
+    listing.add_argument('--own', action='store_true', help=argparse.SUPPRESS)  # only this machine's: asked by its peers
     commands.add_parser('current', help='Print the presets this machine reaches now: its own, then its peer\'s')
     commands.add_parser('update', help='Build or prepare the pinned engine of this machine')
     commands.add_parser('stop', help='Stop the managed preset')
@@ -892,7 +938,7 @@ def main():
             print(preset_label(peer))
         return
     if args.action == 'profiles':
-        groups = profile_groups()
+        groups = [rows_for(local_host())] if args.own else profile_groups()
         if args.json:
             print(json.dumps([row for rows in groups for row in rows]))
             return
@@ -907,6 +953,9 @@ def main():
                 print(f'  {label:5} {row["name"]:26} {row["host"]:8} {row["engine"]}')
         return
     profile = args.preset
+    if args.dry_run and profile['mode'] != local_host():
+        print(json.dumps({'profile': profile, 'command': f'llm.py start {profile["name"]} on {profile["mode"]}'}, indent=2))
+        return
     if args.dry_run:
         try:
             command = server_command(profile)

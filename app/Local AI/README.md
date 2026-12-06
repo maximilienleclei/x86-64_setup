@@ -20,7 +20,10 @@ reaches it through a tunnel: Legion's model on `http://127.0.0.1:8081/v1`, the d
 machine's speed (measured side by side with Strata on both: 169 and 91 tok/s from the desktop,
 151 and 91 from the Deck). Two sessions on the same model share its single slot: one waits while the other answers.
 Another machine's preset is listed only while Tailscale sees that machine online (Pi reads the
-list when a session starts).
+list when a session starts). That machine names its presets itself (`profiles --json --own` over
+SSH), so a machine whose image is older or newer still offers the right names; its answer is kept a
+minute in `peer-<machine>-presets.json`, and when it can't be asked this machine's own copy of its
+presets is used.
 
 ## The controller
 

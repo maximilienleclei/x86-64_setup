@@ -19,6 +19,7 @@ llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)
 strata = llm.strata_engine
 basalt = llm.basalt_engine
+ASK_PEER = llm.ask_peer
 
 HOSTS = ('desktop', 'legion', 'deck', 'macbook')
 
@@ -43,6 +44,52 @@ def run_cli(*arguments, host='desktop'):
 
 
 class PresetTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, value in (('ROOT', Path(folder.name)), ('ask_peer', lambda peer: None)):
+            p = patch.object(llm, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_peers_presets_are_the_ones_it_lists_itself(self):
+        # Legion's image is newer than the desktop's: its own list counts, not the desktop's copy.
+        listed = [{'name': '4_35b-new-1024k', 'mode': 'legion', 'host': 'legion', 'port': 8080, 'context': 1048576}]
+        asked = []
+        with on_host('desktop'), patch.object(llm, 'online_machines', return_value={'legion'}), \
+             patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer) or listed):
+            rows = [row for group in llm.profile_groups() for row in group]
+            self.assertEqual([(row['name'], row['port']) for row in rows], [('4_35b-q4kxl-128k', 8080), ('4_35b-new-1024k', 8081)])
+            profile = llm.start_profile('4_35b-new-1024')
+            self.assertEqual((profile['mode'], llm.preset_label(profile)), ('legion', '4_35b-new-1024k'))
+            with self.assertRaises(llm.argparse.ArgumentTypeError):
+                llm.start_profile('4_35b-nvfp4-768k')  # the desktop's copy names it; Legion no longer offers it
+        self.assertEqual(asked, ['legion'])  # reused for a minute
+
+    def test_a_peer_that_cannot_be_asked_is_offered_from_this_machines_copy_for_a_minute(self):
+        asked = []
+        with on_host('desktop'), patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer)):
+            for _ in range(2):
+                self.assertEqual([row['name'] for row in llm.peer_rows('legion', 'desktop')], ['4_35b-nvfp4-768k'])
+            self.assertEqual(asked, ['legion'])
+            os.utime(llm.peer_list_file('legion'), (0, 0))
+            llm.peer_rows('legion', 'desktop')
+            self.assertEqual(asked, ['legion', 'legion'])
+
+    def test_asking_a_peer_runs_its_controller_and_checks_the_answer(self):
+        rows = [{'name': '4_35b-nvfp4-768k', 'mode': 'legion', 'context': 786432}]
+        for stdout, expected in ((json.dumps(rows), rows), ('[{"name": 1}]', None), ('not json', None)):
+            with self.subTest(stdout=stdout), patch.object(llm.subprocess, 'run',
+                                                           return_value=subprocess.CompletedProcess([], 0, stdout, '')) as run:
+                self.assertEqual(ASK_PEER('legion'), expected)
+            self.assertEqual(run.call_args.args[0][5], 'legion')
+            self.assertTrue(run.call_args.args[0][6].endswith('llm.py profiles --json --own'))
+
+    def test_own_lists_only_this_machines_presets(self):
+        with patch.object(llm, 'online_machines', return_value=set(HOSTS)):
+            code, out, _ = run_cli('profiles', '--json', '--own', host='desktop')
+        self.assertEqual([row['name'] for row in json.loads(out)], ['4_35b-q4kxl-128k'])
+
     def test_a_machine_off_the_tailnet_offers_nothing(self):
         def names(online):
             with on_host('deck'), patch.object(llm, 'online_machines', return_value=online):
@@ -575,6 +622,9 @@ class PeerTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         p = patch.object(llm, 'ROOT', Path(folder.name))
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(llm, 'ask_peer', return_value=None)
         p.start()
         self.addCleanup(p.stop)
         self.units = {unit: 'inactive' for unit in (llm.UNIT, llm.peer_unit('legion'), llm.peer_unit('desktop'))}
