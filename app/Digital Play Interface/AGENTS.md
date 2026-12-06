@@ -161,12 +161,12 @@ app/Digital Play Interface/
 ### Install detection
 - Kept up to date live (ui/interface/install_watch.py): adding/removing/renaming a game folder by hand, or plugging a drive in/out, shows up within about a second
 - A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
-- Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders
+- Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders, as does `~/consume#play#digital#content` (console games on the machine's own disk; its platform folders are made by hand)
 - Play is only enabled for installed games; Play on a Windows game without a usable launch config (none, or its exe gone) makes one in the background (ui/interface/auto_config.py): exe guessed by play/exe_guess.py, the newest Proton build in ~/app/Proton/version, prefix ~/app/Proton/prefix/<Game.title>; then plays it. Nothing found: Setup opens
 
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
-- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB) read-only
+- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB, ~/consume#play#digital#content) read-only
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)

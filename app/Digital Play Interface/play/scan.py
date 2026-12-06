@@ -5,8 +5,8 @@ Layout conventions (see AGENTS.md):
   and holds one entry per game: a folder (Windows, PS1, ...) or a ROM/ISO file.
 - A drive root holding an empty marker file "consume#play#digital#content#YYYYMMDD Platform"
   is itself a platform folder (e.g. the SSDs/USB HDD, which are all Windows).
-- A folder holding a marker "consume#play#digital#content" (or Proton Drive's content/ dir)
-  holds platform folders.
+- A folder holding a marker "consume#play#digital#content" (or Proton Drive's content/ dir, or
+  ~/consume#play#digital#content) holds platform folders.
 
 Only directory listings are read (no recursion, no stat calls), and absent/unplugged
 drives just list as empty. ui/interface/install_watch.py runs scan_root() for every
@@ -28,6 +28,7 @@ WINDOWS = "19851120 Windows"
 
 ROOTS = [
     HOME / f"consume#play#digital#content#{WINDOWS}",  # All hosts
+    HOME / "consume#play#digital#content",            # All hosts: console platform folders
     MNT / "NVMe_SSD_1000GB",                          # Desktop
     MNT / "SATA_SSD_240GB",                           # Desktop
     MNT / "SATA_SSD_480GB",                           # Desktop
@@ -40,7 +41,7 @@ ROOTS = [
 
 # Storage label of each drive, shown as colored squares in the sidebar (in this order)
 STORAGES = {
-    "main": [ROOTS[0]],                       # Home content folder, all hosts
+    "main": ROOTS[:2],                        # Home content folders, all hosts
     "proton": [ROOTS[-1]],                   # Proton Drive content folder, all hosts
     "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
     "ssd480": [MNT / "SATA_SSD_480GB"],       # Desktop only

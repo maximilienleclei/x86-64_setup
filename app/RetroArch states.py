@@ -38,7 +38,11 @@ HOME = Path("/home/max")
 DATA = HOME / "cloud/Proton Drive/consume/play/digital/app/RetroArch"
 CORES = Path("/usr/lib/libretro")
 # The folders RetroArch's sandbox shows it (app/RetroArch.sh's content_paths)
-CONTENT = (HOME / "cloud/Proton Drive/consume/play/digital/content", HOME / "mnt/SD_512GB")
+CONTENT = (
+    HOME / "cloud/Proton Drive/consume/play/digital/content",
+    HOME / "mnt/SD_512GB",
+    HOME / "consume#play#digital#content",
+)
 SYSTEM = HOME / "app/RetroArch/.config/retroarch/system"
 SYNCTHING = HOME / "app/Syncthing/config.xml"
 DEVICES = HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"

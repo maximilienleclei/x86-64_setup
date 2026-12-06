@@ -46,6 +46,7 @@ done
 content_paths=(
   "/home/max/cloud/Proton Drive/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
+  "/home/max/consume#play#digital#content"
 )
 content_binds=()
 for content_path in "${content_paths[@]}"; do

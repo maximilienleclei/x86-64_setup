@@ -18,6 +18,7 @@ class PersistencePathTests(unittest.TestCase):
             "~/consume#play#digital#content#19851120 Windows",
             load_config("desktop").persisting_dirs,
         )
+        self.assertIn("~/consume#play#digital#content", load_config("desktop").persisting_dirs)
         self.assertNotIn("~/ludusavi-backup", load_config("desktop").persisting_dirs)
 
     def test_bind_setup_quotes_persistent_paths_with_spaces(self) -> None:

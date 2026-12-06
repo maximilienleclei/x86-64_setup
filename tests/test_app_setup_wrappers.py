@@ -101,6 +101,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
         self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
+        self.assertIn('"/home/max/consume#play#digital#content"', wrapper)
         self.assertIn(
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
             wrapper,
@@ -298,6 +299,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('"${persist_content_dirs[@]}"', wrapper)
         for path in (
             "/home/max/consume#play#digital#content#19851120 Windows",
+            "/home/max/consume#play#digital#content",
             "/home/max/mnt/SATA_HDD_8000GB",
             "/home/max/mnt/NVMe_SSD_1000GB",
             "/home/max/mnt/SATA_SSD_240GB",

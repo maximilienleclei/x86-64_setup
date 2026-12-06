@@ -67,6 +67,7 @@ persisting_dirs = [
     "~/Downloads",
     "~/cloud",
     "~/consume#play#digital#content#19851120 Windows",
+    "~/consume#play#digital#content", # Console games: one platform folder each ("20061111 PlayStation 3")
     "~/app", # Persistent application homes
     "~/mnt",
 ]
