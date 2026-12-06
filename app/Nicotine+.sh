@@ -9,6 +9,9 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 nicotine_home="/home/max/app/Nicotine+"
 sandbox_home="/home/max"
 synced_state="/home/max/cloud/Proton Drive/consume/app/Nicotine+/$(< /etc/hostname)"
+# The music library, shared and writable at its real path, so the folder the
+# desktop's file dialog returns exists inside the sandbox too.
+music="/home/max/cloud/Proton Drive/consume/listen/content"
 
 sandbox_require_session "Nicotine+"
 
@@ -26,7 +29,8 @@ sandbox_require_proton_drive "Nicotine+"
 # Settings and data are in Proton Drive, one folder per machine; downloads are
 # local. The build cannot make these folders (Proton Drive is not synced then).
 mkdir -p "$synced_state/config" "$synced_state/data" \
-    "$nicotine_home/downloads" "$nicotine_home/incomplete" "$nicotine_home/received"
+    "$nicotine_home/downloads" "$nicotine_home/incomplete" "$nicotine_home/received" \
+    "$music"
 for state in .config/nicotine .local/share/nicotine; do
     mkdir -p "$nicotine_home/$state"
 done
@@ -92,6 +96,7 @@ exec bwrap \
     --bind "$nicotine_home" "$sandbox_home" \
     --bind "$synced_state/config" "$sandbox_home/.config/nicotine" \
     --bind "$synced_state/data" "$sandbox_home/.local/share/nicotine" \
+    --bind "$music" "$music" \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \
