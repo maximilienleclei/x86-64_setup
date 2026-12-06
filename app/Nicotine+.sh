@@ -9,9 +9,18 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 nicotine_home="/home/max/app/Nicotine+"
 sandbox_home="/home/max"
 synced_state="/home/max/cloud/Proton Drive/consume/app/Nicotine+/$(< /etc/hostname)"
-# The music library, shared and writable at its real path, so the folder the
-# desktop's file dialog returns exists inside the sandbox too.
+# Downloads go to the music folder in Proton Drive, writable at its real path,
+# so the folder the desktop's file dialog returns exists inside the sandbox too.
 music="/home/max/cloud/Proton Drive/consume/listen/content"
+# The shared library, read-only, on the machines that have it. Dolphin can
+# copy the /persist spelling of its path: bind that one too.
+library="/home/max/mnt/SATA_HDD_8000GB/listen#content"
+shared_binds=()
+for path in "$library" "/persist$library"; do
+    if [ -d "$path" ]; then
+        shared_binds+=(--ro-bind "$path" "$path")
+    fi
+done
 
 sandbox_require_session "Nicotine+"
 
@@ -38,7 +47,7 @@ if [ ! -e "$synced_state/config/config" ]; then
     cat > "$synced_state/config/config" <<EOF
 [transfers]
 incompletedir = $sandbox_home/incomplete
-downloaddir = $sandbox_home/downloads
+downloaddir = $music
 uploaddir = $sandbox_home/received
 EOF
 fi
@@ -97,6 +106,7 @@ exec bwrap \
     --bind "$synced_state/config" "$sandbox_home/.config/nicotine" \
     --bind "$synced_state/data" "$sandbox_home/.local/share/nicotine" \
     --bind "$music" "$music" \
+    "${shared_binds[@]}" \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \
