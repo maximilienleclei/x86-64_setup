@@ -27,7 +27,7 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; 
         --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
         --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
     )
-    electron_display_args+=(--ozone-platform=wayland --enable-features=UseOzonePlatform,WebRTCPipeWireCapturer)
+    electron_display_args+=(--ozone-platform=wayland "--enable-features=UseOzonePlatform,WebRTCPipeWireCapturer")
 elif [ -n "${DISPLAY:-}" ]; then
     display_binds+=(--setenv DISPLAY "$DISPLAY")
     if [ -d /tmp/.X11-unix ]; then
