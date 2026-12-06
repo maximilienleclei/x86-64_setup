@@ -298,7 +298,6 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         self.assertIn('"${persist_content_dirs[@]}"', wrapper)
         for path in (
-            "/home/max/consume#play#digital#content#19851120 Windows",
             "/home/max/consume#play#digital#content",
             "/home/max/mnt/SATA_HDD_8000GB",
             "/home/max/mnt/NVMe_SSD_1000GB",

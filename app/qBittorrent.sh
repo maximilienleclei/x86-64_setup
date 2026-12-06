@@ -25,7 +25,6 @@ case "$qbit_machine" in
 esac
 qbit_synced_state="$qbit_synced_root/$qbit_machine"
 qbit_rw_mounts=(
-    "/home/max/consume#play#digital#content#19851120 Windows"
     "/home/max/consume#play#digital#content"
     "/home/max/mnt/SATA_HDD_8000GB"
     "/home/max/mnt/NVMe_SSD_1000GB"
@@ -164,7 +163,6 @@ home_binds=(
     --dir "$sandbox_home/mnt/SATA_SSD_480GB"
     --dir "$sandbox_home/mnt/SD_512GB"
     --dir "$sandbox_home/mnt/USB_HDD_2000GB"
-    --dir "$sandbox_home/consume#play#digital#content#19851120 Windows"
     --dir "$sandbox_home/consume#play#digital#content"
     --dir /persist
     --dir /persist/home

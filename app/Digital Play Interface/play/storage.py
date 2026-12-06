@@ -95,7 +95,7 @@ def _platform_folder(root: Path, platform: str = scan.WINDOWS) -> Path | None:
     for e in entries:  # Folder of platform folders
         if scan._platform_of(e.name) == platform and e.is_dir():
             return Path(e.path)
-    if any(e.name == scan._CONTENT_MARKER for e in entries) or root.name == "content":
+    if any(e.name == scan._CONTENT_MARKER for e in entries) or root.name in ("content", scan._CONTENT_MARKER):
         return root / platform  # Holds platform folders: this one can be made
     return None
 

@@ -15,6 +15,7 @@ def c_mount_persisting_dirs(
     This runs BEFORE d_setup_os_core so pacman cache is available during pacstrap.
     """
     _migrate_persistent_home(legacy_username, username)
+    _migrate_home_windows_folder(username)
     _mkdir_bind_persistence_dirs(persisting_dirs, username)
     _generate_persist_mount_script(persisting_dirs, username)
 
@@ -38,6 +39,28 @@ def _migrate_persistent_home(
     new_home.parent.mkdir(parents=True, exist_ok=True)
     old_home.rename(new_home)
     logger.info("Migrated persistent home %s to %s", old_home, new_home)
+
+
+def _migrate_home_windows_folder(username: str) -> None:
+    """Move ~/consume#play#digital#content#19851120 Windows into ~/consume#play#digital#content.
+
+    The Windows games of the home disk used to have a persisted folder of their own; they are now
+    one platform folder among others. Without this move, the boot's cleanup of unconfigured
+    /persist directories would delete them. Can go once every machine has been rebuilt.
+    """
+    home = BUILD_ROOT / "persist/home" / username
+    old = home / "consume#play#digital#content#19851120 Windows"
+    new = home / "consume#play#digital#content" / "19851120 Windows"
+    if not old.is_dir():
+        return
+    if new.exists():
+        if any(old.iterdir()):
+            raise RuntimeError(f"Cannot move {old} into {new}: both exist and {old} is not empty")
+        old.rmdir()
+        return
+    new.parent.mkdir(parents=True, exist_ok=True)
+    old.rename(new)
+    logger.info("Moved %s to %s", old, new)
 
 
 def _expand_path(dir_path: str, username: str) -> str:

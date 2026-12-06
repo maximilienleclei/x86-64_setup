@@ -27,8 +27,7 @@ log = logging.getLogger("play.scan")
 WINDOWS = "19851120 Windows"
 
 ROOTS = [
-    HOME / f"consume#play#digital#content#{WINDOWS}",  # All hosts
-    HOME / "consume#play#digital#content",            # All hosts: console platform folders
+    HOME / "consume#play#digital#content",            # All hosts: platform folders on the home disk
     MNT / "NVMe_SSD_1000GB",                          # Desktop
     MNT / "SATA_SSD_240GB",                           # Desktop
     MNT / "SATA_SSD_480GB",                           # Desktop
@@ -41,7 +40,7 @@ ROOTS = [
 
 # Storage label of each drive, shown as colored squares in the sidebar (in this order)
 STORAGES = {
-    "main": ROOTS[:2],                        # Home content folders, all hosts
+    "main": [ROOTS[0]],                       # Home content folder, all hosts
     "proton": [ROOTS[-1]],                   # Proton Drive content folder, all hosts
     "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
     "ssd480": [MNT / "SATA_SSD_480GB"],       # Desktop only

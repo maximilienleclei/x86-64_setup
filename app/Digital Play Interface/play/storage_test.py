@@ -48,6 +48,17 @@ def test_windows_folder(tmp_path):
     assert storage._windows_folder(named) == named
 
 
+def test_home_content_folder_makes_any_platform_folder(tmp_path):
+    home = tmp_path / "consume#play#digital#content"
+    home.mkdir()
+    assert storage._platform_folder(home, scan.WINDOWS) == home / scan.WINDOWS
+    ps3 = home / "20061111 PlayStation 3"
+    assert storage._platform_folder(home, ps3.name) == ps3
+    ps3.mkdir()
+    (ps3 / "Demon's Souls").mkdir()
+    assert scan.scan_root(home) == [(ps3.name, "Demon's Souls", str(ps3 / "Demon's Souls"))]
+
+
 def test_copy_and_move(tmp_path):
     a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
     a.mkdir()
