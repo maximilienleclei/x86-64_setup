@@ -271,11 +271,9 @@ class AppSetupPathTests(unittest.TestCase):
                 "Session\\MaxActiveUploads=5",
                 "Session\\MaxUploads=10",
                 "Session\\GlobalUPSpeedLimit=1024",
-                "Session\\TempPathEnabled=true",
-                "Session\\TempPath=/home/max/app/qBittorrent/incomplete",
+                "Session\\TempPathEnabled=false",
             ):
                 self.assertIn(line + "\n", bittorrent)
-            self.assertTrue((build.home() / "app/qBittorrent/incomplete").is_dir())
 
     def test_ludusavi_backup_paths_are_set_without_losing_settings(self) -> None:
         with fake_build() as build:

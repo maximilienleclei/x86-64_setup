@@ -313,7 +313,6 @@ def setup_qbittorrent(
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.
     (app_home / "downloads").mkdir(parents=True, exist_ok=True)
-    (app_home / "incomplete").mkdir(parents=True, exist_ok=True)
 
     conf_path = config_dir / "qBittorrent.conf"
     existing = conf_path.read_text(encoding="utf-8") if conf_path.is_file() else ""
@@ -366,8 +365,10 @@ def _generate_qbittorrent_conf(username: str) -> str:
 
     Seeding is gentle on hard disks: queueing keeps few torrents active, few
     upload slots keep reads long, the upload limit (KiB/s) keeps a year of
-    seeding near a desktop drive's rated workload, and unfinished torrents
-    download to the main SSD, then move to their save path in one go.
+    seeding near a desktop drive's rated workload. A torrent downloads straight
+    into its save path: a separate folder for unfinished torrents made a
+    torrent that a recheck found short of a few pieces move there whole, and
+    back once done (tens of GB copied between drives each way).
 
     """
     return f"""[Application]
@@ -394,8 +395,7 @@ Session\\MaxUploads=10
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=true
 Session\\StartPaused=false
-Session\\TempPath=/home/{username}/app/qBittorrent/incomplete
-Session\\TempPathEnabled=true
+Session\\TempPathEnabled=false
 
 [GUI]
 StartUpWindowState=Hidden
