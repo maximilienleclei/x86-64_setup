@@ -209,8 +209,7 @@ window (no Dolphin right-click menu); `~/cloud/Proton Drive` is a plain folder s
 ways. A machine has of it what it includes, nothing else: its selection,
 `~/app/Proton Drive/selection` (one Proton Drive path a line, each with
 everything in it; a folder's path ending in `/` is the folder alone, here and
-empty: in Choose files, a folder with all it holds unticked, or "Only this
-folder" on its right-click menu). A new machine's selection is made from its configuration:
+empty: in Choose files, a folder with all it holds unticked, or right-clicked). A new machine's selection is made from its configuration:
 `proton_drive_include` in `config/base.toml` (every machine) plus the one in its
 `config/host/<host>.toml`. From then on the configuration is no longer read: Choose
 files and Digital Play Interface (the games it keeps) add and remove what they

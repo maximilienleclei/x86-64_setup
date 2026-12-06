@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Choose files: what of Proton Drive is on this computer, as a tree of the drive with a box per item. Ticked is on
 this computer, unticked hidden from it, mixed something hidden (or online only) below it. A folder with all it holds
-unticked stays mixed: the folder alone is here, empty ("Only this folder" on its right-click menu does that at once).
+unticked stays mixed: the folder alone is here, empty (a right click on a folder does that at once).
 
 Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
 and unticking change the tree alone; Apply sends the difference as unhides, hides, pins and keeps (a keep is an unhide
@@ -555,13 +555,11 @@ class ControlClient:
 
 try:
     from PyQt6.QtCore import QObject, Qt, pyqtSignal
-    from PyQt6.QtGui import QAction
     from PyQt6.QtWidgets import (
         QApplication,
         QHBoxLayout,
         QHeaderView,
         QLabel,
-        QMenu,
         QPushButton,
         QStyle,
         QTreeWidget,
@@ -598,7 +596,7 @@ else:
             self.rows = {}  # path -> QTreeWidgetItem
             self.updating = False
             self.applying = False
-            self.alone_when_listed = set()  # Folders "Only this folder" was asked for, still being listed
+            self.alone_when_listed = set()  # Folders right-clicked to be kept alone, still being listed
             self.stop = threading.Event()
             self.bridge = _Bridge()
             self.bridge.opened.connect(self._opened)
@@ -608,9 +606,6 @@ else:
 
             self.setWindowTitle(TITLE)
             self.resize(560, 520)
-            intro = QLabel("Ticked folders and files are kept on this computer. Unticked ones stay in Proton Drive only. "
-                           "A folder with nothing in it ticked is kept empty (right-click: Only this folder).")
-            intro.setWordWrap(True)
             self.tree = QTreeWidget()
             self.tree.setHeaderLabels(["Name", "Size"])
             self.tree.header().setStretchLastSection(False)
@@ -619,7 +614,7 @@ else:
             self.tree.itemExpanded.connect(self._expanded)
             self.tree.itemChanged.connect(self._changed)
             self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            self.tree.customContextMenuRequested.connect(self._menu)
+            self.tree.customContextMenuRequested.connect(self._right_clicked)
             self.message = QLabel("Loading…")
             self.message.setWordWrap(True)
             self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -634,7 +629,6 @@ else:
             buttons.addWidget(self.cancel_button)
             buttons.addWidget(self.apply_button)
             layout = QVBoxLayout(self)
-            layout.addWidget(intro)
             layout.addWidget(self.tree, 1)
             layout.addLayout(buttons)
 
@@ -767,24 +761,14 @@ else:
                 else:
                     self._say(f"Couldn't list {path}, so it can't be kept alone: {error}")
 
-        # Only this folder: the folder here, empty
+        # A right click on a folder: the folder alone, here and empty
 
-        def _menu_actions(self, path):
-            item = self.choice.item(path) if self.choice is not None and path is not None else None
-            if item is None or not item.folder or self.applying:
-                return []
-            action = QAction("Only this folder, nothing in it", self)
-            action.setToolTip("Keeps the folder on this computer, empty: what it holds stays in Proton Drive only")
-            action.triggered.connect(lambda: self.only_folder(path))
-            return [action]
-
-        def _menu(self, position):
+        def _right_clicked(self, position):
             row = self.tree.itemAt(position)
-            actions = self._menu_actions(row.data(0, PATH_ROLE) if row is not None else None)
-            if actions:
-                menu = QMenu(self)
-                menu.addActions(actions)
-                menu.exec(self.tree.viewport().mapToGlobal(position))
+            path = row.data(0, PATH_ROLE) if row is not None else None
+            item = self.choice.item(path) if self.choice is not None and path is not None else None
+            if item is not None and item.folder:
+                self.only_folder(path)
 
         def only_folder(self, path):
             item = self.choice.item(path)

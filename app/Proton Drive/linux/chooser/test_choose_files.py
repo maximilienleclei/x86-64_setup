@@ -516,7 +516,7 @@ class WindowTest(unittest.TestCase):
             [("unhide", "Archive"), ("hide", "Music"), ("hide", "Archive/skip.txt"), ("pin", "Archive/keep.txt")],
         )
 
-    def test_only_this_folder_lists_it_then_applies_it_alone(self):
+    def test_a_right_click_on_a_folder_lists_it_then_applies_it_alone(self):
         daemon = FakeDaemon(
             {"": TOP, "Archive": [{"name": "old", "type": "folder", "state": "hidden"},
                                   {"name": "notes.txt", "type": "file", "size": 5, "state": "hidden"}]},
@@ -527,9 +527,12 @@ class WindowTest(unittest.TestCase):
         root = w.tree.invisibleRootItem()
         self.wait(lambda: root.childCount() == 4)
         archive = w.rows["Archive"]
-        self.assertEqual([a.text() for a in w._menu_actions("Archive")], ["Only this folder, nothing in it"])
-        self.assertEqual(w._menu_actions("a.txt"), [], "files have no such action")
-        w._menu_actions("Archive")[0].trigger()  # Never opened: it is listed first
+        def right_click(path):
+            w.tree.customContextMenuRequested.emit(w.tree.visualItemRect(w.rows[path]).center())
+
+        right_click("a.txt")
+        self.assertEqual(w.choice.explicit, {}, "a file is left as it was")
+        right_click("Archive")  # Never opened: it is listed first
         w.apply_button.click()  # Too early: it waits for the listing
         self.assertEqual(daemon.posts, [])
         self.wait(lambda: archive.childCount() == 2 and archive.checkState(0) == Qt.CheckState.PartiallyChecked)
