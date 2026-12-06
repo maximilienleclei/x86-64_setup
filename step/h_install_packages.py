@@ -46,6 +46,8 @@ class PatchedPackage:
     #: Installed now, because the pacman hook cannot install build
     #: dependencies while pacman itself is running.
     build_dependencies: tuple[str, ...]
+    #: Hosts that keep the repository's package as it is: no patch, no hook.
+    skipped_on: frozenset[str] = frozenset()
 
 
 _PATCHED_PACKAGES = (
@@ -89,6 +91,8 @@ _PATCHED_PACKAGES = (
     # session and SDDM falls back to its login screen. The patch skips the
     # pen position until the workspace exists; the tablet handlers ignore
     # those early events anyway. The new build is used from the next login.
+    # Not on the macbook: the tablet is never plugged into it, and building
+    # KWin there takes hours at each new KWin release.
     PatchedPackage(
         "kwin",
         "kwin-tablet-startup-crash.patch",
@@ -102,12 +106,14 @@ _PATCHED_PACKAGES = (
             "wayland-protocols",
             "xorg-xwayland",
         ),
+        skipped_on=frozenset({"macbook"}),
     ),
 )
 
 
 def h_install_packages(
     extra_packages: list[str], username: str, retroarch_cores: list[str] | None = None,
+    hostname: str = "",
 ) -> None:
     """Install the extra packages, then RetroArch's cores.
 
@@ -146,7 +152,7 @@ def h_install_packages(
         install_proton_drive(username)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
-    _install_patched_packages(username)
+    _install_patched_packages(username, hostname)
 
 
 def _recipe_packages(packages: list[str]) -> list[str]:
@@ -315,10 +321,11 @@ def _qca_compatibility_package_is_needed() -> bool:
     return result.returncode == 0
 
 
-def _install_patched_packages(username: str) -> None:
-    """Install every locally patched package and its upgrade hook."""
+def _install_patched_packages(username: str, hostname: str) -> None:
+    """Install every locally patched package this host uses, and its upgrade hook."""
     for package in _PATCHED_PACKAGES:
-        _install_patched_package(package, username)
+        if hostname not in package.skipped_on:
+            _install_patched_package(package, username)
 
 
 def _install_patched_package(package: PatchedPackage, username: str) -> None:

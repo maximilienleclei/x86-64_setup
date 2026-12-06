@@ -20,6 +20,14 @@ def _patched_package(name: str):
 
 
 class PackageInstallTests(unittest.TestCase):
+    def test_the_macbook_keeps_the_repository_kwin(self) -> None:
+        for host, patched in (("macbook", False), ("desktop", True)):
+            with patch.object(h_install_packages, "_install_patched_package") as install:
+                h_install_packages._install_patched_packages("max", host)
+            names = [c.args[0].name for c in install.call_args_list]
+            self.assertEqual("kwin" in names, patched, host)
+            self.assertIn("kio", names)
+
     def test_kio_disables_global_lto_for_jobserver_crash(self) -> None:
         recipe = Path(__file__).parents[1] / "package/kio/PKGBUILD.in"
         result = subprocess.run(
