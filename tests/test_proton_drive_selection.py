@@ -1,6 +1,7 @@
 """config/proton_drive/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
 
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -138,6 +139,48 @@ class SelectionTests(unittest.TestCase):
         _, first = run(includes)
         calls, _ = run(includes, hidden=first.hidden, flags=first.flags)
         self.assertEqual(calls, [])
+
+    def test_a_folder_alone_is_shown_and_nothing_in_it_is_kept(self) -> None:
+        # "consume/watch/" (Choose files: the folder ticked, all it holds unticked)
+        calls, selection = run(["consume/watch/"], listed=[], flags={"consume/watch": True})
+        self.assertIn(("unpin", "consume/watch"), calls)  # What comes into it from elsewhere stays online-only
+        self.assertFalse([c for c in calls if c[0] in ("hide", "pin", "keep")])
+        self.assertFalse(ready.kept("consume/watch/content", selection.flags))
+
+    def test_a_hidden_folder_alone_comes_back_empty(self) -> None:
+        # Hidden with the folder above it: shown with it, what it holds hidden in turn, then made here (a pin, with
+        # nothing left in it to download) and no longer kept
+        calls, selection = run(["consume/watch/"], hidden=["consume"], listed=[])
+        unhide = calls.index(("unhide", "consume"))
+        self.assertEqual(calls[unhide + 1:unhide + 3], [("hide", "consume/play"), ("hide", "consume/listen")])
+        watch = calls.index(("hide", "consume/watch/content"))
+        self.assertEqual(calls[watch:watch + 4], [
+            ("hide", "consume/watch/content"), ("hide", "consume/watch/Jellyfin"),
+            ("pin", "consume/watch"), ("unpin", "consume/watch")])
+        self.assertFalse(ready.kept("consume/watch", selection.flags))
+        # Hidden by its own hide: the same, what it holds ignored meanwhile
+        calls, _ = run(["consume/watch/"], hidden=["consume/watch"], listed=[], flags={"": False})
+        watch = calls.index(("unhide", "consume/watch"))
+        self.assertEqual(calls[watch - 1][0], "ignore")
+        self.assertEqual(calls[watch + 1:watch + 6], [
+            ("hide", "consume/watch/content"), ("hide", "consume/watch/Jellyfin"),
+            ("ignore", ("pattern of a first sync",)), ("pin", "consume/watch"), ("unpin", "consume/watch")])
+        # Applied again: nothing to do
+        _, first = run(["consume/watch/"], hidden=["consume"], listed=[])
+        calls, _ = run(["consume/watch/"], hidden=first.hidden, flags=first.flags, listed=[])
+        self.assertEqual(calls, [])
+
+    def test_a_folder_alone_with_something_included_in_it_is_only_shown(self) -> None:
+        calls, _ = run(["consume/watch/", "consume/watch/Jellyfin"], hidden=["consume"], listed=[])
+        self.assertNotIn(("pin", "consume/watch"), calls)
+        self.assertIn(("pin", "consume/watch/Jellyfin"), calls)
+
+    def test_a_folder_alone_is_read_from_the_selection_and_follows_a_move(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            chosen = Path(folder) / "selection"
+            chosen.write_text("produce/x86-64_setup\nconsume/watch/\n/exist//\n")
+            self.assertEqual(ready.read_lines(chosen), ["produce/x86-64_setup", "consume/watch/", "exist/"])
+        self.assertEqual(ready.moved(["consume/watch/Jellyfin/"]), ["consume/app/Jellyfin/"])
 
     def test_the_games_kept_under_the_exclusions_carry_over(self) -> None:
         hidden = {f"{LIBRARY}/19941203 PlayStation/Game B", "consume/watch/content"}

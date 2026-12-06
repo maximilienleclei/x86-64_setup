@@ -15,7 +15,8 @@ comes; what this machine makes stays here. Nothing is hidden or removed by a
 run: Choose files and Digital Play Interface hide what they leave out.
 
 - CHOSEN: this machine's selection, a Proton Drive path a line, kept here with
-  everything in it. Made from the configuration the first time (INCLUDE_LIST,
+  everything in it; a folder's path ending in "/" is the folder alone, here and
+  empty (Choose files: the folder ticked, all it holds unticked). Made from the configuration the first time (INCLUDE_LIST,
   config's proton_drive_include: what a new machine starts with), never again:
   from then on it is Choose files' and Digital Play Interface's, which add and
   remove what they choose in it.
@@ -181,9 +182,11 @@ def wait_for(what: str, condition) -> dict:
 
 
 def read_lines(path: Path) -> list[str]:
+    """A path a line; one ending in "/" stays so (a folder alone: alone())."""
     if not path.is_file():
         return []
-    return [line.strip().strip("/") for line in path.read_text().splitlines() if line.strip()]
+    lines = (line.strip() for line in path.read_text().splitlines())
+    return [line.strip("/") + ("/" if line.endswith("/") else "") for line in lines if line.strip("/")]
 
 
 def glob_escape(path: str) -> str:
@@ -262,6 +265,14 @@ def listed_below(path: str, listed: list[str]) -> bool:
 SHOW, KEEP, HIDE = "show", "keep", "hide"
 
 
+def alone(path: str, includes: list[str]) -> bool:
+    """A folder included alone ("path/": Choose files, the folder ticked and all it holds unticked): here, empty,
+    and not kept, so what comes into it from elsewhere stays online-only. decide() shows it, as a folder above an
+    included path, and hides what it holds. Nothing else included inside it."""
+    return path + "/" in includes and not any(include.startswith(path + "/") and include != path + "/"
+                                              for include in includes)
+
+
 def decide(path: str, is_folder: bool, includes: list[str]) -> str:
     """KEEP: included (with everything in it); SHOW: a folder above an included path (what else it
     holds is hidden); HIDE: the rest."""
@@ -334,7 +345,8 @@ class Selection:
             entries.append((path, is_folder, decision))
         return entries
 
-    def _visit(self, folder: str, includes: list[str]) -> None:
+    def _visit(self, folder: str, includes: list[str], revealed: bool = False) -> None:
+        """revealed: folder was hidden (by itself or a folder above it) until now."""
         for path, is_folder, decision in self._entries(folder, includes):
             if decision == HIDE:
                 self._leave_out(path)
@@ -342,8 +354,17 @@ class Selection:
             catalogue = is_folder and any(matches(path, pattern) for pattern in self.listed)
             inner = [include for include in includes if include.startswith(path + "/")] if catalogue else includes
             keep = decision == KEEP and not catalogue
+            back = revealed or path in self.hidden
             if path in self.hidden:
                 self._reveal(path, inner if is_folder else includes, is_folder, keep)
+            elif is_folder and back and alone(path, includes):
+                for entry, _, inside in self._entries(path, inner):  # Shown with the folder above it: hidden in turn
+                    if inside == HIDE:
+                        self._do("hide", entry)
+            if is_folder and back and alone(path, includes) and not any(under(r, path) for r in self.refused):
+                # Shown, it isn't here yet: a pin makes it, with nothing in it left to download, and the unpin below
+                # leaves what comes into it from elsewhere online-only
+                self._do("pin", path)
             if not keep and not is_hidden(path, self.hidden) and kept(path, self.flags):
                 self._do("unpin", path)  # Shown for what is included in it: the rest of it isn't kept
             if keep:
@@ -351,7 +372,7 @@ class Selection:
                     self._do("pin", path)
                 self._whole(path)
             if is_folder and (decision == SHOW or catalogue or listed_below(path, self.listed)):
-                self._visit(path, inner)
+                self._visit(path, inner, back)
 
     def _leave_out(self, path: str) -> None:
         """Not included: not kept, nor anything in it, so what comes there from elsewhere stays online-only.

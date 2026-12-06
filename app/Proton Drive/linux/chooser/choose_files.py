@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Choose files: what of Proton Drive is on this computer, as a tree of the drive with a box per item. Ticked is on
-this computer, unticked hidden from it, mixed something hidden (or online only) below it.
+this computer, unticked hidden from it, mixed something hidden (or online only) below it. A folder with all it holds
+unticked stays mixed: the folder alone is here, empty ("Only this folder" on its right-click menu does that at once).
 
 Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
 and unticking change the tree alone; Apply sends the difference as unhides, hides, pins and keeps (a keep is an unhide
@@ -106,8 +107,10 @@ class Step:
     """One action Apply sends."""
 
     __slots__ = ("action", "path")
-    _GOING = {"hide": "Hiding", "unhide": "Unhiding", "pin": "Downloading", "keep": "Downloading"}
-    _VERB = {"hide": "hide {}", "unhide": "unhide {}", "pin": "keep {} on this computer", "keep": "keep {} on this computer"}
+    _GOING = {"hide": "Hiding", "unhide": "Unhiding", "pin": "Downloading", "keep": "Downloading",
+              "unpin": "Leaving new arrivals online only in"}
+    _VERB = {"hide": "hide {}", "unhide": "unhide {}", "pin": "keep {} on this computer", "keep": "keep {} on this computer",
+             "unpin": "leave what comes into {} online only"}
 
     def __init__(self, action, path):
         self.action, self.path = action, path
@@ -181,7 +184,9 @@ class Choice:
                     off = True
             if on and off:
                 return MIXED
-            return ON if on else OFF
+            if on:
+                return ON
+            return MIXED if self.present(path) else OFF  # The folder alone
         at = path
         while at is not None:
             if at in self.explicit:
@@ -193,6 +198,37 @@ class Choice:
             return MIXED
         return ON
 
+    def present(self, path) -> bool:
+        """Whether the item at `path` itself is to be on this computer, whatever of what it holds is: the nearest tick
+        or untick made at or above it, or else its state."""
+        at = path
+        while at is not None:
+            if at in self.explicit:
+                return self.explicit[at]
+            at = parent_of(at)
+        item = self.items.get(path)
+        return item is not None and item.state not in (HIDDEN, ONLINE)
+
+    def alone(self, path) -> bool:
+        """The folder at `path` is to be here, empty: listed, all it holds unticked, and itself present."""
+        item = self.items.get(path)
+        return (item is not None and item.folder and item.listing == LISTED and bool(item.children)
+                and all(self.tick(child) == OFF for child in item.children) and self.present(path))
+
+    def touched(self, path) -> bool:
+        """A tick or untick was made at, above or below `path`."""
+        return any(within(p, path) or within(path, p) for p in self.explicit)
+
+    def only_folder(self, path):
+        """The folder at `path` alone, nothing it holds (it has to be listed): it ticked, all it holds unticked."""
+        item = self.items.get(path)
+        if item is None or not item.folder or item.listing != LISTED:
+            return
+        self.explicit = {p: v for p, v in self.explicit.items() if not within(p, path)}
+        self.explicit[path] = True
+        for child in item.children:
+            self.explicit[child] = False
+
     def toggle(self, path):
         """A click on the item's box: a ticked one is unticked, anything else ticked, and so is everything below it."""
         ticked = self.tick(path) != ON
@@ -201,18 +237,22 @@ class Choice:
 
     def steps(self):
         """What Apply sends, in order: the unhides, then the hides, then the pins and keeps (a pin last, as an unhide
-        below a pinned folder leaves what it unhid online-only, and a pin marks all of its folder).
+        below a pinned folder leaves what it unhid online-only, and a pin marks all of its folder), then the unpins.
 
         An unticked item is hidden, unless it is hidden by its own hide already, or online only (not here either). A
         ticked or mixed item hidden by its own hide is unhidden; inside it, what is unticked is hidden again, so only
         what was ticked comes (an unhide is only ever of an item's own hide). Online-only is not on this computer, so a
         ticked item not all here is also kept here (a pin, of the topmost such item). An item both unhidden and pinned
-        is kept instead, one step: all of it is ticked, so nothing in it is hidden, and the daemon lists it once."""
-        unhides, hides, pins = [], [], []
-        self._plan("", False, unhides, hides, pins)
-        return unhides + hides + pins
+        is kept instead, one step: all of it is ticked, so nothing in it is hidden, and the daemon lists it once.
 
-    def _plan(self, folder, pinned_above, unhides, hides, pins):
+        A folder alone (alone()), when changed here: all it holds is hidden, online only too, and it is pinned if it
+        may not be here yet (nothing left in it to download: the pin only makes it here), then unpinned, so what comes
+        into it from elsewhere stays online only."""
+        unhides, hides, pins, unpins = [], [], [], []
+        self._plan("", False, unhides, hides, pins, unpins)
+        return unhides + hides + pins + unpins
+
+    def _plan(self, folder, pinned_above, unhides, hides, pins, unpins):
         parent = self.items.get(folder)
         if parent is None or parent.listing != LISTED:
             return
@@ -240,8 +280,16 @@ class Choice:
                 pins.append(Step("pin", path))
             if not item.folder:
                 continue
-            if item.listing == LISTED:
-                self._plan(path, pinned_above or pin, unhides, hides, pins)
+            if self.alone(path) and self.touched(path):
+                for child in item.children:
+                    inside = self.items[child]
+                    if not (inside.state == HIDDEN and item.state != HIDDEN):  # Not already hidden by its own hide
+                        hides.append(Step("hide", child))
+                if item.state in (HIDDEN, ONLINE, PARTLY):
+                    pins.append(Step("pin", path))
+                unpins.append(Step("unpin", path))
+            elif item.listing == LISTED:
+                self._plan(path, pinned_above or pin, unhides, hides, pins, unpins)
             elif tick == ON and item.state == PARTLY:
                 # Ticked whole without being opened: what is hidden in it, as listed when the window opened, comes back
                 for hidden in self.hidden_list:
@@ -250,10 +298,12 @@ class Choice:
 
 
 def read_list(path) -> list:
-    """A list of Proton Drive paths, one a line (none if the file isn't there)."""
+    """A list of Proton Drive paths, one a line (none if the file isn't there); one ending in "/" (a folder alone)
+    stays so."""
     try:
         with open(path, encoding="utf-8") as f:
-            return [line.strip().strip("/") for line in f if line.strip()]
+            lines = [line.strip() for line in f]
+            return [line.strip("/") + ("/" if line.endswith("/") else "") for line in lines if line.strip("/")]
     except OSError:
         return []
 
@@ -270,7 +320,8 @@ def chosen_after(choice, previous) -> list:
     """This computer's selection once Apply sent `choice`: the earlier one (`previous`) with what was ticked added,
     and what was unticked taken out. A selection only says what is included, so unticking something inside a chosen
     folder replaces that folder by what else it holds, as listed here. In a folder never opened here, the earlier
-    selection stays as it was."""
+    selection stays as it was. A folder alone (Choice.alone()) is its path and "/"; one that is no longer alone, or
+    holds something chosen, loses that line."""
     chosen = list(previous)
     for path, ticked in sorted(choice.explicit.items(), key=lambda entry: entry[0].count("/")):
         if ticked:
@@ -281,7 +332,11 @@ def chosen_after(choice, previous) -> list:
         chosen = [p for p in chosen if not within(p, path) and p not in around]
         for folder in around:
             chosen += _rest_of(choice, folder, path)
-    return chosen
+    for path in sorted(choice.items):
+        if path and choice.alone(path) and choice.touched(path) and path + "/" not in chosen:
+            chosen.append(path + "/")
+    return [p for p in chosen if not p.endswith("/") or not any(
+        q != p and (q.startswith(p) or within(p[:-1], q)) for q in chosen)]
 
 
 def _rest_of(choice, folder, out) -> list:
@@ -500,11 +555,13 @@ class ControlClient:
 
 try:
     from PyQt6.QtCore import QObject, Qt, pyqtSignal
+    from PyQt6.QtGui import QAction
     from PyQt6.QtWidgets import (
         QApplication,
         QHBoxLayout,
         QHeaderView,
         QLabel,
+        QMenu,
         QPushButton,
         QStyle,
         QTreeWidget,
@@ -541,6 +598,7 @@ else:
             self.rows = {}  # path -> QTreeWidgetItem
             self.updating = False
             self.applying = False
+            self.alone_when_listed = set()  # Folders "Only this folder" was asked for, still being listed
             self.stop = threading.Event()
             self.bridge = _Bridge()
             self.bridge.opened.connect(self._opened)
@@ -550,7 +608,8 @@ else:
 
             self.setWindowTitle(TITLE)
             self.resize(560, 520)
-            intro = QLabel("Ticked folders and files are kept on this computer. Unticked ones stay in Proton Drive only.")
+            intro = QLabel("Ticked folders and files are kept on this computer. Unticked ones stay in Proton Drive only. "
+                           "A folder with nothing in it ticked is kept empty (right-click: Only this folder).")
             intro.setWordWrap(True)
             self.tree = QTreeWidget()
             self.tree.setHeaderLabels(["Name", "Size"])
@@ -559,6 +618,8 @@ else:
             self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
             self.tree.itemExpanded.connect(self._expanded)
             self.tree.itemChanged.connect(self._changed)
+            self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.tree.customContextMenuRequested.connect(self._menu)
             self.message = QLabel("Loading…")
             self.message.setWordWrap(True)
             self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -699,6 +760,48 @@ else:
                 return
             self.choice.listed(path, children, error)
             self._fill(path)
+            if path in self.alone_when_listed:
+                self.alone_when_listed.discard(path)
+                if error is None:
+                    self.only_folder(path)
+                else:
+                    self._say(f"Couldn't list {path}, so it can't be kept alone: {error}")
+
+        # Only this folder: the folder here, empty
+
+        def _menu_actions(self, path):
+            item = self.choice.item(path) if self.choice is not None and path is not None else None
+            if item is None or not item.folder or self.applying:
+                return []
+            action = QAction("Only this folder, nothing in it", self)
+            action.setToolTip("Keeps the folder on this computer, empty: what it holds stays in Proton Drive only")
+            action.triggered.connect(lambda: self.only_folder(path))
+            return [action]
+
+        def _menu(self, position):
+            row = self.tree.itemAt(position)
+            actions = self._menu_actions(row.data(0, PATH_ROLE) if row is not None else None)
+            if actions:
+                menu = QMenu(self)
+                menu.addActions(actions)
+                menu.exec(self.tree.viewport().mapToGlobal(position))
+
+        def only_folder(self, path):
+            item = self.choice.item(path)
+            if item is None or self.applying:
+                return
+            if item.listing == LISTED:
+                self.choice.only_folder(path)
+                self._refresh()
+                return
+            # What it holds is to be listed first: opening it asks (again, if its listing failed)
+            self.alone_when_listed.add(path)
+            row = self.rows.get(path)
+            if row is not None:
+                if row.isExpanded():
+                    self._expanded(row)
+                else:
+                    row.setExpanded(True)
 
         def _changed(self, row, column):
             if self.updating or column != 0 or self.choice is None:
@@ -718,6 +821,9 @@ else:
         def apply(self):
             if self.choice is None or self.applying:
                 return
+            if self.alone_when_listed:
+                self._say(f"Listing {', '.join(sorted(self.alone_when_listed))} first…")
+                return
             steps = self.choice.steps()
             # This computer's choice from now on, before anything is sent: applying the selection meanwhile (at
             # login) would otherwise undo a keep still downloading (the hourly run hid a folder that way). What
@@ -733,16 +839,20 @@ else:
             self._run(self._apply_in_background, steps)
 
         def _apply_in_background(self, steps):
-            notices = []
+            notices, refused = [], []
             for number, step in enumerate(steps, 1):
                 if self.stop.is_set():
                     return
+                if step.action == "pin" and any(within(path, step.path) for path in refused):
+                    continue  # A folder alone with something left in it (refused): its pin would download that
                 self.bridge.progress.emit(step.going(number, len(steps)))
                 try:
                     result = self.client.availability(step.path, step.action)
                 except Exception as err:
                     self.bridge.finished.emit(notices, step.failed(str(err) or type(err).__name__))
                     return
+                if step.action == "hide" and isinstance(result, dict) and result.get("refused"):
+                    refused.append(step.path)
                 notice = availability_notice(result)
                 if notice:
                     notices.append(notice)

@@ -83,6 +83,22 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(cf.chosen_after(c, ["Archive/old", "Music"]), ["Archive/old"])
 
 
+    def test_a_folder_alone_is_recorded_with_a_slash_and_goes_when_ticked_or_unticked(self):
+        c = self.opened()
+        c.only_folder("Work")
+        self.assertEqual(cf.chosen_after(c, ["Music", "Work/Notes"]), ["Music", "Work/"])
+        self.assertEqual(cf.chosen_after(c, ["Music", "Work"]), ["Music", "Work/"])
+        c = self.opened()
+        c.toggle("Work")  # partly: ticked whole
+        self.assertEqual(cf.chosen_after(c, ["Music", "Work/"]), ["Music", "Work"])
+        c.toggle("Work")
+        self.assertEqual(cf.chosen_after(c, ["Music", "Work/"]), ["Music"])
+        # Something in it ticked again: only that, the folder shown for it
+        c = self.opened()
+        c.toggle("Work/Secret")
+        self.assertEqual(cf.chosen_after(c, ["Work/"]), ["Work/Secret"])
+
+
 class PlanTest(unittest.TestCase):
     def test_the_boxes_show_each_items_state_and_nothing_is_sent_unchanged(self):
         c = drive()
@@ -175,6 +191,49 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(c.tick("Archive/2025"), ON)
         self.assertEqual(sent(c), ["unhide Archive", "hide Archive/2024", "hide Archive/notes.txt", "pin Archive/2025"])
 
+    def test_a_folder_with_everything_in_it_unticked_stays_alone(self):
+        c = drive()
+        self.assertTrue(c.ask("Music"))
+        c.listed("Music", [folder("Album", "here"), file("song.mp3", "here"), file("new.mp3", "online")])
+        c.toggle("Music/Album")
+        c.toggle("Music/song.mp3")
+        self.assertEqual(c.tick("Music/new.mp3"), OFF)
+        # The folder stays, half ticked: only it is here, and nothing in it is kept
+        self.assertEqual(c.tick("Music"), MIXED)
+        self.assertEqual(sent(c), ["hide Music/Album", "hide Music/song.mp3", "hide Music/new.mp3", "unpin Music"])
+        # Unticked itself: hidden
+        c.toggle("Music")  # mixed: ticked whole
+        c.toggle("Music")
+        self.assertEqual(c.tick("Music"), OFF)
+        self.assertEqual(sent(c), ["hide Music"])
+
+    def test_only_this_folder_brings_a_hidden_or_online_folder_here_empty(self):
+        c = drive()
+        self.assertTrue(c.ask("Archive"))
+        c.listed("Archive", [folder("2024", "hidden"), file("notes.txt", "hidden")])
+        c.only_folder("Archive")
+        self.assertEqual(c.tick("Archive"), MIXED)
+        self.assertEqual(c.tick("Archive/2024"), OFF)
+        # What it holds hidden again once it is shown, then a pin makes it here with nothing to download, and an
+        # unpin leaves what comes into it from elsewhere online-only
+        self.assertEqual(sent(c), ["unhide Archive", "hide Archive/2024", "hide Archive/notes.txt", "pin Archive",
+                                   "unpin Archive"])
+        c = cf.Choice([])
+        self.assertTrue(c.ask(""))
+        c.listed("", [folder("Films", "online")])
+        self.assertTrue(c.ask("Films"))
+        c.listed("Films", [file("a.mkv", "online")])
+        self.assertEqual(c.tick("Films"), OFF, "online only: not here")
+        c.only_folder("Films")
+        self.assertEqual(sent(c), ["hide Films/a.mkv", "pin Films", "unpin Films"])
+
+    def test_a_folder_already_alone_shows_so_and_sends_nothing(self):
+        c = drive()
+        self.assertTrue(c.ask("Work"))
+        c.listed("Work", [folder("Secret", "hidden"), file("plan.txt", "hidden")])
+        self.assertEqual(c.tick("Work"), MIXED)
+        self.assertEqual(c.steps(), [])
+
     def test_a_failed_listing_can_be_asked_again_and_a_late_answer_changes_nothing(self):
         c = drive()
         self.assertTrue(c.ask("Music"))
@@ -244,8 +303,9 @@ class FakeDaemon:
     """GET /remote/children, GET /availability/hidden and POST /availability on a temporary Unix socket, as the daemon's
     controlServer answers them, from a dict of listings; records every POST."""
 
-    def __init__(self, listings, hidden=(), fail_post=None, delay=0.0):
+    def __init__(self, listings, hidden=(), fail_post=None, delay=0.0, refuse_hide=None):
         self.listings = listings
+        self.refuse_hide = refuse_hide  # a path whose hide the daemon refuses (it holds what is only here)
         self.hidden = list(hidden)
         self.fail_post = fail_post  # (action, path) answered with an error
         self.delay = delay  # seconds before each answer (a change downloading, say)
@@ -292,7 +352,8 @@ class FakeDaemon:
                 daemon.posts.append((body["action"], body["path"]))
                 if daemon.fail_post == (body["action"], body["path"]):
                     return self.reply(400, {"error": f"Not in Proton Drive: {body['path']}"})
-                self.reply(200, {"state": "x", "kept": [], "refused": None})
+                refused = body["action"] == "hide" and body["path"] == daemon.refuse_hide
+                self.reply(200, {"state": "x", "kept": [], "refused": f"{body['path']} holds what exists only on this computer" if refused else None})
 
         self.server = socketserver.ThreadingUnixStreamServer(self.path, Handler)
         self.server.daemon_threads = True
@@ -454,6 +515,45 @@ class WindowTest(unittest.TestCase):
             # In the order the daemon listed them, unhides first, then hides, then pins
             [("unhide", "Archive"), ("hide", "Music"), ("hide", "Archive/skip.txt"), ("pin", "Archive/keep.txt")],
         )
+
+    def test_only_this_folder_lists_it_then_applies_it_alone(self):
+        daemon = FakeDaemon(
+            {"": TOP, "Archive": [{"name": "old", "type": "folder", "state": "hidden"},
+                                  {"name": "notes.txt", "type": "file", "size": 5, "state": "hidden"}]},
+            hidden=["Archive"],
+        )
+        self.addCleanup(daemon.close)
+        w = self.open(daemon)
+        root = w.tree.invisibleRootItem()
+        self.wait(lambda: root.childCount() == 4)
+        archive = w.rows["Archive"]
+        self.assertEqual([a.text() for a in w._menu_actions("Archive")], ["Only this folder, nothing in it"])
+        self.assertEqual(w._menu_actions("a.txt"), [], "files have no such action")
+        w._menu_actions("Archive")[0].trigger()  # Never opened: it is listed first
+        w.apply_button.click()  # Too early: it waits for the listing
+        self.assertEqual(daemon.posts, [])
+        self.wait(lambda: archive.childCount() == 2 and archive.checkState(0) == Qt.CheckState.PartiallyChecked)
+        self.assertEqual([r.checkState(0) for r in self.rows(archive)], [Qt.CheckState.Unchecked] * 2)
+        w.apply_button.click()
+        self.wait(lambda: self.finished)
+        self.assertEqual(daemon.posts, [("unhide", "Archive"), ("hide", "Archive/old"), ("hide", "Archive/notes.txt"),
+                                        ("pin", "Archive"), ("unpin", "Archive")])
+        self.assertEqual(cf.read_list(cf.CHOSEN_LIST), ["Archive/"])
+
+    def test_a_folder_alone_with_a_hide_refused_in_it_is_not_pinned(self):
+        daemon = FakeDaemon(
+            {"": TOP, "Films": [{"name": "mine", "type": "folder", "state": "online"}]},
+            refuse_hide="Films/mine",
+        )
+        self.addCleanup(daemon.close)
+        w = self.open(daemon)
+        self.wait(lambda: w.tree.invisibleRootItem().childCount() == 4)
+        w.only_folder("Films")
+        self.wait(lambda: w.choice.alone("Films"))
+        w.apply_button.click()
+        self.wait(lambda: self.finished)
+        self.assertEqual(daemon.posts, [("hide", "Films/mine"), ("unpin", "Films")])
+        self.assertTrue(self.notified, "the refusal is said")
 
     def test_a_failed_step_stops_and_says_so(self):
         daemon = FakeDaemon({"": TOP}, hidden=["Archive"], fail_post=("hide", "Music"))
