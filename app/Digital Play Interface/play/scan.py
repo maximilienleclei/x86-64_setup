@@ -57,7 +57,12 @@ _CONTENT_MARKER = "consume#play#digital#content"
 # Platform folders of devices nothing here plays (the HDD keeps them): their games
 # would match Windows games' names
 _NOT_PLAYED = {"20080923 Android", "20190521 Oculus Quest"}
-_SKIP = {"lost+found"} | _NOT_PLAYED
+# Beside the games, never one: each game's extras in a folder named after it (zZzZz/<game>),
+# sorted last. play.storage copies, moves and deletes them with their game.
+EXTRAS = "zZzZz"
+_SKIP = {"lost+found", EXTRAS} | _NOT_PLAYED
+# A one-file game's update beside it: "<game>-<version>.<ext>" ("Pikmin 4-1.2.0.nsp")
+_UPDATE_RE = re.compile(r"^(.+)-\d+(?:\.\d+)+$")
 
 # games.tsv System (emulator) -> platform folder names (without date) it plays
 SYSTEM_PLATFORMS = {
@@ -106,12 +111,27 @@ def _list(path: Path) -> list[os.DirEntry]:
         return []
 
 
+def title_of(path: Path) -> str:
+    """A game's name from its folder or file ("Killer7.iso" -> "Killer7")."""
+    return path.name if path.is_dir() else path.stem
+
+
+def update_of(name: str) -> str | None:
+    """The game a file name is the update of ("Pikmin 4-1.2.0.nsp" -> "Pikmin 4"), else None."""
+    stem, ext = os.path.splitext(name)
+    m = _UPDATE_RE.match(stem)
+    return m.group(1) if m and ext else None
+
+
 def _game_entries(platform: str, entries: list[os.DirEntry]) -> list[tuple[str, str, str]]:
     """(platform, game name, path) for each game in a platform folder."""
     games = []
+    files = {os.path.splitext(e.name)[0] for e in entries if not e.is_dir()}
     for e in entries:
         if e.name.startswith(_CONTENT_MARKER) or e.name.endswith("~"):
             continue
+        if not e.is_dir() and update_of(e.name) in files:
+            continue  # An update beside its game: part of it, not a game
         is_dir = e.is_dir()  # Uses d_type from the listing, no extra stat
         name = e.name if is_dir else os.path.splitext(e.name)[0]
         games.append((platform, name, e.path))

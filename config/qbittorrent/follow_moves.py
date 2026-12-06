@@ -14,6 +14,7 @@ wait for its next start.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -51,6 +52,26 @@ def inside(path: Path, folder: Path) -> bool:
     return path == folder or folder in path.parents
 
 
+# What the Digital Play Interface moves along with a game (its play/scan.py and play/storage.py
+# `companions`): its extras in zZzZz/<game> beside it, and the update files of a one-file game
+# ("Pikmin 4-1.2.0.nsp" beside "Pikmin 4.nsp").
+EXTRAS = "zZzZz"
+UPDATE = re.compile(r"^(.+)-\d+(?:\.\d+)+$")
+
+
+def with_game(path: Path, game: Path, title: str) -> bool:
+    """Whether a file moves with the game (the game itself or one of its companions)."""
+    if inside(path, game) or inside(path, game.parent / EXTRAS / title):
+        return True
+    m = UPDATE.match(path.stem)
+    return path.parent == game.parent and bool(m) and m.group(1) == title
+
+
+def title_of(src: Path, dest: Path) -> str:
+    """The moved game's name: its folder's, or its file's without the extension."""
+    return dest.name if dest.is_dir() else dest.stem
+
+
 def new_save_path(torrent: dict, src: Path, dest: Path) -> Path | None:
     """Where a torrent's save path goes when the folder (or file) src moved to dest
     (None: none of its files were in src)."""
@@ -78,11 +99,19 @@ def follow(client, src: Path, dest: Path, wait: float = MOVING_WAIT) -> list[str
     stuck at 0 %, and a recheck of a stopped torrent can start it.
     """
     partial = []
+    title = title_of(src, dest)
     for t in client.torrents():
         save = new_save_path(t, src, dest)
-        if save is None:
-            if inside(src, Path(t["content_path"])):
+        if save is None and inside(src, Path(t["content_path"])):
+            # A torrent holding more than the game: it follows if the rest is the game's
+            # companions, which moved with it (its files beside the game, from its save path)
+            base = Path(t["save_path"])
+            files = [base / f["name"] for f in json.loads(client.call("torrents/files", hash=t["hash"]))]
+            if base == src.parent and all(with_game(f, src, title) for f in files):
+                save = dest.parent
+            else:
                 partial.append(t["name"])
+        if save is None:
             continue
         deadline = time.monotonic() + wait
         h = t["hash"]

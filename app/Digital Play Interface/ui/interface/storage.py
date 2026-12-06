@@ -98,7 +98,7 @@ class StorageService(QObject):
 
     def delete(self, game: Game, path: Path) -> bool:
         def run(p, c):
-            storage.delete(path, p)
+            storage.delete_game(path, p)
             # A launch config into the deleted copy now points to another copy, if any
             others = [Path(x) for _, x in get_install_locations(game.normalized_title) if Path(x) != path]
             storage.relocate_configs(path, others[0] if others else None)

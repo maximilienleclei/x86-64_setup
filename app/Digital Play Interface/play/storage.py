@@ -28,7 +28,7 @@ import subprocess
 import json
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -67,7 +67,7 @@ class Location:
         if not self.holds:
             return self.root.is_dir()
         return self.path.is_dir() or (self.path != self.root and self.root.is_dir()
-                                      and (_has_marker(self.root) or self.root.name == "content"))
+                                      and (_has_marker(self.root) or _makes_platform_folders(self.root)))
 
     @property
     def usable(self) -> bool:
@@ -80,6 +80,12 @@ def _has_marker(root: Path) -> bool:
         return any(n.startswith(scan._CONTENT_MARKER) for n in os.listdir(root))
     except OSError:
         return False
+
+
+def _makes_platform_folders(root: Path) -> bool:
+    """A folder of platform folders by its name (Proton Drive's content/, the home and HDD
+    game folders): a missing platform folder can be made in it."""
+    return root.name in ("content", scan._CONTENT_MARKER, "play#digital#content")
 
 
 def _platform_folder(root: Path, platform: str = scan.WINDOWS) -> Path | None:
@@ -95,7 +101,7 @@ def _platform_folder(root: Path, platform: str = scan.WINDOWS) -> Path | None:
     for e in entries:  # Folder of platform folders
         if scan._platform_of(e.name) == platform and e.is_dir():
             return Path(e.path)
-    if any(e.name == scan._CONTENT_MARKER for e in entries) or root.name in ("content", scan._CONTENT_MARKER, "play#digital#content"):
+    if any(e.name == scan._CONTENT_MARKER for e in entries) or _makes_platform_folders(root):
         return root / platform  # Holds platform folders: this one can be made
     return None
 
@@ -573,8 +579,36 @@ def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
     return size
 
 
+def companions(game: Path) -> list[Path]:
+    """What belongs with a game beside it in its platform folder, there now: its extras folder
+    (zZzZz/<game>, see scan.EXTRAS) and the update files of a one-file game ("Pikmin 4-1.2.0.nsp"
+    beside "Pikmin 4.nsp"). Copied, moved and deleted along with the game."""
+    found = []
+    if not game.is_dir():
+        for e in scan._list(game.parent):
+            if scan.update_of(e.name) == game.stem and not e.is_dir():
+                found.append(Path(e.path))
+    extras = game.parent / scan.EXTRAS / scan.title_of(game)
+    if extras.exists():
+        found.append(extras)
+    return sorted(found)
+
+
+def _companion_location(companion: Path, game: Path, dest_loc: Location) -> Location:
+    """Where a companion goes when its game goes to dest_loc: the same place beside it."""
+    return replace(dest_loc, path=dest_loc.path / companion.parent.relative_to(game.parent))
+
+
 def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
-    """Copy a game folder (or ROM file) into another location; returns the copy."""
+    """Copy a game folder (or ROM file), and its companions, into another location; returns the copy."""
+    dest = _copy_one(src, dest_loc, on_progress, cancel)
+    for c in companions(src):
+        _copy_one(c, _companion_location(c, src, dest_loc), on_progress, cancel)
+    return dest
+
+
+def _copy_one(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
+    """Copy one folder or file into a location; returns the copy."""
     dest = dest_loc.path / src.name
     if dest.exists():
         raise JobError(f"Already there: {dest}")
@@ -611,7 +645,16 @@ def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
 
 
 def move(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
-    """Copy, verify, then delete the original (a plain rename on the same drive)."""
+    """Move a game and its companions: each copied, verified, then its original deleted (a plain
+    rename on the same drive)."""
+    moving = companions(src)
+    dest = _move_one(src, dest_loc, on_progress, cancel)
+    for c in moving:
+        _move_one(c, _companion_location(c, src, dest_loc), on_progress, cancel)
+    return dest
+
+
+def _move_one(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
     dest = dest_loc.path / src.name
     if dest.exists():
         raise JobError(f"Already there: {dest}")
@@ -620,9 +663,17 @@ def move(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
         on_progress(None, "Moving...")
         os.rename(src, dest)
         return dest
-    dest = copy(src, dest_loc, on_progress, cancel)
+    dest = _copy_one(src, dest_loc, on_progress, cancel)
     delete(src, on_progress)
     return dest
+
+
+def delete_game(path: Path, on_progress: Progress):
+    """Delete a game and its companions."""
+    gone = companions(path)
+    delete(path, on_progress)
+    for c in gone:
+        delete(c, on_progress)
 
 
 def delete(path: Path, on_progress: Progress):

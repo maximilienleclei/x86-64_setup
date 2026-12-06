@@ -22,14 +22,17 @@ def _torrent(h, save, content, state="stoppedUP"):
 
 
 class FakeClient:
-    def __init__(self, torrents):
+    def __init__(self, torrents, files=None):
         self._torrents = torrents
+        self._files = files or {}  # hash -> file paths relative to its save path
         self.calls = []
 
     def torrents(self):
         return self._torrents
 
     def call(self, path, **fields):
+        if path == "torrents/files":
+            return json.dumps([{"name": n} for n in self._files[fields["hash"]]])
         self.calls.append((path, fields))
         for t in self._torrents:
             if path == "torrents/setLocation" and t["hash"] == fields["hashes"]:
@@ -66,8 +69,34 @@ class FollowMovesTests(unittest.TestCase):
                          ["torrents/stop", "torrents/setLocation", "torrents/recheck", "torrents/start"])
 
     def test_follow_names_a_bigger_torrent_it_was_part_of(self) -> None:
-        fake = FakeClient([_torrent("set", "/hdd", "/hdd/Collection")])
+        fake = FakeClient([_torrent("set", "/hdd", "/hdd/Collection")],
+                          {"set": ["Collection/Game/a.exe", "Collection/Other/b.exe"]})
         self.assertEqual(follow_moves.follow(fake, Path("/hdd/Collection/Game"), NVME / "Game"), ["set"])
+        self.assertEqual(fake.calls, [])
+
+    def test_a_torrent_with_its_game_s_companions_follows_it(self) -> None:
+        # Saved at the platform folder: the game's folder and its extras beside it
+        both = _torrent("g", HDD, HDD)
+        files = {"g": ["Elden Ring Nightreign/nightreign.exe", "zZzZz/Elden Ring Nightreign/_crack/x.dll"]}
+        with TemporaryDirectory() as temporary:
+            dest = Path(temporary) / "Elden Ring Nightreign"
+            dest.mkdir()
+            fake = FakeClient([both], files)
+            self.assertEqual(follow_moves.follow(fake, Path(f"{HDD}/Elden Ring Nightreign"), dest), [])
+            self.assertIn(("torrents/setLocation", {"hashes": "g", "location": temporary}), fake.calls)
+
+    def test_a_switch_torrent_with_its_update_follows_its_game(self) -> None:
+        switch = "/sd/20170303 Nintendo Switch"
+        both = _torrent("s", switch, switch)
+        files = {"s": ["Pikmin 4.nsp", "Pikmin 4-1.2.0.nsp", "zZzZz/Pikmin 4/dlc.nsp"]}
+        fake = FakeClient([both], files)
+        follow_moves.follow(fake, Path(f"{switch}/Pikmin 4.nsp"), Path("/hdd/20170303 Nintendo Switch/Pikmin 4.nsp"))
+        self.assertIn(("torrents/setLocation", {"hashes": "s", "location": "/hdd/20170303 Nintendo Switch"}), fake.calls)
+
+    def test_a_torrent_with_another_game_too_stays(self) -> None:
+        both = _torrent("t", HDD, HDD)
+        fake = FakeClient([both], {"t": ["Game/a.exe", "Other Game/b.exe"]})
+        self.assertEqual(follow_moves.follow(fake, Path(f"{HDD}/Game"), NVME / "Game"), ["t"])
         self.assertEqual(fake.calls, [])
 
     def test_notes_are_applied_oldest_first_then_deleted(self) -> None:
