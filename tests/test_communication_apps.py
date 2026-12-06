@@ -211,6 +211,38 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("--symlink ../usr/lib/os-release /etc/os-release", wrapper)
         self.assertNotIn("--password-store=basic", wrapper)
 
+    def test_discord_runs_its_downloaded_client_in_its_private_home(self) -> None:
+        wrapper = (self.project_root / "app/Discord.sh").read_text()
+
+        self.assertIn('discord_home="/home/max/app/Discord"', wrapper)
+        self.assertIn('--bind "$discord_home" "$sandbox_home"', wrapper)
+        self.assertIn("--ro-bind /usr/share/discord /usr/share/discord", wrapper)
+        self.assertIn('    "${namespace_args[@]}" \\\n', wrapper)
+        self.assertIn('    "${session_bus_binds[@]}" \\\n', wrapper)
+        # Calls: microphone, speakers, camera.
+        self.assertIn('    "${audio_binds[@]}" \\\n', wrapper)
+        self.assertIn('    "${camera_binds[@]}" \\\n', wrapper)
+        # No wallet and no system bus.
+        self.assertNotIn("sandbox_bus_secret_rules", wrapper)
+        self.assertNotIn("system_bus_binds", wrapper)
+        self.assertNotIn("--no-sandbox", wrapper)
+
+    def test_discord_tray_names_do_not_collide_with_other_sandboxes(self) -> None:
+        # Tray names hold the owner's process id; the other sandboxes' main
+        # processes are process 2. Discord is started by a shell, so it is
+        # process 3 and owns the "-3-" names.
+        wrapper = (self.project_root / "app/Discord.sh").read_text()
+
+        self.assertIn(
+            "-- /usr/bin/bash -c '/usr/share/discord/discord \"$@\"; exit \"$?\"' discord",
+            wrapper,
+        )
+        for prefix in ("org.freedesktop", "org.kde"):
+            for number in (1, 2):
+                self.assertIn(
+                    f"--own={prefix}.StatusNotifierItem-3-{number}", wrapper
+                )
+
     def test_wechat_mounts_the_vendor_runtime_and_media_devices(self) -> None:
         wrapper = (self.project_root / "app/WeChat.sh").read_text()
 

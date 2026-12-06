@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Discord
+GenericName=Internet Messenger
+Comment=Voice, video and text chat
+Exec=/usr/local/bin/x86-64-setup-discord --url -- %u
+Icon=discord
+Terminal=false
+StartupNotify=true
+StartupWMClass=discord
+Categories=Network;InstantMessaging;
+MimeType=x-scheme-handler/discord;

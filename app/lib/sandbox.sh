@@ -306,6 +306,8 @@ sandbox_bus_desktop_rules=(
     # Names an app may own: media-key (MPRIS) integration and tray icons.
     # Tray names end in "-<process id>-<number>" and cannot be matched with a
     # pattern; the app's main process is always process 2 of its sandbox.
+    # The names are shared by the whole session, so only the first app to
+    # start gets them: app/Discord.sh shows how a launcher avoids that.
     '--own=org.mpris.MediaPlayer2.*'
     '--own=org.chromium.*'
     --own=org.freedesktop.StatusNotifierItem-2-1

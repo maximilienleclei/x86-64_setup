@@ -95,6 +95,15 @@ APPS: tuple[App, ...] = (
     # entry, not at login); the login window is sandboxed, the connection runs as
     # root through sudo.
     App(
+        "Discord",
+        package="discord",
+        wrappers={
+            "x86-64-setup-discord": "app/Discord.sh",
+            "discord": "app/Discord.sh",
+        },
+        vendor_desktop_files=("discord.desktop",),
+    ),
+    App(
         "FortiGate VPN",
         package="openfortivpn",
         wrappers={

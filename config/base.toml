@@ -100,6 +100,7 @@ extra = [
     "socat", # Sandbox-to-local-gateway bridge
     "zenity", # Host-side approval for Pi web requests
     "curl", # Native Claude Code and Codex installers
+    "discord", # Discord (app/Discord.sh); the package is its launcher, which downloads Discord into its sandbox
     "dolphin",
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
