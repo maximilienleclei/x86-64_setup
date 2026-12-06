@@ -42,6 +42,7 @@ CONTENT = (
     HOME / "cloud/Proton Drive/consume/play/digital/content",
     HOME / "mnt/SD_512GB",
     HOME / "consume#play#digital#content",
+    HOME / "mnt/SATA_HDD_8000GB/play#digital#content",
 )
 SYSTEM = HOME / "app/RetroArch/.config/retroarch/system"
 SYNCTHING = HOME / "app/Syncthing/config.xml"

@@ -12,6 +12,7 @@ content_paths=(
   "/home/max/cloud/Proton Drive/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
   "/home/max/consume#play#digital#content"
+  "/home/max/mnt/SATA_HDD_8000GB/play#digital#content"
 )
 retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"

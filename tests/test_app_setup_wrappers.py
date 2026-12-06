@@ -102,6 +102,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
         self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
         self.assertIn('"/home/max/consume#play#digital#content"', wrapper)
+        self.assertIn('"/home/max/mnt/SATA_HDD_8000GB/play#digital#content"', wrapper)
         self.assertIn(
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
             wrapper,

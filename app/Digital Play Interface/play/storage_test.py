@@ -59,6 +59,16 @@ def test_home_content_folder_makes_any_platform_folder(tmp_path):
     assert scan.scan_root(home) == [(ps3.name, "Demon's Souls", str(ps3 / "Demon's Souls"))]
 
 
+def test_hdd_games_folder_lists_consoles_not_android_or_quest(tmp_path):
+    root = tmp_path / "play#digital#content"
+    for platform, game in (("19851120 Windows", "Beat Saber"), ("20190521 Oculus Quest", "Beat Saber"),
+                           ("20080923 Android", "Some App"), ("20061111 PlayStation 3", "Demon's Souls")):
+        (root / platform / game).mkdir(parents=True)
+    assert sorted(g[:2] for g in scan.scan_root(root)) == [
+        ("19851120 Windows", "Beat Saber"), ("20061111 PlayStation 3", "Demon's Souls")]
+    assert storage._platform_folder(root, "20000304 PlayStation 2") == root / "20000304 PlayStation 2"
+
+
 def test_copy_and_move(tmp_path):
     a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
     a.mkdir()

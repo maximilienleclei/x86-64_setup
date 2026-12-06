@@ -166,7 +166,7 @@ app/Digital Play Interface/
 
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
-- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB, ~/consume#play#digital#content) read-only
+- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB, ~/consume#play#digital#content, the desktop HDD's play#digital#content) read-only
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)

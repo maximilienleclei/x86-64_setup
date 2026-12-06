@@ -31,8 +31,7 @@ ROOTS = [
     MNT / "NVMe_SSD_1000GB",                          # Desktop
     MNT / "SATA_SSD_240GB",                           # Desktop
     MNT / "SATA_SSD_480GB",                           # Desktop
-    MNT / "SATA_HDD_8000GB" / "play#digital#content" / WINDOWS,  # Desktop (only its Windows folder: the
-    # others there, Android and Oculus Quest, aren't played here and would match Windows games' names)
+    MNT / "SATA_HDD_8000GB" / "play#digital#content",  # Desktop: Windows and console platform folders
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
     MNT / "SD_512GB",                                 # Whichever host has it plugged in
     CLOUD_CONTENT,                                  # All hosts
@@ -55,7 +54,10 @@ MAME_NAMES_FILE = Path(__file__).parent / "mame_names.json"
 
 _PLATFORM_RE = re.compile(r"(?:^|#)(\d{8} [^#]+)$")
 _CONTENT_MARKER = "consume#play#digital#content"
-_SKIP = {"lost+found"}
+# Platform folders of devices nothing here plays (the HDD keeps them): their games
+# would match Windows games' names
+_NOT_PLAYED = {"20080923 Android", "20190521 Oculus Quest"}
+_SKIP = {"lost+found"} | _NOT_PLAYED
 
 # games.tsv System (emulator) -> platform folder names (without date) it plays
 SYSTEM_PLATFORMS = {
