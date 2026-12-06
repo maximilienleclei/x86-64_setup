@@ -87,8 +87,9 @@ A start is refused, and the server stopped, unless after its first answer:
   context; while it serves, its guard parks or drops conversations before RAM runs short;
 - the desktop keeps 256 MiB of VRAM (its card also draws the desktop session) and 1 GiB
   of RAM free (its everyday use, mostly Brave, leaves 1.3-2 GB with the model loaded; swap
-  is the cushion). Strata is told to leave 1 GiB of VRAM when it sizes its expert cache
-  (`engine_vram_reserve_mib`): on this AMD card its prompt buffers then take 0.7–1.1 GiB of it;
+  is the cushion). Strata is told to leave 1.5 GiB of VRAM when it sizes its expert cache
+  (`engine_vram_reserve_mib`): on this AMD card its prompt buffers then take 0.7–1.1 GiB of it,
+  and the desktop's own use varies (1 GiB left 241 MiB after warm-up one day: the load failed);
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is checked:
   1 GiB free.
 

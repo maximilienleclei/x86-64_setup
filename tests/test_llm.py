@@ -79,7 +79,7 @@ class PresetTests(unittest.TestCase):
         self.assertEqual((desktop['engine'], desktop['backend'], desktop['context'], desktop['model']),
                          ('strata', 'hip', 131072, 'QWEN4_Q4_K_XL'))
         self.assertEqual((desktop['reserve_vram_mib'], desktop['engine_vram_reserve_mib'], desktop['reserve_ram_mib'],
-                          desktop['kv']), (256, 1024, 1024, 'int8'))
+                          desktop['kv']), (256, 1536, 1024, 'int8'))
         legion = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
         self.assertEqual((legion['engine'], legion['backend'], legion['context'], legion['model']),
                          ('basalt', 'cuda', 786432, 'QWEN4_NVFP4_BASALT'))
@@ -226,10 +226,10 @@ class StrataTests(unittest.TestCase):
         self.assertEqual(args[-1], '--offline')
         config = json.loads(Path(args[args.index('--config') + 1]).read_text())
         # Strata sizes its cache to leave engine_vram_reserve_mib; llm.py then requires reserve_vram_mib free.
-        for flag, value in (('--max-context', '131072'), ('--kv', 'int8'), ('--vram-reserve-mib', '1024')):
+        for flag, value in (('--max-context', '131072'), ('--kv', 'int8'), ('--vram-reserve-mib', '1536')):
             self.assertEqual(config['args'][config['args'].index(flag) + 1], value)
         self.assertEqual(config['args'].count('--max-context'), 1)
-        self.assertEqual(config['user_args'], ['--vram-reserve-mib', '1024'])
+        self.assertEqual(config['user_args'], ['--vram-reserve-mib', '1536'])
         self.assertEqual(config['port'], 8080)
 
     def test_older_engines_are_removed(self):

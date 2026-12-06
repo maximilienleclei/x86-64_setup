@@ -152,7 +152,7 @@
               "reserve_vram_mib": 256,
               "reserve_ram_mib": 1024,
               "kv": "int8",
-              "engine_vram_reserve_mib": 1024
+              "engine_vram_reserve_mib": 1536
             },
             "validation": {
               "report": "v-desktop-strata-128k",
