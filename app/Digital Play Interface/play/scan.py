@@ -61,8 +61,8 @@ _NOT_PLAYED = {"20080923 Android", "20190521 Oculus Quest"}
 # sorted last. play.storage copies, moves and deletes them with their game.
 EXTRAS = "zZzZz"
 _SKIP = {"lost+found", EXTRAS} | _NOT_PLAYED
-# A one-file game's update beside it: "<game>-<version>.<ext>" ("Pikmin 4-1.2.0.nsp")
-_UPDATE_RE = re.compile(r"^(.+)-\d+(?:\.\d+)+$")
+# A one-file game's update beside it: "<game>.update.<ext>" ("Pikmin 4.update.nsp")
+_UPDATE_RE = re.compile(r"^(.+)\.update$")
 
 # games.tsv System (emulator) -> platform folder names (without date) it plays
 SYSTEM_PLATFORMS = {
@@ -117,7 +117,7 @@ def title_of(path: Path) -> str:
 
 
 def update_of(name: str) -> str | None:
-    """The game a file name is the update of ("Pikmin 4-1.2.0.nsp" -> "Pikmin 4"), else None."""
+    """The game a file name is the update of ("Pikmin 4.update.nsp" -> "Pikmin 4"), else None."""
     stem, ext = os.path.splitext(name)
     m = _UPDATE_RE.match(stem)
     return m.group(1) if m and ext else None

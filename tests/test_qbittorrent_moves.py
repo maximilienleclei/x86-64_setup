@@ -88,7 +88,7 @@ class FollowMovesTests(unittest.TestCase):
     def test_a_switch_torrent_with_its_update_follows_its_game(self) -> None:
         switch = "/sd/20170303 Nintendo Switch"
         both = _torrent("s", switch, switch)
-        files = {"s": ["Pikmin 4.nsp", "Pikmin 4-1.2.0.nsp", "zZzZz/Pikmin 4/dlc.nsp"]}
+        files = {"s": ["Pikmin 4.nsp", "Pikmin 4.update.nsp", "zZzZz/Pikmin 4/dlc.nsp"]}
         fake = FakeClient([both], files)
         follow_moves.follow(fake, Path(f"{switch}/Pikmin 4.nsp"), Path("/hdd/20170303 Nintendo Switch/Pikmin 4.nsp"))
         self.assertIn(("torrents/setLocation", {"hashes": "s", "location": "/hdd/20170303 Nintendo Switch"}), fake.calls)

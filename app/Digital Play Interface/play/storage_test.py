@@ -97,21 +97,21 @@ def test_companions_go_with_their_game(tmp_path):
     a.mkdir()
     rom = a / "Pikmin 4.nsp"
     rom.write_bytes(b"x" * 10)
-    (a / "Pikmin 4-1.2.0.nsp").write_bytes(b"u" * 5)
+    (a / "Pikmin 4.update.nsp").write_bytes(b"u" * 5)
     (a / "zZzZz" / "Pikmin 4").mkdir(parents=True)
     (a / "zZzZz" / "Pikmin 4" / "dlc.nsp").write_bytes(b"d")
     (a / "Pikmin 5.nsp").write_bytes(b"y")  # Another game: not a companion
-    assert storage.companions(rom) == [a / "Pikmin 4-1.2.0.nsp", a / "zZzZz" / "Pikmin 4"]
+    assert storage.companions(rom) == [a / "Pikmin 4.update.nsp", a / "zZzZz" / "Pikmin 4"]
     _, progress = _progress()
 
     storage.copy(rom, _loc(b), progress, threading.Event())
     assert sorted(p.relative_to(b).as_posix() for p in b.rglob("*") if p.is_file()) == [
-        "Pikmin 4-1.2.0.nsp", "Pikmin 4.nsp", "zZzZz/Pikmin 4/dlc.nsp"]
+        "Pikmin 4.nsp", "Pikmin 4.update.nsp", "zZzZz/Pikmin 4/dlc.nsp"]
 
     storage.move(rom, _loc(c), progress, threading.Event())
     assert sorted(p.name for p in a.iterdir()) == ["Pikmin 5.nsp", "zZzZz"]
     assert not (a / "zZzZz" / "Pikmin 4").exists()
-    assert (c / "Pikmin 4-1.2.0.nsp").exists() and (c / "zZzZz" / "Pikmin 4" / "dlc.nsp").exists()
+    assert (c / "Pikmin 4.update.nsp").exists() and (c / "zZzZz" / "Pikmin 4" / "dlc.nsp").exists()
 
     storage.delete_game(b / "Pikmin 4.nsp", progress)
     assert sorted(p.name for p in b.iterdir()) == ["zZzZz"] and not list((b / "zZzZz").iterdir())
@@ -130,9 +130,9 @@ def test_a_game_folder_takes_its_extras_folder(tmp_path):
 def test_scan_skips_extras_and_updates(tmp_path):
     switch = tmp_path / "20170303 Nintendo Switch"
     (switch / "zZzZz" / "Pikmin 4").mkdir(parents=True)
-    for name in ("Pikmin 4.nsp", "Pikmin 4-1.2.0.nsp", "Lone-1.0.nsp"):  # "Lone" isn't there: a game
+    for name in ("Pikmin 4.nsp", "Pikmin 4.update.nsp", "Lone.update.nsp"):  # "Lone" isn't there: a game
         (switch / name).write_bytes(b"x")
-    assert sorted(g[1] for g in scan.scan_root(switch)) == ["Lone-1.0", "Pikmin 4"]
+    assert sorted(g[1] for g in scan.scan_root(switch)) == ["Lone.update", "Pikmin 4"]
 
 
 def test_a_missing_platform_folder_can_be_made_in_the_home_and_hdd_folders(tmp_path):

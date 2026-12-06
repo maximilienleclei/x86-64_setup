@@ -581,7 +581,7 @@ def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
 
 def companions(game: Path) -> list[Path]:
     """What belongs with a game beside it in its platform folder, there now: its extras folder
-    (zZzZz/<game>, see scan.EXTRAS) and the update files of a one-file game ("Pikmin 4-1.2.0.nsp"
+    (zZzZz/<game>, see scan.EXTRAS) and the update files of a one-file game ("Pikmin 4.update.nsp"
     beside "Pikmin 4.nsp"). Copied, moved and deleted along with the game."""
     found = []
     if not game.is_dir():

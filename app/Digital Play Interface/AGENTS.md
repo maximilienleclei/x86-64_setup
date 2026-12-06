@@ -162,7 +162,7 @@ app/Digital Play Interface/
 ### Install detection
 - Kept up to date live (ui/interface/install_watch.py): adding/removing/renaming a game folder by hand, or plugging a drive in/out, shows up within about a second
 - A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
-- A game's companions sit beside it in its platform folder and are never games: its extras in `zZzZz/<game>/` (`scan.EXTRAS`) and, for a one-file game, its update files `<game>-<version>.<ext>` ("Pikmin 4-1.2.0.nsp"); copy, move and delete take them along (`storage.companions`)
+- A game's companions sit beside it in its platform folder and are never games: its extras in `zZzZz/<game>/` (`scan.EXTRAS`) and, for a one-file game, its update file `<game>.update.<ext>` ("Pikmin 4.update.nsp"); copy, move and delete take them along (`storage.companions`)
 - Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders, as does `~/consume#play#digital#content` (games on the machine's own disk, Windows included; the interface makes a missing platform folder there when a game is copied or moved to it)
 - Play is only enabled for installed games; Play on a Windows game without a usable launch config (none, or its exe gone) makes one in the background (ui/interface/auto_config.py): exe guessed by play/exe_guess.py, the newest Proton build in ~/app/Proton/version, prefix ~/app/Proton/prefix/<Game.title>; then plays it. Nothing found: Setup opens
 

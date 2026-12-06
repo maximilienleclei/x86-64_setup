@@ -54,9 +54,9 @@ def inside(path: Path, folder: Path) -> bool:
 
 # What the Digital Play Interface moves along with a game (its play/scan.py and play/storage.py
 # `companions`): its extras in zZzZz/<game> beside it, and the update files of a one-file game
-# ("Pikmin 4-1.2.0.nsp" beside "Pikmin 4.nsp").
+# ("Pikmin 4.update.nsp" beside "Pikmin 4.nsp").
 EXTRAS = "zZzZz"
-UPDATE = re.compile(r"^(.+)-\d+(?:\.\d+)+$")
+UPDATE = re.compile(r"^(.+)\.update$")
 
 
 def with_game(path: Path, game: Path, title: str) -> bool:
