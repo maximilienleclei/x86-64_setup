@@ -32,3 +32,12 @@ def record_move(src: Path, dest: Path, moves: Path = QBITTORRENT_MOVES) -> Path 
     except OSError as e:
         log.warning(f"No note for qBittorrent of the move {src} -> {dest}: {e}")
         return None
+
+
+def record_delete(path: Path, remaining: list[Path], moves: Path = QBITTORRENT_MOVES) -> Path | None:
+    """A copy of a game was deleted: a torrent that had it takes the copy that is left
+    (the first, if several are). A note like a move's, from the deleted copy to that one;
+    nothing to note when no copy is left."""
+    if not remaining:
+        return None
+    return record_move(path, remaining[0], moves)

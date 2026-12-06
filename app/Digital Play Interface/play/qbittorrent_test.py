@@ -17,3 +17,10 @@ def test_record_move_never_fails_the_move(tmp_path):
     blocked = tmp_path / "file"
     blocked.write_text("")
     assert qbittorrent.record_move(Path("/a"), Path("/b"), blocked / "moves") is None
+
+
+def test_record_delete_points_at_the_copy_left(tmp_path):
+    moves = tmp_path / "moves"
+    note = qbittorrent.record_delete(Path("/a/Game"), [Path("/b/Game")], moves)
+    assert json.loads(note.read_text()) == {"src": "/a/Game", "dest": "/b/Game"}
+    assert qbittorrent.record_delete(Path("/b/Game"), [], moves) is None  # The last copy: nothing to follow
