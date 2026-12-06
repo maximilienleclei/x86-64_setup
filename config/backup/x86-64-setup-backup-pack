@@ -13,7 +13,9 @@
 #
 # It stops, and the upload warns, when the tree has fewer than half the files
 # of the last backup: a mass deletion (as on 2026-12-01) is not backed up over
-# the good copies. Nothing is deleted in Proton Drive while that lasts.
+# the good copies. Nothing is deleted in Proton Drive while that lasts. A
+# change of the exclude list changes what is counted: the first backup after
+# one is not compared.
 set -euo pipefail
 
 state=/var/lib/x86-64-setup-backup     # Persisted; left out of the archives
@@ -48,11 +50,14 @@ if [[ -f "$state/pending" ]]; then
     if grep -qxF "$pending_name" "$state/uploaded"; then
         mv "$state/pending.snar" "$state/base.snar"
         mv "$state/pending.count" "$state/count"
+        if [[ -f "$state/pending.exclude" ]]; then
+            mv "$state/pending.exclude" "$state/exclude"
+        fi
         if [[ "$pending_kind" == full ]]; then
             date +%s > "$state/last-full"
         fi
     fi
-    rm -f "$state/pending" "$state/pending.snar" "$state/pending.count"
+    rm -f "$state/pending" "$state/pending.snar" "$state/pending.count" "$state/pending.exclude"
 fi
 
 # A consistent tree to read: a read-only snapshot of @persist, deleted after
@@ -75,13 +80,16 @@ fi
 btrfs subvolume snapshot -r "$top/@persist" "$tree" > /dev/null
 
 patterns="$(grep -v '^[[:space:]]*#' "$exclude" | grep .)"
+# What the count leaves out: the count of the last backup compares only with the same list
+patterns_sum="$(printf '%s\n' "$patterns" | sha256sum | cut -d' ' -f1)"
 prune=()
 while IFS= read -r pattern; do
     prune+=(-path "$pattern" -o)
 done <<< "$patterns"
 unset 'prune[${#prune[@]}-1]'
 count="$(cd "$tree" && find . \( "${prune[@]}" \) -prune -o -type f -print | wc -l)"
-if [[ -f "$state/count" ]] && (( count * 2 < $(cat "$state/count") )); then
+if [[ -f "$state/count" && "$(cat "$state/exclude" 2> /dev/null)" == "$patterns_sum" ]] \
+    && (( count * 2 < $(cat "$state/count") )); then
     echo "Backup stopped: $count files in /persist, $(cat "$state/count") at the last backup." \
         "Nothing was sent or deleted. If that is expected: sudo rm $state/count" \
         | tee "$state/alert" >&2
@@ -116,4 +124,5 @@ mv "$partial" "$outgoing/$name"
 partial=""
 echo "$name $kind" > "$state/pending"
 echo "$count" > "$state/pending.count"
+echo "$patterns_sum" > "$state/pending.exclude"
 echo "Packed $name ($count files, $(du -h "$outgoing/$name" | cut -f1))"

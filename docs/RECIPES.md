@@ -680,7 +680,7 @@ Every night each machine sends what `/persist` holds that cannot be downloaded
 again to Proton Drive, in `x86-64_setup backups/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
 kept. What is left out is listed in `config/backup/exclude` (`~/cloud`,
-models, caches, games, ...).
+`~/Downloads`, models, caches, games, ...).
 
 - Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only
   schedule; files in `/var/tmp/x86-64-setup-backup/`), then starts the upload in
@@ -691,7 +691,12 @@ models, caches, games, ...).
   downloaded, and a deletion here never reaches it. Only the upload writes it.
 - When `/persist` suddenly has less than half the files of the last backup,
   nothing is packed or deleted and a notification says so. If that is
-  expected, `sudo rm /var/lib/x86-64-setup-backup/count`.
+  expected, `sudo rm /var/lib/x86-64-setup-backup/count`. The first backup
+  after a change of `config/backup/exclude` is not compared.
+- After deleting a machine's backups in Proton Drive, start its chain again:
+  `sudo rm /var/lib/x86-64-setup-backup/last-full` makes the next archive a
+  full one. Without that, the next ones are daily archives with no full one
+  to build on.
 
 To restore (after a new disk and a fresh install, say), as the user, signed
 in to Proton Drive:

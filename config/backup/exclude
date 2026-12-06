@@ -3,6 +3,7 @@
 # One pattern a line, relative to /persist and starting with "./" (or "*" for
 # any path); "*" also matches "/". Used by find -path and tar --anchored --exclude.
 ./home/max/cloud
+./home/max/Downloads
 ./home/max/mnt
 ./home/max/.cache
 ./home/max/.local/share/containers
