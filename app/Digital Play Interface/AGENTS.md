@@ -38,6 +38,7 @@ Run everything from this folder with the venv's Python: `/home/max/app/Digital P
 - **A new button on the detail page:** `ui/widget/detail.py`: create it with `_make_button()` in `_setup_layout` and add it to a row; add it to `_all_buttons()` and to its row in `_rows()` so the controller reaches it; give it a signal, connected in `ui/window.py` `_connect_signals`. Add a case to `ui/widget/detail_nav_test.py`.
 - **A new table on the detail page:** subclass `InfoTable` (`ui/widget/info_table.py`; `rank_table.py` is the shortest example): fill the rows, then call `rows_changed()`.
 - **A new ranking source:** scraper + output in `library/fetch/source/`, listed in `SCRAPERS` in `library/fetch/run.py`; its name and colour in `SOURCES` in `ui/theme.py` (the sidebar's dots and filter and the rank table follow from that); run `library/merge/run.py`.
+- **A move and qBittorrent:** after a move, `play/qbittorrent.py` `follow_move()` points each torrent whose files were in the moved folder at the new place (`setLocation`, then a recheck), so it keeps seeding; nothing happens when qBittorrent isn't running.
 - **A new drive:** `play/scan.py`: `ROOTS` and `STORAGES`; its colour in `ui/theme.py` `STORAGE_COLORS`.
 - **A new emulated system:** `play/emulator.py` (`RETROARCH_CORES` or `STANDALONE`) and `play/scan.py` `SYSTEM_PLATFORMS` (games.tsv System -> platform folder names).
 - **A new sidebar filter:** `ui/widget/sidebar.py`: `_FIXED_FILTERS`, `_filter_games()` (which games) and `_rebuild_list()` (their order).

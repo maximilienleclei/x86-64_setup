@@ -5,9 +5,14 @@ Modules import what they need from here. Files inside the repo are located by
 the module that owns them (e.g. play/config.py: play/launch.json).
 """
 
+import os
 from pathlib import Path
 
 HOME = Path.home()
+
+# qBittorrent's web interface (x86-64_setup's sandbox, desktop): its password exists while it runs
+QBITTORRENT_WEBUI = "http://127.0.0.1:8085"
+QBITTORRENT_PASSWORD = Path(f"/run/user/{os.getuid()}/x86-64-setup-qbittorrent")
 
 CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Proton Drive's folder, synced both ways (save/proton_drive.py)
 

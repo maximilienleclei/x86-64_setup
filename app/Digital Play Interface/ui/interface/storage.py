@@ -14,7 +14,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import proton_sync, storage
+from play import proton_sync, qbittorrent, storage
 from play.config import get_install_locations
 
 log = logging.getLogger("ui.interface.storage")
@@ -92,7 +92,8 @@ class StorageService(QObject):
         def run(p, c):
             dest = storage.move(src, loc, p, c)
             storage.relocate_configs(src, dest)  # Launch config follows the game
-            return dest
+            p(None, "Telling qBittorrent...")
+            return qbittorrent.follow_move(src, dest)  # Its torrent keeps seeding from there
         return self._start(game, f"Moving to {loc.name}", run, done=f"Moved to {loc.name}")
 
     def delete(self, game: Game, path: Path) -> bool:
@@ -130,8 +131,8 @@ class StorageService(QObject):
 
         def target():
             try:
-                run(on_progress, cancel)
-                ok, message = True, done
+                note = run(on_progress, cancel)
+                ok, message = True, done + (f" ({note})" if isinstance(note, str) else "")
             except storage.Cancelled:
                 ok, message = False, "Cancelled"
             except storage.JobError as e:
