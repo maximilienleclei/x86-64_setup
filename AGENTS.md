@@ -12,6 +12,7 @@ Once you understand what the user is working on, name the Konsole tab you run in
 after it, in a few words, and rename it again when the topic changes:
 `qdbus6 "$KONSOLE_DBUS_SERVICE" "$KONSOLE_DBUS_SESSION" setTabTitleFormat 0 "<summary>"`
 (skip it when `$KONSOLE_DBUS_SESSION` is unset: you are not in Konsole).
+A name the tab already has comes from an earlier session in it: replace it.
 
 # Working in this repository
 
