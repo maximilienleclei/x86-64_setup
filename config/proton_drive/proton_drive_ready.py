@@ -73,6 +73,7 @@ MOVED = {
     "consume/Nicotine+": "consume/app/Nicotine+",
     "consume/play/digital/Ludusavi": "consume/play/digital/app/Ludusavi",
     "consume/play/digital/RetroArch": "consume/play/digital/app/RetroArch",
+    "consume/watch/One Pace Metadata": "consume/watch/metadata/One Pace",
 }
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up

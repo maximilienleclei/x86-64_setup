@@ -20,7 +20,7 @@ proton_drive_include = [
     "produce/neo_together",
     "produce/media_ranking",
     "consume/app/Jellyfin",
-    "consume/watch/One Pace Metadata",
+    "consume/watch/metadata",
     "consume/app/qBittorrent/desktop",
     "consume/app/Nicotine+/desktop",
 ]
