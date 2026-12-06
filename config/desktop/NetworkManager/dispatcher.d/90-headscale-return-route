@@ -30,7 +30,7 @@ if [[ -z "${wan:-}" ]]; then
 fi
 
 ip -4 route replace default via "$gateway" dev "$wan" table "$table"
-if ! ip -4 rule show priority "$priority" | grep -q "fwmark $mark"; then
+if ! grep -q "fwmark $mark" <<<"$(ip -4 rule show priority "$priority")"; then
     ip -4 rule add priority "$priority" fwmark "$mark" table "$table"
 fi
 

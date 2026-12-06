@@ -29,7 +29,7 @@ mkdir -p "$dir"
 # once, not when due.
 key=$dir/certificates/$domain.key
 renew=()
-if [[ -f $key ]] && ! openssl pkey -in "$key" -text_pub -noout | grep -q 'NIST CURVE: P-384'; then
+if [[ -f $key ]] && ! grep -q 'NIST CURVE: P-384' <<<"$(openssl pkey -in "$key" -text_pub -noout)"; then
     renew=(--renew-force)
 fi
 lego run --accept-tos --dns porkbun --domains "$domain" --domains "$also" --path "$dir" \

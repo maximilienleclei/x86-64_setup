@@ -32,8 +32,8 @@ apply_family() {
     )
 
     if [[ -n "$proton_table" ]] &&
-        ! ip "$family" route show table "$proton_table" default |
-            grep -Eq '^default dev proton0([[:space:]]|$)'; then
+        ! grep -Eq '^default dev proton0([[:space:]]|$)' \
+            <<<"$(ip "$family" route show table "$proton_table" default)"; then
         proton_table=""
     fi
 
