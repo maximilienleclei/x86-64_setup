@@ -18,7 +18,7 @@ class CredentialTests(unittest.TestCase):
     def test_small_local_compaction_budgets_fit_without_changing_other_models(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
-            paths=(root/'config/settings.json',root/'home/.pi-agent/settings.json')
+            paths=(root/'config/settings.json',root/'home/.pi-agent/settings.json',root/'home/.pi-agent-sandbox/settings.json')
             for path in paths:
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text(json.dumps({'theme':'dark','compaction':{'enabled':False,
@@ -203,6 +203,16 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status,200,await response.text())
             self.assertEqual((await response.json())['text'],'NETWORK_OK')
             approve.assert_not_awaited()
+
+    async def test_a_host_session_never_runs_a_local_model(self):
+        # A session on the host runs its tools with full access: local models stay in the sandbox.
+        token=providers.create_session(self.root,'free')
+        headers={'Authorization':'Bearer '+token}
+        response=await self.client.post('/v1/chat/completions',json={'model':'3.8_27b-iq3xxs-128k','messages':[]},headers=headers)
+        self.assertEqual(response.status,403)
+        self.assertIn('pi --model',await response.text())
+        self.assertEqual((await self.client.post('/llm/start',json={'preset':'3.8_27b-iq3xxs-128k'},headers=headers)).status,403)
+        self.assertEqual(self.calls,[]);self.assertEqual(self.started(),[])
 
     async def test_explicit_cold_control_and_stream_usage(self):
         response=await self.client.post('/v1/chat/completions',json={'model':'3.8_27b-iq3xxs-128k','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})

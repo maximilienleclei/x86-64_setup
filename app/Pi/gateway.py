@@ -8,11 +8,14 @@ from provider_config import approvals_socket,mirror_socket,read_key,session_info
 R=Path(os.environ.get('PI_HOME','/home/max/app/Pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
 LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}
 
-def authorise(req,cloud=False):
+def authorise(req,cloud=False,local=False):
  token=req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
  try:provider=session_provider(R,token)
  except ValueError as error:
   raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
+ if local and provider=='free':
+  # A host session runs its tools with the user's full access: a local model never drives one.
+  raise web.HTTPForbidden(text='This Pi session runs on the host, where local models are not allowed: start a sandboxed one with pi --model <preset>.')
  if cloud and provider not in ('anthropic','free') and token not in cloud_approved:
   # A local session may switch to Claude from /model, but only after the user approves on the host.
   if req.method!='POST':raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Approve cloud use for this Pi session first.'}}),content_type='application/json')
@@ -184,7 +187,7 @@ async def switch(preset,progress=None):
  finally:listeners.discard(progress)
 async def llm_start(req):
  """Load a preset when the user picks it in /model. Progress streams back as plain text."""
- authorise(req)
+ authorise(req,local=True)
  d=await req.json()
  if d.get('preset') not in await presets():raise web.HTTPBadRequest(text='Choose a local preset from /model')
  out=web.StreamResponse(headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-cache'});await out.prepare(req)
@@ -193,7 +196,7 @@ async def llm_start(req):
  except SwitchFailed as error:await write('FAILED: '+str(error))
  await out.write_eof();return out
 async def model(req):
- authorise(req)
+ authorise(req,local=True)
  path=req.path
  if path=='/v1/models' and req.method=='GET':
   return web.json_response({'object':'list','data':[{'id':x,'object':'model'} for x in sorted(await presets())]})

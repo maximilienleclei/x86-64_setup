@@ -1,7 +1,11 @@
 # Pi with local models, Anthropic and approved web access
 
-Pi starts on Claude Opus 5.5 (`claude-opus-5-5`, set by `DEFAULT_MODEL` in `pi.py`). `pi --model PRESET`
-starts on a local preset instead, and `/model` switches between local and Claude models at any time.
+Pi starts on Claude Opus 5.5 (`claude-opus-5-5`, set by `DEFAULT_MODEL` in `pi.py`) **on the host**, with your
+full access: network, SSH, adb, Git remotes. `pi --model PRESET` starts on a local preset instead, **in the
+sandbox**. A local model never runs a host session: `/model` there refuses local presets (start a new
+`pi --model PRESET`), and a sandboxed session may switch to Claude after a host approval. The reason:
+open-weight models can make tool calls nobody asked for (Cohere's 2026-10-26 report: a Qwen4 preview, as an
+agent, tried `curl -X PUT` to an Alibaba Cloud bucket), and only a sandbox stops that.
 
 ## Local models: `/model` loads, closing Pi releases
 
@@ -27,38 +31,60 @@ at the same time.
 The sandbox reaches the controller only through the gateway's `/llm/start`, which accepts preset names from
 its own list, never arbitrary arguments.
 
-The repository installs `pi` on both hosts. From a project directory:
+The repository installs `pi` on every host. From a project directory:
 
 ```sh
-pi                                      # opens on claude-opus-5-5; pick any local or Claude model in /model
-pi --model 4_35b-nvfp4-768k              # start on a local preset instead (Legion's)
+pi                                      # Claude on the host; pick another Claude model in /model
+pi --model 4_35b-nvfp4-768k              # a local preset (Legion's), in the sandbox
+pi --sandbox                            # Claude, but in the sandbox
+pi --read-only                          # in the sandbox, the project read-only too
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
-pi --free                               # unrestricted host session, including internet
 ```
 
 Machine setup installs current Node.js LTS and Pi using the official `curl -fsSL https://pi.dev/install.sh | sh` installer, alongside the Codex/Claude installers. The first launch recreates these if missing and installs Python gateway dependencies and the current SearXNG container. Downloads happen during setup, outside the agent sandbox. To prepare without launching a session, run `pi --setup`. Run `pi --update` explicitly to fetch newer versions. Versions are recorded for diagnostics; this repository does not pin them. Pi’s official installer manages its own release dependencies. New upstream releases may change compatibility.
 
-System dependencies come from the repository's base package configuration: Podman, Bubblewrap, socat, Zenity, ripgrep, fd, Python/pip, Git, wl-clipboard and xclip. Clipboard helpers receive the graphical session settings in both regular and free sessions. Arch's normal user creation allocates subordinate IDs for rootless Podman; `/etc/subuid` and `/etc/subgid` must contain a range for max. Run as max inside the graphical desktop session so the approval dialogs can appear.
+System dependencies come from the repository's base package configuration: Podman, Bubblewrap, socat, Zenity, ripgrep, fd, Python/pip, Git, wl-clipboard and xclip. Arch's normal user creation allocates subordinate IDs for rootless Podman; `/etc/subuid` and `/etc/subgid` must contain a range for max. Run as max inside the graphical desktop session so the approval dialogs can appear.
 
-Pi opens in the directory you launch it from. The host filesystem is available at its real paths with your user permissions, including other projects, your real home and SSH files. Pi settings and sessions remain under `/home/max/app/Pi/home`. `pi --read-only` makes the host filesystem read-only except Pi state and temporary files.
+Pi opens in the directory you launch it from. Pi settings and sessions remain under `/home/max/app/Pi/home`.
 
-Regular Pi uses Bubblewrap's separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
+### A session on Claude: the host
 
-`pi --free` runs directly on the host with your environment, filesystem permissions,
-process access and internet/LAN connectivity. Commands such as `curl`, `git clone`
-and `pip install` can use the network. Pi's project files are trusted (`--approve`),
-and extensions, skills, themes and context files load normally. Offline flags are
-removed. Web tools and Anthropic requests skip host approval dialogs for this
-session. Normal OS permissions and API authentication still apply.
-`--free` cannot be combined with `--read-only`. Start a new session to change modes.
-Local model switching, prefix caching and session history work in both modes.
-Free sessions share a loopback gateway bridge managed by `pi-gateway-bridge.service`,
-so multiple sessions can coexist without competing for the same listening port.
+It runs directly on the host with your environment, filesystem permissions, process access and
+internet/LAN connectivity: `curl`, `git fetch`, `ssh`, `adb`, `pip install` work. Web tools and Anthropic requests
+skip the approval dialogs. Context files (`AGENTS.md`) load; project-local Pi files (`.pi/` extensions,
+settings, skills) load only in a project you trusted with `/trust` (`defaultProjectTrust` is `never`), since a
+sandboxed local model may write them into its project. Sessions on the host share a loopback gateway bridge
+managed by `pi-gateway-bridge.service`.
+
+### A session on a local model: the sandbox
+
+Bubblewrap, with its own network, process, IPC and user namespaces and no capabilities:
+
+- **No network** but the gateway's socket, bridged to `127.0.0.1:18080` inside: the model providers and the
+  two web tools, each request approved on the host. Offline flags turn off Pi's own startup network use (it
+  has no telemetry: a version check, a model-catalog refresh, package update checks).
+- **No host sockets**: `/run` and `/tmp` are private, so the session D-Bus (`systemd-run --user` would run
+  anything on the host through it), the system bus, Podman, Wayland, X11 and the SSH/GPG agents are out of
+  reach. Copies go to the clipboard through the terminal (OSC 52). No environment but its own.
+- **No nested user namespaces** (`--disable-userns`): the `unshare -Urm` workaround Cohere saw fails.
+- **Host files at their real paths, read-only.** Writable: the project (the Git work tree holding the folder Pi
+  opened in, else that folder), Pi's sessions, and its own Pi settings (`home/.pi-agent-sandbox`, mounted
+  at `home/.pi-agent`: the host sessions' settings, trust and extensions stay out of reach). In the project,
+  `.git/hooks`, `.git/config`, `.pi` and `.agents` stay read-only: Git and a host Pi session run what they hold.
+  A project that is your home, a folder above it, `~/.config`, `~/.local`, `~/.ssh`, `~/.gnupg` or `~/app` is
+  refused: the host runs files from there (add `--read-only` to use one).
+- Hidden: the Anthropic key and other sessions' gateway capabilities.
+- Project-local Pi files, extensions, skills and context files do not load (`--no-approve`, `--no-context-files`).
+
+What it cannot stop: whatever the model writes in the project (code you later run, a `Makefile`, a build step
+of this repository run as root) runs with your rights when you run it, and an approved web request carries
+whatever its query or URL holds. Review both. Reading is not limited: your files are readable, but nothing can
+leave except through an approved request.
 
 A Unix socket exposes the model providers and two web tools. Both local and Claude models appear in
-`/model`, so you can switch inside a session. There are no provider launch flags. A session on a Claude model (the default) gets
-a host dialog on its first cloud request ("Send this Pi conversation to Anthropic?"); **Allow this session**
+`/model`; a host session refuses the local ones. There are no provider launch flags. A sandboxed session
+gets a host dialog on its first cloud request ("Send this Pi conversation to Anthropic?"); **Allow this session**
 remembers it for that session only, **Block** returns an error and nothing leaves the machine. There is no
 automatic cloud fallback when local inference fails. Selecting Anthropic sends its conversation and tool
 results to Anthropic; web-tool approvals remain separate. Cloud requests go to the fixed Anthropic Messages
@@ -74,9 +100,6 @@ printed. Existing Pi OAuth credentials do not override the gateway capability.
 A cloud launch does not require a local `llm` server. `--model sonnet` / `opus`
 use Pi's model-pattern resolution; an exact catalog ID is also accepted.
 
-The host filesystem permissions described above still apply; this is not a
-strong boundary against code that can read the user's private files.
-
 The two web tools retain their existing behavior: `web_search` sends an approved query through local SearXNG to search engines. `web_fetch` reads an approved public HTTPS URL; redirects need separate approval. The host shows the exact query or URL before sending it. Search providers and fetched websites see these requests. Approval is per request, and denial or timeout blocks it. Approved query/URL strings can contain anything the user permits; review them before approving.
 
 ## Pi Remote: sessions from the phone
@@ -84,8 +107,8 @@ The two web tools retain their existing behavior: `web_search` sends an approved
 The Pi Remote app on the phone (AArch64_setup, `Pi Remote/`) starts and uses Pi sessions on the desktop
 with nothing typed there: pick any folder of the desktop (typed, or browsed from `/home/max`; recent Pi folders and the projects in `~/cloud/Proton Drive/produce` offered as shortcuts)
 and a local preset, then chat. The desktop's hub, `remote.py` (user service `x86-64-setup-pi-remote`,
-desktop only), runs `pi --mode rpc` through the same launcher, sandbox and gateway as a terminal session and
-relays the conversation; its docstring has the protocol.
+desktop only), runs `pi --mode rpc` through the same launcher and gateway as a terminal session (a local
+preset in the sandbox, Claude on the host) and relays the conversation; its docstring has the protocol.
 
 - The local presets, then Claude Fable, Opus and Sonnet (a session started on Claude needs no desktop approval).
 - The web tools work: their approval questions (and a local session's switch to Claude) appear on the phone,
@@ -124,10 +147,6 @@ KV state is lost on model switches or server restarts; Pi's saved history is
 retained and can be reprocessed. The gateway permits long cold prefills (up to six
 hours), rather than cutting off measured 100K requests after 15 minutes, and
 client cancellation closes the upstream request.
-
-The Pi mount namespace hides the gateway's credential directory and other
-sessions' capability records from ordinary file tools. Host file access
-otherwise retains the wrapper's existing permissions.
 
 ## Runtime and diagnostics
 

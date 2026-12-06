@@ -19,7 +19,7 @@ def local_compaction(context):
 def configure_local_compaction(root,contexts):
     """Write compaction budgets for each local preset; contexts maps model ID to window."""
     root=Path(root)
-    for path in (root/'config/settings.json',root/'home/.pi-agent/settings.json'):
+    for path in (root/'config/settings.json',root/'home/.pi-agent/settings.json',root/'home/.pi-agent-sandbox/settings.json'):
         if not path.exists():continue
         data=json.loads(path.read_text())
         overrides=data.setdefault('compaction',{}).setdefault('modelOverrides',{})

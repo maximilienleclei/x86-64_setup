@@ -12,30 +12,47 @@ spec.loader.exec_module(pi)
 
 
 class BootstrapTests(unittest.TestCase):
-    def test_free_flag_launches_without_sandbox_and_rejects_readonly(self):
+    def test_sandbox_flags_and_the_retired_free_flag(self):
         import sys
-        with patch.object(sys,'argv',['pi','--free']),patch.object(pi,'launch') as launch:
+        with patch.object(sys,'argv',['pi','--sandbox']),patch.object(pi,'launch') as launch:
             pi.main()
-        self.assertTrue(launch.call_args.kwargs['free'])
-        with patch.object(sys,'argv',['pi','--free','--read-only']),patch.object(pi,'launch') as launch:
+        self.assertTrue(launch.call_args.kwargs['sandbox'])
+        with patch.object(sys,'argv',['pi']),patch.object(pi,'launch') as launch:
+            pi.main()
+        self.assertFalse(launch.call_args.kwargs['sandbox'])
+        with patch.object(sys,'argv',['pi','--free']),patch.object(pi,'launch') as launch:
             with self.assertRaises(SystemExit) as raised:pi.main()
         self.assertEqual(raised.exception.code,2);launch.assert_not_called()
         command=pi.free_command(Path('/home/max'),[],'a-preset','fixture')
         self.assertNotIn('bwrap',command);self.assertIn('PI_FREE=1',command)
 
-    def test_free_launch_uses_a_free_capability_and_shared_bridge(self):
+    def launch_modes(self,root,local=()):
+        """The command and capability each kind of launch gets."""
         import shutil
+        (root/'config').mkdir();(root/'run').mkdir()
+        shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
+        presets=[{'name':name,'model':name,'context':65536,'mtp':3} for name in local]
+        commands=[]
+        with patch.object(pi,'runtime_ready',return_value=True),patch.object(pi,'local_presets',return_value=presets),patch.object(pi,'llm_output',return_value=''),patch.object(pi,'run') as run,patch.object(pi,'ensure_container'), patch.object(pi,'run_session') as execute:
+            def launch(**options):
+                pi.launch(SOURCE,[],**options);commands.append(execute.call_args.args[0])
+                return commands[-1]
+            yield launch,run
+
+    def test_claude_runs_on_the_host_and_a_local_model_in_the_sandbox(self):
         with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)),patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
-            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
-            shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
-            with patch.object(pi,'runtime_ready',return_value=True),patch.object(pi,'local_presets',return_value=[]),patch.object(pi,'llm_output',return_value=''),patch.object(pi,'run') as run,patch.object(pi,'ensure_container'), patch.object(pi,'run_session') as execute:
-                pi.launch(SOURCE,[],free=True)
-            command=execute.call_args.args[0]
-            token=next(arg.split('=',1)[1] for arg in command if arg.startswith('PI_GATEWAY_TOKEN='))
-            self.assertEqual(pi.provider_config().session_provider(root,token),'free')
-            self.assertIn('PI_FREE=1',command);self.assertNotIn('bwrap',command)
-            self.assertIn(unittest.mock.call(['systemctl','--user','start',pi.UNIT+'-bridge.service']),run.call_args_list)
-            self.assertTrue((root/'units'/(pi.UNIT+'-bridge.service')).exists())
+            root=Path(directory)
+            for launch,run in self.launch_modes(root,local=['a-preset']):
+                host=launch()
+                token=next(arg.split('=',1)[1] for arg in host if arg.startswith('PI_GATEWAY_TOKEN='))
+                self.assertEqual(pi.provider_config().session_provider(root,token),'free')
+                self.assertIn('PI_FREE=1',host);self.assertNotIn('bwrap',host)
+                self.assertIn(unittest.mock.call(['systemctl','--user','start',pi.UNIT+'-bridge.service']),run.call_args_list)
+                self.assertTrue((root/'units'/(pi.UNIT+'-bridge.service')).exists())
+                for sandboxed in (launch(model='a-preset'),launch(sandbox=True),launch(readonly=True)):
+                    self.assertEqual(sandboxed[0],'bwrap')
+                    token=sandboxed[sandboxed.index('PI_GATEWAY_TOKEN')+1]
+                    self.assertEqual(pi.provider_config().session_provider(root,token),'local')
 
     def test_free_runtime_preserves_host_network_files_and_environment(self):
         import os,shutil,subprocess
@@ -52,8 +69,9 @@ class BootstrapTests(unittest.TestCase):
             binary.write_text('#!/usr/bin/python3\nimport sys; print("\\n".join(sys.argv[1:]))\n');binary.chmod(0o755)
             result=subprocess.run(pi.free_command(root,[],'fixture','fixture'),capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
-            self.assertIn('--approve',result.stdout)
-            for flag in ('--offline','--no-extensions','--no-skills','--no-context-files','--no-approve'):
+            # Project-local Pi files load only in projects trusted with /trust: a sandboxed
+            # local model can write them into its project.
+            for flag in ('--offline','--no-extensions','--no-skills','--no-context-files','--no-approve','--approve'):
                 self.assertNotIn(flag,result.stdout)
 
     def test_native_mode_and_prompt_arguments_are_not_consumed_by_wrapper(self):
@@ -94,50 +112,84 @@ class BootstrapTests(unittest.TestCase):
             self.assertIn('/usr/local/lib/x86-64-setup-pi/'+name,writes)
         self.assertEqual(writes['/usr/local/bin/pi'][1],0o755)
 
-    def test_host_filesystem_is_available_at_real_paths(self):
-        with patch.object(pi,'ROOT',Path('/tmp/pi-test')):
-            cmd=pi.sandbox_command(Path('/home/max/project'),[])
-        self.assertIn('--unshare-all',cmd)
-        self.assertEqual(cmd[cmd.index('--chdir')+1],'/home/max/project')
+    def test_host_files_keep_their_real_paths_read_only_except_the_project(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)/'Pi'):
+            project=Path(directory)/'project';(project/'.git/hooks').mkdir(parents=True);(project/'.git/config').touch()
+            (project/'.pi').mkdir();(project/'src').mkdir()
+            cmd=pi.sandbox_command(project/'src',[])
+        self.assertIn('--unshare-all',cmd);self.assertIn('--disable-userns',cmd)
+        self.assertEqual(cmd[cmd.index('--chdir')+1],str(project/'src'))
         self.assertNotIn('--share-net',cmd)
-        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/','/'])
+        self.assertEqual(cmd[cmd.index('--ro-bind')+1:cmd.index('--ro-bind')+3],['/','/'])
+        binds=[cmd[i+1] for i,arg in enumerate(cmd) if arg=='--bind']
+        self.assertIn(str(project),binds)  # the whole Git work tree, not only the folder Pi opened in
+        read_only=[cmd[i+1] for i,arg in enumerate(cmd) if arg=='--ro-bind']
+        for path in ('.git/hooks','.git/config','.pi'):self.assertIn(str(project/path),read_only)
+        tmpfs=[cmd[i+1] for i,arg in enumerate(cmd) if arg=='--tmpfs']
+        self.assertIn('/run',tmpfs);self.assertIn('/tmp',tmpfs)
         self.assertIn('PI_RUNTIME_DIR',cmd)
-        self.assertNotIn('/workspace',cmd)
 
-    def test_sandbox_passes_clipboard_session_settings_without_other_environment(self):
+    def test_a_sandbox_never_writes_where_the_host_runs_files(self):
+        with patch.object(pi,'ROOT',Path('/home/max/app/Pi')):
+            for folder in ('/','/home','/home/max','/home/max/.config','/home/max/.config/systemd/user','/home/max/app',
+                           '/home/max/app/Claude Code','/home/max/app/Pi/home','/home/max/.ssh','/home/max/.local/bin'):
+                self.assertTrue(pi.writes_host_startup(Path(folder)),folder)
+            for folder in ('/home/max/cloud/Proton Drive/produce/x86-64_setup','/tmp/project','/home/max/code'):
+                self.assertFalse(pi.writes_host_startup(Path(folder)),folder)
+
+    def test_sandbox_gets_no_display_or_session_bus_and_copies_through_the_terminal(self):
         import os
         session={'WAYLAND_DISPLAY':'wayland-1','DISPLAY':':1','XDG_RUNTIME_DIR':'/run/user/1000',
                  'XAUTHORITY':'/run/user/1000/xauth','DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus',
-                 'PI_CLIPBOARD_OSC52':'1','SSH_CONNECTION':'fixture','PRIVATE_TEST_VALUE':'not-forwarded'}
-        with patch.dict(os.environ,session,clear=True):
-            cmd=pi.sandbox_command(Path('/home/max'),[])
+                 'SSH_CONNECTION':'fixture','PRIVATE_TEST_VALUE':'not-forwarded'}
+        with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)),patch.dict(os.environ,session,clear=True):
+            cmd=pi.sandbox_command(Path(directory),[])
         variables={cmd[i+1]:cmd[i+2] for i,arg in enumerate(cmd) if arg=='--setenv'}
-        for key,value in session.items():
-            if key!='PRIVATE_TEST_VALUE':self.assertEqual(variables[key],value)
-        self.assertNotIn('PRIVATE_TEST_VALUE',variables)
-        self.assertIn('--unshare-all',cmd);self.assertNotIn('--share-net',cmd)
+        for key in ('WAYLAND_DISPLAY','DISPLAY','XDG_RUNTIME_DIR','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS','PRIVATE_TEST_VALUE'):
+            self.assertNotIn(key,variables)
+        self.assertEqual(variables['SSH_CONNECTION'],'fixture')
+        self.assertEqual(variables['PI_CLIPBOARD_OSC52'],'1')
 
     def test_sandbox_hides_gateway_keys_and_other_session_capabilities(self):
         import shutil,subprocess
         if not shutil.which('bwrap'):
             self.skipTest('bubblewrap is required for the mount check')
-        with tempfile.TemporaryDirectory() as folder, patch.object(pi,'ROOT',Path(folder)):
-            root=Path(folder)
-            (root/'secrets').mkdir();(root/'run/provider-sessions').mkdir(parents=True)
+        # Not under /tmp: the sandbox has its own.
+        with tempfile.TemporaryDirectory(dir='/var/tmp') as folder, patch.object(pi,'ROOT',Path(folder)/'Pi'):
+            root=Path(folder)/'Pi';project=Path(folder)/'project'
+            (root/'secrets').mkdir(parents=True);(root/'run/provider-sessions').mkdir(parents=True)
+            (project/'.git/hooks').mkdir(parents=True);(project/'.git/config').write_text('')
             (root/'secrets/anthropic-api-key').write_text('fixture-key-private')
             (root/'run/provider-sessions/other.json').write_text('fixture-capability')
+            (root/'home/.pi-agent').mkdir(parents=True);(root/'home/.pi-agent/settings.json').write_text('host')
             (root/'visible.txt').write_text('VISIBLE_OK')
-            (root/'inside.sh').write_text('set -eu\ntest ! -e '+str(root/'secrets/anthropic-api-key')+'\ntest ! -e '+str(root/'run/provider-sessions/other.json')+'\ncat '+str(root/'visible.txt')+'\n')
-            result=subprocess.run(pi.sandbox_command(root,[],token='fixture'),capture_output=True,text=True,timeout=10)
+            checks=['set -u',
+                'test ! -e '+str(root/'secrets/anthropic-api-key'),
+                'test ! -e '+str(root/'run/provider-sessions/other.json'),
+                'test -z "$(ls -A /run)$(ls -A /tmp)"',                             # no host sockets
+                '! unshare -Ur true 2>/dev/null',                              # no nested namespaces
+                'test ! -e '+str(root/'home/.pi-agent/settings.json'),         # its own Pi settings
+                'echo sandbox > '+str(root/'home/.pi-agent/settings.json'),
+                '! touch '+str(root/'visible.txt')+' 2>/dev/null',             # host files are read-only
+                '! touch '+str(project/'.git/hooks/pre-commit')+' 2>/dev/null',
+                '! touch '+str(project/'.git/config')+' 2>/dev/null',
+                'touch '+str(project/'written'),
+                'cat '+str(root/'visible.txt')]
+            (root/'inside.sh').write_text(' && '.join(checks)+'\n')
+            result=subprocess.run(pi.sandbox_command(project,[],token='fixture'),capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(result.stdout,'VISIBLE_OK')
             self.assertEqual((root/'secrets/anthropic-api-key').read_text(),'fixture-key-private')
+            self.assertEqual((root/'home/.pi-agent/settings.json').read_text(),'host')
+            self.assertEqual((root/'home/.pi-agent-sandbox/settings.json').read_text(),'sandbox\n')
+            self.assertTrue((project/'written').exists())
 
-    def test_readonly_covers_host_files_but_preserves_pi_state(self):
-        with patch.object(pi,'ROOT',Path('/home/max/app/Pi')):
-            cmd=pi.sandbox_command(Path('/home/max'),[],readonly=True)
+    def test_readonly_covers_the_project_but_preserves_pi_state(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)):
+            cmd=pi.sandbox_command(Path('/home/max/project'),[],readonly=True)
         self.assertEqual(cmd[cmd.index('--ro-bind')+1:cmd.index('--ro-bind')+3],['/','/'])
-        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/home/max/app/Pi/home']*2)
+        binds=[cmd[i+1] for i,arg in enumerate(cmd) if arg=='--bind']
+        self.assertEqual(binds,[directory+'/home/.pi-sessions',directory+'/home/.pi-agent-sandbox'])
 
     def test_current_node_install_is_reused_without_network(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):
@@ -245,9 +297,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn('tok/s',models[1]['name'])
             overrides=json.loads((root/'config/settings.json').read_text())['compaction']['modelOverrides']
             self.assertEqual(set(overrides),{'local/3.8_27b-iq3xs-112k','local/flash-iq1-64k'})
-            # Pi starts on Opus; a local preset given with --model starts on the local provider.
-            self.assertEqual(default[default.index('PI_SELECTED_MODEL')+1],'claude-opus-5-5')
-            self.assertEqual(default[default.index('PI_SELECTED_PROVIDER')+1],'anthropic')
+            # Pi starts on Opus, on the host; a local preset given with --model starts on the local provider.
+            self.assertIn('PI_SELECTED_MODEL=claude-opus-5-5',default)
+            self.assertIn('PI_SELECTED_PROVIDER=anthropic',default)
             self.assertEqual(chosen[chosen.index('PI_SELECTED_MODEL')+1],'3.8_27b-iq3xs-112k')
             self.assertEqual(chosen[chosen.index('PI_SELECTED_PROVIDER')+1],'local')
             for name in ('web.ts','llm.ts','gateway.py'):
@@ -329,4 +381,4 @@ class BridgeTests(unittest.TestCase):
         # socat reports every client that hangs up mid-request; Pi's terminal is not the place for it.
         script = (Path(__file__).resolve().parents[1] / 'app/Pi/inside.sh').read_text()
         bridge = script[script.index('socat TCP4-LISTEN:18080'):script.index('bridge_pid=$!')]
-        self.assertIn('2>>"$PI_RUNTIME_DIR/home/gateway-bridge.log"', bridge)
+        self.assertIn('2>>/tmp/gateway-bridge.log', bridge)

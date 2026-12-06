@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Pi with local inference; Claude models are available in /model after per-session host approval."""
+"""Run Pi: on Claude directly on the host; on a local model in a sandbox with no network but approved web requests."""
 import argparse
 import hashlib
 import getpass
@@ -254,27 +254,68 @@ def runtime_ready():
                 and all((ROOT/name).is_file() for name in required))
 
 
+HOME = Path('/home/max')
+# Writing these would change what runs on the host: shell and session startup,
+# systemd user units, SSH, the apps' homes (Claude Code's hooks, Pi's own home).
+HOST_STARTUP = ('.config', '.local', '.ssh', '.gnupg', 'app')
+
+
+def project_root(workspace):
+    """The folder a sandboxed session may change: the Git work tree holding the workspace, else the workspace."""
+    for folder in (workspace, *workspace.parents):
+        if (folder/'.git').exists():
+            return folder
+    return workspace
+
+
+def writes_host_startup(folder):
+    """True when a sandbox allowed to write FOLDER could plant something the host later runs."""
+    if folder == HOME or folder in HOME.parents:
+        return True
+    return any(folder == guarded or guarded in folder.parents or folder in guarded.parents
+               for guarded in (*(HOME/name for name in HOST_STARTUP), ROOT))
+
+
 def sandbox_command(workspace, arguments, readonly=False, model=None, token=None, provider='anthropic'):
-    # Host files retain their real paths and normal user permissions.
-    command=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
-        '--ro-bind' if readonly else '--bind','/','/',
-        '--proc','/proc','--dev','/dev']
-    if readonly:
-        command += ['--bind',str(ROOT/'home'),str(ROOT/'home'),'--tmpfs','/tmp']
-    command += ['--tmpfs',str(ROOT/'secrets'),'--tmpfs',str(ROOT/'run/provider-sessions')]
+    """The sandbox of a local model's session: no network but the gateway, no host sockets, and writes
+    only to its project and its own Pi state. Host files keep their real paths, read-only."""
+    sessions, agent = ROOT/'home/.pi-sessions', ROOT/'home/.pi-agent-sandbox'
+    for folder in (sessions, agent, ROOT/'home/.pi-agent', ROOT/'secrets', ROOT/'run/provider-sessions'):
+        folder.mkdir(parents=True, exist_ok=True)
+    command=['bwrap','--unshare-all','--unshare-user','--disable-userns','--die-with-parent','--new-session',
+        '--cap-drop','ALL','--clearenv','--ro-bind','/','/','--proc','/proc','--dev','/dev',
+        # The host's sockets live under /run and /tmp: session D-Bus (systemd-run reaches the host
+        # through it), Podman, Wayland, X11, SSH and GPG agents.
+        '--tmpfs','/run','--tmpfs','/tmp',
+        '--tmpfs',str(ROOT/'secrets'),'--tmpfs',str(ROOT/'run/provider-sessions'),
+        '--bind',str(sessions),str(sessions),
+        # Its own Pi settings: the host sessions' (trust, extensions, packages) stay out of reach.
+        '--bind',str(agent),str(ROOT/'home/.pi-agent')]
+    if not readonly:
+        project=project_root(Path(workspace))
+        command += ['--bind',str(project),str(project)]
+        # Git runs hooks and configured commands (core.fsmonitor, ...) on the host too.
+        git=project/'.git'
+        if git.is_dir():
+            if (git/'hooks').is_dir():command += ['--ro-bind',str(git/'hooks'),str(git/'hooks')]
+            else:command += ['--tmpfs',str(git/'hooks'),'--remount-ro',str(git/'hooks')]
+            if (git/'config').is_file():command += ['--ro-bind',str(git/'config'),str(git/'config')]
+        # Project files a host session would load if the project was ever trusted.
+        for name in ('.pi','.agents'):
+            if (project/name).exists():command += ['--ro-bind',str(project/name),str(project/name)]
     command += ['--chdir',str(workspace),
-        '--setenv','HOME','/home/max','--setenv','USER','max','--setenv','PATH','/usr/bin',
+        '--setenv','HOME',str(HOME),'--setenv','USER','max','--setenv','PATH','/usr/bin',
+        '--setenv','XDG_CACHE_HOME','/tmp/.cache','--setenv','XDG_STATE_HOME','/tmp/.local/state',
         '--setenv','PI_RUNTIME_DIR',str(ROOT),
         '--setenv','TERM',os.environ.get('TERM','xterm-256color'),'--setenv','LANG','C.UTF-8',
+        # Copies reach the clipboard through the terminal (OSC 52), not the display server.
+        '--setenv','PI_CLIPBOARD_OSC52','1',
         '/bin/bash',str(ROOT/'inside.sh')]
-    # Clipboard helpers need the graphical session even inside the sandbox.
     position=command.index('/bin/bash')
-    desktop_env=[]
-    for name in ('WAYLAND_DISPLAY','DISPLAY','XDG_RUNTIME_DIR','XAUTHORITY',
-                 'DBUS_SESSION_BUS_ADDRESS','SSH_CONNECTION','SSH_CLIENT',
-                 'MOSH_CONNECTION','PI_CLIPBOARD_OSC52'):
-        if name in os.environ:desktop_env += ['--setenv',name,os.environ[name]]
-    command[position:position]=desktop_env
+    remote=[]
+    for name in ('SSH_CONNECTION','SSH_CLIENT','MOSH_CONNECTION'):
+        if name in os.environ:remote += ['--setenv',name,os.environ[name]]
+    command[position:position]=remote
     if token:
         position = command.index('/bin/bash')
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
@@ -321,8 +362,8 @@ def run_session(command):
     sys.exit(code)
 
 
-def launch(workspace, arguments, readonly=False, model=None, free=False):
-    if free and readonly:raise RuntimeError('--free cannot be combined with --read-only.')
+def launch(workspace, arguments, readonly=False, model=None, sandbox=False):
+    """A session on Claude runs on the host (unless --sandbox or --read-only); one on a local model, in the sandbox."""
     workspace=Path(workspace).resolve()
     if not workspace.is_dir():
         raise RuntimeError('Choose an existing directory.')
@@ -334,6 +375,10 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
     local=ensure_models()
     model=model or DEFAULT_MODEL
     provider='local' if model in local else 'anthropic'
+    host=provider=='anthropic' and not (sandbox or readonly)
+    if not host and not readonly and writes_host_startup(project_root(workspace)):
+        raise RuntimeError(f'A sandboxed session may not write {project_root(workspace)}: the host runs files from there. '
+                           'Start it in a project folder, or add --read-only.')
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])
@@ -347,8 +392,8 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
     # Pi Remote's hub names itself; its sessions' approvals then go to the phone.
-    token=provider_config().create_session(ROOT,'free' if free else 'local',os.environ.get('PI_APPROVER') or None)
-    if free:
+    token=provider_config().create_session(ROOT,'free' if host else 'local',os.environ.get('PI_APPROVER') or None)
+    if host:
         ensure_free_bridge_unit()
         run_session(free_command(workspace,arguments,model,token,provider))
     else:
@@ -360,15 +405,16 @@ def main():
     parser.add_argument('--install-runtime',action='store_true',help='Install Pi through its official installer (machine setup)')
     parser.add_argument('--setup',action='store_true',help='Install missing runtime components')
     parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
-    parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
-    parser.add_argument('--free',action='store_true',help='Run directly on the host with internet, project trust and no gateway approval prompts')
-    parser.add_argument('--model',help='Starting model: a local preset or a Claude model (default: '+DEFAULT_MODEL+'). Switch to any local or Claude model in /model')
+    parser.add_argument('--read-only',action='store_true',help='Sandboxed, and the project read-only too')
+    parser.add_argument('--sandbox',action='store_true',help='Run a session on Claude in the sandbox too (local models always are)')
+    parser.add_argument('--free',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--model',help='Starting model: a local preset (sandboxed) or a Claude model (on the host; default: '+DEFAULT_MODEL+'). Switch in /model')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
     args,extra=parser.parse_known_args()
-    if args.free and args.read_only:parser.error('--free cannot be combined with --read-only.')
-    if not args.free and ('--api-key' in extra or any(x.startswith('--api-key=') for x in extra)):
+    if args.free:parser.error('--free is gone: a session on Claude runs on the host, one on a local model in the sandbox.')
+    if '--api-key' in extra or any(x.startswith('--api-key=') for x in extra):
         parser.error('Use --set-anthropic-key instead of passing an API key in command-line arguments.')
     if args.set_anthropic_key:
         value=os.environ.get('ANTHROPIC_API_KEY')
@@ -379,16 +425,15 @@ def main():
         except ValueError as error:raise RuntimeError(str(error)) from None
         print('Anthropic API key saved privately. Pick a Claude model in /model to use it.')
     elif args.providers:
-        print('claude (default: '+DEFAULT_MODEL+'; host approval per session): '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
-        print('local: choose a preset with /model; it loads then and stops when the last local session closes')
+        print('claude (default: '+DEFAULT_MODEL+'; runs on the host, or with --sandbox after a host approval): '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
+        print('local: start with pi --model PRESET (sandboxed); it loads with the first message and stops when the last local session closes')
     elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)
     else:
         workspace=args.workspace or os.getcwd()
         if not args.workspace and extra and not extra[0].startswith('-') and Path(extra[0]).is_dir():
             workspace=extra.pop(0)
-        if args.free:launch(workspace,extra,args.read_only,args.model,free=True)
-        else:launch(workspace,extra,args.read_only,args.model)
+        launch(workspace,extra,args.read_only,args.model,sandbox=args.sandbox)
 
 
 if __name__=='__main__':

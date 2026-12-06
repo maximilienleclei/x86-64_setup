@@ -4,8 +4,9 @@
 The phone side is the Pi Remote app (AArch64_setup, `Pi Remote/`). Nothing is
 typed on the desktop: the phone picks a folder (any folder of the desktop:
 it browses them with GET /browse, recent ones offered first) and a local preset,
-this hub starts `pi --mode rpc` there (the same `pi` launcher, sandbox and
-gateway as in a terminal) and relays the conversation.
+this hub starts `pi --mode rpc` there (the same `pi` launcher and gateway as
+in a terminal: a local preset in the sandbox, Claude on the host) and relays
+the conversation.
 
 - The local presets, then Claude (CLAUDE): a session started on a Claude model
   goes to Anthropic through the gateway with no desktop approval (only a local
