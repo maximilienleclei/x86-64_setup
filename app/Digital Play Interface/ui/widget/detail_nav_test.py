@@ -33,7 +33,12 @@ def detail(app):
         d.add_nav_button(b, "", "")
     d.resize(1400, 700)
     d.show()
-    return d
+    yield d
+    # Closed and deleted now: a window left open is repainted by a later test's processEvents()
+    # after the garbage collector has freed its Python half, and Qt aborts.
+    d.close()
+    d.deleteLater()
+    QApplication.processEvents()
 
 
 def _start(d, game, playable=True):
