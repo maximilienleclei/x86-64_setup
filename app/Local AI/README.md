@@ -127,6 +127,27 @@ Qwen4's files and what Strata derives from them, `data/`, `components/` with the
 `llama.cpp/` on the Deck and the MacBook, the server log, `active.json` and the download receipts in
 `verified/`.
 
+## The engine's sandbox
+
+The engines are third-party native code (Strata's and Basalt's are small projects), and the model they
+run can be anyone's. So the server runs in Bubblewrap (`sandboxed` in `llm.py`):
+
+- **Its own network namespace, no route out.** Its port reaches the host only through
+  `run/engine.sock`: a `socat` inside carries the socket's connections to the engine's `127.0.0.1:8080`, and
+  one on the host listens on the host's `127.0.0.1:8080`, so `llm.py`, Pi's gateway and the other
+  machines' SSH tunnels are unchanged. The engine can answer connections; it cannot open one.
+- **No host sockets**: `/run` and `/tmp` are private (no D-Bus, so no `systemd-run` on the host, no Podman,
+  no display, no agents). No nested user namespaces, no capabilities.
+- **The GPU's device nodes only** (`/dev/dri`, `/dev/kfd`, `/dev/nvidia*`).
+- **Files read-only.** This folder is writable only in a throwaway layer (in RAM, lost when the server
+  stops), so nothing the engine writes reaches what `llm.py` later runs here on the host with network
+  (Strata's setup, `pip`, Basalt's build). Its `~/.cache` is `engine-cache/`, which persists: compile caches,
+  Basalt's log and conversation cache (`~/.cache/basalt`, hard-coded).
+
+Measured on 2026-12-06: same speed as without it on the desktop (Strata), Legion (Basalt) and the
+Deck (llama.cpp). Preparing an engine (downloads, builds, Strata's setup) still runs on the host:
+those are the pinned commits and files above.
+
 ## Service and leases
 
 `x86-64-setup-llm-server` runs the server under systemd (user), with its output in

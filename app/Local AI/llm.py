@@ -10,6 +10,7 @@ import argparse
 import base64
 import contextlib
 import fcntl
+import glob
 import hashlib
 import json
 import math
@@ -529,12 +530,57 @@ print(json.dumps({'init':initialized,'enumerate':enumerated,'devices':count.valu
                        '). Check the NVIDIA driver/kernel log before retrying; no services were stopped.')
 
 
+def engine_socket():
+    """Where the sandboxed engine's port is reached from the host (llm.py's own checks, Pi's gateway, the
+    other machines' SSH tunnels all still use 127.0.0.1:8080)."""
+    return ROOT / 'run' / 'engine.sock'
+
+
+GPU_DEVICES = ('/dev/dri', '/dev/kfd', '/dev/nvidia*', '/dev/nvidia-caps')
+
+
+def sandboxed(payload):
+    """The engine in Bubblewrap: its own network namespace (no route out; its port only through
+    engine_socket), no host sockets (/run, /tmp), the GPU's device nodes, files read-only. Its own folder
+    (ROOT: the engines, their virtual environments and the models) is writable only in a throwaway layer, so
+    nothing it writes survives it, nor reaches what llm.py later runs on the host (builds, pip, Strata's setup).
+    Its ~/.cache is a folder of its own that persists: compile caches, Basalt's log and conversation cache
+    (Basalt writes ~/.cache/basalt whatever XDG_CACHE_HOME says)."""
+    cache, home_cache = ROOT / 'engine-cache', Path.home() / '.cache'
+    for folder in (cache, home_cache, engine_socket().parent):
+        folder.mkdir(parents=True, exist_ok=True)
+    command = ['bwrap', '--unshare-all', '--unshare-user', '--disable-userns', '--die-with-parent', '--new-session',
+               '--cap-drop', 'ALL', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev',
+               '--tmpfs', '/run', '--tmpfs', '/tmp',
+               '--overlay-src', str(ROOT), '--tmp-overlay', str(ROOT),
+               '--bind', str(cache), str(home_cache), '--bind', str(engine_socket().parent), str(engine_socket().parent),
+               '--setenv', 'XDG_CACHE_HOME', str(home_cache), '--setenv', 'CUDA_CACHE_PATH', str(home_cache / 'nv')]
+    for device in sorted(path for pattern in GPU_DEVICES for path in glob.glob(pattern)):
+        command += ['--dev-bind', device, device]
+    for name in ('DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'DISPLAY', 'WAYLAND_DISPLAY', 'SSH_AUTH_SOCK'):
+        command += ['--unsetenv', name]
+    return command + internal('_serve', payload)
+
+
+def serve(payload):
+    """Inside the sandbox: the engine, and the end of the bridge that carries the host's connections to it."""
+    socket_path = engine_socket()
+    socket_path.unlink(missing_ok=True)
+    bridge = subprocess.Popen(['socat', f'UNIX-LISTEN:{socket_path},fork', 'TCP4:127.0.0.1:8080'], stderr=subprocess.DEVNULL)
+    try:
+        return subprocess.run(payload['command'], env={**os.environ, **payload.get('environment', {})}).returncode
+    finally:
+        bridge.terminate()
+
+
 def watch(payload):
-    """systemd owns the process group: run the server, logging to server.log."""
+    """systemd owns the process group: run the server in its sandbox, logging to server.log, and the host's
+    end of the bridge to it on 127.0.0.1:8080."""
     ROOT.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, **payload.get('environment', {})}
     with (ROOT / 'server.log').open('w') as output:
-        child = subprocess.Popen(payload['command'], stdout=output, stderr=subprocess.STDOUT, env=env)
+        bridge = subprocess.Popen(['socat', 'TCP4-LISTEN:8080,bind=127.0.0.1,reuseaddr,fork', f'UNIX-CONNECT:{engine_socket()}'],
+                                  stderr=subprocess.DEVNULL)
+        child = subprocess.Popen(sandboxed(payload), stdout=output, stderr=subprocess.STDOUT)
         atomic_json(ROOT / 'server-process.json', {'pid': child.pid, 'command': payload['command']})
 
         def terminate(signum, frame):
@@ -551,6 +597,7 @@ def watch(payload):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
+            bridge.terminate()
 
 
 PLATFORM_PROFILE = Path('/sys/firmware/acpi/platform_profile')
@@ -892,6 +939,8 @@ def main():
         payload = json.loads(base64.urlsafe_b64decode(sys.argv[2]))
         if operation == '_watch':
             sys.exit(watch(payload))
+        elif operation == '_serve':
+            sys.exit(serve(payload))
         elif operation == '_power_restore':
             restore_legion_power()
         else:

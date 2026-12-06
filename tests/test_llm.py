@@ -616,6 +616,52 @@ class StartTests(unittest.TestCase):
             llm.run_start(llm.resolve_profile('deck', '3.5_9b-128k'))
 
 
+class SandboxTests(unittest.TestCase):
+    def command(self, root):
+        with patch.object(llm, 'ROOT', root), patch.object(llm.Path, 'home', return_value=root/'home'), \
+             patch.object(llm.glob, 'glob', side_effect=lambda pattern: {'/dev/kfd': ['/dev/kfd'], '/dev/nvidia*': ['/dev/nvidia0']}.get(pattern, [])):
+            return llm.sandboxed({'command': ['engine', '--port', '8080'], 'environment': {'A': 'b'}})
+
+    def test_the_engine_has_no_network_no_host_sockets_and_no_lasting_writes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            command = self.command(root)
+        self.assertEqual(command[0], 'bwrap')
+        for flag in ('--unshare-all', '--disable-userns', '--die-with-parent'):
+            self.assertIn(flag, command)
+        self.assertNotIn('--share-net', command)
+        pairs = list(zip(command, command[1:]))
+        self.assertIn(('--ro-bind', '/'), pairs)
+        self.assertIn(('--tmpfs', '/run'), pairs)
+        self.assertIn(('--tmpfs', '/tmp'), pairs)
+        self.assertIn(('--tmp-overlay', str(root)), pairs)          # its folder: written only in a throwaway layer
+        self.assertIn(('--overlay-src', str(root)), pairs)
+        binds = [(command[i + 1], command[i + 2]) for i, arg in enumerate(command) if arg == '--bind']
+        self.assertEqual(binds, [(str(root / 'engine-cache'), str(root / 'home/.cache')), (str(root / 'run'), str(root / 'run'))])
+        devices = [command[i + 1] for i, arg in enumerate(command) if arg == '--dev-bind']
+        self.assertEqual(devices, ['/dev/kfd', '/dev/nvidia0'])
+        self.assertEqual(command[-3:-1], [str(llm.SELF), '_serve'])
+
+    def test_the_host_reaches_the_engine_only_through_its_socket(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(llm, 'ROOT', Path(folder)), \
+             patch.object(llm, 'sandboxed', return_value=['engine']), patch.object(llm.subprocess, 'Popen') as popen:
+            popen.return_value.wait.return_value = 0
+            popen.return_value.poll.return_value = 0
+            popen.return_value.pid = 1234
+            self.assertEqual(llm.watch({'command': ['engine']}), 0)
+            bridge, engine = (call.args[0] for call in popen.call_args_list)
+        self.assertEqual(bridge, ['socat', 'TCP4-LISTEN:8080,bind=127.0.0.1,reuseaddr,fork', f'UNIX-CONNECT:{folder}/run/engine.sock'])
+        self.assertEqual(engine, ['engine'])
+        with tempfile.TemporaryDirectory() as folder, patch.object(llm, 'ROOT', Path(folder)), patch.object(llm.subprocess, 'Popen') as popen, \
+             patch.object(llm.subprocess, 'run') as run:
+            run.return_value.returncode = 3
+            self.assertEqual(llm.serve({'command': ['engine'], 'environment': {'A': 'b'}}), 3)
+        self.assertEqual(popen.call_args.args[0], ['socat', f'UNIX-LISTEN:{folder}/run/engine.sock,fork', 'TCP4:127.0.0.1:8080'])
+        self.assertEqual(run.call_args.args[0], ['engine'])
+        self.assertEqual(run.call_args.kwargs['env']['A'], 'b')
+        popen.return_value.terminate.assert_called_once()
+
+
 class PeerTests(unittest.TestCase):
     """The desktop and Legion use each other's model: a lease each, a tunnel on port 8081."""
     def setUp(self):
