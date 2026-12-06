@@ -81,8 +81,9 @@ OLD_MARKER = STATE / "x86-64-setup-excluded"
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 # The client's default: .git stays on each machine (see above), node_modules is rebuilt,
 # backups (*~) stay here, and the machines' backups are only in Proton Drive: sent
-# one way by config/backup/backup_upload.py, never synced either way.
-BACKUP_FOLDER = "x86-64_setup backups"
+# one way by config/backup/backup_upload.py, never synced either way (a path in the
+# drive: the client matches a pattern with a / against the whole path).
+BACKUP_FOLDER = "produce/x86-64_setup/backup"
 IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**"]
 POLL_S = 2
 GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
@@ -335,9 +336,9 @@ class Selection:
     def _entries(self, folder: str, includes: list[str]) -> list[tuple[str, bool, str]]:
         entries = []
         for name, is_folder in self._children(folder):
-            if ignored(name):
-                continue
             path = join(folder, name)
+            if ignored(path):
+                continue
             decision = decide(path, is_folder, includes)
             if decision == HIDE and is_folder and (listed_below(path, self.listed)
                                                    or any(matches(path, pattern) for pattern in self.listed)):
@@ -455,9 +456,10 @@ class Selection:
         log(f"{what.capitalize()}: {path}")
 
 
-def ignored(name: str) -> bool:
+def ignored(path: str) -> bool:
     """Never synced (IGNORED), so never selected either."""
-    return name in (".git", "node_modules", BACKUP_FOLDER) or name.endswith("~")
+    name = path.rsplit("/", 1)[-1]
+    return path == BACKUP_FOLDER or name in (".git", "node_modules") or name.endswith("~")
 
 
 def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) -> list[str]:
@@ -468,7 +470,7 @@ def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) 
     def walk(folder: str) -> None:
         for name, is_folder in children(folder):
             path = join(folder, name)
-            if is_hidden(path, hidden_paths) or ignored(name):
+            if is_hidden(path, hidden_paths) or ignored(path):
                 continue
             if any(matches(folder, pattern) for pattern in listed):
                 found.append(path)

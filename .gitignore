@@ -24,6 +24,8 @@ temp/
 # refuses a worktree with an untracked file).
 secrets/
 /secrets
+# The machines' backups in Proton Drive (config/backup/): never synced here, never committed.
+/backup/
 
 # Private only, never published (this repository is public): private/ (synced
 # by Proton Drive, left off the install USB) and Windows binaries.

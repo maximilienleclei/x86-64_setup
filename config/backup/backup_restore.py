@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-FOLDER = "/my-files/x86-64_setup backups"
+FOLDER = "/my-files/produce/x86-64_setup/backup"
 ARCHIVE = re.compile(r"^(?P<host>.+)-(?P<time>\d{4}-\d{2}-\d{2}_\d{4})-(?P<kind>full|incr)\.tar\.zst$")
 WORK = Path("/var/tmp/x86-64-setup-restore")
 PERSIST = "/persist"

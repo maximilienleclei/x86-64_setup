@@ -677,7 +677,7 @@ tracks no file in it. Submodules (a `.git` file) are not recorded. What it did:
 ## Back up and restore /persist
 
 Every night each machine sends what `/persist` holds that cannot be downloaded
-again to Proton Drive, in `x86-64_setup backups/<host>/`: a full archive every
+again to Proton Drive, in `produce/x86-64_setup/backup/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
 kept. What is left out is listed in `config/backup/exclude` (`~/cloud`,
 `~/Downloads`, models, caches, games, ...).

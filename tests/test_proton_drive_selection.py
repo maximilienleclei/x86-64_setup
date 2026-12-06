@@ -13,8 +13,7 @@ _spec.loader.exec_module(ready)
 
 LIBRARY = "consume/play/digital/content"
 DRIVE = {
-    "": [("consume", True), ("exist", True), ("produce", True), ("Travels", False),
-         ("x86-64_setup backups", True)],
+    "": [("consume", True), ("exist", True), ("produce", True), ("Travels", False), ("backup", True)],
     "consume": [("play", True), ("watch", True), ("listen", True)],
     "consume/play": [("digital", True)],
     "consume/play/digital": [("RetroArch", True), ("games.tsv", False), ("content", True)],
@@ -24,7 +23,7 @@ DRIVE = {
     "consume/watch": [("content", True), ("Jellyfin", True)],
     "produce": [("x86-64_setup", True), ("neo_together", True), ("company", True), ("[Archived]", True)],
     "produce/[Archived]": [("old", True)],
-    "produce/x86-64_setup": [(".git", True), ("build.py", False)],
+    "produce/x86-64_setup": [(".git", True), ("build.py", False), ("backup", True)],
 }
 LISTED = [f"{LIBRARY}/*"]
 
@@ -81,7 +80,11 @@ class SelectionTests(unittest.TestCase):
 
     def test_ignored_folders_are_never_touched(self) -> None:
         calls, _ = run(["produce/x86-64_setup"])
-        self.assertFalse([p for _, p in calls if "x86-64_setup backups" in p or ".git" in p])
+        self.assertFalse([p for _, p in calls if p.startswith("produce/x86-64_setup/backup") or ".git" in p])
+
+    def test_only_the_backup_folder_is_ignored_not_its_name(self) -> None:
+        self.assertTrue(ready.ignored("produce/x86-64_setup/backup"))
+        self.assertFalse(ready.ignored("backup"))
 
     def test_a_catalogue_keeps_only_the_games_included(self) -> None:
         game = f"{LIBRARY}/19941203 PlayStation/Game A"

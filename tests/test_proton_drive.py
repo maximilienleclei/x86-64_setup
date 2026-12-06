@@ -34,6 +34,9 @@ def _load_ready_script():
     return module
 
 
+_DEFAULT_IGNORED = set(_load_ready_script().IGNORED)
+
+
 class ProtonDriveTests(unittest.TestCase):
     def test_every_host_has_the_package_and_keeps_its_state(self) -> None:
         for host in HOSTS:
@@ -253,7 +256,9 @@ class _FakeDaemon:
     def control(self, method, route, body=None):
         if route == "/drive/settings":
             self.ignored = list(body["ignorePatterns"])
-            self.events.append(f"ignore {sorted(p for p in self.ignored if '/' in p and not p.endswith('**'))}")
+            # The patterns of a path the selection added (the default list's stay out)
+            added = (p for p in self.ignored if '/' in p and not p.endswith('**') and p not in _DEFAULT_IGNORED)
+            self.events.append(f"ignore {sorted(added)}")
             return {"ok": True}
         if route == "/availability/hidden":
             return {"items": [{"path": p, "state": "hidden"} for p in sorted(self.hidden)]}

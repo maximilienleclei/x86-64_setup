@@ -2,7 +2,7 @@
 """Send the archives of x86-64-setup-backup-pack to Proton Drive; keep a week.
 
 Run in the desktop session, where Proton Drive is signed in: started by the
-nightly pack when the session runs, and once Proton Drive is ready (at login). The archives go to "x86-64_setup backups/<host>/"
+nightly pack when the session runs, and once Proton Drive is ready (at login). The archives go to "produce/x86-64_setup/backup/<host>/"
 in Proton Drive with the client's own upload, one way: that folder is in the
 client's ignore list (config/proton_drive/proton_drive_ready.py), so the sync
 never downloads it and never mirrors a deletion into it.
@@ -24,7 +24,7 @@ OUTGOING = Path("/var/tmp/x86-64-setup-backup")
 STATE = Path("/var/lib/x86-64-setup-backup")
 UPLOADED = STATE / "uploaded"
 ALERT = STATE / "alert"
-FOLDER = "x86-64_setup backups"
+FOLDER = "produce/x86-64_setup/backup"  # In the drive; its folders are made if missing
 KEEP_DAYS = 7
 ARCHIVE = re.compile(r"^(?P<host>.+)-(?P<time>\d{4}-\d{2}-\d{2}_\d{4})-(?P<kind>full|incr)\.tar\.zst$")
 
@@ -70,7 +70,9 @@ def main() -> None:
     if ALERT.is_file():
         warn(ALERT.read_text().strip())
     pending = sorted(OUTGOING.glob("*.tar.zst")) if OUTGOING.is_dir() else []
-    remote = ensure_folder(ensure_folder("/my-files", FOLDER), socket.gethostname())
+    remote = "/my-files"
+    for name in [*FOLDER.split("/"), socket.gethostname()]:
+        remote = ensure_folder(remote, name)
     for archive in pending:
         drive("upload", str(archive), remote)
         with UPLOADED.open("a") as log:
