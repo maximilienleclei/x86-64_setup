@@ -1,0 +1,8 @@
+# Points this machine's qBittorrent at the games the Digital Play Interface moved
+# (follow_moves.py). Started by x86-64-setup-qbittorrent-moves.path.
+[Unit]
+Description=Point qBittorrent at moved games
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-qbittorrent-moves

@@ -1,0 +1,13 @@
+# Runs follow_moves.py when the Digital Play Interface leaves a note of a moved
+# game and when qBittorrent starts (its launcher writes the web interface's
+# password then), for notes left while it was closed.
+[Unit]
+Description=Watch for games moved out from under qBittorrent
+
+[Path]
+PathChanged=%t/x86-64-setup-qbittorrent
+PathModified=%h/app/qBittorrent/moves
+Unit=x86-64-setup-qbittorrent-moves.service
+
+[Install]
+WantedBy=default.target

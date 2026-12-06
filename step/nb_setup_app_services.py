@@ -314,6 +314,21 @@ def setup_forwarded_port() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
+def setup_qbittorrent_moves() -> None:
+    """Point qBittorrent at the games the Digital Play Interface moved: each machine its own
+    qBittorrent (each has its own torrents), from the notes left in ~/app/qBittorrent/moves."""
+    copy_project_file(
+        "config/qbittorrent/follow_moves.py",
+        build_path("/usr/local/bin/x86-64-setup-qbittorrent-moves"),
+        mode=0o755,
+    )
+    for unit in ("x86-64-setup-qbittorrent-moves.service", "x86-64-setup-qbittorrent-moves.path"):
+        copy_project_file(
+            f"config/qbittorrent/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        )
+    enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-qbittorrent-moves.path")
+
+
 def setup_proton_drive(included: list[str], listed: list[str]) -> None:
     """Sync Proton Drive both ways with ~/cloud/Proton Drive in the desktop session.
 

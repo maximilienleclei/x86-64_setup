@@ -92,8 +92,8 @@ class StorageService(QObject):
         def run(p, c):
             dest = storage.move(src, loc, p, c)
             storage.relocate_configs(src, dest)  # Launch config follows the game
-            p(None, "Telling qBittorrent...")
-            return qbittorrent.follow_move(src, dest)  # Its torrent keeps seeding from there
+            qbittorrent.record_move(src, dest)  # Its torrent, if any, follows it
+            return dest
         return self._start(game, f"Moving to {loc.name}", run, done=f"Moved to {loc.name}")
 
     def delete(self, game: Game, path: Path) -> bool:
@@ -131,8 +131,8 @@ class StorageService(QObject):
 
         def target():
             try:
-                note = run(on_progress, cancel)
-                ok, message = True, done + (f" ({note})" if isinstance(note, str) else "")
+                run(on_progress, cancel)
+                ok, message = True, done
             except storage.Cancelled:
                 ok, message = False, "Cancelled"
             except storage.JobError as e:
