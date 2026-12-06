@@ -35,9 +35,9 @@ def record_move(src: Path, dest: Path, moves: Path = QBITTORRENT_MOVES) -> Path 
 
 
 def record_delete(path: Path, remaining: list[Path], moves: Path = QBITTORRENT_MOVES) -> Path | None:
-    """A copy of a game was deleted: a torrent that had it takes the copy that is left
-    (the first, if several are). A note like a move's, from the deleted copy to that one;
-    nothing to note when no copy is left."""
-    if not remaining:
+    """A copy of a game was deleted: when exactly one copy is left, a torrent that had the
+    deleted one takes it (a note like a move's, from the deleted copy to that one). With
+    several copies left, or none, nothing is noted: the torrent stays where it is."""
+    if len(remaining) != 1:
         return None
     return record_move(path, remaining[0], moves)

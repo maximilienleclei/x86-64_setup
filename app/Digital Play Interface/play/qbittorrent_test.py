@@ -24,3 +24,5 @@ def test_record_delete_points_at_the_copy_left(tmp_path):
     note = qbittorrent.record_delete(Path("/a/Game"), [Path("/b/Game")], moves)
     assert json.loads(note.read_text()) == {"src": "/a/Game", "dest": "/b/Game"}
     assert qbittorrent.record_delete(Path("/b/Game"), [], moves) is None  # The last copy: nothing to follow
+    # Several copies left: the torrent stays where it is
+    assert qbittorrent.record_delete(Path("/a/Game"), [Path("/b/Game"), Path("/c/Game")], moves) is None
