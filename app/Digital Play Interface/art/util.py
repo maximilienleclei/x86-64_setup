@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from paths import ART_ALIASES, ART_DIR, LOGO_POSITIONS, STEAMGRIDDB_KEY_FILE
-from save.session import atomic_write
+from save.backup import atomic_write
 
 log = logging.getLogger("art.util")
 

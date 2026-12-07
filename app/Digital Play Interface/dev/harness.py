@@ -44,8 +44,10 @@ def _stub_side_effects():
         setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
     StorageService._start = lambda self, *args, **kwargs: False
 
-    for name in ("backup_game_async", "restore_and_update_session", "append_status_history",
-                 "record_status", "mark_needs_backup", "resolve_conflict"):
+    for name in ("backup_game_async", "restore_async", "append_status_history",
+                 "record_status", "mark_needs_backup"):
+        # A renamed method would otherwise run for real: real saves restored
+        assert hasattr(SavesService, name), f"dev/harness.py: SavesService has no {name} to turn off"
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     storage.fetch_proton_space = lambda: None  # No network

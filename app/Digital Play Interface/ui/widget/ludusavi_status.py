@@ -18,7 +18,6 @@ class LudusaviStatus(Enum):
     SYNCED = auto()
     LOCAL_NEWER = auto()
     BACKUP_NEWER = auto()
-    CONFLICT = auto()
     BACKING_UP = auto()
     RESTORING = auto()
     FAILED = auto()
@@ -29,7 +28,6 @@ STATUS_STYLES = {
     LudusaviStatus.SYNCED: ("#27AE60", "Synced"),
     LudusaviStatus.LOCAL_NEWER: ("#F39C12", "Local newer"),
     LudusaviStatus.BACKUP_NEWER: ("#3498DB", "Backup newer"),
-    LudusaviStatus.CONFLICT: ("#E74C3C", "Conflict"),
     LudusaviStatus.BACKING_UP: ("#F39C12", "Backing up..."),
     LudusaviStatus.RESTORING: ("#3498DB", "Restoring..."),
     LudusaviStatus.FAILED: ("#E74C3C", "Failed"),
@@ -45,8 +43,8 @@ class BackupSection(InfoTable):
     Rows: the status history, newest first (the MAX_ROWS latest). The current
     status is the top row ("Now") when it isn't already the latest history entry;
     "No backup" is never a row (no backup: one blank row).
-    A save conflict is resolved when pressing Play; a failed backup is retried
-    after the game is next played.
+    The newest backup wins (save/backup.py); a failed backup is retried after
+    the game is next played.
     """
 
     HIGHLIGHT = False

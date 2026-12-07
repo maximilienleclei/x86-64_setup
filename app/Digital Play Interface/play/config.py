@@ -214,7 +214,7 @@ def _save():
     data = dict(_raw)
     data.update({title: config.to_dict() for title, config in _configs.items()})
     # Atomically: launch.json is synced by Proton Drive, and never to be left half-written
-    from save.session import atomic_write
+    from save.backup import atomic_write
     atomic_write(CONFIG_FILE, json.dumps(data, indent=2))
 
 

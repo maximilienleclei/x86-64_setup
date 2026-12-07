@@ -1,10 +1,15 @@
-"""Qt wrapper for save backup/restore - runs in background, emits signals."""
+"""Qt wrapper for save backup/restore - runs in background, emits signals.
+
+The newest backup wins (save/backup.py): a game's saves are backed up when it
+ends, and a machine whose saves don't match the backup restores it.
+"""
 
 import logging
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from paths import PROTON_PREFIXES, SAVE_BACKUPS, STEAM_SANDBOXED
+from save.backup import Backup, BackupStore, SyncState, machine_name
 from save.ludusavi import (
     is_available,
     backup_game,
@@ -12,14 +17,6 @@ from save.ludusavi import (
     find_name,
     OperationResult,
     ensure_config,
-)
-from save.session import (
-    SessionStorage,
-    SessionTracker,
-    SyncAnalyzer,
-    SyncState,
-    ConflictInfo,
-    get_machine_name,
 )
 
 log = logging.getLogger("ui.interface.saves")
@@ -30,27 +27,28 @@ STEAM_PATH = STEAM_SANDBOXED
 
 
 class _BackupWorker(QThread):
-    """Backs up one game's saves; on success, they become a new session."""
+    """Backs up one game's saves; on success, they are the backup."""
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(self, game_title: str, session_tracker: SessionTracker, storage: SessionStorage,
+    def __init__(self, game_title: str, store: BackupStore,
                  steam_id: int | None = None, name: str | None = None):
         super().__init__()
         self.game_title = game_title
-        self._session_tracker = session_tracker
-        self._storage = storage
+        self._store = store
         self._steam_id = steam_id
         self._name = name
 
     def run(self):
         try:
+            self._store.convert(self.game_title)  # (A folder from before: Ludusavi's files where it backs up)
             ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
             result = backup_game(self.game_title, backup_base_path=BACKUP_PATH, ludusavi_name=ludusavi_name)
             if result.success:
-                if result.games_processed > 0:  # (No saves found: nothing to make a session of)
-                    self._session_tracker.create_session(self.game_title)
-                self._storage.clear_needs_backup(self.game_title)
+                # No saves found: no backup (an empty one would be "restored" by the other machines)
+                if result.games_processed > 0:
+                    self._store.backed_up(self.game_title)
+                self._store.clear_needs_backup(self.game_title)
         except Exception as e:  # Never leave the game stuck on "Backing up..."
             log.exception(f"Backup of '{self.game_title}' failed")
             result = OperationResult(success=False, error_message=str(e))
@@ -58,30 +56,26 @@ class _BackupWorker(QThread):
 
 
 class _RestoreWorker(QThread):
-    """Restores one game's saves from a session: its files are put back where
-    Ludusavi restores from, then Ludusavi restores them."""
+    """Restores one game's saves from its backup."""
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(self, game_title: str, session_tracker: SessionTracker, session_id: str,
+    def __init__(self, game_title: str, store: BackupStore, backup: Backup,
                  steam_id: int | None = None, name: str | None = None):
         super().__init__()
         self.game_title = game_title
-        self._session_tracker = session_tracker
-        self._session_id = session_id
+        self._store = store
+        self._backup = backup
         self._steam_id = steam_id
         self._name = name
 
     def run(self):
         try:
-            if not self._session_tracker.restore_session_files(self.game_title, self._session_id):
-                # (E.g. Proton Drive hasn't brought its files yet)
-                result = OperationResult(success=False, error_message="The backup's files aren't there")
-            else:
-                ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
-                result = restore_game(self.game_title, ludusavi_name=ludusavi_name)
-                if result.success:
-                    self._session_tracker.update_local_session_to(self.game_title, self._session_id)
+            self._store.convert(self.game_title)
+            ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
+            result = restore_game(self.game_title, ludusavi_name=ludusavi_name)
+            if result.success:
+                self._store.restored(self.game_title, self._backup)
         except Exception as e:
             log.exception(f"Restore of '{self.game_title}' failed")
             result = OperationResult(success=False, error_message=str(e))
@@ -89,11 +83,8 @@ class _RestoreWorker(QThread):
 
 
 class SavesService(QObject):
-    """Manages save backup/restore with Qt signals.
-
-    Status is determined from the session system only (dirty flags + session
-    comparison) — no ludusavi subprocess on game selection.
-    """
+    """Save backups and restores, one game at a time each, in threads. The state
+    of a game's saves is read from small files (instant: no Ludusavi run)."""
 
     backup_finished = pyqtSignal(str, object)  # game_title, OperationResult
     restore_finished = pyqtSignal(str, object)
@@ -102,11 +93,7 @@ class SavesService(QObject):
         super().__init__(parent)
         self._workers: list[QThread] = []
         self._busy: dict[str, str] = {}  # Title -> "backup" / "restore" running on its saves
-
-        machine_name = get_machine_name()
-        self._storage = SessionStorage(BACKUP_PATH, machine_name)
-        self._tracker = SessionTracker(self._storage)
-        self._analyzer = SyncAnalyzer(self._storage, machine_name)
+        self._store = BackupStore(BACKUP_PATH, machine_name())
 
         try:
             ensure_config(BACKUP_PATH, PREFIXES_PATH, STEAM_PATH)
@@ -117,34 +104,27 @@ class SavesService(QObject):
     def is_available(self) -> bool:
         return is_available()
 
-    def get_sync_state(self, game_title: str) -> tuple[SyncState, ConflictInfo | None]:
-        """Get sync state using session system only (instant, no subprocess).
+    def get_sync_state(self, game_title: str) -> SyncState:
+        return self._store.state(game_title)
 
-        Uses the dirty flag (needs_backup) as the local changes indicator
-        instead of running ludusavi preview.
-        """
-        has_local_changes = self._storage.needs_backup(game_title)
-        return self._analyzer.get_sync_state(game_title, has_local_changes)
-
-    def get_backup_session_id(self, game_title: str) -> str | None:
-        """Get the latest backup session ID from other machines."""
-        return self._analyzer.get_backup_session_id(game_title)
+    def backup_of(self, game_title: str) -> Backup | None:
+        """The game's backup (which machine made it, when)."""
+        return self._store.backup(game_title)
 
     def load_status_history(self, game_title: str) -> list[tuple[str, str]]:
-        """Load persisted status history as (iso_timestamp, status_text) tuples."""
-        entries = self._storage.load_status_history(game_title)
-        return [(e["timestamp"], e["status"]) for e in entries]
+        """This machine's history: (iso_timestamp, status_text), oldest first."""
+        return [(e.get("timestamp", ""), e.get("status", ""))
+                for e in self._store.load_status_history(game_title)]
 
     def append_status_history(self, game_title: str, status_text: str):
-        """Persist a new status entry (the whole history is kept)."""
-        self._storage.append_status_history(game_title, status_text)
+        self._store.append_status_history(game_title, status_text)
 
     def record_status(self, game_title: str, status_text: str):
         """Persist a status entry unless it's what the history already ends with
         (for a game whose page isn't the one shown)."""
-        history = self._storage.load_status_history(game_title)
+        history = self._store.load_status_history(game_title)
         if not history or history[-1].get("status") != status_text:
-            self._storage.append_status_history(game_title, status_text)
+            self._store.append_status_history(game_title, status_text)
 
     def busy_job(self, game_title: str) -> str | None:
         """"backup" / "restore" while that runs on its saves (don't start the game
@@ -152,12 +132,8 @@ class SavesService(QObject):
         return self._busy.get(game_title)
 
     def mark_needs_backup(self, game_title: str):
-        """Mark game as having unsaved local changes (dirty flag)."""
-        self._storage.set_needs_backup(game_title)
-
-    def resolve_conflict(self, game_title: str, chosen_id: str, discarded_id: str):
-        """Resolve a conflict by choosing one session."""
-        self._tracker.resolve_conflict(game_title, chosen_id, discarded_id)
+        """Played here: backed up when it ends (until then, its saves win over the backup)."""
+        self._store.set_needs_backup(game_title)
 
     def _start_worker(self, worker: QThread, signal: pyqtSignal, job: str):
         """Connect signals, track, and start a background worker."""
@@ -167,18 +143,17 @@ class SavesService(QObject):
         self._workers.append(worker)
         worker.start()
 
-    def restore_and_update_session(self, game_title: str, session_id: str,
-                                   steam_id: int | None = None, name: str | None = None):
-        """Restore a session's saves in the background; on success it becomes
-        this machine's current session. steam_id, name (games.tsv): to find the
-        game's name in Ludusavi."""
-        worker = _RestoreWorker(game_title, self._tracker, session_id, steam_id, name)
+    def restore_async(self, game_title: str, backup: Backup,
+                      steam_id: int | None = None, name: str | None = None):
+        """Restore the game's backup in the background. steam_id, name (games.tsv):
+        to find the game's name in Ludusavi."""
+        worker = _RestoreWorker(game_title, self._store, backup, steam_id, name)
         self._start_worker(worker, self.restore_finished, "restore")
 
     def backup_game_async(self, game_title: str, steam_id: int | None = None, name: str | None = None):
-        """Backup a game in background. On success: creates session + clears dirty flag.
+        """Back the game's saves up in the background: on success they are the backup.
         steam_id, name (games.tsv): to find the game's name in Ludusavi."""
-        worker = _BackupWorker(game_title, self._tracker, self._storage, steam_id, name)
+        worker = _BackupWorker(game_title, self._store, steam_id, name)
         self._start_worker(worker, self.backup_finished, "backup")
 
     def _cleanup_worker(self, worker: QThread):

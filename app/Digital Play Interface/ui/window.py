@@ -31,7 +31,7 @@ from play.emulator import (
 from play import scan as install_scan
 from play.online import plays_online, set_online
 from save.proton_drive import StatusPoller as ProtonPoller, SyncStatus
-from save.session import SyncState, ConflictInfo
+from save.backup import SyncState
 
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
@@ -45,7 +45,7 @@ from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
-from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
+from .widget.dialog import ArtPickerDialog, SetupDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -66,9 +66,8 @@ def _write_marker(marker: Path, text: str):
 SYNC_STATE_TO_STATUS = {
     SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
     SyncState.SYNCED: LudusaviStatus.SYNCED,
-    SyncState.LOCAL_AHEAD: LudusaviStatus.LOCAL_NEWER,
-    SyncState.BACKUP_AHEAD: LudusaviStatus.BACKUP_NEWER,
-    SyncState.CONFLICT: LudusaviStatus.CONFLICT,
+    SyncState.LOCAL_NEWER: LudusaviStatus.LOCAL_NEWER,
+    SyncState.BACKUP_NEWER: LudusaviStatus.BACKUP_NEWER,
 }
 
 
@@ -110,7 +109,6 @@ class MainWindow(QMainWindow):
         self._installed_games: set[str] = set()
         self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
         self._proton_poller: ProtonPoller | None = None
-        self._conflict_info: ConflictInfo | None = None
         self._sync_status: SyncStatus | None = None  # None: not known yet
         self._restore_deferred = False  # The shown game's newer backup waits for Proton Drive
 
@@ -373,10 +371,9 @@ class MainWindow(QMainWindow):
 
     def _load_save_status(self, game: Game):
         """Backup table: history and current state of the game's saves (instant:
-        from the session files, no subprocess). A backup newer than the local
-        saves is restored right away - once Proton Drive is done syncing, so never
-        from files that are only partly there."""
-        self._conflict_info = None
+        from small files, no subprocess). Another machine's newer backup is restored
+        right away - once Proton Drive is done syncing, so never from files that
+        are only partly there."""
         self._restore_deferred = False
         self.retroarch_saves.clear()
         if game.system in RETROARCH_CORES:
@@ -394,16 +391,15 @@ class MainWindow(QMainWindow):
             status = LudusaviStatus.BACKING_UP if job == "backup" else LudusaviStatus.RESTORING
             self._set_ludusavi_status(status, game.save_name)
             return
-        sync_state, self._conflict_info = self.saves_service.get_sync_state(game.save_name)
-        if sync_state == SyncState.BACKUP_AHEAD:
+        sync_state = self.saves_service.get_sync_state(game.save_name)
+        if sync_state == SyncState.BACKUP_NEWER:
             if self._sync_status in (None, SyncStatus.SYNC):
                 self._restore_deferred = True  # -> _on_sync_status
             else:
-                session_id = self.saves_service.get_backup_session_id(game.save_name)
-                if session_id:
+                backup = self.saves_service.backup_of(game.save_name)
+                if backup:
                     self._set_ludusavi_status(LudusaviStatus.RESTORING, game.save_name)
-                    self.saves_service.restore_and_update_session(
-                        game.save_name, session_id, game.steam_app_id, game.name)
+                    self.saves_service.restore_async(game.save_name, backup, game.steam_app_id, game.name)
                     self._refresh_play_button()
                     return
         self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.save_name)
@@ -553,11 +549,6 @@ class MainWindow(QMainWindow):
         if self._tracks_saves(game):
             if self.saves_service.busy_job(game.save_name):
                 return  # (Play is greyed out meanwhile)
-            if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
-                # Local and backed-up saves both changed: pick one before playing. Resolving
-                # starts a restore/backup, so Play is pressed again once it's done.
-                self._resolve_conflict()
-                return
             # Mark dirty + write marker: its saves are backed up once it exits (or, if
             # the interface is closed or the machine shut down meanwhile, when it next starts)
             self.saves_service.mark_needs_backup(game.save_name)
@@ -604,31 +595,6 @@ class MainWindow(QMainWindow):
             self._refresh_play_button()
 
     # --- Saves ---
-
-    def _resolve_conflict(self):
-        if not self._selected_game or not self._conflict_info:
-            return
-        dialog = ConflictDialog(self._selected_game.name, self._conflict_info, self)
-        scale_dialog(dialog, self.scaled_host.scales)
-        dialog.conflict_resolved.connect(self._on_conflict_resolved)
-        dialog.exec()
-
-    def _on_conflict_resolved(self, chosen_id: str, discarded_id: str):
-        if not self._selected_game:
-            return
-        game = self._selected_game
-        title = game.save_name
-        self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
-
-        if chosen_id == self._conflict_info.backup_session.session_id:
-            self._set_ludusavi_status(LudusaviStatus.RESTORING, title)
-            self.saves_service.restore_and_update_session(title, chosen_id, game.steam_app_id, game.name)
-        else:
-            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, title)
-            self.saves_service.backup_game_async(title, game.steam_app_id, game.name)
-
-        self._conflict_info = None
-        self._refresh_play_button()
 
     def _on_save_job_finished(self, title: str, result):
         """A backup or a restore is over: in the game's history, whichever page is shown."""

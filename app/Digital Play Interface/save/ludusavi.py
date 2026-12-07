@@ -301,7 +301,7 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path, steam_path: Pat
             pass
 
     backup_path.mkdir(parents=True, exist_ok=True)
-    from save.session import atomic_write
+    from save.backup import atomic_write
     atomic_write(LUDUSAVI_CONFIG_PATH, yaml.dump(config, default_flow_style=False, sort_keys=False))
     return True
 

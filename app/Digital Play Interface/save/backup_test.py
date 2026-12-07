@@ -1,0 +1,93 @@
+"""The newest backup wins, and folders from the session tree are converted."""
+
+import json
+
+from save.backup import BackupStore, SyncState
+
+
+def _store(tmp_path, machine):
+    (tmp_path / "Game").mkdir(exist_ok=True)
+    return BackupStore(tmp_path, machine)
+
+
+def test_nothing_backed_up_nor_played(tmp_path):
+    assert _store(tmp_path, "desktop").state("Game") == SyncState.NO_BACKUP
+
+
+def test_the_newest_backup_wins(tmp_path):
+    desktop, legion = _store(tmp_path, "desktop"), _store(tmp_path, "legion")
+    desktop.backed_up("Game")
+    assert desktop.state("Game") == SyncState.SYNCED
+    assert legion.state("Game") == SyncState.BACKUP_NEWER
+    legion.restored("Game", legion.backup("Game"))
+    assert legion.state("Game") == SyncState.SYNCED
+    legion.backed_up("Game")  # Played on legion
+    assert desktop.state("Game") == SyncState.BACKUP_NEWER
+    assert desktop.backup("Game").machine == "legion"
+
+
+def test_saves_played_here_win_until_backed_up(tmp_path):
+    desktop, legion = _store(tmp_path, "desktop"), _store(tmp_path, "legion")
+    legion.backed_up("Game")
+    desktop.set_needs_backup("Game")  # Played here meanwhile: never restored over
+    assert desktop.state("Game") == SyncState.LOCAL_NEWER
+    desktop.backed_up("Game")
+    desktop.clear_needs_backup("Game")
+    assert desktop.state("Game") == SyncState.SYNCED
+    assert legion.state("Game") == SyncState.BACKUP_NEWER
+
+
+def _old_session(folder, host, session_id, timestamp, parent=None, saves="saves"):
+    """A machine's session as the session tree kept it."""
+    (folder / "session" / session_id).mkdir(parents=True)
+    (folder / "session" / session_id / "mapping.yaml").write_text(saves)
+    history_file = folder / f"history_{host}.json"
+    history = json.loads(history_file.read_text()) if history_file.exists() else {"game_title": "Game", "sessions": {}}
+    history["sessions"][session_id] = {"session_id": session_id, "parent_session_id": parent, "machine_id": host,
+                                       "machine_name": host, "timestamp": timestamp, "is_synced": False}
+    history_file.write_text(json.dumps(history))
+    (folder / f"current_{host}.json").write_text(json.dumps({"current_session_id": session_id}))
+
+
+def test_a_session_tree_reads_as_its_newest_session(tmp_path):
+    desktop = _store(tmp_path, "desktop")
+    folder = tmp_path / "Game"
+    _old_session(folder, "desktop", "a", "2026-12-01T10:00:00")
+    _old_session(folder, "legion", "b", "2026-12-02T10:00:00", parent="a")
+    assert desktop.backup("Game").id == "b" and desktop.backup("Game").machine == "legion"
+    assert desktop.state("Game") == SyncState.BACKUP_NEWER
+    assert _store(tmp_path, "legion").state("Game") == SyncState.SYNCED
+
+
+def test_a_newest_session_not_synced_here_yet_is_no_backup_yet(tmp_path):
+    folder = tmp_path / "Game"
+    _store(tmp_path, "desktop")
+    _old_session(folder, "legion", "b", "2026-12-02T10:00:00")
+    (folder / "session" / "b" / "mapping.yaml").unlink()
+    (folder / "session" / "b").rmdir()
+    assert BackupStore(tmp_path, "desktop").backup("Game") is None
+
+
+def test_converting_keeps_the_newest_session_and_who_has_it(tmp_path):
+    desktop = _store(tmp_path, "desktop")
+    folder = tmp_path / "Game"
+    _old_session(folder, "desktop", "a", "2026-12-01T10:00:00", saves="old")
+    _old_session(folder, "legion", "b", "2026-12-02T10:00:00", parent="a", saves="new")
+    (folder / "discarded").mkdir()
+    (folder / "status_history_desktop.json").write_text("[]")
+    desktop.convert("Game")
+    assert (folder / "mapping.yaml").read_text() == "new"  # Where Ludusavi restores from
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "backup.json", "machine_desktop.json", "machine_legion.json", "mapping.yaml", "status_history_desktop.json"]
+    assert desktop.backup("Game").id == "b" and not desktop.backup("Game").old_session
+    assert desktop.state("Game") == SyncState.BACKUP_NEWER
+    assert _store(tmp_path, "legion").state("Game") == SyncState.SYNCED
+    desktop.convert("Game")  # Again: nothing to do
+    assert (folder / "mapping.yaml").read_text() == "new"
+
+
+def test_status_history_is_kept_per_machine(tmp_path):
+    desktop = _store(tmp_path, "desktop")
+    desktop.append_status_history("Game", "Synced")
+    assert [e["status"] for e in desktop.load_status_history("Game")] == ["Synced"]
+    assert _store(tmp_path, "legion").load_status_history("Game") == []
