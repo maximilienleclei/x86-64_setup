@@ -17,6 +17,9 @@ build() {
   cd "$srcdir"
   chmod +x JellyfinDesktop-x86_64.AppImage
   ./JellyfinDesktop-x86_64.AppImage --appimage-extract >/dev/null
+  # D-Bus's setuid system-bus helper (mode 4710): nothing here starts a
+  # system bus, the build user can't read it, and no setuid file is shipped.
+  rm -f squashfs-root/usr/lib/dbus-daemon-launch-helper
 }
 
 package() {
