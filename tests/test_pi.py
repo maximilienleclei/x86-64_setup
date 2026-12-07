@@ -248,6 +248,18 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(['podman','rm','-f',pi.CONTAINER] in calls,expected)
             self.assertEqual(any(c[:2]==['podman','create'] and str(Path(directory)/'searxng')+':/etc/searxng:rw' in c for c in calls),expected)
 
+    def test_podman_uses_the_real_homes_store(self):
+        # Under Claude Code HOME and XDG_DATA_HOME point elsewhere: a second store
+        # would get a second pi-searxng holding the search port.
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'run') as run, \
+             patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout='')) as probe:
+            pi.ensure_container()
+        for call in (*run.call_args_list,*probe.call_args_list):
+            self.assertEqual(call.args[0][0],'podman')
+            self.assertEqual(call.kwargs['env']['XDG_DATA_HOME'],'/home/max/.local/share')
+            self.assertEqual(call.kwargs['env']['HOME'],'/home/max')
+
     def test_official_installer_uses_private_home_and_managed_install(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'install_node'), patch.object(pi,'run') as run:
             release=Path(directory)/'runtime/install/releases/test'

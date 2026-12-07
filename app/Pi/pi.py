@@ -26,6 +26,11 @@ CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
 SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
 UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
 UNIT_DIR = Path('/home/max/.config/systemd/user')
+# Podman keeps its containers under XDG_DATA_HOME: pin it to the real home, or Pi
+# started from a wrapped app (Claude Code moves HOME) gets a second pi-searxng
+# that holds SEARCH_PORT and keeps the real one from starting.
+PODMAN_ENV = {**os.environ, 'HOME': '/home/max', 'XDG_DATA_HOME': '/home/max/.local/share',
+              'XDG_CONFIG_HOME': '/home/max/.config'}
 LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/x86-64-setup-llm/llm.py'))
 # Pi starts on this Claude model; --model PRESET starts on a local preset instead.
 DEFAULT_MODEL = 'claude-opus-5-5'
@@ -186,12 +191,12 @@ def install(update=False):
         settings=ROOT/'searxng/settings.yml'
         if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
         ensure_gateway_unit()
-        if update or subprocess.run(['podman','image','exists',IMAGE]).returncode:
-            print('Pulling current SearXNG image...',flush=True);run(['podman','pull',IMAGE])
+        if update or subprocess.run(['podman','image','exists',IMAGE],env=PODMAN_ENV).returncode:
+            print('Pulling current SearXNG image...',flush=True);run(['podman','pull',IMAGE],env=PODMAN_ENV)
         # Recreate our container after bootstrap: an old one can outlive a wiped home.
         ensure_container(recreate=True)
         version=json.loads((pi_release()/'node_modules'/PACKAGE/'package.json').read_text())['version']
-        image=subprocess.check_output(['podman','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
+        image=subprocess.check_output(['podman','image','inspect','--format','{{.Id}}',IMAGE],text=True,env=PODMAN_ENV).strip()
         write_json(ROOT/'installed.json',{'pi':version,'node':subprocess.check_output([str(ROOT/'node/bin/node'),'--version'],text=True).strip(),'searxng_image':image,'installed_at':time.time()})
         run(['systemctl','--user','try-restart',UNIT+'.service'])
         print(f'Pi {version} ready. Installed versions are recorded, not pinned.',flush=True)
@@ -201,15 +206,15 @@ def ensure_container(recreate=False):
     # A container keeps the settings folder it was created with: recreate it once
     # that folder moves (~/app/pi became ~/app/Pi) or disappears.
     settings=str(ROOT/'searxng')
-    if subprocess.run(['podman','container','exists',CONTAINER]).returncode==0:
+    if subprocess.run(['podman','container','exists',CONTAINER],env=PODMAN_ENV).returncode==0:
         if not recreate:
             mounts=subprocess.run(['podman','container','inspect','--format','{{range .Mounts}}{{.Source}}\n{{end}}',CONTAINER],
-                                  capture_output=True,text=True).stdout.split()
+                                  capture_output=True,text=True,env=PODMAN_ENV).stdout.split()
             if settings in mounts:
                 return
-        run(['podman','rm','-f',CONTAINER])
+        run(['podman','rm','-f',CONTAINER],env=PODMAN_ENV)
     run(['podman','create','--name',CONTAINER,'--userns=keep-id:uid=977,gid=977',
-         '--publish',f'127.0.0.1:{SEARCH_PORT}:8080','--volume',settings+':/etc/searxng:rw',IMAGE])
+         '--publish',f'127.0.0.1:{SEARCH_PORT}:8080','--volume',settings+':/etc/searxng:rw',IMAGE],env=PODMAN_ENV)
 
 
 def pi_release():
@@ -386,7 +391,7 @@ def launch(workspace, arguments, readonly=False, model=None, sandbox=False):
     if changed:run(['systemctl','--user','try-restart',UNIT+'.service'])
     run(['systemctl','--user','start',UNIT+'.service'])
     ensure_container()
-    run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL)
+    run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL,env=PODMAN_ENV)
     for _ in range(50):
         if (ROOT/'run/gateway.sock').exists():break
         time.sleep(.1)
