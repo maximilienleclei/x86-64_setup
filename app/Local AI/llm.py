@@ -9,17 +9,20 @@ sessions ("self"), or another machine's."""
 import argparse
 import base64
 import contextlib
+import errno
 import fcntl
 import glob
 import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shlex
 import shutil
 import signal
 import socket
+import stat
 import statistics
 import subprocess
 import sys
@@ -47,7 +50,8 @@ PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm
 TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch', 'draft_cache', 'ngram',
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
                    'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'},
-                   'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib'}}
+                   'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib',
+                              'make_room'}}
 
 
 def local_host():
@@ -489,6 +493,89 @@ def available_ram_mib():
                 if line.startswith('MemAvailable:'))
 
 
+TMP = Path('/tmp')
+STALE_TMP_MIB = 1  # smaller files are not worth deleting
+STALE_TMP_AGE = 15 * 60  # seconds since a file last changed
+USER_RECLAIM = Path(f'/sys/fs/cgroup/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/memory.reclaim')
+
+
+def paths_in_use():
+    """The files any process this user can see holds open or mapped."""
+    paths = set()
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            paths.update(os.readlink(fd) for fd in (proc / 'fd').iterdir())
+            paths.update(line.split(None, 5)[5] for line in (proc / 'maps').read_text().splitlines()
+                         if line.count(' ') >= 5 and '/' in line)
+        except OSError:
+            continue
+    return paths
+
+
+def is_tmpfs(path):
+    return any(line.split()[1:3] == [str(path), 'tmpfs'] for line in Path('/proc/self/mounts').read_text().splitlines())
+
+
+def clean_stale_tmp():
+    """Deletes this user's big files in /tmp, a tmpfs, that nothing holds open and nothing changed for a while:
+    swap cannot free them (a build's archives do not compress in zram). Returns [(path, bytes)]."""
+    if not is_tmpfs(TMP):
+        return []
+    in_use, cutoff, deleted = paths_in_use(), time.time() - STALE_TMP_AGE, []
+    for folder, _, files in os.walk(TMP, onerror=lambda error: None):
+        for name in files:
+            path = os.path.join(folder, name)
+            try:
+                st = os.lstat(path)
+                if (st.st_uid == os.getuid() and stat.S_ISREG(st.st_mode) and st.st_size >= STALE_TMP_MIB * 2**20
+                        and st.st_mtime < cutoff and path not in in_use):
+                    os.unlink(path)
+                    deleted.append((path, st.st_size))
+            except OSError:
+                continue
+    return deleted
+
+
+def reclaim_user_memory(mib):
+    """Asks the kernel to swap out up to mib MiB of this user's processes (memory.reclaim, anonymous memory first).
+    They stay running; nothing is killed. A partial reclaim (EAGAIN) is normal."""
+    for request in (f'{mib}M swappiness=200', f'{mib}M'):  # kernels before 6.12 take no swappiness
+        try:
+            USER_RECLAIM.write_text(request)
+            return
+        except OSError as error:
+            if error.errno == errno.EAGAIN:
+                return
+            if error.errno != errno.EINVAL:
+                print(f'Memory not reclaimed: {error}', file=sys.stderr)
+                return
+
+
+def delete_stale_tmp():
+    for path, size in clean_stale_tmp():
+        print(f'Deleted {path} ({size / 2**20:.0f} MiB, unused for 15 minutes) to free RAM.', flush=True)
+
+
+ROOM_MARGIN_MIB = 1024  # beyond what Basalt said it lacked: its file cache floor and headroom move with the RAM
+SSD_WARNING_MIB = 1024  # less on the SSD cost a few percent (0.3 GiB: 216-229 tok/s against 236)
+
+
+def make_room(want_mib):
+    """Swaps out other processes until want_mib MiB are available, or nothing more comes. Never blocks a start."""
+    for _ in range(3):  # zram keeps part of what it swaps in RAM: ask again for what is still missing
+        missing = want_mib - available_ram_mib()
+        if missing <= 0:
+            break
+        reclaim_user_memory(int(missing))
+    print(f'RAM available: {available_ram_mib() / 1024:.1f} GiB (wanted {want_mib / 1024:.1f}).', flush=True)
+
+
+def experts_on_ssd_mib():
+    """What Basalt's load left in the model file for want of RAM (its warning: "... experts on SSD (5.9 GiB)")."""
+    found = re.search(r'experts on SSD \(([\d.]+) GiB\)', server_log())
+    return float(found.group(1)) * 1024 if found else 0
+
+
 def wait_nvidia_idle(timeout=60, devices=Path('/sys/bus/pci/devices')):
     """Let existing runtime PM idle the GPU; never alter power policy or apps."""
     for device in sorted(devices.glob('*')):
@@ -752,6 +839,28 @@ def stop_when_idle():
     stop_server()
 
 
+def load(profile):
+    """Starts the server and waits until its model is loaded."""
+    start_unit(profile)
+    deadline = time.monotonic() + 1200  # a cold Strata start (model not in the page cache) took over 10 minutes
+    next_report = time.monotonic() + 10
+    while True:
+        try:
+            health = api('/health', timeout=2)
+            if health.get('status') == 'ok' and health.get('loaded', True):
+                break
+        except OSError:
+            pass
+        if unit_state().get('ActiveState') in ('failed', 'inactive'):
+            raise RuntimeError('Server exited: ' + server_log())
+        if time.monotonic() > deadline:
+            raise RuntimeError('Server did not become ready within its startup deadline.')
+        if time.monotonic() >= next_report:
+            print('Waiting for the model to load...', flush=True)
+            next_report = time.monotonic() + 10
+        time.sleep(2)
+
+
 def run_start(profile, holder='self'):
     if profile['mode'] != local_host():
         return run_start_peer(profile)
@@ -775,27 +884,23 @@ def run_start(profile, holder='self'):
             print('Allowing Legion GPU runtime idle before loading (up to 60 seconds)...', flush=True)
             waited = wait_nvidia_idle(60)
             print(f'Legion GPU: {waited["status"]} after {waited["waited_s"]:.0f}s; existing power policy retained.', flush=True)
+        if profile.get('make_room'):
+            delete_stale_tmp()  # swap cannot free these: their memory is freed only by deleting them
+        before_load = available_ram_mib()
         print(f'{preset_label(profile)}: {profile["engine"]}, {mtp_label(profile)}, {cache_label(profile)} cache, text only.', flush=True)
         try:
-            start_unit(profile)
-            deadline = time.monotonic() + 1200  # a cold Strata start (model not in the page cache) took over 10 minutes
-            next_report = time.monotonic() + 10
-            while True:
-                try:
-                    health = api('/health', timeout=2)
-                    if health.get('status') == 'ok' and health.get('loaded', True):
-                        break
-                except OSError:
-                    pass
-                if unit_state().get('ActiveState') in ('failed', 'inactive'):
-                    raise RuntimeError('Server exited: ' + server_log())
-                if time.monotonic() > deadline:
-                    raise RuntimeError('Server did not become ready within its startup deadline.')
-                if time.monotonic() >= next_report:
-                    print('Waiting for the model to load...', flush=True)
-                    next_report = time.monotonic() + 10
-                time.sleep(2)
+            load(profile)
+            if profile.get('make_room') and (missing := experts_on_ssd_mib()):
+                # Basalt sized its RAM copy of the experts to the RAM free at load: make the room it lacked, load again.
+                print(f'Too little RAM: {missing / 1024:.1f} GiB of experts would be read from the SSD. '
+                      'Swapping out other processes, then loading again...', flush=True)
+                stop_server()
+                make_room(before_load + missing + ROOM_MARGIN_MIB)
+                load(profile)
             warm(profile)
+            if experts_on_ssd_mib() > SSD_WARNING_MIB:
+                print('Warning: too little RAM was free; some experts are read from the SSD and generation is slower '
+                      '(see server.log). Free RAM, then load the preset again.', file=sys.stderr, flush=True)
             actual = api('/props')['default_generation_settings']['n_ctx']
             if actual != profile['context']:
                 raise RuntimeError(f'Server context {actual} does not match requested {profile["context"]}.')

@@ -98,6 +98,21 @@ A start is refused, and the server stopped, unless after its first answer:
 
 Nothing is killed, and later application growth is not reserved against.
 
+**Legion makes room before it loads** (`make_room` in its preset). Basalt sizes its RAM copy of the
+experts to the RAM free at load, and every GiB it cannot hold is read from the SSD while it generates:
+on 2026-12-06, with 9.1 GiB free, it kept 1.8 GiB of experts in RAM, left 9.5 GiB on the SSD and ran at
+38 tok/s instead of 236. So the controller, before loading:
+
+- deletes your files of 1 MiB or more in `/tmp` (a tmpfs) that no process holds open and that nothing
+  changed for 15 minutes, and prints each one: swap cannot free them (that day a Claude session's build
+  archives, 4.5 GiB that zram could not compress);
+- loads, and when Basalt reports experts on the SSD, stops it, swaps out your other processes
+  (`memory.reclaim` of `user@1000.service`, no root; they keep running) for what it lacked plus 1 GiB,
+  and loads once more (a load takes about 12 s). More than 1 GiB still on the SSD is reported as a
+  warning (0.3 GiB cost a few percent: 216-229 tok/s).
+
+The full RAM copy needs about 27 GiB of Legion's 31 GiB available before loading.
+
 ## Engines, files and pinning
 
 Everything is pinned in `profiles.json`:

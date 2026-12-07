@@ -9,6 +9,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -527,7 +528,7 @@ class StartTests(unittest.TestCase):
             p = patch.object(llm, name, value)
             p.start()
             self.addCleanup(p.stop)
-        for name in ('prepare_model', 'prepare_engine', 'check_cuda_device', 'start_unit'):
+        for name in ('prepare_model', 'prepare_engine', 'check_cuda_device', 'start_unit', 'make_room', 'delete_stale_tmp'):
             p = patch.object(llm, name)
             p.start()
             self.addCleanup(p.stop)
@@ -562,6 +563,32 @@ class StartTests(unittest.TestCase):
     def test_a_start_within_both_reserves_is_published(self):
         profile = self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['context'], profile['context'])
+        llm.delete_stale_tmp.assert_called_once()
+        llm.make_room.assert_not_called()
+        self.assertEqual(llm.start_unit.call_count, 1)
+
+    def test_experts_left_on_the_ssd_make_room_and_load_again_once(self):
+        log = llm.ROOT / 'server.log'
+        log.write_text('[server] warning: 3578 experts on SSD (5.9 GiB) · free 5.9 GiB RAM\n')
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+        llm.make_room.assert_called_once_with(1600 + 5.9 * 1024 + 1024)  # RAM before the first load, the lack, a margin
+        self.assertEqual(llm.start_unit.call_count, 2)
+        self.assertIn('read from the SSD', err.getvalue())  # still short after the second load: said so
+
+    def test_a_small_shortfall_is_not_worth_a_warning(self):
+        (llm.ROOT / 'server.log').write_text('[server] warning: 163 experts on SSD (0.3 GiB)\n')
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+        self.assertEqual(llm.start_unit.call_count, 2)
+        self.assertNotIn('read from the SSD', err.getvalue())
+
+    def test_only_a_preset_that_asks_makes_room(self):
+        (llm.ROOT / 'server.log').write_text('[server] warning: 3578 experts on SSD (5.9 GiB)\n')
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            self.start('desktop', '4_35b-q4kxl-128k', {'free_mib': 2000, 'used_mib': 14000}, 4000)
+        llm.delete_stale_tmp.assert_not_called()
+        llm.make_room.assert_not_called()
 
     def test_too_little_vram_or_ram_stops_the_server(self):
         for gpu, ram, message in (({'free_mib': 200, 'used_mib': 16000}, 4000, 'free VRAM'),
@@ -829,6 +856,72 @@ class PinnedModelTests(unittest.TestCase):
         profile = {k: v for k, v in llm.resolve_profile('deck', '3.5_9b-128k').items() if k != 'sha256'}
         with self.assertRaisesRegex(RuntimeError, 'not pinned'):
             llm.model_metadata(profile)
+
+
+class MakeRoomTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.tmp = self.root / 'tmp'
+        self.tmp.mkdir()
+        self.reclaim = self.root / 'memory.reclaim'
+        self.reclaim.write_text('')
+        for name, value in (('TMP', self.tmp), ('STALE_TMP_MIB', 1), ('USER_RECLAIM', self.reclaim)):
+            patcher = patch.object(llm, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch.object(llm, 'is_tmpfs', return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def file(self, name, mib=2, age=3600):
+        path = self.tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, 'wb') as f:
+            f.truncate(mib * 2**20)
+        os.utime(path, (time.time() - age,) * 2)
+        return path
+
+    def test_only_big_old_unused_files_go(self):
+        old = self.file('session/scratchpad/build.zip')
+        small = self.file('small', mib=0)
+        recent = self.file('recent', age=60)
+        held = self.file('held')
+        link = self.tmp / 'link'
+        link.symlink_to(old)
+        with open(held, 'rb'):
+            deleted = llm.clean_stale_tmp()
+        self.assertEqual([path for path, _ in deleted], [str(old)])
+        self.assertFalse(old.exists())
+        for kept in (small, recent, held):
+            self.assertTrue(kept.exists())
+
+    def test_nothing_deleted_when_tmp_is_on_disk(self):
+        old = self.file('build.zip')
+        with patch.object(llm, 'is_tmpfs', return_value=False):
+            self.assertEqual(llm.clean_stale_tmp(), [])
+        self.assertTrue(old.exists())
+
+    def test_swaps_out_until_the_ram_wanted_is_available(self):
+        available = iter([9000, 15000, 16000, 16000])
+        with patch.object(llm, 'available_ram_mib', side_effect=lambda: next(available)), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            llm.make_room(16024)
+        self.assertEqual(self.reclaim.read_text(), '24M swappiness=200')  # its last request: 16024 - 16000
+        self.assertIn('15.6 GiB (wanted 15.6)', out.getvalue())
+
+    def test_a_reclaim_it_cannot_write_never_blocks_a_start(self):
+        self.reclaim.unlink()
+        with patch.object(llm, 'available_ram_mib', return_value=9000), \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            llm.make_room(6000)
+
+    def test_only_legion_asks_for_room(self):
+        self.assertIs(llm.resolve_profile('legion', '4_35b-nvfp4-768k')['make_room'], True)
+        for host in ('desktop', 'deck', 'macbook'):
+            for name in llm.named_presets(host):
+                self.assertNotIn('make_room', llm.resolve_profile(host, name))
 
 
 class LegionPowerTests(unittest.TestCase):
