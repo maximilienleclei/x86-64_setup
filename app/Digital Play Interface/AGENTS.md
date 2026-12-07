@@ -91,7 +91,7 @@ app/Digital Play Interface/
 │   ├── config_test.py
 │   ├── exe_guess.py                     # Which .exe starts a Windows game, guessed from its install folders (the first with one): Ludusavi's manifest Windows launch path (by Steam ID, else name; letter case ignored; also found deeper), else the likeliest .exe (installers, crash reporters, redistributables... left out; name closest to the game's); the manifest (~10 s to read) kept as a small index in the cache, rebuilt when it changes; folder walks: never on the UI thread
 │   ├── exe_guess_test.py
-│   ├── launch.py                        # A game's shell command (online or not per play/online.py, after the before_launch hook); starts it as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
+│   ├── launch.py                        # A game's shell command (online or not per play/online.py, after the before_launch hook); starts it as a child process in its own session (the interface stays open), under `kde-inhibit --power` (KDE neither dims, blanks nor sleeps while it runs: a controller isn't activity for KDE's idle timer); stop() = SIGTERM to its process group
 │   ├── launch_test.py
 │   ├── install_scripts.py               # What Steam does before a first launch, for Proton games: the game's install scripts (installscript.vdf, also in _CommonRedist/) in its prefix: registry entries, redistributables (VC++, DirectX, PhysX...) run silently in one session through the same sandbox; HasRunKey / OS requirements honoured as Steam does; done scripts remembered in the prefix (installscripts.json, by content). Run by the Proton command before the game (standard library only)
 │   ├── install_scripts_test.py

@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shutil
 import signal
 import subprocess
 from datetime import datetime
@@ -11,6 +12,14 @@ from . import hooks
 from .config import LaunchType, game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
+
+# While a game runs, the desktop must not dim or blank the screen, nor go to sleep:
+# a controller's input doesn't count as activity for KDE's idle timer (only keyboard
+# and mouse do), so playing with one dimmed the TV after a few minutes. KDE's
+# kde-inhibit holds that off for as long as the command it runs (--power: KDE's
+# power management; --screenSaver alone doesn't reach it). It returns 0, not the
+# game's exit code, which is only logged.
+INHIBIT = ("kde-inhibit", "--power", "--")
 
 
 def game_command(normalized_title: str, online: bool = False, steam: bool = False) -> str:
@@ -48,9 +57,12 @@ def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
         except OSError as e:
             log.warning(f"No game log ({e})")
             output = None
+    argv = ["/bin/sh", "-c", command]
+    if shutil.which(INHIBIT[0]):
+        argv = [*INHIBIT, *argv]
     try:
         return subprocess.Popen(
-            ["/bin/sh", "-c", command],
+            argv,
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=output,

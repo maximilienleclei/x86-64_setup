@@ -49,3 +49,15 @@ def test_everything_the_game_prints_goes_to_its_log(tmp_path):
     process = launch.start("echo again", log)  # Each run replaces the last
     process.wait()
     assert "out" not in log.read_text() and log.read_text().endswith("again\n")
+
+
+def test_a_game_runs_with_the_desktops_idle_held_off(monkeypatch, tmp_path):
+    inhibit = tmp_path / "fake-inhibit"
+    seen = tmp_path / "seen"
+    inhibit.write_text(f'#!/bin/sh\necho "$@" > {seen}\nshift 2\nexec "$@"\n')
+    inhibit.chmod(0o755)
+    monkeypatch.setattr(launch, "INHIBIT", (str(inhibit), "--power", "--"))
+    process = launch.start("echo played > " + str(tmp_path / "out"))
+    process.wait()
+    assert seen.read_text().startswith("--power -- /bin/sh -c echo played")
+    assert (tmp_path / "out").read_text() == "played\n"
