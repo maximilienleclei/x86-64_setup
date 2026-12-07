@@ -5,6 +5,7 @@ Modules import what they need from here. Files inside the repo are located by
 the module that owns them (e.g. play/config.py: play/launch.json).
 """
 
+import os
 from pathlib import Path
 
 HOME = Path.home()
@@ -49,6 +50,12 @@ STATE_DIR = HOME / ".local/state/digital_play_interface"
 # Choose files does with what it ticks. Each machine has its own (not synced).
 PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
+
+# The process ID of the game running now (play/launch.py start()), for the
+# Sony TV's display profile (x86-64_setup's home_file/all/.local/bin/sony-tv-profile,
+# which names the same file): a lower SDR brightness while a game runs. A game
+# that ended leaves its file behind, with the ID of a process gone.
+RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)

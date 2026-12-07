@@ -61,3 +61,10 @@ def test_a_game_runs_with_the_desktops_idle_held_off(monkeypatch, tmp_path):
     process.wait()
     assert seen.read_text().startswith("--power -- /bin/sh -c echo played")
     assert (tmp_path / "out").read_text() == "played\n"
+
+
+def test_a_started_game_is_recorded_as_running(tmp_path):
+    import paths
+    process = launch.start("true")
+    process.wait()
+    assert paths.RUNNING_GAME.read_text() == f"{process.pid}\n"

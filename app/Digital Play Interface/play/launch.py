@@ -8,6 +8,8 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+import paths
+
 from . import hooks
 from .config import LaunchType, game_folder_of, get_config, get_install_locations
 
@@ -61,16 +63,27 @@ def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
     if shutil.which(INHIBIT[0]):
         argv = [*INHIBIT, *argv]
     try:
-        return subprocess.Popen(
+        process = subprocess.Popen(
             argv,
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.STDOUT if output else None,
         )
+        _record_running(process.pid)
+        return process
     finally:
         if output:
             output.close()  # (The game keeps its own copy)
+
+
+def _record_running(pid: int):
+    """Leave the game's process ID in paths.RUNNING_GAME: the Sony TV's display
+    profile lowers its SDR brightness for as long as that process lives."""
+    try:
+        paths.RUNNING_GAME.write_text(f"{pid}\n")
+    except OSError as e:
+        log.warning(f"Could not record the running game ({e})")
 
 
 def stop(process: subprocess.Popen):

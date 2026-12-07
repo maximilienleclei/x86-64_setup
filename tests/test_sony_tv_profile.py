@@ -1,4 +1,5 @@
 import importlib.machinery
+import os
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -33,7 +34,7 @@ def tv(name="HDMI-A-1", **settings):
             {"id": "6", "refreshRate": 119.88, "size": {"width": 3840, "height": 2160}},
             {"id": "13", "refreshRate": 119.88, "size": {"width": 1920, "height": 1080}},
         ],
-        "scale": 3, "hdr": True, "wcg": True, "sdr-brightness": 1400, "vrrPolicy": 2,
+        "scale": 3, "hdr": True, "wcg": True, "sdr-brightness": 800, "vrrPolicy": 2,
     }
     output.update(settings)
     return output
@@ -79,7 +80,7 @@ class SonyTVProfileTests(unittest.TestCase):
             "output.HDMI-A-1.scale.3",
             "output.HDMI-A-1.hdr.enable",
             "output.HDMI-A-1.wcg.enable",
-            "output.HDMI-A-1.sdr-brightness.1400",
+            "output.HDMI-A-1.sdr-brightness.800",
             "output.HDMI-A-1.vrrpolicy.automatic",
         ])
         self.assertEqual(seen, {("HDMI-A-1", "a")})
@@ -115,6 +116,24 @@ class SonyTVProfileTests(unittest.TestCase):
     def test_correct_settings_need_no_change(self):
         seen = {("HDMI-A-1", "a")}
         self.assertEqual(profile.desired_changes([tv()], {"HDMI-A-1": "a"}, seen), ([], []))
+
+    def test_a_running_game_lowers_sdr_brightness(self):
+        once, checked = profile.desired_changes(
+            [tv()], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, profile.GAME_SDR_BRIGHTNESS)
+        self.assertEqual(checked, ["output.HDMI-A-1.sdr-brightness.250"])
+
+    def test_game_running_needs_the_games_session_alive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "game.pid"
+            self.assertFalse(profile.game_running(marker))  # No game started
+            marker.write_text(f"{os.getpid()}\n")  # A live process, not a session leader
+            self.assertEqual(profile.game_running(marker), os.getsid(0) == os.getpid())
+            marker.write_text("999999999\n")  # Gone
+            self.assertFalse(profile.game_running(marker))
+
+    def test_the_interface_names_the_same_file(self):
+        interface = (Path(__file__).parents[1] / "app/Digital Play Interface/paths.py").read_text()
+        self.assertIn(f'/ "{profile.RUNNING_GAME.name}"', interface)
 
 
 if __name__ == "__main__":

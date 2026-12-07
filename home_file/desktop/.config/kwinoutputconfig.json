@@ -65,7 +65,7 @@
         "transform": "Normal",
         "overscan": 0,
         "brightness": 1,
-        "sdrBrightness": 1400,
+        "sdrBrightness": 800,
         "maxPeakBrightnessOverride": 1950,
         "highDynamicRange": true,
         "wideColorGamut": true,
