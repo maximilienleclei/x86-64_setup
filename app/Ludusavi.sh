@@ -41,7 +41,6 @@ for path in \
   /home/max/app/Cemu \
   /home/max/app/RPCS3 \
   /home/max/app/Ryujinx \
-  /home/max/app/ShadPS4 \
   /home/max/app/Steam
 do
   [ -d "$path" ] && save_binds+=(--bind "$path" "$path")

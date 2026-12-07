@@ -2,7 +2,7 @@
 pkgname=sharpemu
 pkgver=@PKGVER@
 pkgrel=1
-pkgdesc="PlayStation 5 emulator (the project's Linux build)"
+pkgdesc="PlayStation 5 and 4 emulator (the project's Linux build)"
 arch=('x86_64')
 url="https://github.com/sharpemu/sharpemu"
 license=('GPL-2.0-or-later')

@@ -11,7 +11,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # the emulator. To add one: add a line here and a registry entry.
 # saves_dir: the folder of its saves, in its home; synced through Proton Drive
 # (below). Ryujinx's bis/ holds its saves and the index naming whose each one
-# is; RPCS3's and ShadPS4's home/ are the console's users, their saves inside;
+# is; RPCS3's home/ is the console's users, their saves inside;
 # Lichii's nand/ holds its saves and the users they belong to (a user's ID is
 # random: the machines must share it); SharpEmu's savedata/ is per game.
 case "$(basename "$0")" in
@@ -21,8 +21,6 @@ case "$(basename "$0")" in
                         saves_dir=".config/rpcs3/dev_hdd0/home" ;;
   x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
                         saves_dir=".config/Ryujinx/bis" ;;
-  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
-                        saves_dir=".local/share/shadPS4/home" ;;
   x86-64-setup-lichii)  app_name="Lichii";  emulator="/usr/bin/lichii"
                         saves_dir=".local/share/lichii/nand" ;;
   x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"

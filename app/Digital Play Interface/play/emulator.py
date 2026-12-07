@@ -54,9 +54,8 @@ STANDALONE = {
     "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}", "Cemu"),
     "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
     "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
-    "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
-    "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
     "Switch 2": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
+    "PS4": Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu"),
     "PS5": Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu"),
 }
 RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
@@ -131,10 +130,7 @@ def content_path(system: str, path: str) -> str | None:
     if system == "RPCS3":  # Disc game folder
         eboot = entry / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
         return str(eboot) if eboot.exists() else path
-    if system in ("ShadPS4", "shadPS4"):
-        eboot = entry / "eboot.bin"
-        return str(eboot) if eboot.exists() else path
-    if system == "PS5":  # SharpEmu: an unpacked game's eboot.bin, else a .zar or a (fake) .pkg
+    if system in ("PS4", "PS5"):  # SharpEmu: an unpacked game's eboot.bin, else a .zar or a (fake) .pkg
         eboot = entry / "eboot.bin"
         if eboot.exists():
             return str(eboot)

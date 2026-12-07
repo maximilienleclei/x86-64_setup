@@ -1,9 +1,9 @@
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 # Host-specific GPT name for partition 2; Dolphin shows this under Devices.
 main_partition_name = "NVMe_SSD_2000GB"
-# Full RetroArch tier plus dedicated Wii U, Switch, PS3, PS4, Switch 2 and PS5 emulators.
+# Full RetroArch tier plus dedicated Wii U, Switch, PS3, Switch 2 and PS4/PS5 emulators.
 retroarch_level = 17
-emulator_level = 6
+emulator_level = 5
 gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G

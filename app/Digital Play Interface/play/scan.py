@@ -89,9 +89,8 @@ SYSTEM_PLATFORMS = {
     "Azahar": {"Nintendo 3DS"},
     "Cemu": {"Nintendo Wii U"},
     "Ryujinx": {"Nintendo Switch"},
-    "ShadPS4": {"PlayStation 4"},
-    "shadPS4": {"PlayStation 4"},
     "Switch 2": {"Nintendo Switch 2"},
+    "PS4": {"PlayStation 4"},
     "PS5": {"PlayStation 5"},
 }
 

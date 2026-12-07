@@ -100,7 +100,7 @@ def test_standalone_emulators_saves_are_in_proton_drive():
     from paths import DIGITAL
     from play.emulator import saves_folder
     assert saves_folder("Cemu") == DIGITAL / "app/Cemu"
-    assert saves_folder("shadPS4") == saves_folder("ShadPS4") == DIGITAL / "app/ShadPS4"
+    assert saves_folder("PS4") == saves_folder("PS5") == DIGITAL / "app/SharpEmu"
     assert saves_folder("Mesen") is None  # RetroArch's: its own folder
 
 
