@@ -112,6 +112,21 @@ device_binds=()
 for device_dir in /dev/dri /dev/input /dev/snd; do
   [ -d "$device_dir" ] && device_binds+=(--dev-bind "$device_dir" "$device_dir")
 done
+# An NVIDIA GPU (legion's) works only through its own device files, beside
+# /dev/dri: without them the game silently runs on the integrated GPU. Where
+# one is there, the game renders on it, as prime-run would make it (Vulkan
+# sees only the NVIDIA GPU, OpenGL takes NVIDIA's library).
+gpu_env=()
+for nvidia_device in /dev/nvidia*; do
+  [ -e "$nvidia_device" ] && device_binds+=(--dev-bind "$nvidia_device" "$nvidia_device")
+done
+if [ -e /dev/nvidia0 ]; then
+  gpu_env+=(
+    --setenv __NV_PRIME_RENDER_OFFLOAD 1
+    --setenv __VK_LAYER_NV_optimus NVIDIA_only
+    --setenv __GLX_VENDOR_LIBRARY_NAME nvidia
+  )
+fi
 
 # `--ro-bind / /` below would also show the session's whole runtime directory:
 # the real D-Bus socket, systemd's private socket, other applications'
@@ -143,6 +158,7 @@ exec bwrap \
   "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   "${umu_env[@]}" \
+  "${gpu_env[@]}" \
   "${steam_binds[@]}" \
   --die-with-parent \
   -- "${runner[@]}" "$@"
