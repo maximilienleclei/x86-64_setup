@@ -58,8 +58,8 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
-~/cloud/Proton Drive/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
-~/cloud/Proton Drive/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
+~/consume/play/digital/games.tsv  # OUTSIDE the repo (in Proton Drive's folder, the home: paths.CLOUD_ROOT) (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
+~/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 app/Digital Play Interface/
 ├── data/                                # Gitignored (personal; the repo is public), synced by Proton Drive, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), steamworks_files.txt (the file names of Steam's API in a game), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key
 ├── conftest.py                          # For every test: no personal hook (data/hooks/) runs, the online list is a temporary file, the Proton Drive daemon is never asked anything

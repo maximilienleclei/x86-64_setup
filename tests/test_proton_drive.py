@@ -12,6 +12,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from unittest.mock import patch
 
+from config.config import ProtonDriveSetup
 from config.hosts import HOSTS
 from config.loader import load_config
 from util.testing import fake_build
@@ -48,7 +49,8 @@ class ProtonDriveTests(unittest.TestCase):
     def test_each_host_includes_this_repository_and_what_it_keeps(self) -> None:
         for host in HOSTS:
             with fake_build():
-                included, listed = load_config(host).proton_drive_selection
+                setup = load_config(host).proton_drive
+                included, listed = setup.include, setup.listed
             with self.subTest(host=host):
                 # Every machine builds itself from this checkout, with its secrets/
                 self.assertIn("produce/x86-64_setup", included)
@@ -60,13 +62,13 @@ class ProtonDriveTests(unittest.TestCase):
                 # The shows are more than a machine needs
                 self.assertFalse([p for p in included if p.startswith("consume/watch/content") or p == "consume/watch"])
         every = ["produce/x86-64_setup", "consume/play/digital/app/RetroArch", "consume/play/digital/app/Ludusavi",
-                 "consume/play/digital/games.tsv", "consume#play#digital#content"]
+                 "consume/play/digital/games.tsv"]
         with fake_build():
-            selection = {host: load_config(host).proton_drive_selection[0] for host in HOSTS}
+            selection = {host: load_config(host).proton_drive.include for host in HOSTS}
         self.assertEqual(selection["deck"], every)
         self.assertEqual(selection["macbook"], [*every, "exist"])
         self.assertEqual(selection["legion"], [*every, "exist"])
-        self.assertEqual(selection["desktop"][:6], [*every, "exist"])
+        self.assertEqual(selection["desktop"][:5], [*every, "exist"])
         self.assertIn("consume/app/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
@@ -117,10 +119,19 @@ class ProtonDriveTests(unittest.TestCase):
 
     def test_service_syncs_the_chosen_folder_with_what_it_includes(self) -> None:
         with fake_build() as build:
-            app_services.setup_proton_drive(["produce/x86-64_setup", "exist"], ["consume/play/digital/content/*"])
+            app_services.setup_proton_drive(ProtonDriveSetup(
+                ["produce/x86-64_setup", "exist"], ["consume/play/digital/content/*"],
+                always=["consume/play/digital/content/19941203 PlayStation/*"], sync_only=["consume", "exist", "produce"],
+                frozen=["consume/play/digital/content", "consume/play/digital/content/*"]), "max")
 
             dropin = build.read(_DROPIN)
-            self.assertIn('Environment="PROTON_DRIVE_SYNC_DIR=%h/cloud/Proton Drive"\n', dropin)
+            self.assertNotIn('Environment="PROTON_DRIVE_SYNC_DIR', dropin)  # The session's (environment.d), for the CLI too
+            # Its folder is the home, of which only the allowed folders sync; the game library's list is fixed
+            self.assertEqual(build.read("/etc/environment.d/60-x86-64-setup-proton-drive.conf").splitlines()[1:], [
+                "PROTON_DRIVE_SYNC_DIR=/home/max", "PROTONDRIVE_SYNC_ONLY=consume,exist,produce",
+                "PROTONDRIVE_FROZEN=consume/play/digital/content,consume/play/digital/content/*"])
+            self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-always"),
+                             "consume/play/digital/content/19941203 PlayStation/*\n")
             # Every computer tells the others of its changes; each leaves its own address out
             self.assertIn('Environment="PROTONDRIVE_PEERS=100.64.0.1,100.64.0.2,100.64.0.3,100.64.0.4"\n', dropin)
             # Paused before its first start, so the first sync waits for the selection.

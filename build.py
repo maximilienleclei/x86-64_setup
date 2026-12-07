@@ -6,14 +6,16 @@ import tempfile
 from pathlib import Path
 
 
-_SYNCED_ROOT = Path("/home/max/cloud/Proton Drive").resolve()
+# Proton Drive's folders (config/base.toml proton_drive_sync_only): the home is its folder
+_SYNCED_ROOTS = tuple(Path(f"/home/max/{name}").resolve() for name in ("consume", "exist", "produce"))
 _USER_RUNTIME_ROOT = Path("/home/max/.cache")
 _ROOT_RUNTIME_ROOT = Path("/var/tmp/x86-64-setup")
 
 
 def _is_inside_synced_folder(path: Path) -> bool:
     try:
-        return path.expanduser().resolve().is_relative_to(_SYNCED_ROOT)
+        resolved = path.expanduser().resolve()
+        return any(resolved.is_relative_to(root) for root in _SYNCED_ROOTS)
     except (OSError, RuntimeError, ValueError):
         return False
 
@@ -75,7 +77,7 @@ from step.m_copy_home_files import fix_home_ownership
 from config.loader import load_config
 from config.util import detect_hostname
 from util.disk_password import apply_disk_password, update_password
-from util.login_password import install_password
+from util.login_password import checkout_on_this_machine, install_password
 from util.build_logging import (
     finish_build_logging,
     initialize_build_logging,
@@ -93,14 +95,12 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 
-MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
-
-
-def link_secrets(project_root: Path, main_checkout: Path = MAIN_CHECKOUT) -> bool:
+def link_secrets(project_root: Path, main_checkout: Path | None = None) -> bool:
     """Give a checkout without ``secrets/`` (a git worktree: it is git-ignored,
     and Proton Drive syncs it into the main checkout only) a link to the main
     checkout's, so the image keeps its certificates, passwords and keys.
     Returns whether ``secrets/`` is there now."""
+    main_checkout = main_checkout or checkout_on_this_machine()
     secrets = project_root / "secrets"
     if secrets.exists():
         return True
@@ -213,7 +213,7 @@ if __name__ == "__main__":
 
         b_create_mount_subvolumes(config.main_disk, mode=mode)
         c_mount_persisting_dirs(
-            config.persisting_dirs, config.username, config.legacy_username
+            config.persisting_dirs, config.username, config.legacy_username, config.persisting_moved
         )
         build_log_path = promote_build_log(BUILD_ROOT / "var/log/boot/arch-setup")
         if build_log_path:
@@ -238,7 +238,7 @@ if __name__ == "__main__":
             config.hostname,
             config.volume_storage,
             config.main_disk_name,
-            config.proton_drive_selection,
+            config.proton_drive,
             config.llm_direct_link,
         )
         o_configure_session(

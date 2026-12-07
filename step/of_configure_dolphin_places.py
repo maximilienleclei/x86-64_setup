@@ -51,20 +51,14 @@ def _render_dolphin_places(
     if show_nextcloud:
         bookmarks += _xbel_bookmark(
             "Nextcloud",
-            f"file://{home}/cloud/Nextcloud",
+            f"file://{home}/produce/artificial_sapience_research",
             "nextcloud-logo",
             "custom/1",
             False,
         )
 
-    # The Nextcloud and Proton Drive icons are in home_file/all/.local/share/icons.
-    bookmarks += _xbel_bookmark(
-        "Proton Drive",
-        f"file://{home}/cloud/Proton Drive",
-        "proton-drive-logo",
-        "custom/3",
-        False,
-    )
+    # The Nextcloud icon is in home_file/all/.local/share/icons. Proton Drive has no
+    # entry: its folders (consume, exist, produce) are the home's own, under Home.
     bookmarks += _xbel_bookmark(
         "Trash",
         "trash:/",

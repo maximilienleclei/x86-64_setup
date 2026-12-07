@@ -96,12 +96,12 @@ class AppSetupWrapperTests(unittest.TestCase):
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
 
         self.assertIn(
-            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"',
+            'retroarch_data="/home/max/consume/play/digital/app/RetroArch"',
             wrapper,
         )
-        self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
+        self.assertIn('"/home/max/consume/play/digital/content"', wrapper)
         self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
-        self.assertIn('"/home/max/consume#play#digital#content"', wrapper)
+        self.assertNotIn("consume#play#digital#content", wrapper)
         self.assertIn('"/home/max/mnt/SATA_HDD_8000GB/play#digital#content"', wrapper)
         self.assertIn(
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
@@ -158,7 +158,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
         self.assertIn(
-            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi"',
+            'backup_path="/home/max/consume/play/digital/app/Ludusavi"',
             wrapper,
         )
         self.assertIn('--tmpfs /home', wrapper)
@@ -254,7 +254,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            'qbit_synced_root="/home/max/cloud/Proton Drive/consume/app/qBittorrent"',
+            'qbit_synced_root="/home/max/consume/app/qBittorrent"',
             wrapper,
         )
         self.assertIn('qbit_machine="$(< /etc/hostname)"', wrapper)
@@ -299,7 +299,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         self.assertIn('"${persist_content_dirs[@]}"', wrapper)
         for path in (
-            "/home/max/consume#play#digital#content",
+            "/home/max/consume/play/digital/content",
             "/home/max/mnt/SATA_HDD_8000GB",
             "/home/max/mnt/NVMe_SSD_1000GB",
             "/home/max/mnt/SATA_SSD_240GB",

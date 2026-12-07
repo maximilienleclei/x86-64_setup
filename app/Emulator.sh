@@ -48,7 +48,7 @@ mkdir -p "$app_home"
 sandbox_require_proton_drive "$app_name"
 synced_binds=()
 for dir in "${synced[@]}"; do
-  cloud_dir="/home/max/cloud/Proton Drive/consume/play/digital/app/$app_name/$(basename "$dir")"
+  cloud_dir="/home/max/consume/play/digital/app/$app_name/$(basename "$dir")"
   local_dir="$app_home/$dir"
   mkdir -p "$cloud_dir" "$local_dir"
   if [ -n "$(ls -A "$local_dir")" ]; then
@@ -80,9 +80,8 @@ done
 # ROM folders are exposed read-only (as for RetroArch), so games can be
 # launched with a content path (e.g. by the Digital Play Interface).
 content_paths=(
-  "/home/max/cloud/Proton Drive/consume/play/digital/content"
+  "/home/max/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
-  "/home/max/consume#play#digital#content"
   "/home/max/mnt/SATA_HDD_8000GB/play#digital#content"
 )
 content_binds=()

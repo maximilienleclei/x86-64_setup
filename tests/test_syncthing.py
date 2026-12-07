@@ -1,8 +1,11 @@
 import importlib
 import importlib.util
+import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from config.hosts import HOSTS
 from tests.test_build_smoke import _built_host
@@ -100,8 +103,33 @@ class SyncthingConfigureTests(unittest.TestCase):
             (Path(directory) / ".stfolder").mkdir()
             configure.apply_folders(api, {"phone": "ID1"}, folders)
             self.assertEqual(
-                api.writes, [("PATCH", "config/folders/a%23b", {"path": directory})]
+                api.writes, [("PATCH", "config/folders/a%23b", {"path": directory, "paused": False})]
             )
+
+    def test_a_folder_that_sends_moves_once_what_it_sends_is_all_here(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            library, ignores, index = root / "content", root / "content.stignore", root / "index.sqlite"
+            (library / "PS1/A").mkdir(parents=True)
+            ignores.write_text("// sent\n!/PS1\n*\n")
+            with closing(sqlite3.connect(index)) as db:
+                db.execute("CREATE TABLE remote_nodes (uid TEXT, parentUid TEXT, relPath TEXT, name TEXT)")
+                db.executemany("INSERT INTO remote_nodes VALUES (?, ?, ?, ?)", [
+                    ("p", "c", "content/PS1", "PS1"), ("a", "p", "content/PS1/A", "A"), ("b", "p", "content/PS1/B", "B")])
+                db.commit()
+            folders = {"a#b": (library, "sendonly")}
+            known = {"id": "a#b", "path": "/old", "paused": True, "devices": [{"deviceID": "ID1"}]}
+            with patch.object(configure, "CLOUD", root), patch.object(configure, "PROTON_DRIVE_INDEX", index):
+                api = FakeApi(folders=[known])
+                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores})
+                # B isn't here yet: the devices would delete it, so the folder stays where it was, paused
+                self.assertEqual([w for w in api.writes if "paused" in str(w)], [])
+                self.assertFalse((library / ".stfolder").exists())
+                (library / "PS1/B").mkdir()
+                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores})
+            self.assertIn(("PATCH", "config/folders/a%23b", {"path": str(library), "paused": False}), api.writes)
+            self.assertTrue((library / ".stfolder").is_dir())
+            self.assertEqual((library / ".stignore").read_text(), "// sent\n!/PS1\n*\n")
 
     def test_retired_folders_are_removed_before_their_successors_are_added(self) -> None:
         with TemporaryDirectory() as directory:
@@ -138,7 +166,7 @@ class SyncthingConfigureTests(unittest.TestCase):
 
     def test_retroarchs_ignore_file_is_installed(self) -> None:
         self.assertEqual(
-            set(configure.IGNORES), {"consume#play#digital#app#RetroArch"}
+            set(configure.IGNORES), {"consume#play#digital#app#RetroArch", "consume#play#digital#content"}
         )
         self.assertTrue((_SCRIPT.parent / "RetroArch.stignore").is_file())
 
@@ -163,8 +191,11 @@ class SyncthingConfigureTests(unittest.TestCase):
 class SyncthingTests(unittest.TestCase):
     def test_service_is_installed_enabled_and_sandboxed(self) -> None:
         with fake_build() as build:
-            app_services.setup_syncthing("max")
+            app_services.setup_syncthing("max", ["19941203 PlayStation", "20041121 Nintendo DS"])
 
+            # Only the platforms the devices emulate are sent of the game library
+            self.assertEqual(build.read("/usr/local/share/x86-64-setup/syncthing/content.stignore").splitlines()[2:],
+                             ["!/19941203 PlayStation", "!/20041121 Nintendo DS", "*"])
             unit = build.read(_UNIT)
             self.assertIn("ExecStart=/usr/bin/syncthing serve", unit)
             self.assertIn("--home=%h/app/Syncthing", unit)
@@ -187,7 +218,7 @@ class SyncthingTests(unittest.TestCase):
 
     def test_tray_starts_with_the_session_and_keeps_its_settings(self) -> None:
         with fake_build() as build:
-            app_services.setup_syncthing("max")
+            app_services.setup_syncthing("max", [])
 
             unit = build.read(_TRAY_UNIT)
             self.assertIn("ExecStart=/usr/bin/syncthingtray", unit)

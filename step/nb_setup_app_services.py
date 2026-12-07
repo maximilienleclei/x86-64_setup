@@ -2,6 +2,7 @@ import json
 import logging
 import re
 
+from config.config import ProtonDriveSetup
 from config.hosts import HOSTS, TAILSCALE_HOSTS
 from util.login_password import MAIN_CHECKOUT
 from util.shell import (
@@ -178,8 +179,9 @@ _PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
 _PROTON_DRIVE_SERVICE = "proton_drive.service"  # The package's own unit (app/Proton Drive)
 
 
-def setup_syncthing(username: str) -> None:
-    """Run Syncthing as a sandboxed user service, with its tray icon (desktop only)."""
+def setup_syncthing(username: str, android_platforms: list[str]) -> None:
+    """Run Syncthing as a sandboxed user service, with its tray icon (desktop only).
+    It sends the game library's android_platforms to the devices (its .stignore there)."""
     units = {
         "x86-64-setup-syncthing.service": _PROTON_DRIVE_READY,
         "x86-64-setup-syncthing-configure.service": _PROTON_DRIVE_READY,
@@ -198,6 +200,13 @@ def setup_syncthing(username: str) -> None:
     copy_project_file(
         "config/syncthing/RetroArch.stignore",
         build_path("/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"),
+    )
+    write_file(
+        build_path("/usr/local/share/x86-64-setup/syncthing/content.stignore"),
+        "// The game library's platforms the Android devices emulate (config/host/desktop.toml\n"
+        "// android_platforms); nothing else of it is sent\n"
+        + "".join(f"!/{platform}\n" for platform in android_platforms)
+        + "*\n",
     )
     # Their keys, device ID, folder list and, in its .config, the tray's
     # settings: ~/app is kept across reboots.
@@ -329,13 +338,17 @@ def setup_qbittorrent_moves() -> None:
     enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-qbittorrent-moves.path")
 
 
-def setup_proton_drive(included: list[str], listed: list[str]) -> None:
-    """Sync Proton Drive both ways with ~/cloud/Proton Drive in the desktop session.
+def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
+    """Sync Proton Drive both ways with the home folder in the desktop session.
 
-    A plain folder of real files (the package has no FUSE helper), with only
-    what `included` names (Proton Drive paths, with everything in them) and the
-    `listed` catalogues' entries that something includes: the rest is never
-    downloaded, not even by the first sync (config/proton_drive/proton_drive_ready.py).
+    Its folder is the home, of which only `setup.sync_only`'s top-level folders
+    sync (~/consume, ~/exist, ~/produce); in `setup.frozen`'s folders only the
+    entries the cloud has sync, those a machine adds staying on it. A plain
+    folder of real files (the package has no FUSE helper), with only what
+    `setup.include` names (Proton Drive paths, with everything in them, the
+    first time; `setup.always` at every run) and the `setup.listed` catalogues'
+    entries that something includes: the rest is never downloaded, not even by
+    the first sync (config/proton_drive/proton_drive_ready.py).
     """
     copy_project_file(
         "config/proton_drive/10-x86-64-setup.conf",
@@ -356,11 +369,20 @@ def setup_proton_drive(included: list[str], listed: list[str]) -> None:
             build_path(f"/usr/local/bin/{command}"),
             mode=0o755,
         )
-    for name, paths in (("include", included), ("listed", listed)):
+    for name, paths in (("include", setup.include), ("listed", setup.listed), ("always", setup.always)):
         write_file(
             build_path(f"/etc/x86-64-setup/proton-drive-{name}"),
             "".join(f"{path}\n" for path in paths),
         )
+    # The folder and its scope for the user's whole session (the service, and the
+    # proton_drive command typed in a terminal, which must agree with it)
+    write_file(
+        build_path("/etc/environment.d/60-x86-64-setup-proton-drive.conf"),
+        "# Proton Drive's folder and what of it syncs (step/nb_setup_app_services.py)\n"
+        f"PROTON_DRIVE_SYNC_DIR=/home/{username}\n"
+        f"PROTONDRIVE_SYNC_ONLY={','.join(setup.sync_only)}\n"
+        f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n",
+    )
     copy_project_file(
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),

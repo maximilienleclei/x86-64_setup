@@ -13,6 +13,7 @@ import step.nc_setup_brave as brave
 import step.ne_setup_app_data as app_data
 import step.nf_cleanup_app_files as cleanup
 import step.ng_install_post_install_check as post_install_check
+from config.config import ProtonDriveSetup
 from util.shell import HostName
 
 if TYPE_CHECKING:
@@ -24,7 +25,7 @@ def n_setup_apps(
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
-    proton_drive_selection: tuple[list[str], list[str]] = ([], []),
+    proton_drive: ProtonDriveSetup | None = None,
     llm_direct_link: dict[str, str] | None = None,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
@@ -49,7 +50,7 @@ def n_setup_apps(
     app_data.setup_qbittorrent(username, hostname)
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 
-    services.setup_proton_drive(*proton_drive_selection)
+    services.setup_proton_drive(proton_drive or ProtonDriveSetup([], []), username)
     services.setup_git_checkouts()
     services.setup_backup(username)
     services.setup_forwarded_port()
@@ -59,7 +60,7 @@ def n_setup_apps(
     services.setup_krdp_server(username, hostname)
     if hostname == "desktop":
         services.setup_jellyfin(username)
-        services.setup_syncthing(username)
+        services.setup_syncthing(username, (proton_drive or ProtonDriveSetup([], [])).android_platforms)
         services.setup_headscale()
         services.setup_jellyfin_proxy()
         services.setup_clipboard_sync(username)

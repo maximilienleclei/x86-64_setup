@@ -4,7 +4,10 @@
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-mkdir -p ~/app/Nextcloud/.socket
+# Its folder: in ~/produce with the rest of the work, which Proton Drive syncs
+# but this one (config/proton_drive/proton_drive_ready.py NEXTCLOUD_FOLDER)
+nextcloud_folder=~/produce/artificial_sapience_research
+mkdir -p ~/app/Nextcloud/.socket "$nextcloud_folder"
 
 # Collect .so files from Qt plugin dirs and QML modules Nextcloud actually uses
 mapfile -t plugin_sos < <(
@@ -170,7 +173,7 @@ exec bwrap \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --bind ~/app/Nextcloud /home/max \
-  --bind ~/cloud ~/cloud \
+  --bind "$nextcloud_folder" "$nextcloud_folder" \
   --bind ~/app/Nextcloud/.socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \
   "${session_bus_binds[@]}" \

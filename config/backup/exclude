@@ -1,5 +1,7 @@
 # What the backups leave out of /persist: what can be downloaded or built
-# again, and what is backed up otherwise (~/cloud is Proton Drive itself).
+# again, and what is backed up otherwise (/persist's home/max/cloud keeps Proton
+# Drive's folders, ~/consume, ~/exist, ~/produce, and Nextcloud's: each is its
+# service's).
 # One pattern a line, relative to /persist and starting with "./" (or "*" for
 # any path); "*" also matches "/". Used by find -path and tar --anchored --exclude.
 ./home/max/cloud

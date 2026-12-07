@@ -3,7 +3,7 @@
 
 Proton Drive never syncs a .git folder (its ignore list), never keeps an
 executable bit and does not sync symbolic links (an older client uploaded what
-a link pointed to instead). A checkout in ~/cloud/Proton Drive therefore
+a link pointed to instead). A checkout in Proton Drive's folders therefore
 arrives without .git after a reinstall, or when its folder is ticked in the
 selection on another machine. As soon as Choose files or the selection brings a folder here, and once Proton Drive
 is ready (at login), as the user (their git, their
@@ -48,7 +48,9 @@ from pathlib import Path
 
 CONFIG = Path("/etc/x86-64-setup/git-checkouts")
 HOME = Path.home()
-FOLDER = HOME / "cloud/Proton Drive"
+FOLDER = HOME  # Proton Drive's folder, of which only SYNC_ONLY's folders sync
+# Its top-level folders that sync (the session's environment: environment.d)
+SYNC_ONLY = [name for name in os.environ.get("PROTONDRIVE_SYNC_ONLY", "").split(",") if name.strip()]
 INDEX = HOME / "app/Proton Drive/data/sync-state.sqlite"  # The Proton Drive client's own
 CACHE = HOME / ".cache/x86-64-setup-git-checkouts"
 SKIPPED = {".git", "node_modules"}  # Neither is in Proton Drive
@@ -74,10 +76,12 @@ def git(directory: Path, *args: str, check: bool = True, timeout: float | None =
 
 # Record
 
-def checkouts(folder: Path) -> list[Path]:
-    """Folders under `folder` with a .git directory, links never followed."""
+def checkouts(folder: Path, only: list[str] | None = None) -> list[Path]:
+    """Folders under `folder` (in its top-level folders `only`, when given) with a .git
+    directory, links never followed."""
     found = []
-    for directory, names, _files in os.walk(folder):
+    tops = [folder / name.strip() for name in only] if only else [folder]
+    for directory, names, _files in (step for top in tops if top.is_dir() for step in os.walk(top)):
         here = Path(directory)
         if here != folder and (here / ".git").is_dir() and not (here / ".git").is_symlink():
             found.append(here)
@@ -147,10 +151,12 @@ def read_json(path: Path) -> dict:
 def record(folder: Path, records: Path, host: str, index: Path) -> None:
     own = records / f"{host}.json"
     entries = {path: entry for path, entry in read_json(own).items() if isinstance(entry, dict)}
-    here = {}
-    for checkout in checkouts(folder):
-        here[checkout.relative_to(folder).as_posix()] = describe(checkout)
     listed = in_proton_drive(index)
+    here = {}
+    for checkout in checkouts(folder, SYNC_ONLY):
+        path = checkout.relative_to(folder).as_posix()
+        if listed is None or path in listed:  # Not one Proton Drive syncs (an ignored folder's): not its to restore
+            here[path] = describe(checkout)
     result = {}
     for path in sorted(set(entries) | set(here)):
         if path in here:

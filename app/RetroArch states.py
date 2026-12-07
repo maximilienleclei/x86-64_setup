@@ -35,18 +35,17 @@ import zlib
 from pathlib import Path
 
 HOME = Path("/home/max")
-DATA = HOME / "cloud/Proton Drive/consume/play/digital/app/RetroArch"
+DATA = HOME / "consume/play/digital/app/RetroArch"
 CORES = Path("/usr/lib/libretro")
 # The folders RetroArch's sandbox shows it (app/RetroArch.sh's content_paths)
 CONTENT = (
-    HOME / "cloud/Proton Drive/consume/play/digital/content",
+    HOME / "consume/play/digital/content",
     HOME / "mnt/SD_512GB",
-    HOME / "consume#play#digital#content",
     HOME / "mnt/SATA_HDD_8000GB/play#digital#content",
 )
 SYSTEM = HOME / "app/RetroArch/.config/retroarch/system"
 SYNCTHING = HOME / "app/Syncthing/config.xml"
-DEVICES = HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"
+DEVICES = HOME / "produce/x86-64_setup/secrets/syncthing_devices.json"
 FOLDER_ID = "consume#play#digital#app#RetroArch"  # Its Syncthing folder: RetroArch's whole folder
 TIMEOUT = 60  # Seconds per state
 _STATE = re.compile(r"^(?P<game>.+)\.state(?:\d+|\.auto)?$")

@@ -4,6 +4,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+from config.loader import load_config
 from util.testing import fake_build
 
 services = importlib.import_module("step.nb_setup_app_services")
@@ -42,6 +43,16 @@ class BackupSetupTests(unittest.TestCase):
         self.assertEqual(upload.FOLDER, ready.BACKUP_FOLDER)
         self.assertIn(ready.BACKUP_FOLDER, ready.IGNORED)
         self.assertIn(f"{ready.BACKUP_FOLDER}/**", ready.IGNORED)
+
+    def test_what_proton_drive_and_nextcloud_keep_is_never_backed_up(self) -> None:
+        # Where /persist keeps them (persisting_moved), not where the home shows them: each is its service's
+        with fake_build():
+            config = load_config("desktop")
+        patterns = [line for line in (ROOT / "config/backup/exclude").read_text().splitlines()
+                    if line.startswith("./")]
+        for shown, kept in config.persisting_moved.items():
+            path = "./home/max/" + kept.removeprefix("~/")
+            self.assertTrue(any(path == p or path.startswith(p + "/") for p in patterns), (shown, path))
 
     def test_exclude_patterns_are_anchored_at_persist(self) -> None:
         for line in (ROOT / "config/backup/exclude").read_text().splitlines():

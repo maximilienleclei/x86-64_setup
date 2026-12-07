@@ -21,10 +21,24 @@ logger = logging.getLogger(__name__)
 
 SECRET_RELATIVE_PATH = Path("secrets/login_password_hash")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
+# Where the system finds the main checkout (Proton Drive's folder is the home)
+MAIN_CHECKOUT = Path("/home/max/produce/x86-64_setup")
+# Where it was while Proton Drive's folder was ~/cloud/Proton Drive: a machine keeps it
+# there until it boots an image of today (config/home_layout/home_layout.py moves it)
+FORMER_MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
+
+
+def checkout_on_this_machine() -> Path:
+    """The main checkout where it is on this machine now: what a build reads of it
+    (secrets/). What the image says of it is MAIN_CHECKOUT, where it is once booted."""
+    if MAIN_CHECKOUT.is_dir() or not FORMER_MAIN_CHECKOUT.is_dir():
+        return MAIN_CHECKOUT
+    return FORMER_MAIN_CHECKOUT
+
+
 # Where change_password.py writes; build.py reads the first one that exists.
 SYNCED_HASH_PATH = PROJECT_ROOT / SECRET_RELATIVE_PATH
-SYNCED_HASH_PATHS = (SYNCED_HASH_PATH, MAIN_CHECKOUT / SECRET_RELATIVE_PATH)
+SYNCED_HASH_PATHS = (SYNCED_HASH_PATH, checkout_on_this_machine() / SECRET_RELATIVE_PATH)
 SHADOW_PATH = Path("/etc/shadow")
 
 # crypt(3) output: "$id$...", base64-like characters only. Anything else

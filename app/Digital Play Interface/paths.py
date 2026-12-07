@@ -10,7 +10,12 @@ from pathlib import Path
 
 HOME = Path.home()
 
-CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Proton Drive's folder, synced both ways (save/proton_drive.py)
+# Proton Drive's folder, synced both ways (save/proton_drive.py): the home, of which only its
+# consume, exist and produce sync (x86-64_setup's config/base.toml). On a machine still on the
+# layout before (~/cloud/Proton Drive), that one: this interface runs straight from the synced
+# checkout, which reaches every machine before its rebuild changes the layout.
+_FORMER_CLOUD_ROOT = HOME / "cloud/Proton Drive"
+CLOUD_ROOT = _FORMER_CLOUD_ROOT if (_FORMER_CLOUD_ROOT / "consume").is_dir() else HOME
 QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a note per moved game, for this machine's qBittorrent
 
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
@@ -59,7 +64,7 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
-INTERFACE_DATA = HOME / "cloud/Proton Drive/produce/x86-64_setup/app/Digital Play Interface/data"
+INTERFACE_DATA = CLOUD_ROOT / "produce/x86-64_setup/app/Digital Play Interface/data"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)

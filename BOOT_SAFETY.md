@@ -65,7 +65,8 @@ hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
 
 1. Reboot and choose **Arch (previous build)** in the boot menu (it is shown
    for 10 seconds). The system that comes up is the one from before the
-   update; persisted data (`~/app`, `~/cloud`, ...) is the same as always.
+   update; persisted data (`~/app`, Proton Drive's folders, ...) is the same as always
+   (they are kept where an image from before looks for them).
 2. Run `sudo x86-64-setup-failed-boot`. It lists and prepares the evidence:
 
    | Evidence | Where | Covers |

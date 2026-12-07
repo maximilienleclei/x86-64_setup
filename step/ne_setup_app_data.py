@@ -10,16 +10,15 @@ from util.shell import (
 )
 
 
-_LUDUSAVI_BACKUP_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/app/Ludusavi"
-)
-_RETROARCH_DATA_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/app/RetroArch"
-)
+# Proton Drive's folder is the home (its consume, exist, produce); before, it was here
+_FORMER_PROTON_DRIVE = "cloud/Proton Drive"
+_LUDUSAVI_BACKUP_RELATIVE_PATH = "consume/play/digital/app/Ludusavi"
+_RETROARCH_DATA_RELATIVE_PATH = "consume/play/digital/app/RetroArch"
 # Where it was before: links to it are moved to the new place.
 _RETROARCH_FORMER_RELATIVE_PATHS = (
-    "cloud/Proton Drive/consume/play/digital/self/RetroArch",
-    "cloud/Proton Drive/consume/play/digital/RetroArch",
+    f"{_FORMER_PROTON_DRIVE}/consume/play/digital/app/RetroArch",
+    f"{_FORMER_PROTON_DRIVE}/consume/play/digital/self/RetroArch",
+    f"{_FORMER_PROTON_DRIVE}/consume/play/digital/RetroArch",
 )
 
 if TYPE_CHECKING:
@@ -302,13 +301,16 @@ def setup_qbittorrent(
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
     data_dir = app_home / ".local/share/qBittorrent"
-    state = Path(f"/home/{username}/cloud/Proton Drive/consume/app/qBittorrent") / hostname
-    former = Path(f"/home/{username}/cloud/Proton Drive/consume/qBittorrent") / hostname  # Before
+    state = Path(f"/home/{username}/consume/app/qBittorrent") / hostname
+    formers = tuple(  # Before
+        Path(f"/home/{username}/{_FORMER_PROTON_DRIVE}/{place}") / hostname
+        for place in ("consume/app/qBittorrent", "consume/qBittorrent")
+    )
 
     if config_dir.is_symlink() or (config_dir.exists() and not config_dir.is_dir()):
         raise RuntimeError(f"Cannot use qBittorrent configuration directory: {config_dir}")
     config_dir.mkdir(parents=True, exist_ok=True)
-    _link_into_proton_drive(data_dir / "BT_backup", state, former=(former,))
+    _link_into_proton_drive(data_dir / "BT_backup", state, former=formers)
 
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.

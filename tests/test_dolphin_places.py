@@ -28,15 +28,13 @@ class DolphinPlacesTests(unittest.TestCase):
 
         self.assertLess(
             content.index("<title>Nextcloud</title>"),
-            content.index("<title>Proton Drive</title>"),
-        )
-        self.assertNotIn("Dropbox", content)
-        self.assertLess(
-            content.index("<title>Proton Drive</title>"),
             content.index("<title>Trash</title>"),
         )
+        self.assertNotIn("Dropbox", content)
+        # Proton Drive's folders are the home's own (Home): no place of its own
+        self.assertNotIn("<title>Proton Drive</title>", content)
         self.assertIn(
-            '<bookmark href="file:///home/max/cloud/Proton Drive">', content
+            '<bookmark href="file:///home/max/produce/artificial_sapience_research">', content
         )
         self.assertLess(
             content.index("<title>Trash</title>"),
@@ -49,9 +47,8 @@ class DolphinPlacesTests(unittest.TestCase):
         )
         self.assertIn('<bookmark:icon name="user-trash"/>', content)
         self.assertIn('<bookmark:icon name="nextcloud-logo"/>', content)
-        self.assertIn('<bookmark:icon name="proton-drive-logo"/>', content)
         icons = Path(__file__).parents[1] / "home_file/all/.local/share/icons/hicolor/scalable/places"
-        for icon in ("nextcloud-logo", "proton-drive-logo"):
+        for icon in ("nextcloud-logo",):
             self.assertTrue((icons / f"{icon}.svg").is_file())
         for title in ("Desktop", "Documents", "Music", "Pictures", "Videos"):
             self.assertNotIn(f"<title>{title}</title>", content)
@@ -81,7 +78,7 @@ class DolphinPlacesTests(unittest.TestCase):
 
         self.assertNotIn("<title>Nextcloud</title>", content)
         self.assertNotIn("<title>Dropbox</title>", content)
-        self.assertIn("<title>Proton Drive</title>", content)
+        self.assertNotIn("<title>Proton Drive</title>", content)
         self.assertIn('<bookmark href="trash:/">', content)
         self.assertIn(
             "<UDI>/org/freedesktop/UDisks2/block_devices/nvme0n1p2</UDI>\n"

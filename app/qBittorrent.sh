@@ -11,7 +11,7 @@ qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
 qbit_lockfile="$qbit_config/lockfile"
-qbit_synced_root="/home/max/cloud/Proton Drive/consume/app/qBittorrent"
+qbit_synced_root="/home/max/consume/app/qBittorrent"
 if [ ! -r /etc/hostname ]; then
     echo "qBittorrent cannot determine the host name: /etc/hostname is unavailable." >&2
     exit 1
@@ -25,7 +25,7 @@ case "$qbit_machine" in
 esac
 qbit_synced_state="$qbit_synced_root/$qbit_machine"
 qbit_rw_mounts=(
-    "/home/max/consume#play#digital#content"
+    "/home/max/consume/play/digital/content"
     "/home/max/mnt/SATA_HDD_8000GB"
     "/home/max/mnt/NVMe_SSD_1000GB"
     "/home/max/mnt/SATA_SSD_240GB"
@@ -151,9 +151,8 @@ home_binds=(
     --dir "$sandbox_home/app"
     --dir "$sandbox_home/app/qBittorrent"
     --bind "$qbit_home" "$qbit_home"
-    --dir "$sandbox_home/cloud"
-    --dir "$sandbox_home/cloud/Proton Drive"
-    --dir "$sandbox_home/cloud/Proton Drive/consume"
+    --dir "$sandbox_home/consume"
+    --dir "$sandbox_home/consume/app"
     --dir "$qbit_synced_root"
     --dir "$qbit_synced_state"
     --dir "$sandbox_home/mnt"
@@ -163,7 +162,9 @@ home_binds=(
     --dir "$sandbox_home/mnt/SATA_SSD_480GB"
     --dir "$sandbox_home/mnt/SD_512GB"
     --dir "$sandbox_home/mnt/USB_HDD_2000GB"
-    --dir "$sandbox_home/consume#play#digital#content"
+    --dir "$sandbox_home/consume/play"
+    --dir "$sandbox_home/consume/play/digital"
+    --dir "$sandbox_home/consume/play/digital/content"
     --dir /persist
     --dir /persist/home
     --dir /persist/home/max

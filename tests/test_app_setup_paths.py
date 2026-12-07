@@ -130,7 +130,7 @@ class AppSetupPathTests(unittest.TestCase):
         for name in ("Emulator", "RetroArch"):
             content = (self.project_root / f"app/{name}.sh").read_text()
             self.assertIn('"/home/max/mnt/SD_512GB"', content)
-            self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', content)
+            self.assertIn('"/home/max/consume/play/digital/content"', content)
             self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
             self.assertIn('"${content_binds[@]}"', content)
 
@@ -156,8 +156,9 @@ class AppSetupPathTests(unittest.TestCase):
     def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
         for old in (
             None,
+            "/home/max/consume/play/digital/app/RetroArch",
+            # Its places while Proton Drive's folder was ~/cloud/Proton Drive: the links move along.
             "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch",
-            # Its place until 2026-11-30: the links move along.
             "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch",
         ):
             with self.subTest(old=old), fake_build() as build:
@@ -170,13 +171,11 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
                 app_data.setup_retroarch("max")
 
-                target = Path(
-                    "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"
-                )
+                target = Path("/home/max/consume/play/digital/app/RetroArch")
                 for name in ("saves", "states"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.
-                self.assertFalse((build.home() / "cloud").exists())
+                self.assertFalse((build.home() / "consume").exists())
 
     def test_retroarch_gives_ppsspp_its_files_unless_it_has_some(self) -> None:
         with fake_build() as build:
@@ -209,6 +208,16 @@ class AppSetupPathTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 app_data.setup_retroarch("max")
 
+    def test_qbittorrent_state_link_of_before_moves_along(self) -> None:
+        for old in ("/home/max/cloud/Proton Drive/consume/app/qBittorrent/legion",
+                    "/home/max/cloud/Proton Drive/consume/qBittorrent/legion"):
+            with self.subTest(old=old), fake_build() as build:
+                link = build.home() / "app/qBittorrent/.local/share/qBittorrent/BT_backup"
+                link.parent.mkdir(parents=True)
+                link.symlink_to(old, target_is_directory=True)
+                app_data.setup_qbittorrent("max", "legion")
+                self.assertEqual(str(link.readlink()), "/home/max/consume/app/qBittorrent/legion")
+
     def test_qbittorrent_state_links_into_proton_drive(self) -> None:
         with fake_build() as build:
             link = build.home() / "app/qBittorrent/.local/share/qBittorrent/BT_backup"
@@ -217,9 +226,9 @@ class AppSetupPathTests(unittest.TestCase):
 
             self.assertEqual(
                 str(link.readlink()),
-                "/home/max/cloud/Proton Drive/consume/app/qBittorrent/desktop",
+                "/home/max/consume/app/qBittorrent/desktop",
             )
-            self.assertFalse((build.home() / "cloud").exists())
+            self.assertFalse((build.home() / "consume").exists())
             config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
             self.assertIn("/home/max/app/qBittorrent", config.read_text())
 
@@ -296,7 +305,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("marker: existing\n", config)
             self.assertEqual(
                 config.count(
-                    "path: /home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi"
+                    "path: /home/max/consume/play/digital/app/Ludusavi"
                 ),
                 2,
             )

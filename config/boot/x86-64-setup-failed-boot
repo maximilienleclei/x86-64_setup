@@ -74,5 +74,5 @@ echo "  $mount_point/var/log/                     pacman.log, Xorg and SDDM logs
 echo "  $mount_point/home/max/.local/share/sddm/  session start errors"
 echo "  $mount_point/var/lib/systemd/coredump/    crash dumps"
 echo "  $mount_point/etc/                         the configuration that was booted"
-echo "Persisted directories (~/app, ~/cloud, ...) are empty there; they are"
+echo "Persisted directories (~/app, ~/produce, ...) are empty there; they are"
 echo "the live ones. Unmount with:   sudo x86-64-setup-failed-boot --unmount"

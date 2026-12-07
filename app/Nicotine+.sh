@@ -8,10 +8,10 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 
 nicotine_home="/home/max/app/Nicotine+"
 sandbox_home="/home/max"
-synced_state="/home/max/cloud/Proton Drive/consume/app/Nicotine+/$(< /etc/hostname)"
+synced_state="/home/max/consume/app/Nicotine+/$(< /etc/hostname)"
 # Downloads go to the music folder in Proton Drive, writable at its real path,
 # so the folder the desktop's file dialog returns exists inside the sandbox too.
-music="/home/max/cloud/Proton Drive/consume/listen/content"
+music="/home/max/consume/listen/content"
 # The shared library, read-only, on the machines that have it. Dolphin can
 # copy the /persist spelling of its path: bind that one too.
 library="/home/max/mnt/SATA_HDD_8000GB/listen#content"
@@ -50,6 +50,12 @@ incompletedir = $sandbox_home/incomplete
 downloaddir = $music
 uploaddir = $sandbox_home/received
 EOF
+fi
+
+# Its settings name its folders: those in Proton Drive's folder of before
+# (~/cloud/Proton Drive) are where Proton Drive's folder is now, the home.
+if grep -q "/home/max/cloud/Proton Drive/" "$synced_state/config/config" 2>/dev/null; then
+    sed -i 's#/home/max/cloud/Proton Drive/#/home/max/#g' "$synced_state/config/config"
 fi
 
 # Listen on the port Proton VPN forwards, if it does.

@@ -27,7 +27,9 @@ Consequences that every change must respect:
 - **Persisted directories** are listed in `persisting_dirs` in
   `config/base.toml`. At boot, `mount-persisting-dirs.service` bind-mounts
   each one from `/persist`. Notable entries: `~/app` (application state),
-  `~/cloud`, `~/Downloads`, `~/.ssh`, NetworkManager connections.
+  `~/Downloads`, `~/.ssh`, NetworkManager connections, and Proton Drive's
+  folders (`~/consume`, `~/exist`, `~/produce`: `persisting_moved` mounts them
+  from where they are kept, `/persist/home/max/cloud`).
 - **Configuration is not persisted; it is rebuilt.** To change a setting
   permanently, change this repository and rebuild.
 - **Applications keep their state in `~/app/<Name>`.** Most GUI applications

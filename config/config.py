@@ -41,6 +41,21 @@ class VolumeStorageConfig:
         self.mount_point = f"~/{STORAGE_MOUNT_ROOT}/{self.directory_name}"
 
 
+LIBRARY = "consume/play/digital/content"  # The game library in Proton Drive: one folder per platform
+
+
+@dataclass(frozen=True)
+class ProtonDriveSetup:
+    """config/base.toml's proton_drive_* (step/nb_setup_app_services.py setup_proton_drive)."""
+
+    include: list[str]
+    listed: list[str]
+    always: list[str] = field(default_factory=list)
+    sync_only: list[str] = field(default_factory=list)
+    frozen: list[str] = field(default_factory=list)
+    android_platforms: list[str] = field(default_factory=list)  # Kept whole (in always) and sent by Syncthing
+
+
 @dataclass
 class Config:
     username: str
@@ -50,11 +65,23 @@ class Config:
     gpu_env_vars: str
     default_session: str
     main_partition_name: str | None = None
+    # Persisted folders shown in the home elsewhere than they are kept: path -> its folder in
+    # /persist ("~" spelling; step/c_mount_persisting_dirs.py)
+    persisting_moved: dict[str, str] = field(default_factory=dict)
     dolphin_show_nextcloud: bool = True
     # What this machine has of Proton Drive (config/base.toml and the host's file, which the
     # loader concatenates; step/nb_setup_app_services.py)
     proton_drive_include: list[str] = field(default_factory=list)
     proton_drive_listed: list[str] = field(default_factory=list)
+    # Included at every run, not only the first (a host's role needs them; "folder/*": each entry)
+    proton_drive_always: list[str] = field(default_factory=list)
+    # Proton Drive's folder is the home: only these top-level folders of it sync
+    proton_drive_sync_only: list[str] = field(default_factory=list)
+    # Folders whose entries sync only if the cloud has them: one made on a machine stays on it
+    proton_drive_frozen: list[str] = field(default_factory=list)
+    # The game library's platform folders the Android devices emulate: this machine keeps them
+    # whole and Syncthing sends them to the devices (the desktop's; step/nb_setup_app_services.py)
+    android_platforms: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     # Files kept in secrets/state/<host>/ and put back after a reinstall (base and host
     # lists together; step/j_configure_system.py)
@@ -73,9 +100,13 @@ class Config:
         return next(pkg for pkg in self.packages.core if pkg.startswith("linux-cachyos"))
 
     @property
-    def proton_drive_selection(self) -> tuple[list[str], list[str]]:
-        """(included, listed) Proton Drive paths of this machine (base list and host list together)."""
-        return list(self.proton_drive_include), list(self.proton_drive_listed)
+    def proton_drive(self) -> "ProtonDriveSetup":
+        """What this machine has of Proton Drive (base lists and host lists together)."""
+        always = [*self.proton_drive_always, *(f"{LIBRARY}/{platform}/*" for platform in self.android_platforms)]
+        return ProtonDriveSetup(
+            list(self.proton_drive_include), list(self.proton_drive_listed), always,
+            list(self.proton_drive_sync_only), list(self.proton_drive_frozen), list(self.android_platforms),
+        )
 
     @property
     def main_disk_name(self) -> str:

@@ -145,6 +145,15 @@ class RecordTests(GitCheckoutsTestCase):
                 "url": (self.root / "remotes/inner.git").as_uri(), "remote": "upstream", "branch": "main"},
         })
 
+    def test_in_a_home_only_proton_drive_s_folders_and_what_it_syncs_are_looked_at(self) -> None:
+        url = self.remote("site", {"README": "site\n"})
+        self.clone(url, "produce/site")
+        self.clone(self.remote("app", {"a": "a\n"}), "app/Some App/repo")  # An app's own, in the home
+        self.clone(self.remote("notes", {"n": "n\n"}), "produce/artificial_sapience_research")  # Nextcloud's
+        self.remote_nodes("produce", "produce/site")
+        with patch.object(checkouts, "SYNC_ONLY", ["consume", "exist", "produce"]):
+            self.assertEqual(self.record(), {"produce/site": {"url": url, "remote": "origin", "branch": "main"}})
+
     def test_the_file_is_written_only_when_it_changes(self) -> None:
         url = self.remote("site", {"README": "site\n"})
         checkout = self.clone(url, "produce/site")
@@ -374,7 +383,7 @@ class InstallTests(unittest.TestCase):
                 self.assertTrue(os.access(build.path("/usr/local/bin/x86-64-setup-git-checkouts"), os.X_OK))
                 config = json.loads(build.read("/etc/x86-64-setup/git-checkouts"))
                 self.assertEqual(config["records"],
-                                 "/home/max/cloud/Proton Drive/produce/x86-64_setup/secrets/git_remotes")
+                                 "/home/max/produce/x86-64_setup/secrets/git_remotes")
                 self.assertTrue(build.path(f"{_READY_WANTS}/x86-64-setup-git-checkouts.service").is_symlink())
                 self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-git-checkouts.timer").exists())  # No schedule
                 service = build.read("/etc/systemd/user/x86-64-setup-git-checkouts.service")

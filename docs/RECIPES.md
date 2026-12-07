@@ -73,7 +73,7 @@ sudo umount /mnt/clean-inspect && sudo rmdir /mnt/clean-inspect
 ```
 
 Always mount it read-only and always unmount it again. Persisted directories
-(`~/app`, `~/cloud`, ...) appear empty there: they live in `@persist`.
+(`~/app`, `~/produce`, ...) appear empty there: they live in `@persist`.
 
 The boot files are on the EFI partition, already mounted at `/boot`:
 
@@ -205,7 +205,9 @@ grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
 rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
-window (no Dolphin right-click menu); `~/cloud/Proton Drive` is a plain folder synced both
+window (no Dolphin right-click menu). Its folder is the home, of which only `~/consume`,
+`~/exist` and `~/produce` sync (`proton_drive_sync_only`; kept in `/persist/home/max/cloud/Proton Drive`,
+`persisting_moved`): plain folders synced both
 ways. A machine has of it what it includes, nothing else: its selection,
 `~/app/Proton Drive/selection` (one Proton Drive path a line, each with
 everything in it; a folder's path ending in `/` is the folder alone, here and
@@ -571,6 +573,15 @@ the home directory). Without this, the directory is empty again after every
 reboot. Application state under `~/app/<Name>` is already covered by the
 `~/app` entry.
 
+To show a persisted directory at a new place in the home, add it to
+`persisting_moved` (new path -> where it stays kept, both `~/...`) rather than
+moving it: an image from before (the boot menu's previous build) still finds it
+where it was, and the boot's cleanup never deletes what a moved directory is
+kept in. Proton Drive's folders and Nextcloud's are shown this way
+(`~/consume`, `~/exist`, `~/produce`, kept in `~/cloud`). What else of an older
+layout has to move at boot goes in `config/home_layout/home_layout.py`, which
+runs before the cleanup and never leaves anything to it.
+
 ## Restore files from a snapshot of /persist
 
 Every hour `x86-64-setup-persist-snapshot.timer` takes a read-only snapshot of
@@ -651,7 +662,7 @@ reboot.
 ## Get a git checkout's .git back
 
 Proton Drive never syncs `.git` folders, executable bits or symbolic links: a
-git checkout in `~/cloud/Proton Drive` arrives without `.git` after a
+git checkout in Proton Drive's folders arrives without `.git` after a
 reinstall, or when its folder is ticked in the selection on another machine.
 As soon as Choose files or the selection brings a folder here, and once Proton Drive is ready (at login),
 `x86-64-setup-git-checkouts` (a user service, never on a schedule):
@@ -681,7 +692,7 @@ tracks no file in it. Submodules (a `.git` file) are not recorded. What it did:
 Every night each machine sends what `/persist` holds that cannot be downloaded
 again to Proton Drive, in `produce/x86-64_setup/backup/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
-kept. What is left out is listed in `config/backup/exclude` (`~/cloud`,
+kept. What is left out is listed in `config/backup/exclude` (Proton Drive's folders,
 `~/Downloads`, models, caches, games, ...).
 
 - Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only

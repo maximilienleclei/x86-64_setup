@@ -6,14 +6,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-_SYNCED_ROOT = Path("/home/max/cloud/Proton Drive").resolve()
+# Proton Drive's folders (config/base.toml proton_drive_sync_only): the home is its folder
+_SYNCED_ROOTS = tuple(Path(f"/home/max/{name}").resolve() for name in ("consume", "exist", "produce"))
 _USER_RUNTIME_ROOT = Path("/home/max/.cache")
 _ROOT_RUNTIME_ROOT = Path("/var/tmp/x86-64-setup")
 
 
 def _is_inside_synced_folder(path: Path) -> bool:
     try:
-        return path.expanduser().resolve().is_relative_to(_SYNCED_ROOT)
+        resolved = path.expanduser().resolve()
+        return any(resolved.is_relative_to(root) for root in _SYNCED_ROOTS)
     except (OSError, RuntimeError, ValueError):
         return False
 

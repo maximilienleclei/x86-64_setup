@@ -7,11 +7,10 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 app_home="/home/max/app/RetroArch"
-retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"
+retroarch_data="/home/max/consume/play/digital/app/RetroArch"
 content_paths=(
-  "/home/max/cloud/Proton Drive/consume/play/digital/content"
+  "/home/max/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
-  "/home/max/consume#play#digital#content"
   "/home/max/mnt/SATA_HDD_8000GB/play#digital#content"
 )
 retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"

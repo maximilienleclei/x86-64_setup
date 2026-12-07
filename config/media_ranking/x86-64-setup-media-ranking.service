@@ -10,7 +10,7 @@ Requires=x86-64-setup-proton-drive-ready.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/x86-64-setup-media-ranking "%h/app/Brave/.config/BraveSoftware/Brave-Browser/Default/Bookmarks" "%h/cloud/Proton Drive/produce/media_ranking"
+ExecStart=/usr/local/bin/x86-64-setup-media-ranking "%h/app/Brave/.config/BraveSoftware/Brave-Browser/Default/Bookmarks" "%h/produce/media_ranking"
 
 [Install]
 WantedBy=x86-64-setup-proton-drive-ready.service

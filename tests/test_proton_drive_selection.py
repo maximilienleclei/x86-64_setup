@@ -229,6 +229,46 @@ class MovedFolderTests(unittest.TestCase):
         )
 
 
+class HomeLayoutTests(unittest.TestCase):
+    """Proton Drive's folder is the home: what the selection does about it."""
+
+    def test_folder_star_is_every_entry_of_the_folder_as_proton_drive_lists_it(self) -> None:
+        calls, selection = run([f"{LIBRARY}/19941203 PlayStation/*"])
+        for game in ("Game A", "Game B"):
+            self.assertTrue(ready.kept(f"{LIBRARY}/19941203 PlayStation/{game}", selection.flags), game)
+        self.assertFalse(ready.kept(f"{LIBRARY}/19890421 Game Boy/Game C.gb", selection.flags))
+        self.assertFalse(ready.kept(f"{LIBRARY}/19941203 PlayStation", selection.flags))  # A new game: online-only
+
+    def test_the_old_rom_folder_is_dropped_from_a_selection(self) -> None:
+        self.assertEqual(
+            ready.moved(["produce/x86-64_setup", "consume#play#digital#content", "consume#play#digital#content/x/"]),
+            ["produce/x86-64_setup"])
+
+    def test_the_games_kept_everywhere_and_the_always_list_are_included_at_every_run(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            listing = home / ready.EVERYWHERE
+            listing.parent.mkdir(parents=True)
+            listing.write_text(f"# A comment\n{LIBRARY}/19890421 Game Boy/Game C.gb\n")
+            original = ready.FOLDER
+            ready.FOLDER = home
+            try:
+                self.assertEqual(ready.everywhere(), [ready.EVERYWHERE, f"{LIBRARY}/19890421 Game Boy/Game C.gb"])
+                listing.unlink()
+                self.assertEqual(ready.everywhere(), [ready.EVERYWHERE])  # Not here yet: the next run has it
+            finally:
+                ready.FOLDER = original
+
+    def test_nextclouds_folder_in_produce_is_never_selected(self) -> None:
+        self.assertTrue(ready.ignored(ready.NEXTCLOUD_FOLDER))
+        self.assertTrue(ready.ignored(f"{ready.NEXTCLOUD_FOLDER}/notes.md"))
+        self.assertIn(ready.NEXTCLOUD_FOLDER, ready.IGNORED)
+        self.assertFalse(ready.ignored("produce/artificial"))
+
+    def test_its_folder_is_the_home(self) -> None:
+        self.assertEqual(ready.FOLDER, Path.home())
+
+
 class GitCheckoutsAfterApplyTests(unittest.TestCase):
     """What the selection brings here gets its .git back now (config/git_checkouts/)."""
 

@@ -24,6 +24,22 @@ proton_drive_include = [
     "consume/app/qBittorrent/desktop",
     "consume/app/Nicotine+/desktop",
 ]
+# The game library's platforms the Android devices emulate (RetroArch there):
+# kept here whole, and sent to the devices by Syncthing.
+android_platforms = [
+    "19711101 Arcade",
+    "19830715 Family Computer",
+    "19851020 Sega Mark III",
+    "19881029 Mega Drive",
+    "19890421 Game Boy",
+    "19901006 Sega Game Gear",
+    "19901121 Super Famicom",
+    "19911213 PC Engine Super CD-ROM²",
+    "19941203 PlayStation",
+    "19981021 Game Boy Color",
+    "20010321 Game Boy Advance",
+    "20041121 Nintendo DS",
+]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
 # key, which every device knows), who may use Clipboard Sync and Pi Remote, and

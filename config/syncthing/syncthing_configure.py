@@ -13,21 +13,24 @@ checkout: git-ignored (the repository is public), synced by Proton Drive.
 
 import json
 import os
+import sqlite3
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
+from contextlib import closing
 from pathlib import Path
 
 HOME = Path("/home/max")
 SYNCTHING_CONFIG = HOME / "app/Syncthing/config.xml"
 TRAY_CONFIG = HOME / "app/Syncthing/.config/syncthingtray.ini"
-DEVICES_FILE = (
-    HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"
-)
-CLOUD = HOME / "cloud/Proton Drive"
+DEVICES_FILE = HOME / "produce/x86-64_setup/secrets/syncthing_devices.json"
+CLOUD = HOME  # Proton Drive's folder
+LIBRARY = CLOUD / "consume/play/digital/content"
+LIBRARY_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")
+PROTON_DRIVE_INDEX = HOME / "app/Proton Drive/data/sync-state.sqlite"  # The client's index of the cloud
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {
@@ -40,10 +43,10 @@ FOLDERS = {
         CLOUD / "consume/play/digital/app/RetroArch",
         "sendreceive",
     ),
-    "consume#play#digital#content": (
-        CLOUD / "consume#play#digital#content",
-        "sendonly",
-    ),
+    # The game library's platforms the devices emulate (LIBRARY_IGNORES, built from
+    # config/host/desktop.toml's android_platforms): sent to them, nothing taken back.
+    # The ID is from when they were a folder of their own: the devices know it.
+    "consume#play#digital#content": (LIBRARY, "sendonly"),
     # Files dropped for every device go through Clipboard Sync now (Share -> Copy
     # everywhere), not a shared folder.
 }
@@ -53,6 +56,7 @@ IGNORES = {
     "consume#play#digital#app#RetroArch": Path(
         "/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"
     ),
+    "consume#play#digital#content": LIBRARY_IGNORES,
 }
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
 # files stay): RetroArch's five folders (in consume/play/digital/self, then
@@ -135,6 +139,31 @@ def write_ignores(folder: Path, source: Path) -> None:
         target.write_text(source.read_text())
 
 
+def every_sent_folder_here(folder: Path, source: Path | None, index: Path | None = None) -> bool:
+    """Each folder an ignore file sends ("!/name" lines) holds every entry Proton Drive's
+    index lists in it: Proton Drive has brought them (it keeps them whole:
+    proton_drive_always). Unknown (no index, a folder it doesn't list): no."""
+    if source is None or not source.is_file():
+        return False
+    names = [line[2:].strip() for line in source.read_text().splitlines() if line.startswith("!/")]
+    if not names:
+        return False
+    index = index or PROTON_DRIVE_INDEX
+    try:
+        with closing(sqlite3.connect(f"{index.as_uri()}?mode=ro", uri=True, timeout=10)) as db:
+            for name in names:
+                relative = folder.relative_to(CLOUD) / name
+                parent = db.execute("SELECT uid FROM remote_nodes WHERE relPath = ?", (relative.as_posix(),)).fetchone()
+                if parent is None or not (folder / name).is_dir():
+                    return False
+                entries = {row[0] for row in db.execute("SELECT name FROM remote_nodes WHERE parentUid = ?", parent)}
+                if not entries <= set(os.listdir(folder / name)):
+                    return False
+    except (sqlite3.Error, ValueError, OSError):
+        return False
+    return True
+
+
 def apply_folders(api, devices: dict[str, str], folders=None, retired=None, ignores=None) -> None:
     folders = FOLDERS if folders is None else folders
     retired = RETIRED_FOLDERS if retired is None else retired
@@ -163,15 +192,22 @@ def apply_folders(api, devices: dict[str, str], folders=None, retired=None, igno
                 "devices": [{"deviceID": device} for device in wanted],
             })
             continue
-        # Moved: only to a folder that has Syncthing's
-        # marker, hence is the synced one.
-        if known[folder_id].get("path", str(path)) != str(path) and (path / ".stfolder").is_dir():
-            print(f"Moving {folder_id} to {path}")
-            api(
-                "PATCH",
-                f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
-                {"path": str(path)},
-            )
+        # Moved: only to a folder that has Syncthing's marker, hence is the synced one,
+        # or to one whose sent files are all here (every_sent_folder_here): for a
+        # folder that only sends, a file not here yet would be deleted on the devices.
+        if known[folder_id].get("path", str(path)) != str(path):
+            source = ignores.get(folder_id)
+            if not (path / ".stfolder").is_dir() and kind == "sendonly" and every_sent_folder_here(path, source):
+                (path / ".stfolder").mkdir(exist_ok=True)
+            if (path / ".stfolder").is_dir():
+                print(f"Moving {folder_id} to {path}")
+                api(
+                    "PATCH",
+                    f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
+                    {"path": str(path), "paused": False},
+                )
+            else:
+                print(f"Not moving {folder_id} to {path} yet: what it sends isn't all here")
         # The existing entries are sent back whole: they hold each device's
         # own settings.
         shared = known[folder_id]["devices"]

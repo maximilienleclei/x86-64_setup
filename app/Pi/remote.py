@@ -65,7 +65,7 @@ PORT = 1766
 PI = os.environ.get("PI_REMOTE_PI", "/usr/local/bin/pi")
 LLM = os.environ.get("PI_LLM", "/usr/local/lib/x86-64-setup-llm/llm.py")
 SESSIONS_DIR = Path("/home/max/app/Pi/home/.pi-sessions")
-PROJECTS = Path("/home/max/cloud/Proton Drive/produce")
+PROJECTS = Path("/home/max/produce")
 # Where browsing starts.
 HOME = Path("/home/max")
 # Folders a Pi session ran in that aren't projects to offer.

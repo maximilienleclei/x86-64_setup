@@ -8,15 +8,24 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # that and nothing else, when it starts). Proton Drive paths, each kept with
 # everything in it; the rest stays online-only, and what a machine makes stays on it.
 # Every machine: this repository (with its secrets/), and RetroArch, the PC games'
-# saves (Ludusavi), Digital Play Interface's game list and the ROMs Syncthing
-# shares with the phones, to play anywhere.
+# saves (Ludusavi) and Digital Play Interface's game list, to play anywhere.
 proton_drive_include = [
     "produce/x86-64_setup",
     "consume/play/digital/app/RetroArch",
     "consume/play/digital/app/Ludusavi",
     "consume/play/digital/games.tsv",
-    "consume#play#digital#content",
 ]
+# Included at every run, not only the first ("folder/*": each of its entries). A
+# host's own: proton_drive_always in config/host/<host>.toml. (The games every
+# machine keeps are listed in Proton Drive itself, next to games.tsv:
+# consume/play/digital/kept-everywhere.txt.)
+proton_drive_always = []
+# Proton Drive's folder is the home: only these top-level folders of it sync,
+# nothing else of the home (each one persisted: persisting_dirs).
+proton_drive_sync_only = ["consume", "exist", "produce"]
+# The game library's list is fixed: a game a machine adds to a platform folder
+# (or a platform folder it adds) stays on it, never uploaded.
+proton_drive_frozen = ["consume/play/digital/content", "consume/play/digital/content/*"]
 # Catalogues ("*": any name at that level): shown on every machine with their
 # entries listed, an entry kept only when included. The game library: each
 # platform folder lists its games, and Digital Play Interface includes those it
@@ -65,11 +74,20 @@ persisting_dirs = [
     "~/.pki",
     "~/.ssh",
     "~/Downloads",
-    "~/cloud",
-    "~/consume#play#digital#content", # Games on this disk: one platform folder each ("19851120 Windows")
     "~/app", # Persistent application homes
     "~/mnt",
 ]
+# Persisted folders shown in the home at another place than where they are kept:
+# path in the home -> its folder in /persist (in its "~" spelling), mounted at boot
+# after persisting_dirs, in this order. Proton Drive's folder is the home (its
+# consume, exist, produce: proton_drive_sync_only), Nextcloud's is in ~/produce
+# (which Proton Drive doesn't sync); both stay kept where they were before, so an
+# image from before (the boot menu's previous build) finds them there still.
+[persisting_moved]
+"~/consume" = "~/cloud/Proton Drive/consume"
+"~/exist" = "~/cloud/Proton Drive/exist"
+"~/produce" = "~/cloud/Proton Drive/produce"
+"~/produce/artificial_sapience_research" = "~/cloud/Nextcloud"
 
 [packages]
 core = [

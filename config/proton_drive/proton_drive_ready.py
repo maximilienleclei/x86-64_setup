@@ -55,11 +55,18 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 HOME = Path.home()
-FOLDER = HOME / "cloud/Proton Drive"
+FOLDER = HOME  # Its folder: the home, of which only PROTONDRIVE_SYNC_ONLY's folders sync (the service's environment)
 STATE = HOME / "app/Proton Drive/data"  # The client's own (its config.ts)
 INDEX = STATE / "sync-state.sqlite"
 INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
 LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
+# Included at every run, whatever the selection says (proton_drive_always): what this machine's role needs
+ALWAYS_LIST = Path("/etc/x86-64-setup/proton-drive-always")
+# Kept on every machine (a Proton Drive path a line, in Proton Drive itself: the game library's names stay
+# out of this public repository); included at every run, as ALWAYS_LIST is
+EVERYWHERE = "consume/play/digital/kept-everywhere.txt"
+# Gone from Proton Drive: a selection's line naming one, or a path in it, is dropped
+RETIRED = ("consume#play#digital#content",)
 # This machine's selection: Choose files' (its CHOSEN_LIST) and Digital Play Interface's (its
 # paths.PROTON_DRIVE_CHOSEN), in Proton Drive's app folder (persisted, not synced)
 CHOSEN = HOME / "app/Proton Drive/selection"
@@ -85,7 +92,10 @@ SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "
 # one way by config/backup/backup_upload.py, never synced either way (a path in the
 # drive: the client matches a pattern with a / against the whole path).
 BACKUP_FOLDER = "produce/x86-64_setup/backup"
-IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**"]
+# Nextcloud's folder: in ~/produce with the rest of the work, synced by Nextcloud, never by Proton Drive
+NEXTCLOUD_FOLDER = "produce/artificial_sapience_research"
+IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**",
+           NEXTCLOUD_FOLDER, f"{NEXTCLOUD_FOLDER}/**"]
 POLL_S = 2
 GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
 
@@ -329,10 +339,23 @@ class Selection:
     def apply(self) -> list[tuple[str, str]]:
         """What it changed, (what, path), in order. The drive stops being kept first, so nothing shown
         meanwhile inherits a keep."""
+        self.includes = self._expanded(self.includes)
         if kept("", self.flags):
             self._do("unpin", "")
         self._visit("", self.includes)
         return self.changes
+
+    def _expanded(self, includes: list[str]) -> list[str]:
+        """An include "folder/*" is each entry of the folder (all a catalogue's games, say), as Proton Drive
+        lists them now."""
+        out = []
+        for include in includes:
+            if include.endswith("/*"):
+                folder = include[:-2]
+                out += [join(folder, name) for name, _ in self._children(folder) if not ignored(join(folder, name))]
+            else:
+                out.append(include)
+        return list(dict.fromkeys(out))
 
     def _entries(self, folder: str, includes: list[str]) -> list[tuple[str, bool, str]]:
         entries = []
@@ -460,7 +483,8 @@ class Selection:
 def ignored(path: str) -> bool:
     """Never synced (IGNORED), so never selected either."""
     name = path.rsplit("/", 1)[-1]
-    return path == BACKUP_FOLDER or name in (".git", "node_modules") or name.endswith("~")
+    return (under(path, BACKUP_FOLDER) or under(path, NEXTCLOUD_FOLDER) or name in (".git", "node_modules")
+            or name.endswith("~"))
 
 
 def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) -> list[str]:
@@ -483,13 +507,22 @@ def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) 
 
 
 def moved(lines: list[str]) -> list[str]:
-    """The selection with MOVED's old paths replaced by the new ones."""
+    """The selection with MOVED's old paths replaced by the new ones, and RETIRED's dropped."""
     def new(line: str) -> str:
         for before, after in MOVED.items():
             if under(line, before):
                 return after + line[len(before):]
         return line
-    return list(dict.fromkeys(new(line) for line in lines))
+    kept_lines = [line for line in lines if not any(under(line.rstrip("/"), gone) for gone in RETIRED)]
+    return list(dict.fromkeys(new(line) for line in kept_lines))
+
+
+def everywhere() -> list[str]:
+    """The paths every machine keeps (EVERYWHERE, in Proton Drive), and that list itself; none while it
+    isn't here yet (a new machine's first run: the next one has it)."""
+    listing = FOLDER / EVERYWHERE
+    lines = [line for line in read_lines(listing) if not line.startswith("#")] if listing.is_file() else []
+    return [EVERYWHERE, *lines]
 
 
 def restore_git_checkouts() -> None:
@@ -521,7 +554,8 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
         write_lines(CHOSEN, moved(chosen))
         log("This machine's selection names the folders moved in Proton Drive where they are now")
     now = status() or {}
-    selection = Selection(read_lines(CHOSEN), listed,
+    always = [*read_lines(ALWAYS_LIST), *everywhere()]
+    selection = Selection(list(dict.fromkeys([*read_lines(CHOSEN), *always])), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,
                           indexed=bool(now.get("lastSyncAt")))
     changes = selection.apply()

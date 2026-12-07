@@ -6,7 +6,7 @@ is written, and its item IDs are derived from file paths. What is worth keeping
 is mirrored instead, keyed by TMDB/TVDB/IMDb IDs (so it still applies to media
 downloaded again under other names):
 
-    ~/cloud/Proton Drive/consume/app/Jellyfin/
+    ~/consume/app/Jellyfin/
         state.json   libraries, collections, and per film/series/episode:
                      watched, play count, resume position, favourite, art list
         art/         every image Jellyfin shows (posters, backdrops, logos, ...)
@@ -53,7 +53,7 @@ CONFIG_DIR = JELLYFIN_HOME / ".config/jellyfin"
 DATA_DIR = JELLYFIN_HOME / ".local/share/jellyfin"
 DATABASE = DATA_DIR / "data/jellyfin.db"
 LOCAL_DIR = JELLYFIN_HOME / "mirror"
-MIRROR_DIR = Path("/home/max/cloud/Proton Drive/consume/app/Jellyfin")  # Only the desktop runs Jellyfin
+MIRROR_DIR = Path("/home/max/consume/app/Jellyfin")  # Only the desktop runs Jellyfin
 SERVER = "http://127.0.0.1:8096"  # Plus its Base URL (server_url())
 SERVICE = "jellyfin.service"
 
