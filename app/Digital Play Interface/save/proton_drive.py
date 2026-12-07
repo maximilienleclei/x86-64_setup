@@ -7,6 +7,7 @@ their games, and a game is on this machine only while it is among this machine's
 daemon's HTTP status (the tray's), the account's space and the commands from the `protondrive` command and the daemon's control socket; what Proton Drive holds and what is kept here, from the
 daemon's own index (its database, read only). Blocking: off the UI thread."""
 
+import hashlib
 import http.client
 import json
 import logging
@@ -19,6 +20,7 @@ import threading
 import urllib.parse
 import urllib.request
 from contextlib import closing
+from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 from typing import Callable
@@ -242,18 +244,59 @@ def _status_answer() -> dict:
         raise ProtonDriveError(f"Proton Drive didn't answer: {e}")
 
 
-def _busy_paths(answer: dict | None) -> frozenset[str]:
+@dataclass(frozen=True)
+class Busy:
     """What Proton Drive is transferring or syncing now: paths as rel() names them."""
+    paths: frozenset[str] = frozenset()      # All of it: files transferred, folders syncing
+    uploads: frozenset[str] = frozenset()    # Files being sent
+    downloads: frozenset[str] = frozenset()  # Files being brought
+
+
+def _busy(answer: dict | None) -> Busy:
     if not answer:
-        return frozenset()
-    paths = [t.get("relPath") or "" for t in answer.get("activeTransfers") or [] if isinstance(t, dict)]
-    paths += [p for p in answer.get("syncingFolders") or [] if isinstance(p, str)]
-    return frozenset(p.strip("/") for p in paths if p.strip("/"))
+        return Busy()
+    transfers = {"upload": set(), "download": set()}
+    for t in answer.get("activeTransfers") or []:
+        if isinstance(t, dict) and (t.get("relPath") or "").strip("/"):
+            transfers.setdefault(t.get("direction"), set()).add(t["relPath"].strip("/"))
+    folders = {p.strip("/") for p in answer.get("syncingFolders") or [] if isinstance(p, str) and p.strip("/")}
+    return Busy(frozenset(folders.union(*transfers.values())),
+                frozenset(transfers["upload"]), frozenset(transfers["download"]))
 
 
-def touches(folder: str, busy: frozenset[str]) -> bool:
+def touches(folder: str, busy: Busy) -> bool:
     """Whether something busy is folder, in it, or a folder holding it (rel() paths)."""
-    return any(p == folder or p.startswith(folder + "/") or folder.startswith(p + "/") for p in busy)
+    return any(p == folder or p.startswith(folder + "/") or folder.startswith(p + "/") for p in busy.paths)
+
+
+_hashes: dict[tuple[str, int, int], str] = {}  # (path, size, mtime_ns) -> SHA-1: each content read once
+
+
+def sha1(path: Path) -> str:
+    """A file's SHA-1 (as Proton Drive's index records them)."""
+    stat = path.stat()
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    if key not in _hashes:
+        digest = hashlib.sha1()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        _hashes[key] = digest.hexdigest()
+    return _hashes[key]
+
+
+def uploaded(local_files: list[Path]) -> bool:
+    """Whether Proton Drive holds each of these files (in paths.CLOUD_ROOT) as they are
+    here: the same content in its index of the cloud."""
+    try:
+        with closing(_index()) as db:
+            for path in local_files:
+                row = db.execute("SELECT sha1, size FROM remote_nodes WHERE relPath = ?", (rel(path),)).fetchone()
+                if row is None or (row[0] != sha1(path) if row[0] else row[1] != path.stat().st_size):
+                    return False
+    except (sqlite3.Error, ProtonDriveError, OSError):
+        return False
+    return True
 
 
 def remote_size(path: str) -> int:
@@ -272,11 +315,11 @@ class StatusPoller:
     """Background poller for Proton Drive's status."""
 
     def __init__(self, on_status_change: Callable[[SyncStatus], None],
-                 on_busy_change: Callable[[frozenset[str]], None] | None = None):
-        """on_busy_change: the paths being transferred or synced (_busy_paths()), when they change."""
+                 on_busy_change: Callable[[Busy], None] | None = None):
+        """on_busy_change: what is being transferred or synced (Busy), when it changes."""
         self._on_status_change = on_status_change
         self._on_busy_change = on_busy_change
-        self._busy: frozenset[str] = frozenset()
+        self._busy = Busy()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         # A file changed here waits ~2.5 s to settle, then uploads in ~1 s: asked often enough to show that
@@ -310,7 +353,7 @@ class StatusPoller:
             except ProtonDriveError:
                 answer = None
             status = _parse_status(answer)
-            busy = _busy_paths(answer)
+            busy = _busy(answer)
             if busy != self._busy:
                 self._busy = busy
                 if self._on_busy_change:

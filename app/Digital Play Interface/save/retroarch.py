@@ -8,7 +8,6 @@ written (record_played()). A file whose content a record has is that
 machine's, from then (who_wrote()).
 """
 
-import hashlib
 import json
 import re
 import unicodedata
@@ -17,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from paths import RETROARCH_SAVES
+from save.proton_drive import sha1 as _sha1
 
 PLAYED_DIR = ".played"
 
@@ -70,21 +70,6 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
             if label:
                 found.append(SaveFile(path, path.stat().st_mtime, label))
     return sorted(found, key=lambda item: (-item.modified, str(item.path)))
-
-
-_hashes: dict[tuple[str, int, int], str] = {}  # (path, size, mtime_ns) -> SHA-1: each content read once
-
-
-def _sha1(path: Path) -> str:
-    stat = path.stat()
-    key = (str(path), stat.st_size, stat.st_mtime_ns)
-    if key not in _hashes:
-        digest = hashlib.sha1()
-        with open(path, "rb") as f:
-            for block in iter(lambda: f.read(1 << 20), b""):
-                digest.update(block)
-        _hashes[key] = digest.hexdigest()
-    return _hashes[key]
 
 
 def record_played(files: list[SaveFile], since: float, machine: str, root: Path = RETROARCH_SAVES):

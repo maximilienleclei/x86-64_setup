@@ -88,9 +88,30 @@ def test_converting_keeps_the_newest_session_and_who_has_it(tmp_path):
 
 def test_status_history_is_kept_per_machine(tmp_path):
     desktop = _store(tmp_path, "desktop")
-    desktop.append_status_history("Game", "Synced")
+    desktop.record_event("Game", "Synced", "desktop")
     assert [e["status"] for e in desktop.load_status_history("Game")] == ["Synced"]
     assert _store(tmp_path, "legion").load_status_history("Game") == []
+
+
+def test_history_keeps_events_one_synced_per_session(tmp_path):
+    desktop = _store(tmp_path, "desktop")
+    (tmp_path / "Game" / "status_history_desktop.json").write_text(json.dumps(
+        [{"timestamp": "2026-12-01T10:00:00", "status": "Backing up..."},  # A step, from before: left out
+         {"timestamp": "2026-12-01T10:01:00", "status": "Synced"}]))
+    desktop.set_needs_backup("Game", "session-1")
+    first = desktop.backed_up("Game")
+    assert first.session == "session-1"
+    assert desktop.record_event("Game", "Synced", "desktop", first.id, first.session, "2026-12-02T10:00:00")
+    assert not desktop.record_event("Game", "Synced", "desktop", first.id, first.session)  # Once
+    second = desktop.backed_up("Game")  # Later in the same session: replaces it
+    desktop.record_event("Game", "Synced", "desktop", second.id, second.session, "2026-12-02T10:05:00")
+    history = desktop.load_status_history("Game")
+    assert [(e["status"], e["timestamp"]) for e in history] == [
+        ("Synced", "2026-12-01T10:01:00"), ("Synced", "2026-12-02T10:05:00")]
+    assert desktop.recorded("Game", second.id, "Synced") and not desktop.recorded("Game", first.id, "Synced")
+    for i in range(20):
+        desktop.record_event("Game", "Failed", "desktop", timestamp=f"2026-12-03T10:{i:02}:00")
+    assert len(desktop.load_status_history("Game")) == 15
 
 
 def test_a_backup_is_restored_only_once_all_its_files_are_here(tmp_path):

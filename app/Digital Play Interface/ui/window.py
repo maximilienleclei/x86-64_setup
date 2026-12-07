@@ -13,14 +13,15 @@ Sections below: setup, game selection, art, play, saves, navigation, window even
 import logging
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QEvent, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal, QTimer
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
-from paths import RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
+from paths import CLOUD_ROOT, RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
 from play.config import (
     has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
     get_install_locations, set_config,
@@ -40,11 +41,11 @@ from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.retroarch import RetroarchSavesService
 from .interface.save import NOT_ALL_HERE
+from .interface.save_watch import SaveWatcher
 from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .interface.size_sweep import SizeSweeper
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
-from .widget.ludusavi_status import STATUS_STYLES
 from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
@@ -67,12 +68,7 @@ def _write_marker(marker: Path, text: str):
     except OSError as e:
         log.warning(f"Failed to write {marker}: {e}")
 
-SYNC_STATE_TO_STATUS = {
-    SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
-    SyncState.SYNCED: LudusaviStatus.SYNCED,
-    SyncState.LOCAL_NEWER: LudusaviStatus.LOCAL_NEWER,
-    SyncState.BACKUP_NEWER: LudusaviStatus.BACKUP_NEWER,
-}
+UPLOAD_CHECK_MS = 3000  # How often a backup of this machine is checked for being in the cloud yet
 
 
 def _launchable(game) -> bool:
@@ -98,6 +94,7 @@ class MainWindow(QMainWindow):
         self.art_service = ArtService(self)
         self.saves_service = SavesService(self)
         self.retroarch_saves = RetroarchSavesService(self)
+        self.save_watcher = SaveWatcher(self)  # The running game's saves: backed up as they're written
         self.navigation = NavigationManager(self)
         # Games run as child processes; the interface stays open meanwhile
         self.game_runner = GameRunner(self)
@@ -115,9 +112,15 @@ class MainWindow(QMainWindow):
         self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
         self._proton_poller: ProtonPoller | None = None
         self._sync_status: SyncStatus | None = None  # None: not known yet
-        self._sync_busy: frozenset[str] = frozenset()  # Paths Proton Drive is transferring now
+        self._sync_busy = proton_drive.Busy()  # What Proton Drive is transferring now
         self._restore_deferred = False  # The shown game's newer backup waits for Proton Drive
         self._machine = machine_name()
+        self._playing: Game | None = None  # The Windows game running, its saves tracked
+        self._backup_queued: dict[str, bool] = {}  # Title -> playing: backed up once its running backup is done
+        self._uploading: set[str] = set()  # Titles whose backup of this machine Proton Drive may still be sending
+        self._upload_check = QTimer(self)
+        self._upload_check.setInterval(UPLOAD_CHECK_MS)
+        self._upload_check.timeout.connect(self._check_uploads)
         self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
         self._setup_window()
@@ -272,8 +275,9 @@ class MainWindow(QMainWindow):
 
         # Saves service
         self.retroarch_saves.loaded.connect(self.game_detail.backup_section.set_retroarch_files)
-        self.saves_service.backup_finished.connect(self._on_save_job_finished)
-        self.saves_service.restore_finished.connect(self._on_save_job_finished)
+        self.saves_service.backup_finished.connect(self._on_backup_finished)
+        self.saves_service.restore_finished.connect(self._on_restore_finished)
+        self.save_watcher.settled.connect(self._on_saves_settled)
 
         # Navigation
         self.navigation.focus_changed.connect(self._on_focus_changed)
@@ -320,14 +324,26 @@ class MainWindow(QMainWindow):
             return
         if last_title:
             log.info(f"Post-game backup for '{last_title}'")
-            self._record_save_status(last_title, LudusaviStatus.BACKING_UP)
             # (Marked by its title before saves were keyed by save_name)
             game = next((g for g in self.games if last_title in (g.save_name, g.title)), None)
-            if game:
-                last_title = game.save_name
-            self.saves_service.backup_game_async(
-                last_title, game.steam_app_id if game else None, game.name if game else None)
-            self._refresh_play_button()
+            self._back_up(game.save_name if game else last_title, game)
+
+    def _back_up(self, title: str, game: Game | None, playing: bool = False):
+        """Back the game's saves up (playing: while it runs); after the backup running on
+        them, if one is."""
+        if self.saves_service.busy_job(title):
+            self._backup_queued[title] = self._backup_queued.get(title, True) and playing
+            return
+        self.saves_service.backup_game_async(title, game.steam_app_id if game else None,
+                                             game.name if game else None, playing=playing)
+        self._show_saves(title)
+        self._refresh_play_button()
+
+    def _on_saves_settled(self, title: str):
+        """The running game saved, a few seconds ago: backed up now."""
+        game = self._playing
+        if game and game.save_name == title:
+            self._back_up(title, game, playing=True)
 
     # --- Ludusavi Status ---
 
@@ -336,31 +352,55 @@ class MainWindow(QMainWindow):
         Emulated games' saves live in the emulators' own folders in Proton Drive."""
         return game.system == "Windows" and self.saves_service.is_available
 
-    def _record_save_status(self, game_title: str, status: LudusaviStatus):
-        """A save event of a game: in its history, and on its page if that's the one shown."""
-        shown = self._selected_game
-        if shown and shown.save_name == game_title and self._tracks_saves(shown):
-            self._set_ludusavi_status(status, game_title)
-        else:
-            self.saves_service.record_status(game_title, STATUS_STYLES[status][1],
-                                             self._status_machine(status, game_title))
+    def _show_saves(self, title: str):
+        """The backup table, if the shown game is title's: what is happening to its saves
+        now, and its history."""
+        game = self._selected_game
+        if game and game.save_name == title and self._tracks_saves(game):
+            self.game_detail.backup_section.set_history(self.saves_service.load_status_history(title))
+            self.game_detail.set_ludusavi_status(*self._live_status(game))
 
-    def _set_ludusavi_status(self, status: LudusaviStatus, game_title: str | None = None):
-        """Update indicator and persist to status history if a new entry was added."""
-        machine = self._status_machine(status, game_title) if game_title else ""
-        text = self.game_detail.set_ludusavi_status(status, machine)
-        if text and game_title and self.saves_service.is_available and status != LudusaviStatus.NO_BACKUP:
-            self.saves_service.append_status_history(game_title, text, machine)
+    def _live_status(self, game: Game) -> tuple[LudusaviStatus | None, str]:
+        """What is happening to the game's saves now, and whose saves they are."""
+        title = game.save_name
+        job = self.saves_service.busy_job(title)
+        backup = self.saves_service.backup_of(title)
+        theirs = backup.machine if backup else ""
+        if job == "backup":
+            return LudusaviStatus.BACKING_UP, self._machine
+        if job == "restore":
+            return LudusaviStatus.RESTORING, theirs
+        if self._playing is not None and self._playing.save_name == title:
+            return LudusaviStatus.PLAYING, self._machine
+        state = self.saves_service.get_sync_state(title)
+        if state == SyncState.LOCAL_NEWER:
+            return LudusaviStatus.LOCAL_NEWER, self._machine
+        if state == SyncState.BACKUP_NEWER:
+            return LudusaviStatus.DOWNLOADING, theirs
+        if state == SyncState.SYNCED and backup and self.saves_service.uploading(title, backup):
+            self._watch_upload(title)
+            return LudusaviStatus.UPLOADING, self._machine
+        return None, ""
 
-    def _status_machine(self, status: LudusaviStatus, game_title: str) -> str:
-        """Whose saves a status is about: this machine's while it backs up or has newer
-        ones; else the backup's (after a backup: this machine's)."""
-        if status in (LudusaviStatus.BACKING_UP, LudusaviStatus.LOCAL_NEWER):
-            return self._machine
-        if status in (LudusaviStatus.RESTORING, LudusaviStatus.BACKUP_NEWER, LudusaviStatus.SYNCED):
-            backup = self.saves_service.backup_of(game_title)
-            return backup.machine if backup else ""
-        return ""
+    def _watch_upload(self, title: str):
+        self._uploading.add(title)
+        if not self._upload_check.isActive():
+            self._upload_check.start()
+
+    def _check_uploads(self):
+        """Backups of this machine Proton Drive holds now: Synced, in their history."""
+        for title in list(self._uploading):
+            if self.saves_service.busy_job(title):
+                continue
+            backup = self.saves_service.backup_of(title)
+            if backup is None or not self.saves_service.uploading(title, backup):
+                self._uploading.discard(title)
+            elif self.saves_service.uploaded(title):
+                self.saves_service.record_event(title, "Synced", backup=backup, timestamp=backup.time)
+                self._uploading.discard(title)
+                self._show_saves(title)
+        if not self._uploading:
+            self._upload_check.stop()
 
     # --- Game Selection ---
 
@@ -403,27 +443,20 @@ class MainWindow(QMainWindow):
             return
         if not self._tracks_saves(game):
             self.game_detail.backup_section.set_history([])
-            self.game_detail.set_ludusavi_status(LudusaviStatus.NO_BACKUP)
+            self.game_detail.set_ludusavi_status(None)
             return
 
-        self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.save_name))
-        job = self.saves_service.busy_job(game.save_name)
-        if job:  # Its result will show (_on_backup_finished / _on_restore_finished)
-            status = LudusaviStatus.BACKING_UP if job == "backup" else LudusaviStatus.RESTORING
-            self._set_ludusavi_status(status, game.save_name)
-            return
-        sync_state = self.saves_service.get_sync_state(game.save_name)
-        if sync_state == SyncState.BACKUP_NEWER:
+        title = game.save_name
+        if not self.saves_service.busy_job(title) and \
+                self.saves_service.get_sync_state(title) == SyncState.BACKUP_NEWER:
             if self._saves_syncing(game):
                 self._restore_deferred = True  # -> _retry_restore
             else:
-                backup = self.saves_service.backup_of(game.save_name)
+                backup = self.saves_service.backup_of(title)
                 if backup:
-                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.save_name)
-                    self.saves_service.restore_async(game.save_name, backup, game.steam_app_id, game.name)
+                    self.saves_service.restore_async(title, backup, game.steam_app_id, game.name)
                     self._refresh_play_button()
-                    return
-        self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.save_name)
+        self._show_saves(title)
 
     def _on_sync_status(self, status: SyncStatus):
         self._sync_status = status
@@ -431,8 +464,12 @@ class MainWindow(QMainWindow):
         self._retry_restore()
         self._refresh_play_button()
 
-    def _on_sync_busy(self, busy: frozenset[str]):
+    def _on_sync_busy(self, busy: proton_drive.Busy):
         self._sync_busy = busy
+        self.game_detail.backup_section.set_transfers(
+            frozenset(str(CLOUD_ROOT / p) for p in busy.uploads),
+            frozenset(str(CLOUD_ROOT / p) for p in busy.downloads))
+        self._check_uploads()
         self._retry_restore()
         self._refresh_play_button()
 
@@ -604,14 +641,19 @@ class MainWindow(QMainWindow):
         if self._tracks_saves(game):
             if self.saves_service.busy_job(game.save_name):
                 return  # (Play is greyed out meanwhile)
-            # Mark dirty + write marker: its saves are backed up once it exits (or, if
-            # the interface is closed or the machine shut down meanwhile, when it next starts)
-            self.saves_service.mark_needs_backup(game.save_name)
+            # Mark dirty + write marker: its saves are backed up as it's played, and once it
+            # exits (or, if the interface is closed or the machine shut down meanwhile,
+            # when it next starts)
+            self.saves_service.mark_needs_backup(game.save_name, str(uuid.uuid4()))
             _write_marker(LAST_PLAYED_MARKER, game.save_name)
 
         if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
             self._retroarch_played = (game, time.time())
         error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
+        if not error and self._tracks_saves(game):
+            self._playing = game
+            self.save_watcher.start(game.save_name, game.steam_app_id, game.name)
+            self._show_saves(game.save_name)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
 
@@ -625,6 +667,8 @@ class MainWindow(QMainWindow):
         self.navigation.set_suspended(False)
         self._update_frame_pacer()
         self._refresh_play_button()
+        self.save_watcher.stop()
+        self._playing = None
         self._post_game_backup()
         played = self._retroarch_played
         self._retroarch_played = None
@@ -661,19 +705,35 @@ class MainWindow(QMainWindow):
 
     # --- Saves ---
 
-    def _on_save_job_finished(self, title: str, result):
-        """A backup or a restore is over: in the game's history, whichever page is shown."""
+    def _on_backup_finished(self, title: str, result):
+        if result.success:
+            if result.games_processed > 0:
+                self._watch_upload(title)  # Synced once Proton Drive holds it
+        else:
+            log.warning(f"Backup of '{title}' failed: {result.error_message}")
+            self.saves_service.record_event(title, "Failed", self._machine)
+        if title in self._backup_queued:
+            playing = self._backup_queued.pop(title) and self._playing is not None \
+                and self._playing.save_name == title
+            game = self._playing if playing else next((g for g in self.games if g.save_name == title), None)
+            self._back_up(title, game, playing)
+        self._show_saves(title)
+        self._refresh_play_button()
+
+    def _on_restore_finished(self, title: str, result):
+        shown = self._selected_game
         if not result.success and result.error_message == NOT_ALL_HERE:
             # Proton Drive is still bringing the backup: restored once it has
-            shown = self._selected_game
             if shown and shown.save_name == title:
                 self._restore_deferred = True
-                self._set_ludusavi_status(LudusaviStatus.BACKUP_NEWER, title)
-            self._refresh_play_button()
-            return
-        if not result.success:
-            log.warning(f"Save job of '{title}' failed: {result.error_message}")
-        self._record_save_status(title, LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED)
+        else:
+            backup = self.saves_service.backup_of(title)
+            if result.success:
+                self.saves_service.record_event(title, "Restored", backup=backup)
+            else:
+                log.warning(f"Restore of '{title}' failed: {result.error_message}")
+                self.saves_service.record_event(title, "Failed", backup.machine if backup else "")
+        self._show_saves(title)
         self._refresh_play_button()
 
     # --- Navigation ---

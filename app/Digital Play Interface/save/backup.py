@@ -2,12 +2,16 @@
 
 A game's folder (paths.SAVE_BACKUPS/<save_name>, synced to every machine) holds
 Ludusavi's own backup of its saves and:
-  backup.json            that backup: an ID, the machine that made it, when, how
-                         many files and bytes it holds (restored only once they
-                         are all here: Proton Drive may bring backup.json first)
+  backup.json            that backup: an ID, the machine that made it, when, the
+                         play session it's from, how many files and bytes it
+                         holds (restored only once they are all here: Proton
+                         Drive may bring backup.json first)
   machine_<host>.json    the backup this machine's saves match (its ID)
-  needs_backup_<host>    this machine played the game and hasn't backed it up yet
-  status_history_<host>.json   what happened to the saves here (the backup table)
+  needs_backup_<host>    this machine is playing the game, or played it and hasn't
+                         backed it up since: the session's ID
+  status_history_<host>.json   what was done to the saves here, finished events
+                         only (the backup table's rows): Synced (one per play
+                         session: its latest backup), Restored, Failed
 One file per machine for what is the machine's own, so two machines never
 write the same file.
 
@@ -38,6 +42,8 @@ from pathlib import Path
 from .ludusavi import sanitize_game_title
 
 BACKUP_FILE = "backup.json"
+EVENTS = ("Synced", "Restored", "Failed")  # What the history keeps
+MAX_HISTORY = 15  # As many as the backup table shows
 OLD_SESSIONS = "session"
 OLD_DISCARDED = "discarded"
 
@@ -78,23 +84,27 @@ class Backup:
     old_session: str = ""  # From before this rule: its session's folder, under session/
     files: int | None = None  # Ludusavi's files and their bytes (None: not recorded)
     size: int | None = None
+    session: str = ""  # The play session it was backed up from ("": not recorded)
 
 
 _OWN_PREFIXES = ("machine_", "needs_backup_", "status_history_", "current_", "history_")
 
 
-def _contents(folder: Path) -> tuple[int, int]:
-    """(files, bytes) of Ludusavi's backup in a game's folder: all but this module's own files."""
-    files = size = 0
-    for item in folder.iterdir():
+def _ludusavi_files(folder: Path) -> list[Path]:
+    """Ludusavi's backup in a game's folder: all but this module's own files."""
+    found = []
+    for item in folder.iterdir() if folder.is_dir() else ():
         if item.name in (BACKUP_FILE, OLD_SESSIONS, OLD_DISCARDED) or item.name.startswith(_OWN_PREFIXES) \
                 or item.name.endswith(".tmp"):
             continue
-        for path in (item.rglob("*") if item.is_dir() else [item]):
-            if path.is_file():
-                files += 1
-                size += path.stat().st_size
-    return files, size
+        found += [path for path in (item.rglob("*") if item.is_dir() else [item]) if path.is_file()]
+    return found
+
+
+def _contents(folder: Path) -> tuple[int, int]:
+    """(files, bytes) of Ludusavi's backup in a game's folder."""
+    files = _ludusavi_files(folder)
+    return len(files), sum(path.stat().st_size for path in files)
 
 
 def _read_json(path: Path) -> dict | None:
@@ -120,7 +130,7 @@ class BackupStore:
         data = _read_json(self.folder(title) / BACKUP_FILE)
         if data and data.get("id"):
             return Backup(data["id"], data.get("machine", ""), data.get("time", ""),
-                          files=data.get("files"), size=data.get("bytes"))
+                          files=data.get("files"), size=data.get("bytes"), session=data.get("session", ""))
         return self._old_backup(title)
 
     def matched_id(self, title: str) -> str | None:
@@ -146,9 +156,9 @@ class BackupStore:
         folder = self.folder(title)
         files, size = _contents(folder)
         backup = Backup(str(uuid.uuid4()), self._machine, datetime.now().isoformat(timespec="seconds"),
-                        files=files, size=size)
+                        files=files, size=size, session=self.session(title))
         atomic_write(folder / BACKUP_FILE, json.dumps(
-            {"id": backup.id, "machine": backup.machine, "time": backup.time,
+            {"id": backup.id, "machine": backup.machine, "time": backup.time, "session": backup.session,
              "files": files, "bytes": size}, indent=2))
         self._matched(title, backup.id)
         return backup
@@ -159,6 +169,15 @@ class BackupStore:
         if backup.files is None:
             return True
         return _contents(self.folder(title)) == (backup.files, backup.size)
+
+    def backup_files(self, title: str) -> list[Path]:
+        """The backup's files: Ludusavi's and backup.json (what other machines need)."""
+        folder = self.folder(title)
+        return [*_ludusavi_files(folder), folder / BACKUP_FILE]
+
+    def recorded(self, title: str, backup_id: str, status: str) -> bool:
+        """Whether the history has this event of that backup."""
+        return any(e.get("backup") == backup_id and e["status"] == status for e in self.load_status_history(title))
 
     def restored(self, title: str, backup: Backup):
         """This machine's saves were restored from backup."""
@@ -176,10 +195,16 @@ class BackupStore:
     def needs_backup(self, title: str) -> bool:
         return self._flag(title).exists()
 
-    def set_needs_backup(self, title: str):
-        flag = self._flag(title)
-        flag.parent.mkdir(parents=True, exist_ok=True)
-        flag.touch()
+    def set_needs_backup(self, title: str, session: str = ""):
+        """Played here (session: the play session's ID, kept until it's backed up)."""
+        atomic_write(self._flag(title), session)
+
+    def session(self, title: str) -> str:
+        """The play session being backed up ("" if none recorded)."""
+        try:
+            return self._flag(title).read_text().strip()
+        except OSError:
+            return ""
 
     def clear_needs_backup(self, title: str):
         self._flag(title).unlink(missing_ok=True)
@@ -190,18 +215,34 @@ class BackupStore:
         return self.folder(title) / f"status_history_{self._machine}.json"
 
     def load_status_history(self, title: str) -> list[dict]:
+        """The events, oldest first (entries of steps in progress, from before: left out)."""
         try:
             history = json.loads(self._history_path(title).read_text())
         except (OSError, ValueError):
             return []
-        return history if isinstance(history, list) else []
+        if not isinstance(history, list):
+            return []
+        return [e for e in history if isinstance(e, dict) and e.get("status") in EVENTS]
 
-    def append_status_history(self, title: str, status_text: str, machine: str = ""):
-        """machine: whose saves the entry is about (the backup's, on a restore)."""
-        entry = {"timestamp": datetime.now().isoformat(), "status": status_text}
-        if machine:
-            entry["machine"] = machine
-        atomic_write(self._history_path(title), json.dumps([*self.load_status_history(title), entry]))
+    def record_event(self, title: str, status: str, machine: str = "", backup_id: str = "",
+                     session: str = "", timestamp: str = "") -> bool:
+        """An event (EVENTS) in the history: machine, whose saves it's about; backup_id,
+        the backup it's about (recorded once); session: a Synced replaces the one
+        before it of the same play session. Keeps the MAX_HISTORY latest. Whether
+        it was recorded."""
+        history = self.load_status_history(title)
+        if backup_id and any(e.get("backup") == backup_id and e["status"] == status for e in history):
+            return False
+        entry = {"timestamp": timestamp or datetime.now().isoformat(timespec="seconds"), "status": status,
+                 "machine": machine, "backup": backup_id, "session": session}
+        last = history[-1] if history else None
+        if status == "Synced" and session and last and last["status"] == "Synced" and last.get("session") == session:
+            history[-1] = entry
+        else:
+            history.append(entry)
+        history.sort(key=lambda e: e.get("timestamp", ""))
+        atomic_write(self._history_path(title), json.dumps(history[-MAX_HISTORY:], indent=1))
+        return True
 
     # --- Folders from before this rule ---
 

@@ -9,6 +9,7 @@ import logging
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from paths import PROTON_PREFIXES, SAVE_BACKUPS, STEAM_SANDBOXED
+from save import proton_drive
 from save.backup import Backup, BackupStore, SyncState, machine_name
 from save.ludusavi import (
     is_available,
@@ -33,12 +34,13 @@ class _BackupWorker(QThread):
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
     def __init__(self, game_title: str, store: BackupStore,
-                 steam_id: int | None = None, name: str | None = None):
+                 steam_id: int | None = None, name: str | None = None, playing: bool = False):
         super().__init__()
         self.game_title = game_title
         self._store = store
         self._steam_id = steam_id
         self._name = name
+        self._playing = playing
 
     def run(self):
         try:
@@ -49,7 +51,8 @@ class _BackupWorker(QThread):
                 # No saves found: no backup (an empty one would be "restored" by the other machines)
                 if result.games_processed > 0:
                     self._store.backed_up(self.game_title)
-                self._store.clear_needs_backup(self.game_title)
+                if not self._playing:  # (While it's played: its saves can still change)
+                    self._store.clear_needs_backup(self.game_title)
         except Exception as e:  # Never leave the game stuck on "Backing up..."
             log.exception(f"Backup of '{self.game_title}' failed")
             result = OperationResult(success=False, error_message=str(e))
@@ -116,29 +119,39 @@ class SavesService(QObject):
         return self._store.backup(game_title)
 
     def load_status_history(self, game_title: str) -> list[tuple[str, str, str]]:
-        """This machine's history: (iso_timestamp, status_text, machine), oldest first."""
+        """This machine's history: (iso_timestamp, event, machine), oldest first."""
         return [(e.get("timestamp", ""), e.get("status", ""), e.get("machine", ""))
                 for e in self._store.load_status_history(game_title)]
 
-    def append_status_history(self, game_title: str, status_text: str, machine: str = ""):
-        """machine: whose saves it's about (the backup's, on a restore)."""
-        self._store.append_status_history(game_title, status_text, machine)
+    def record_event(self, game_title: str, status: str, machine: str = "", backup: Backup | None = None,
+                     timestamp: str = "") -> bool:
+        """An event of the game's saves in its history (BackupStore.record_event()):
+        about backup if given (its machine, ID and session)."""
+        if backup is not None:
+            return self._store.record_event(game_title, status, backup.machine, backup.id, backup.session,
+                                            timestamp)
+        return self._store.record_event(game_title, status, machine, timestamp=timestamp)
 
-    def record_status(self, game_title: str, status_text: str, machine: str = ""):
-        """Persist a status entry unless it's what the history already ends with
-        (for a game whose page isn't the one shown)."""
-        history = self._store.load_status_history(game_title)
-        if not history or (history[-1].get("status"), history[-1].get("machine", "")) != (status_text, machine):
-            self._store.append_status_history(game_title, status_text, machine)
+    def uploading(self, game_title: str, backup: Backup) -> bool:
+        """This machine's backup, not in the history yet as Synced: Proton Drive may still
+        be sending it (uploaded()), and once it's done it's recorded. (A folder from before
+        this rule: the old code saw it through, nothing to wait for.)"""
+        return backup.machine == machine_name() and not backup.old_session \
+            and not self._store.recorded(game_title, backup.id, "Synced")
+
+    def uploaded(self, game_title: str) -> bool:
+        """Whether Proton Drive holds the game's backup as it is here (reads the files)."""
+        return proton_drive.uploaded(self._store.backup_files(game_title))
 
     def busy_job(self, game_title: str) -> str | None:
         """"backup" / "restore" while that runs on its saves (don't start the game
         meanwhile), else None."""
         return self._busy.get(game_title)
 
-    def mark_needs_backup(self, game_title: str):
-        """Played here: backed up when it ends (until then, its saves win over the backup)."""
-        self._store.set_needs_backup(game_title)
+    def mark_needs_backup(self, game_title: str, session: str = ""):
+        """Played here (session: this play session's ID): backed up as it's played and
+        when it ends (until then, its saves win over the backup)."""
+        self._store.set_needs_backup(game_title, session)
 
     def _start_worker(self, worker: QThread, signal: pyqtSignal, job: str):
         """Connect signals, track, and start a background worker."""
@@ -155,10 +168,12 @@ class SavesService(QObject):
         worker = _RestoreWorker(game_title, self._store, backup, steam_id, name)
         self._start_worker(worker, self.restore_finished, "restore")
 
-    def backup_game_async(self, game_title: str, steam_id: int | None = None, name: str | None = None):
+    def backup_game_async(self, game_title: str, steam_id: int | None = None, name: str | None = None,
+                          playing: bool = False):
         """Back the game's saves up in the background: on success they are the backup.
-        steam_id, name (games.tsv): to find the game's name in Ludusavi."""
-        worker = _BackupWorker(game_title, self._store, steam_id, name)
+        steam_id, name (games.tsv): to find the game's name in Ludusavi. playing: while
+        the game runs (it still needs a backup when it ends)."""
+        worker = _BackupWorker(game_title, self._store, steam_id, name, playing)
         self._start_worker(worker, self.backup_finished, "backup")
 
     def _cleanup_worker(self, worker: QThread):

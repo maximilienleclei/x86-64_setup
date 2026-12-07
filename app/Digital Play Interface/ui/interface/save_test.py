@@ -104,11 +104,13 @@ def test_a_failed_restore_leaves_the_backup_newer(service, tmp_path, monkeypatch
     assert service.get_sync_state("Game") == SyncState.BACKUP_NEWER
 
 
-def test_record_status_skips_repeats(service):
-    service.record_status("Game", "Synced")
-    service.record_status("Game", "Synced")
-    service.record_status("Game", "Failed")
-    assert [text for _, text, _ in service.load_status_history("Game")] == ["Synced", "Failed"]
+def test_record_event_once_per_backup(service, tmp_path):
+    backup = BackupStore(tmp_path, "legion").backed_up("Game")
+    assert service.record_event("Game", "Restored", backup=backup)
+    assert not service.record_event("Game", "Restored", backup=service.backup_of("Game"))
+    service.record_event("Game", "Failed", "desktop")
+    assert [(text, machine) for _, text, machine in service.load_status_history("Game")] == [
+        ("Restored", "legion"), ("Failed", "desktop")]
 
 
 def test_ludusavi_gets_its_own_name_for_the_game(service, tmp_path, monkeypatch):
@@ -134,3 +136,16 @@ def test_a_backup_not_all_here_yet_is_not_restored(service, tmp_path, monkeypatc
     result = _run(service, lambda: service.restore_async("Game", service.backup_of("Game")), service.restore_finished)
     assert not result.success and result.error_message == save_mod.NOT_ALL_HERE
     assert restored == [] and service.get_sync_state("Game") == SyncState.BACKUP_NEWER
+
+
+def test_a_backup_of_this_machine_is_uploading_until_recorded(service, tmp_path, monkeypatch):
+    monkeypatch.setattr(save_mod, "machine_name", lambda: "desktop")
+    (tmp_path / "Game").mkdir(exist_ok=True)
+    (tmp_path / "Game" / "mapping.yaml").write_text("saves")
+    backup = BackupStore(tmp_path, "desktop").backed_up("Game")
+    assert service.uploading("Game", backup)
+    assert [p.name for p in service._store.backup_files("Game")] == ["mapping.yaml", "backup.json"]
+    service.record_event("Game", "Synced", backup=backup)
+    assert not service.uploading("Game", backup)
+    other = BackupStore(tmp_path, "legion").backed_up("Game")
+    assert not service.uploading("Game", other)  # Another machine's: it sends it

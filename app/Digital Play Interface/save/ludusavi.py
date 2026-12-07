@@ -212,6 +212,16 @@ def restore_all(force: bool = True, games: list[str] | None = None) -> Operation
     )
 
 
+def save_files(ludusavi_name: str) -> list[Path]:
+    """The game's save files Ludusavi finds on this machine (what it would back up; a
+    preview: nothing is copied)."""
+    response = _parse_response(_run(["backup", "--preview", "--api", ludusavi_name]).stdout) or {}
+    files = []
+    for game in (response.get("games") or {}).values():
+        files += [Path(path) for path in (game.get("files") or {})]
+    return files
+
+
 def has_local_changes(game_title: str) -> bool:
     """Check if a game has local save changes that need backup."""
     result = _run(["backup", "--preview", "--api", game_title])

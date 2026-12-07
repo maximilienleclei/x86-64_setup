@@ -247,11 +247,13 @@ def test_status(answer, status):
 
 
 def test_busy_paths_are_the_transfers_and_syncing_folders():
-    answer = {"activeTransfers": [{"relPath": "consume/play/digital/app/Ludusavi/Game/drive-0/save.dat"}],
+    answer = {"activeTransfers": [{"relPath": "consume/play/digital/app/Ludusavi/Game/drive-0/save.dat",
+                                   "direction": "upload"}],
               "syncingFolders": ["/consume/play/digital/app/RetroArch/"]}
-    busy = proton_drive._busy_paths(answer)
-    assert busy == {"consume/play/digital/app/Ludusavi/Game/drive-0/save.dat", "consume/play/digital/app/RetroArch"}
-    assert proton_drive._busy_paths(None) == frozenset()
+    busy = proton_drive._busy(answer)
+    assert busy.paths == {"consume/play/digital/app/Ludusavi/Game/drive-0/save.dat", "consume/play/digital/app/RetroArch"}
+    assert busy.uploads == {"consume/play/digital/app/Ludusavi/Game/drive-0/save.dat"} and not busy.downloads
+    assert proton_drive._busy(None) == proton_drive.Busy()
     assert proton_drive.touches("consume/play/digital/app/Ludusavi/Game", busy)  # A file in it
     assert proton_drive.touches("consume/play/digital/app/RetroArch/saves", busy)  # In a folder syncing
     assert not proton_drive.touches("consume/play/digital/app/Ludusavi/Game 2", busy)  # Only a prefix of its name
