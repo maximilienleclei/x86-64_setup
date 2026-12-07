@@ -56,6 +56,31 @@ describe('the sync scope, in the engine', () => {
         expect(drive.calls.uploads).toEqual([]);
     });
 
+    test('one of the allowed folders missing (a mount that failed) is held, never trashed in the cloud', async () => {
+        process.env.PROTONDRIVE_SYNC_ONLY = 'consume,produce';
+        const drive = makeMockDrive();
+        drive.add('consume/a.txt', 'a');
+        drive.add('produce/repo/README.md', 'readme');
+        const engine = engineFor(drive);
+        await engine.start();
+        await engine.reconcileNow();
+        expect(await readFile(path.join(home, 'produce/repo/README.md'), 'utf8')).toBe('readme');
+
+        // ~/produce is a mount of its own: if it isn't there, its files aren't deleted, they are elsewhere
+        await rm(path.join(home, 'produce'), { recursive: true, force: true });
+        await engine.reconcileNow();
+        await engine.reconcileNow();
+        expect(drive.calls.trashed).toEqual([]);
+        expect(engine.getStatus()).toMatchObject({ state: 'error', filesMissing: { names: ['produce'] } });
+
+        // Mounted again: everything goes on, nothing uploaded again
+        await write('produce/repo/README.md', 'readme');
+        await engine.reconcileNow();
+        expect(engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
+        expect(drive.calls.trashed).toEqual([]);
+        expect(drive.calls.uploads).toEqual([]);
+    });
+
     test('only the allowed folders sync; a game made here stays here, a game in the cloud syncs both ways', async () => {
         process.env.PROTONDRIVE_SYNC_ONLY = 'consume,produce';
         process.env.PROTONDRIVE_FROZEN = 'consume/content,consume/content/*';

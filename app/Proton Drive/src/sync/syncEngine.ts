@@ -43,7 +43,7 @@ import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
-import { configureSyncScope, scopeFromEnv, unsafeRootReason } from './syncScope';
+import { configureSyncScope, currentSyncScope, scopeFromEnv, unsafeRootReason } from './syncScope';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
 import type { ConflictRecord, CutShortFile, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
@@ -1260,7 +1260,13 @@ export class ProtonDriveSyncEngine {
             return false;
         }
         const names = this.stateDb.recordedTopLevelNames();
-        if (names.length === 0 || (isFolderAt(root) && names.some((name) => itemIn(root, name)))) {
+        // With an allow list (syncScope.ts) each top-level folder is a place of its own, a mount maybe (a home's
+        // ~/consume, ~/produce): one missing is that place gone, not its files deleted. Otherwise the folder is the one
+        // place: only all of it missing is.
+        const there = (name: string) => itemIn(root, name);
+        const allowed = currentSyncScope().only;
+        const present = allowed ? names.filter((name) => allowed.includes(name)).every(there) : names.some(there);
+        if (names.length === 0 || (isFolderAt(root) && present)) {
             return false;
         }
         const confirmed = this.missingConfirmed;
