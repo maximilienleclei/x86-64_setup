@@ -109,18 +109,18 @@ class WindowControls(QWidget):
 
         self._icon_enter = svg_icon(SVG_ENTER_FULLSCREEN, "white")
         self._icon_exit = svg_icon(SVG_EXIT_FULLSCREEN, "white")
-        self.minimize_button = self._make("–", "Minimize", self.minimize_requested)
-        self.fullscreen_button = self._make("", "", self.fullscreen_requested)
+        self.minimize_button = self._make("–", self.minimize_requested)
+        self.fullscreen_button = self._make("", self.fullscreen_requested)
         self.fullscreen_button.setIconSize(QSize(_ICON_LOGICAL, _ICON_LOGICAL))
-        self.close_button = self._make("✕", "Close", self.close_requested)
+        self.close_button = self._make("✕", self.close_requested)
         self.update_state(fullscreen=False)
         for btn in self.buttons():
             layout.addWidget(btn)
         self.adjustSize()
 
-    def _make(self, glyph: str, tooltip: str, signal) -> QPushButton:
+    def _make(self, glyph: str, signal) -> QPushButton:
+        """A button (no tooltip: its glyph says what it does)."""
         btn = QPushButton(glyph, self)
-        btn.setToolTip(tooltip)
         btn.setFixedSize(BUTTON_SIZE, BUTTON_SIZE)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.clicked.connect(signal.emit)
@@ -139,7 +139,6 @@ class WindowControls(QWidget):
     def update_state(self, fullscreen: bool):
         btn = self.fullscreen_button
         btn.setIcon(self._icon_exit if fullscreen else self._icon_enter)
-        btn.setToolTip("Exit fullscreen (F11)" if fullscreen else "Fullscreen (F11)")
 
     def eventFilter(self, obj, event):
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:
