@@ -2,7 +2,9 @@
 
 A game's folder (paths.SAVE_BACKUPS/<save_name>, synced to every machine) holds
 Ludusavi's own backup of its saves and:
-  backup.json            that backup: an ID, the machine that made it, when
+  backup.json            that backup: an ID, the machine that made it, when, how
+                         many files and bytes it holds (restored only once they
+                         are all here: Proton Drive may bring backup.json first)
   machine_<host>.json    the backup this machine's saves match (its ID)
   needs_backup_<host>    this machine played the game and hasn't backed it up yet
   status_history_<host>.json   what happened to the saves here (the backup table)
@@ -74,6 +76,25 @@ class Backup:
     machine: str
     time: str             # ISO date and time
     old_session: str = ""  # From before this rule: its session's folder, under session/
+    files: int | None = None  # Ludusavi's files and their bytes (None: not recorded)
+    size: int | None = None
+
+
+_OWN_PREFIXES = ("machine_", "needs_backup_", "status_history_", "current_", "history_")
+
+
+def _contents(folder: Path) -> tuple[int, int]:
+    """(files, bytes) of Ludusavi's backup in a game's folder: all but this module's own files."""
+    files = size = 0
+    for item in folder.iterdir():
+        if item.name in (BACKUP_FILE, OLD_SESSIONS, OLD_DISCARDED) or item.name.startswith(_OWN_PREFIXES) \
+                or item.name.endswith(".tmp"):
+            continue
+        for path in (item.rglob("*") if item.is_dir() else [item]):
+            if path.is_file():
+                files += 1
+                size += path.stat().st_size
+    return files, size
 
 
 def _read_json(path: Path) -> dict | None:
@@ -98,7 +119,8 @@ class BackupStore:
         """The game's backup, None if it has none."""
         data = _read_json(self.folder(title) / BACKUP_FILE)
         if data and data.get("id"):
-            return Backup(data["id"], data.get("machine", ""), data.get("time", ""))
+            return Backup(data["id"], data.get("machine", ""), data.get("time", ""),
+                          files=data.get("files"), size=data.get("bytes"))
         return self._old_backup(title)
 
     def matched_id(self, title: str) -> str | None:
@@ -121,12 +143,22 @@ class BackupStore:
 
     def backed_up(self, title: str) -> Backup:
         """Ludusavi just backed this machine's saves up into the folder: they are the backup."""
-        backup = Backup(str(uuid.uuid4()), self._machine, datetime.now().isoformat(timespec="seconds"))
         folder = self.folder(title)
+        files, size = _contents(folder)
+        backup = Backup(str(uuid.uuid4()), self._machine, datetime.now().isoformat(timespec="seconds"),
+                        files=files, size=size)
         atomic_write(folder / BACKUP_FILE, json.dumps(
-            {"id": backup.id, "machine": backup.machine, "time": backup.time}, indent=2))
+            {"id": backup.id, "machine": backup.machine, "time": backup.time,
+             "files": files, "bytes": size}, indent=2))
         self._matched(title, backup.id)
         return backup
+
+    def all_here(self, title: str, backup: Backup) -> bool:
+        """Whether all of the backup's files are on this machine (Proton Drive may still be
+        bringing them). A backup that didn't record them (converted): taken as there."""
+        if backup.files is None:
+            return True
+        return _contents(self.folder(title)) == (backup.files, backup.size)
 
     def restored(self, title: str, backup: Backup):
         """This machine's saves were restored from backup."""

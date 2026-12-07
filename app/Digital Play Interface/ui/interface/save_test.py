@@ -121,3 +121,16 @@ def test_ludusavi_gets_its_own_name_for_the_game(service, tmp_path, monkeypatch)
                         given.append(ludusavi_name) or OperationResult(success=True, games_processed=0))
     _run(service, lambda: service.backup_game_async("12 orbits", 529950, "12 orbits"), service.backup_finished)
     assert asked == [("12 orbits", 529950, "12 orbits")] and given == ["12 Orbits"]
+
+
+def test_a_backup_not_all_here_yet_is_not_restored(service, tmp_path, monkeypatch):
+    other = BackupStore(tmp_path, "legion")
+    (tmp_path / "Game").mkdir()
+    (tmp_path / "Game" / "mapping.yaml").write_text("files")
+    other.backed_up("Game")
+    (tmp_path / "Game" / "mapping.yaml").unlink()
+    restored = []
+    monkeypatch.setattr(save_mod, "restore_game", lambda title, ludusavi_name=None: restored.append(title))
+    result = _run(service, lambda: service.restore_async("Game", service.backup_of("Game")), service.restore_finished)
+    assert not result.success and result.error_message == save_mod.NOT_ALL_HERE
+    assert restored == [] and service.get_sync_state("Game") == SyncState.BACKUP_NEWER

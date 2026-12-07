@@ -242,11 +242,18 @@ def _status_answer() -> dict:
         raise ProtonDriveError(f"Proton Drive didn't answer: {e}")
 
 
-def get_status() -> SyncStatus:
-    try:
-        return _parse_status(_status_answer())
-    except ProtonDriveError:
-        return SyncStatus.OFFLINE
+def _busy_paths(answer: dict | None) -> frozenset[str]:
+    """What Proton Drive is transferring or syncing now: paths as rel() names them."""
+    if not answer:
+        return frozenset()
+    paths = [t.get("relPath") or "" for t in answer.get("activeTransfers") or [] if isinstance(t, dict)]
+    paths += [p for p in answer.get("syncingFolders") or [] if isinstance(p, str)]
+    return frozenset(p.strip("/") for p in paths if p.strip("/"))
+
+
+def touches(folder: str, busy: frozenset[str]) -> bool:
+    """Whether something busy is folder, in it, or a folder holding it (rel() paths)."""
+    return any(p == folder or p.startswith(folder + "/") or folder.startswith(p + "/") for p in busy)
 
 
 def remote_size(path: str) -> int:
@@ -264,8 +271,12 @@ def space() -> tuple[int, int] | None:
 class StatusPoller:
     """Background poller for Proton Drive's status."""
 
-    def __init__(self, on_status_change: Callable[[SyncStatus], None]):
+    def __init__(self, on_status_change: Callable[[SyncStatus], None],
+                 on_busy_change: Callable[[frozenset[str]], None] | None = None):
+        """on_busy_change: the paths being transferred or synced (_busy_paths()), when they change."""
         self._on_status_change = on_status_change
+        self._on_busy_change = on_busy_change
+        self._busy: frozenset[str] = frozenset()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         # A file changed here waits ~2.5 s to settle, then uploads in ~1 s: asked often enough to show that
@@ -294,7 +305,19 @@ class StatusPoller:
 
     def _poll_loop(self):
         while not self._stop.is_set():
-            status = get_status()
+            try:
+                answer = _status_answer()
+            except ProtonDriveError:
+                answer = None
+            status = _parse_status(answer)
+            busy = _busy_paths(answer)
+            if busy != self._busy:
+                self._busy = busy
+                if self._on_busy_change:
+                    try:
+                        self._on_busy_change(busy)
+                    except Exception as e:
+                        log.warning(f"Busy paths callback failed: {e}")
             if status != self._current_status:
                 log.info(f"Proton Drive status: {self.current_status.name} -> {status.name}")
                 self._current_status = status

@@ -91,3 +91,15 @@ def test_status_history_is_kept_per_machine(tmp_path):
     desktop.append_status_history("Game", "Synced")
     assert [e["status"] for e in desktop.load_status_history("Game")] == ["Synced"]
     assert _store(tmp_path, "legion").load_status_history("Game") == []
+
+
+def test_a_backup_is_restored_only_once_all_its_files_are_here(tmp_path):
+    desktop = _store(tmp_path, "desktop")
+    folder = tmp_path / "Game"
+    (folder / "drive-0").mkdir()
+    (folder / "drive-0" / "save.dat").write_text("progress")
+    (folder / "mapping.yaml").write_text("files")
+    backup = desktop.backed_up("Game")
+    assert backup.files == 2 and desktop.all_here("Game", desktop.backup("Game"))
+    (folder / "drive-0" / "save.dat").unlink()  # Proton Drive hasn't brought it yet
+    assert not desktop.all_here("Game", desktop.backup("Game"))

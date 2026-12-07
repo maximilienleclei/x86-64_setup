@@ -77,8 +77,12 @@ def _stub_side_effects():
         def stop(self): pass
 
     class NoPoller:
-        def __init__(self, *args, **kwargs): pass
-        def start(self): pass
+        """Proton Drive synced, nothing transferring (Play waits until it's said so)."""
+        def __init__(self, on_status_change, *args, **kwargs):
+            self._on_status_change = on_status_change
+        def start(self):
+            from save.proton_drive import SyncStatus
+            self._on_status_change(SyncStatus.OK)
         def stop(self): pass
     window.ProtonPoller = NoPoller
     window.SizeSweeper = NoSweeper  # No sizes asked of Proton Drive or Steam

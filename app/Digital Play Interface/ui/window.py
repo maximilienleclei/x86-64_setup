@@ -19,7 +19,7 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
-from paths import STATE_DIR
+from paths import RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
 from play.config import (
     has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
     get_install_locations, set_config,
@@ -30,12 +30,15 @@ from play.emulator import (
 )
 from play import scan as install_scan
 from play.online import plays_online, set_online
+from save import proton_drive
+from save.ludusavi import sanitize_game_title
 from save.proton_drive import StatusPoller as ProtonPoller, SyncStatus
 from save.backup import SyncState
 
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.retroarch import RetroarchSavesService
+from .interface.save import NOT_ALL_HERE
 from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .interface.size_sweep import SizeSweeper
@@ -84,6 +87,7 @@ class MainWindow(QMainWindow):
     """Main application window."""
 
     _sync_status_changed = pyqtSignal(SyncStatus)
+    _sync_busy_changed = pyqtSignal(object)  # frozenset: what Proton Drive is transferring now
 
     def __init__(self):
         super().__init__()
@@ -110,6 +114,7 @@ class MainWindow(QMainWindow):
         self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
         self._proton_poller: ProtonPoller | None = None
         self._sync_status: SyncStatus | None = None  # None: not known yet
+        self._sync_busy: frozenset[str] = frozenset()  # Paths Proton Drive is transferring now
         self._restore_deferred = False  # The shown game's newer backup waits for Proton Drive
 
         self._setup_window()
@@ -285,7 +290,8 @@ class MainWindow(QMainWindow):
         self._sync_status_changed.connect(
             self._on_sync_status, Qt.ConnectionType.QueuedConnection
         )
-        self._proton_poller = ProtonPoller(self._sync_status_changed.emit)
+        self._sync_busy_changed.connect(self._on_sync_busy, Qt.ConnectionType.QueuedConnection)
+        self._proton_poller = ProtonPoller(self._sync_status_changed.emit, self._sync_busy_changed.emit)
         self._proton_poller.start()
 
         # Load initial icons (at the screen's resolution: not loaded again once shown)
@@ -393,8 +399,8 @@ class MainWindow(QMainWindow):
             return
         sync_state = self.saves_service.get_sync_state(game.save_name)
         if sync_state == SyncState.BACKUP_NEWER:
-            if self._sync_status in (None, SyncStatus.SYNC):
-                self._restore_deferred = True  # -> _on_sync_status
+            if self._saves_syncing(game):
+                self._restore_deferred = True  # -> _retry_restore
             else:
                 backup = self.saves_service.backup_of(game.save_name)
                 if backup:
@@ -407,8 +413,40 @@ class MainWindow(QMainWindow):
     def _on_sync_status(self, status: SyncStatus):
         self._sync_status = status
         self.game_detail.set_sync_status(status)
-        if self._restore_deferred and status != SyncStatus.SYNC and self._selected_game:
-            self._load_save_status(self._selected_game)  # Its newer backup is all there now
+        self._retry_restore()
+        self._refresh_play_button()
+
+    def _on_sync_busy(self, busy: frozenset[str]):
+        self._sync_busy = busy
+        self._retry_restore()
+        self._refresh_play_button()
+
+    def _retry_restore(self):
+        game = self._selected_game
+        if self._restore_deferred and game and not self._saves_syncing(game):
+            self._load_save_status(game)  # Its newer backup may be all here now
+
+    def _saves_folder(self, game: Game) -> Path | None:
+        """Where the game's saves are in Proton Drive (None: not kept there)."""
+        if self._tracks_saves(game):
+            return SAVE_BACKUPS / sanitize_game_title(game.save_name)
+        if game.system in RETROARCH_CORES:
+            return RETROARCH_SAVES
+        return None
+
+    def _saves_syncing(self, game: Game) -> bool:
+        """Proton Drive is still bringing or sending the game's saves (or hasn't said
+        yet): don't play it nor restore them meanwhile, or another machine's newer
+        saves could be played over."""
+        folder = self._saves_folder(game)
+        if folder is None:
+            return False
+        if self._sync_status is None:
+            return True
+        try:
+            return proton_drive.touches(proton_drive.rel(folder), self._sync_busy)
+        except proton_drive.ProtonDriveError:
+            return False
 
     # --- Art ---
 
@@ -482,7 +520,7 @@ class MainWindow(QMainWindow):
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
         storage_busy = self.storage_service.busy_title == game.normalized_title
-        saves_busy = self.saves_service.busy_job(game.save_name) is not None
+        saves_busy = self.saves_service.busy_job(game.save_name) is not None or self._saves_syncing(game)
         self.game_detail.set_game_playable(
             self._playable(game) and running is None and not storage_busy and not saves_busy,
             running=running == game.normalized_title,
@@ -546,6 +584,8 @@ class MainWindow(QMainWindow):
 
     def _start_game(self, game: Game, command: str | None, steam: bool = False):
         """Start an installed game: command (an emulator's), or its launch config's."""
+        if self._saves_syncing(game):
+            return  # (Play is greyed out meanwhile)
         if self._tracks_saves(game):
             if self.saves_service.busy_job(game.save_name):
                 return  # (Play is greyed out meanwhile)
@@ -598,6 +638,14 @@ class MainWindow(QMainWindow):
 
     def _on_save_job_finished(self, title: str, result):
         """A backup or a restore is over: in the game's history, whichever page is shown."""
+        if not result.success and result.error_message == NOT_ALL_HERE:
+            # Proton Drive is still bringing the backup: restored once it has
+            shown = self._selected_game
+            if shown and shown.save_name == title:
+                self._restore_deferred = True
+                self._set_ludusavi_status(LudusaviStatus.BACKUP_NEWER, title)
+            self._refresh_play_button()
+            return
         if not result.success:
             log.warning(f"Save job of '{title}' failed: {result.error_message}")
         self._record_save_status(title, LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED)

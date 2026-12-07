@@ -24,6 +24,7 @@ log = logging.getLogger("ui.interface.saves")
 BACKUP_PATH = SAVE_BACKUPS
 PREFIXES_PATH = PROTON_PREFIXES
 STEAM_PATH = STEAM_SANDBOXED
+NOT_ALL_HERE = "The backup isn't all here yet"  # A restore's error while Proton Drive still brings it
 
 
 class _BackupWorker(QThread):
@@ -72,10 +73,13 @@ class _RestoreWorker(QThread):
     def run(self):
         try:
             self._store.convert(self.game_title)
-            ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
-            result = restore_game(self.game_title, ludusavi_name=ludusavi_name)
-            if result.success:
-                self._store.restored(self.game_title, self._backup)
+            if not self._store.all_here(self.game_title, self._backup):
+                result = OperationResult(success=False, error_message=NOT_ALL_HERE)
+            else:
+                ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
+                result = restore_game(self.game_title, ludusavi_name=ludusavi_name)
+                if result.success:
+                    self._store.restored(self.game_title, self._backup)
         except Exception as e:
             log.exception(f"Restore of '{self.game_title}' failed")
             result = OperationResult(success=False, error_message=str(e))
