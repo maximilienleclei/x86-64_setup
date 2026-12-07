@@ -64,6 +64,8 @@ class Location:
     @property
     def available(self) -> bool:
         """Plugged in (drive mounted / folder there)."""
+        if not _mounted(self.root):
+            return False
         if not self.holds:
             return self.root.is_dir()
         return self.path.is_dir() or (self.path != self.root and self.root.is_dir()
@@ -73,6 +75,12 @@ class Location:
     def usable(self) -> bool:
         """A game can be put here (plugged in, holds the platform)."""
         return self.holds and self.available
+
+
+def _mounted(root: Path) -> bool:
+    """A ~/mnt drive is plugged in (its mount point, there even when it isn't, is a mount);
+    other roots always are."""
+    return not root.is_relative_to(scan.MNT) or os.path.ismount(scan.MNT / _location_name(root))
 
 
 def _has_marker(root: Path) -> bool:
@@ -150,13 +158,18 @@ def locations(platform: str = scan.WINDOWS) -> list[Location]:
     """Every scan root, in play.scan.STORAGES order (as the sidebar's squares), as a place for a platform's games:
     its folder of that platform, or (holds False) the root itself, listed for its
     disk space only, when it can't hold that platform (e.g. a Windows-only drive
-    for an emulated game). Unplugged drives included (greyed out)."""
+    for an emulated game). Unplugged drives included (greyed out), but only this host's:
+    x86-64_setup makes a mount point in ~/mnt for each drive of the host (config/host/<host>.toml),
+    so another machine's (the desktop's internal ones on legion) has none and isn't listed."""
     result = []
     for root in scan.ROOTS:
+        if root.is_relative_to(scan.MNT) and not (scan.MNT / _location_name(root)).is_dir():
+            continue  # Another host's drive
+        if not _mounted(root):  # Unplugged drive: can't tell what it holds
+            result.append(Location(_location_name(root), scan.storage_of(root) or "", root, root))
+            continue
         folder = _platform_folder(root, platform)
         holds = folder is not None
-        if folder is None and root.is_relative_to(scan.MNT) and not root.is_dir():
-            holds = True  # Unplugged drive: can't tell
         result.append(Location(_location_name(root), scan.storage_of(root) or "", folder or root, root, holds))
     order = list(scan.STORAGES)  # The sidebar's squares' order
     result.sort(key=lambda loc: order.index(loc.storage) if loc.storage in order else len(order))

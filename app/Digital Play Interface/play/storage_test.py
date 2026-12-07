@@ -295,6 +295,16 @@ def test_every_drive_listed_for_an_emulated_platform(tmp_path, monkeypatch):
     assert storage.space(locs[0]) is not None  # Its space is still shown
 
 
+def test_only_this_hosts_drives_listed(tmp_path, monkeypatch):
+    mnt = tmp_path / "mnt"
+    (mnt / "SD_512GB").mkdir(parents=True)  # This host's, unplugged: its empty mount point
+    monkeypatch.setattr(scan, "MNT", mnt)
+    monkeypatch.setattr(scan, "ROOTS", [mnt / "SATA_HDD_8000GB" / "play#digital#content", mnt / "SD_512GB"])
+    locs = storage.locations()
+    assert [l.name for l in locs] == ["SD_512GB"]
+    assert locs[0].holds and not locs[0].available and storage.space(locs[0]) is None
+
+
 def test_steam_login_waits_for_the_terminal(monkeypatch):
     monkeypatch.setattr(storage, "login_command", lambda account: ["true"])
     storage.steam_login("user", lambda f, t: None, threading.Event())  # Returns once it's closed
