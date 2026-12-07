@@ -46,6 +46,13 @@ fi
 
 sandbox_gpu_binds
 
+# legion's screens hang off the NVIDIA GPU: its driver draws through
+# /dev/nvidia*, not /dev/dri (without them the window stays black).
+nvidia_binds=()
+for nvidia_device in /dev/nvidia*; do
+    [ -e "$nvidia_device" ] && nvidia_binds+=(--dev-bind "$nvidia_device" "$nvidia_device")
+done
+
 # mpv plays through PipeWire (its passthrough too: PipeWire hands the Dolby
 # stream to the HDMI output untouched), with the AppImage's own client
 # library, which reads /usr/share/pipewire, and ALSA's (/etc/alsa,
@@ -59,7 +66,7 @@ sandbox_usr_binds bash dirname readlink
 sandbox_share_binds \
     /usr/share/fonts /usr/share/icons /usr/share/fontconfig \
     /usr/share/X11/xkb /usr/share/zoneinfo /usr/share/alsa /usr/share/pipewire \
-    /usr/share/vulkan /usr/share/drirc.d
+    /usr/share/vulkan /usr/share/drirc.d /usr/share/mime
 
 # Filtered session bus: the portal and keeping the screen awake while playing.
 sandbox_session_bus "Jellyfin Desktop" \
@@ -72,8 +79,13 @@ sandbox_namespace_args
 # The network is the host's: the desktop's Jellyfin is reached on the tailnet
 # (http://desktop:8096). Chromium's own sandbox is off (AppRun sets
 # QTWEBENGINE_DISABLE_SANDBOX): bwrap is the sandbox.
+#
+# XDG_DATA_DIRS: AppRun puts its own folder in front of it; left unset, the
+# system's /usr/share is missing behind it, Chromium can't tell the web
+# client's page is HTML (/usr/share/mime), and the window stays black.
 exec bwrap \
     "${environment_args[@]}" \
+    --setenv XDG_DATA_DIRS /usr/share \
     "${usr_binds[@]}" \
     --ro-bind /opt/jellyfin-desktop /opt/jellyfin-desktop \
     "${share_binds[@]}" \
@@ -86,6 +98,7 @@ exec bwrap \
     "${session_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \
+    "${nvidia_binds[@]}" \
     --tmpfs /dev/shm \
     --tmpfs /sys \
     "${gpu_binds[@]}" \
