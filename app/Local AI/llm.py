@@ -867,6 +867,23 @@ def refused_budget_gib():
     return float(found.group(1)) if found else None
 
 
+RAM_RELEASE_WAIT = 15  # seconds a stopped server's RAM may take to come back (about 1.5 measured on Legion)
+CAP_ATTEMPTS = 3  # loads with the cap Basalt names: what is free can still shrink between two loads
+
+
+def release_server():
+    """Stops the server and waits for its RAM: the next load would size itself from what is free before it came back."""
+    stop_server()
+    deadline = time.monotonic() + RAM_RELEASE_WAIT
+    last = available_ram_mib()
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        now = available_ram_mib()
+        if now - last < 100:
+            return
+        last = now
+
+
 def load_making_room(profile, before_load):
     """Basalt sizes its RAM copy of the experts to the RAM free at load, and refuses a cap above it. When it lacked
     RAM, swap out other processes for what it lacked and load again; a cap it still refuses becomes the one it takes."""
@@ -884,17 +901,18 @@ def load_making_room(profile, before_load):
         print(f'Too little RAM: room for {allowed} of the {profile["resident_budget_gib"]} GiB of experts kept in RAM.',
               flush=True)
     print('Swapping out other processes, then loading again...', flush=True)
-    stop_server()
+    release_server()
     make_room(before_load + missing + ROOM_MARGIN_MIB)
-    try:
-        load(profile)
-    except RuntimeError:
-        allowed = refused_budget_gib()
-        if allowed is None:
-            raise
+    for attempt in range(CAP_ATTEMPTS):
+        try:
+            return load(profile)
+        except RuntimeError:
+            allowed = refused_budget_gib()
+            if allowed is None or attempt == CAP_ATTEMPTS - 1:
+                raise
         print(f'Still too little RAM: loading with {allowed} GiB of experts in RAM.', flush=True)
-        stop_server()
-        load({**profile, 'resident_budget_gib': allowed})
+        release_server()
+        profile = {**profile, 'resident_budget_gib': allowed}
 
 
 def run_start(profile, holder='self'):

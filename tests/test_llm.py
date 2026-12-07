@@ -624,6 +624,18 @@ class StartTests(unittest.TestCase):
         self.assertEqual(caps, [11.0, 11.0, 10.9])
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['resident_budget_gib'], 11.0)
 
+    def test_a_cap_refused_again_loads_with_the_smaller_one(self):
+        # What is free shrank between two loads: Basalt named 10.9, then refused it for 7.4.
+        caps = self.refusing(10.8, 10.9, 7.4, None)
+        self.start_refused()
+        self.assertEqual(caps, [11.0, 11.0, 10.9, 7.4])
+
+    def test_a_cap_refused_every_time_fails_the_start(self):
+        self.refusing(10.8, 10.9, 7.4, 5.0, None)
+        with self.assertRaisesRegex(RuntimeError, 'too high'):
+            self.start_refused()
+        self.assertEqual(llm.start_unit.call_count, 1 + llm.CAP_ATTEMPTS)
+
     def test_a_small_shortfall_is_not_worth_a_reload_nor_a_warning(self):
         (llm.ROOT / 'server.log').write_text('[server] warning: 301 experts on SSD (0.5 GiB)\n')  # the cap's rest
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
@@ -690,6 +702,24 @@ class StartTests(unittest.TestCase):
         with patch.object(llm, 'port_busy', return_value=True), patch.object(llm, 'stop_server'), on_host('deck'), \
              self.assertRaisesRegex(RuntimeError, 'unmanaged process'):
             llm.run_start(llm.resolve_profile('deck', '3.5_9b-128k'))
+
+
+class ReleaseServerTests(unittest.TestCase):
+    def release(self, readings):
+        with patch.object(llm, 'stop_server') as stop, patch.object(llm.time, 'sleep') as sleep, \
+             patch.object(llm, 'available_ram_mib', side_effect=readings):
+            llm.release_server()
+        stop.assert_called_once()
+        return sleep.call_count
+
+    def test_waits_until_the_stopped_servers_ram_is_back(self):
+        # As measured on Legion: the RAM comes back over about 1.5 seconds after the unit stops.
+        self.assertEqual(self.release([3552, 7306, 25143, 26434, 26434]), 4)
+
+    def test_gives_up_after_the_longest_wait(self):
+        clock = iter(range(0, 100, 5))
+        with patch.object(llm.time, 'monotonic', side_effect=lambda: next(clock)):
+            self.assertEqual(self.release(iter(range(0, 10**6, 1000))), llm.RAM_RELEASE_WAIT // 5 - 1)
 
 
 class SandboxTests(unittest.TestCase):

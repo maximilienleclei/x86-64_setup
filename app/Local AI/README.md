@@ -122,6 +122,11 @@ processes for the difference and loads again, and when it is still refused, load
 named (10.8: about 215 tok/s; 9.7, with a 6 GB process kept in RAM: 117, and the warning). The 11 GiB
 copy needs about 27 GiB of Legion's 31 GiB available before loading.
 
+Between two loads the controller waits for the stopped server's RAM to come back (about 1.5 s on
+Legion, up to 15 s): a load started at once found a few GiB less, and Basalt refused the cap it had
+just named (10.9, then "max 7.4"; on 2026-12-07 a start from the phone failed so). A cap refused again
+gives way to the new one Basalt names, up to 3 times.
+
 ## Engines, files and pinning
 
 Everything is pinned in `profiles.json`:
