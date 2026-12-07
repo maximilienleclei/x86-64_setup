@@ -43,6 +43,7 @@ import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
+import { configureSyncScope, scopeFromEnv, unsafeRootReason } from './syncScope';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
 import type { ConflictRecord, CutShortFile, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
@@ -624,6 +625,8 @@ export class ProtonDriveSyncEngine {
     ) {
         this.sdk = watchCloudChanges(sdk, this.ownChanges);
         this.index = new RemoteIndex(this.stateDb.connection);
+        // What of the folder syncs at all (syncScope.ts), from the environment; a malformed value stops here, before anything
+        configureSyncScope(scopeFromEnv(), (relPath) => this.index.getByPath(relPath) !== null);
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
@@ -923,6 +926,11 @@ export class ProtonDriveSyncEngine {
         this.consistent = false;
         this.catchUpPending = false;
         this.resumeIfPauseEnded();
+        // A home folder synced whole would upload all of it: refused before anything looks at the folder
+        const unsafeRoot = unsafeRootReason(this.localRoot());
+        if (unsafeRoot) {
+            throw new Error(`Not syncing: ${unsafeRoot}`);
+        }
         this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
         this.dropRecordsAtLinks(); // Before the watcher starts, and before any pass (#578)
         const settings = this.stateDb.getSettings();

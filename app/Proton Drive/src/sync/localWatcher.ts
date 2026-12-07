@@ -3,6 +3,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { BUILTIN_IGNORE_PATTERNS } from './ignoreDefaults';
+import { outsideSyncScope } from './syncScope';
 
 export type LocalFileChangeEvent = {
     relPath: string;
@@ -30,7 +31,8 @@ function plainGlob(pattern: string): string {
 // Whether a path is ignored: by the user's patterns, or by the app's own built-in ones, which always apply (they are not
 // settings; see BUILTIN_IGNORE_PATTERNS). Every reader of the ignore list goes through this.
 export function matchesIgnorePatterns(relPath: string, patterns: readonly string[]): boolean {
-    return matchesPatternList(relPath, patterns) || matchesPatternList(relPath, BUILTIN_IGNORE_PATTERNS);
+    // Outside the sync scope (syncScope.ts) is ignored as a built-in pattern is: always, whatever the user's list says
+    return matchesPatternList(relPath, patterns) || matchesPatternList(relPath, BUILTIN_IGNORE_PATTERNS) || outsideSyncScope(relPath);
 }
 
 // Whether a path matches the patterns given, and no others: what the settings rules judge the user's list by
