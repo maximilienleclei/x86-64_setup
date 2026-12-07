@@ -57,8 +57,8 @@ describe('the sync scope, in the engine', () => {
     });
 
     test('only the allowed folders sync; a game made here stays here, a game in the cloud syncs both ways', async () => {
-        process.env.PROTONDRIVE_SYNC_ONLY = '["consume","produce"]';
-        process.env.PROTONDRIVE_FROZEN = '["consume/content","consume/content/*"]';
+        process.env.PROTONDRIVE_SYNC_ONLY = 'consume,produce';
+        process.env.PROTONDRIVE_FROZEN = 'consume/content,consume/content/*';
         const drive = makeMockDrive();
         drive.add('consume/content/Windows/Half-Life/hl.exe', 'from the cloud');
         drive.add('exist/elsewhere.txt', 'not wanted here');

@@ -58,11 +58,12 @@ describe('the sync scope', () => {
     test('read from the environment, refusing a malformed value rather than syncing more than asked', () => {
         expect(scopeFromEnv({})).toEqual({ only: null, frozen: [] });
         expect(
-            scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: '["consume","produce"]', PROTONDRIVE_FROZEN: JSON.stringify(LIBRARY) }),
+            scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume, produce', PROTONDRIVE_FROZEN: LIBRARY.join(',') }),
         ).toEqual({ only: ['consume', 'produce'], frozen: LIBRARY });
-        expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,produce' })).toThrow();
-        expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: '["a/b"]' })).toThrow();
-        expect(() => scopeFromEnv({ PROTONDRIVE_FROZEN: '[1]' })).toThrow();
+        expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,,produce' })).toThrow();
+        expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,' })).toThrow();
+        expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'a/b' })).toThrow();
+        expect(() => scopeFromEnv({ PROTONDRIVE_FROZEN: 'a/../b' })).toThrow();
     });
 
     test('the home folder (or a folder holding it) is refused as the sync folder without an allow list', () => {

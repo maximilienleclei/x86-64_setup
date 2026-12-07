@@ -11,7 +11,7 @@ On top of what it was built from, it adds:
   (`PROTONDRIVE_PEERS`, `PROTONDRIVE_PEER_PORT`);
 - a sync scope: the sync folder can be a home folder, only the top-level folders named in `PROTONDRIVE_SYNC_ONLY`
   syncing (a home folder is refused without it), and in the folders named in `PROTONDRIVE_FROZEN` only the entries
-  the cloud has sync, those made on a computer staying on it (`src/sync/syncScope.ts`);
+  the cloud has sync, those made on a computer staying on it (both comma-separated; `src/sync/syncScope.ts`);
 - guards against stale answers, so an older listing never undoes a newer change;
 - parallel downloads and listing prefetch;
 - read-only routes that list a remote folder and give an item's size (`/remote/children`, `/remote/size` on the

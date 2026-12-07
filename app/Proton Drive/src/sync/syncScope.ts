@@ -4,10 +4,10 @@ import path from 'node:path';
 // daemon starts. Like the built-in patterns it is not a setting: matchesIgnorePatterns applies it to every path, so a
 // path outside the scope is ignored everywhere, both ways (never uploaded, never downloaded, never deleted).
 //
-// PROTONDRIVE_SYNC_ONLY: a JSON array of top-level names. When set, only those names (and what they hold) sync: the sync
+// PROTONDRIVE_SYNC_ONLY: top-level names, comma-separated (as PROTONDRIVE_PEERS is). When set, only those names (and what they hold) sync: the sync
 // folder may then be a home folder, everything else in it staying out of Proton Drive (dotfiles, app data, mounts).
 //
-// PROTONDRIVE_FROZEN: a JSON array of folder patterns ("*": any name at its level). An entry of such a folder syncs only
+// PROTONDRIVE_FROZEN: folder patterns, comma-separated ("*": any name at its level). An entry of such a folder syncs only
 // if the cloud has it: one made here stays on this computer, with everything it holds (a game library whose list is
 // fixed, while each computer adds games of its own). What an entry in the cloud holds syncs both ways as ever. Judged
 // against the engine's index of the cloud; a frozen folder the index doesn't list (not listed yet) freezes nothing.
@@ -34,26 +34,22 @@ export function currentSyncScope(): SyncScope {
     return { only: scope.only ? [...scope.only] : null, frozen: [...scope.frozen] };
 }
 
-function stringArray(raw: string | undefined, name: string): string[] | null {
+function nameList(raw: string | undefined, name: string): string[] | null {
     if (raw === undefined || raw.trim() === '') return null;
-    let value: unknown;
-    try {
-        value = JSON.parse(raw);
-    } catch {
-        throw new Error(`${name} must be a JSON array of strings, not ${JSON.stringify(raw)}`);
+    const values = raw.split(',').map((v) => v.trim().replace(/^\/+|\/+$/g, ''));
+    // An empty item is a typo (",," or a trailing comma): refused rather than read as less than was meant
+    if (values.some((v) => v === '' || v === '.' || v.split('/').includes('..'))) {
+        throw new Error(`${name} must be comma-separated names, none empty: ${JSON.stringify(raw)}`);
     }
-    if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v.trim() !== '')) {
-        throw new Error(`${name} must be a JSON array of non-empty strings, not ${JSON.stringify(raw)}`);
-    }
-    return value.map((v) => v.replace(/^\/+|\/+$/g, ''));
+    return values;
 }
 
 export function scopeFromEnv(env: Record<string, string | undefined> = process.env): SyncScope {
-    const only = stringArray(env.PROTONDRIVE_SYNC_ONLY, 'PROTONDRIVE_SYNC_ONLY');
+    const only = nameList(env.PROTONDRIVE_SYNC_ONLY, 'PROTONDRIVE_SYNC_ONLY');
     if (only?.some((name) => name.includes('/'))) {
         throw new Error('PROTONDRIVE_SYNC_ONLY names top-level folders: no "/" in them');
     }
-    return { only, frozen: stringArray(env.PROTONDRIVE_FROZEN, 'PROTONDRIVE_FROZEN') ?? [] };
+    return { only, frozen: nameList(env.PROTONDRIVE_FROZEN, 'PROTONDRIVE_FROZEN') ?? [] };
 }
 
 // Why the sync folder can't be used with this scope (null: it can): a home folder, or a folder holding one, synced
