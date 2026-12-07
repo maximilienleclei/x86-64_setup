@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Sony TV display preferences
-Comment=Keep HDR and automatic adaptive sync enabled on the Sony TV
+Comment=Keep the Sony TV on its display profile (scale, HDR, VRR, brightness)
 Exec=/usr/bin/python /home/max/.local/bin/sony-tv-profile --watch
 TryExec=/usr/bin/python
 OnlyShowIn=KDE;

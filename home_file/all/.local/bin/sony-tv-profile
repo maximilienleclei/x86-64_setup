@@ -1,12 +1,20 @@
 #!/usr/bin/python
-"""Keep HDR and automatic VRR enabled on the managed Sony TV.
+"""Keep the managed Sony TV on its display profile.
 
-Identify the TV by its EDID rather than its connector name, which changes
-between computers. Check at login and periodically to cover hotplug and
-display settings restored by Plasma.
+KWin saves display settings per EDID, and the TV reports a different EDID
+product ID for each HDMI input format: a new one makes KWin treat it as a new
+screen with default settings. Identify the TV by its EDID monitor name rather
+than its product ID or connector name, and set the whole profile on it
+ourselves, at login and every few seconds after.
+
+The settings KScreen reports back are checked on every pass. Those it does not
+report (bit depth, peak brightness) and the mode are set once each time the TV
+appears, so a mode or setting chosen by hand afterwards stays until the next
+appearance.
 """
 
 import argparse
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -15,14 +23,30 @@ import time
 
 
 DRM_ROOT = Path("/sys/class/drm")
-# The TV advertises different product IDs with different HDMI input formats
-# (54277 on Legion since December 2026).
-TV_PRODUCTS = {45317, 54277, 58373}
+TV_VENDOR = "SNY"
+TV_NAME_PREFIX = "SONY TV"
+MONITOR_NAME_DESCRIPTOR = 0xFC
+
+SCALE = 3
+SDR_BRIGHTNESS = 1400  # nits
+MAX_BPC = 10
+PEAK_BRIGHTNESS = 1950  # nits
+WIDTH, HEIGHT = 3840, 2160
 AUTOMATIC_VRR = 2  # KScreen::Output::VrrPolicy::Automatic
 
 
+def edid_monitor_name(edid):
+    """Return the monitor name descriptor of a base EDID block, or ''."""
+    for offset in range(54, 126, 18):
+        descriptor = edid[offset:offset + 18]
+        if descriptor[:3] == b"\0\0\0" and descriptor[3] == MONITOR_NAME_DESCRIPTOR:
+            return descriptor[5:].split(b"\n", 1)[0].decode("ascii", "replace").strip()
+    return ""
+
+
 def tv_connectors(drm_root=DRM_ROOT):
-    connectors = set()
+    """Map the connector of each connected TV to an ID of its current EDID."""
+    connectors = {}
     for path in drm_root.glob("card*-*/edid"):
         try:
             edid = path.read_bytes()
@@ -32,44 +56,110 @@ def tv_connectors(drm_root=DRM_ROOT):
             continue
         vendor = int.from_bytes(edid[8:10], "big")
         name = "".join(chr(((vendor >> shift) & 31) + 64) for shift in (10, 5, 0))
-        product = int.from_bytes(edid[10:12], "little")
-        if name == "SNY" and product in TV_PRODUCTS:
-            connectors.add(path.parent.name.split("-", 1)[1])
+        if name == TV_VENDOR and edid_monitor_name(edid[:128]).startswith(TV_NAME_PREFIX):
+            connector = path.parent.name.split("-", 1)[1]
+            connectors[connector] = hashlib.sha256(edid).hexdigest()
     return connectors
 
 
-def desired_changes(outputs, connectors):
+def best_mode(output):
+    """The TV's 4K mode with the highest refresh rate, or None."""
+    modes = [
+        mode for mode in output.get("modes", [])
+        if mode.get("size") == {"width": WIDTH, "height": HEIGHT}
+    ]
+    if not modes:
+        return None
+    return max(modes, key=lambda mode: mode.get("refreshRate", 0))["id"]
+
+
+def checked_changes(output):
+    """Changes for the settings KScreen reports, so they are checked each pass."""
+    name = output["name"]
     changes = []
+    if abs(output.get("scale", 0) - SCALE) > 0.01:
+        changes.append(f"output.{name}.scale.{SCALE}")
+    if not output.get("hdr", False):
+        changes.append(f"output.{name}.hdr.enable")
+    if not output.get("wcg", False):
+        changes.append(f"output.{name}.wcg.enable")
+    if output.get("sdr-brightness") != SDR_BRIGHTNESS:
+        changes.append(f"output.{name}.sdr-brightness.{SDR_BRIGHTNESS}")
+    if output.get("vrrPolicy") != AUTOMATIC_VRR:
+        changes.append(f"output.{name}.vrrpolicy.automatic")
+    return changes
+
+
+def appearance_changes(output):
+    """Changes made once when the TV appears: KScreen does not report these."""
+    name = output["name"]
+    changes = [
+        f"output.{name}.maxbpc.{MAX_BPC}",
+        f"output.{name}.maxBrightnessOverride.{PEAK_BRIGHTNESS}",
+    ]
+    mode = best_mode(output)
+    if mode is not None and mode != output.get("currentModeId"):
+        changes.insert(0, f"output.{name}.mode.{mode}")
+    return changes
+
+
+def desired_changes(outputs, connectors, seen):
+    """Return (once, checked): the changes for every active TV.
+
+    once holds the changes for a TV not in seen, the (connector, EDID) pairs
+    already set up; seen is updated to the TVs active now.
+    """
+    once, checked = [], []
+    active = set()
     for output in outputs:
         name = output.get("name")
         if name not in connectors or not output.get("connected") or not output.get("enabled"):
             continue
-        if not output.get("hdr", False):
-            changes.append(f"output.{name}.hdr.enable")
-        if output.get("vrrPolicy") != AUTOMATIC_VRR:
-            changes.append(f"output.{name}.vrrpolicy.automatic")
-    return changes
+        appearance = (name, connectors[name])
+        active.add(appearance)
+        if appearance not in seen:
+            once += appearance_changes(output)
+        checked += checked_changes(output)
+    seen.intersection_update(active)
+    seen.update(active)
+    return once, checked
 
 
-def apply_profile():
+def kscreen_doctor(changes):
+    """Apply changes; a failure is logged and the next pass retries what it checks."""
+    if not changes:
+        return
+    try:
+        subprocess.run(["kscreen-doctor", *changes], check=True)
+        logging.info("Applied to the Sony TV: %s", " ".join(changes))
+    except (OSError, subprocess.CalledProcessError) as error:
+        logging.warning("Could not apply %s: %s", " ".join(changes), error)
+
+
+def apply_profile(seen):
     connectors = tv_connectors()
     if not connectors:
+        seen.clear()
         return
     result = subprocess.run(
         ["kscreen-doctor", "--json"], capture_output=True, text=True, check=True
     )
-    changes = desired_changes(json.loads(result.stdout)["outputs"], connectors)
-    if changes:
-        subprocess.run(["kscreen-doctor", *changes], check=True)
+    once, checked = desired_changes(json.loads(result.stdout)["outputs"], connectors, seen)
+    # Separately: a setting the link refuses (bit depth, mode) must not keep
+    # the checked ones, HDR and scale among them, from being applied.
+    kscreen_doctor(once)
+    kscreen_doctor(checked)
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--watch", action="store_true")
     args = parser.parse_args()
+    seen = set()
     while True:
         try:
-            apply_profile()
+            apply_profile(seen)
         except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
             logging.warning("Could not apply Sony TV profile: %s", error)
             if not args.watch:
