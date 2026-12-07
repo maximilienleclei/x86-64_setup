@@ -1,0 +1,30 @@
+# Built by step/he_upstream_packages.py from Jellyfin Desktop's newest pre-release.
+pkgname=jellyfin-desktop
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Jellyfin desktop client (the project's AppImage, unpacked)"
+arch=('x86_64')
+url="https://github.com/jellyfin/jellyfin-desktop"
+license=('GPL-2.0-only')
+# The AppImage brings its own loader, Qt, libmpv, FFmpeg, ALSA and PipeWire
+# client libraries; only the GPU drivers come from the system (its AppRun
+# falls back to /usr/lib for them).
+depends=('bash' 'coreutils' 'libglvnd')
+options=('!strip' '!debug' '!emptydirs')
+@SOURCES@
+
+build() {
+  cd "$srcdir"
+  chmod +x JellyfinDesktop-x86_64.AppImage
+  ./JellyfinDesktop-x86_64.AppImage --appimage-extract >/dev/null
+}
+
+package() {
+  # AppRun finds everything next to itself: the launcher
+  # (app/Jellyfin Desktop.sh) starts /opt/jellyfin-desktop/AppRun.
+  install -dm755 "$pkgdir/opt" "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  cp -ar "$srcdir/squashfs-root" "$pkgdir/opt/jellyfin-desktop"
+  install -m644 "$srcdir/squashfs-root/usr/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/jellyfin-desktop"
+}

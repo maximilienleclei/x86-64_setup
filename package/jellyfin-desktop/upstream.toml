@@ -1,0 +1,9 @@
+# Jellyfin Desktop's newest pre-release (step/he_upstream_packages.py): its
+# Linux AppImage, unpacked under /opt/jellyfin-desktop. Pre-releases, because
+# the newest stable release (2.0.0) publishes no Linux build and lacks the
+# audio passthrough fix (jellyfin-desktop#1316) that legion's Atmos needs.
+github = "jellyfin/jellyfin-desktop"
+prerelease = true
+
+[files]
+"jellyfin-desktop.zip" = { asset = '^jellyfin-desktop-v.*-linux-appimage-x86_64\.zip$' }

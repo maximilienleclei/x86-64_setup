@@ -122,6 +122,14 @@ APPS: tuple[App, ...] = (
         wrappers={"x86-64-setup-jellyfin": "app/Jellyfin.sh"},
         app_home=False,
     ),
+    # legion only (config/host/legion.toml): Jellyfin with Atmos passthrough.
+    # The menu entry is ours: the package installs none (package/jellyfin-desktop).
+    App(
+        "Jellyfin Desktop",
+        package="jellyfin-desktop",
+        wrappers={"x86-64-setup-jellyfin-desktop": "app/Jellyfin Desktop.sh"},
+        launcher="Jellyfin Desktop",
+    ),
     App(
         "Ludusavi",
         package="ludusavi",

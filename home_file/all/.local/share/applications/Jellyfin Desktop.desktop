@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Jellyfin Desktop
+Comment=The desktop's Jellyfin, with Dolby Atmos passthrough
+Exec=/usr/local/bin/x86-64-setup-jellyfin-desktop
+Icon=org.jellyfin.JellyfinDesktop
+Categories=AudioVideo;Video;Player;TV;
+StartupWMClass=org.jellyfin.JellyfinDesktop
+SingleMainWindow=true
