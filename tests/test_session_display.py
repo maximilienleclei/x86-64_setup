@@ -132,7 +132,10 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             weather_repair_script,
         )
         self.assertNotIn("bbcukmet", weather_repair_script)
-        self.assertIn("for _ in {1..90}", weather_repair_script)
+        self.assertIn("for attempt in {1..90}", weather_repair_script)
+        # Plasma writes the tray's child applets to disk only when the shell
+        # stops: a still-missing applet restarts it once.
+        self.assertIn('"$flushed" -eq 0', weather_repair_script)
         self.assertIn("org.kde.PlasmaShell.evaluateScript", weather_repair_script)
         self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)
         self.assertIn('writeEntry("placeInfo", weatherPlaceInfo)', weather_repair_script)

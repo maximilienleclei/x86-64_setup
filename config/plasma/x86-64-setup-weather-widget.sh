@@ -107,7 +107,13 @@ reload_plasmashell() {
     return 1
 }
 
-for _ in {1..90}; do
+# The script finds the weather applet in the applets file on disk, but
+# Plasma writes the tray's child applets there only when the shell stops.
+# Before the first try the shell was often restarted by the panel repair
+# anyway; when it was not, nothing ever wrote them. If the applet is still
+# missing after a while, restart the shell once so it saves them.
+flushed=0
+for attempt in {1..90}; do
     state="$(/usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
         org.kde.PlasmaShell.evaluateScript "$plasma_script" \
         2>/dev/null || true)"
@@ -118,6 +124,11 @@ for _ in {1..90}; do
         fi
         echo "Toronto weather widget configured"
         exit 0
+    fi
+    if [[ "$state" == *"waiting"* && "$flushed" -eq 0 && "$attempt" -ge 15 ]]; then
+        flushed=1
+        echo "Restarting Plasma so it saves the tray's applets"
+        reload_plasmashell || true
     fi
     sleep 1
 done
