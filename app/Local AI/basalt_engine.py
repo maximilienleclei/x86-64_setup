@@ -138,6 +138,10 @@ def run_config(root, profile):
               # The RAM Basalt leaves free: it sizes its RAM copy of the experts to keep it.
               'engine': {'ram-reserve-mib': profile['engine_ram_reserve_mib']},
               'server': {'host': '127.0.0.1', 'port': 8080}}
+    if 'resident_budget_gib' in profile:
+        # A cap just under the experts the GPU does not hold: when they all fit, Basalt lends their room to prompts and
+        # leaves none for the adaptive swaps, its GPU expert cache stops adapting and Legion ran at 141 tok/s, not 236.
+        config['engine']['resident-budget-gib'] = profile['resident_budget_gib']
     path = home(root) / f'run-{profile["context"]}.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(config, indent=1) + '\n')

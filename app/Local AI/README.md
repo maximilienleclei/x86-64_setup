@@ -108,10 +108,16 @@ on 2026-12-06, with 9.1 GiB free, it kept 1.8 GiB of experts in RAM, left 9.5 Gi
   archives, 4.5 GiB that zram could not compress);
 - loads, and when Basalt reports experts on the SSD, stops it, swaps out your other processes
   (`memory.reclaim` of `user@1000.service`, no root; they keep running) for what it lacked plus 1 GiB,
-  and loads once more (a load takes about 12 s). More than 1 GiB still on the SSD is reported as a
-  warning (0.3 GiB cost a few percent: 216-229 tok/s).
+  and loads once more (a load takes about 12 s). Only more than 1 GiB on the SSD counts: below
+  that it costs a few percent at most (0.3 GiB: 216-229 tok/s); more still on the SSD after the
+  second load is reported as a warning.
 
-The full RAM copy needs about 27 GiB of Legion's 31 GiB available before loading.
+Its RAM copy is capped at 11 GiB (`resident_budget_gib`), just under the 11.1-11.3 GiB of experts the
+GPU does not hold, so about 0.5 GiB of the coldest stay on the SSD. Without the cap, once they all fit,
+Basalt lends their room to prompts and keeps none for its adaptive swaps ("the adaptive swaps have no
+free place"): its GPU expert cache stops adapting, its hit rate falls from about 88% to 30%, and Legion
+ran at 141 tok/s. With the cap: 233-244 (thinking off). The full copy needs about 27 GiB of Legion's
+31 GiB available before loading.
 
 ## Engines, files and pinning
 

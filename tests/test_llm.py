@@ -368,7 +368,7 @@ class BasaltTests(unittest.TestCase):
         self.assertEqual((entry['model'], entry['alias'], entry['max-context'], entry['kv'], entry['kv-resident'],
                           entry['max-running'], entry['vision']),
                          (str(basalt.models(self.root) / 'Qwen4-35B-A3B-NVFP4.basalt'), 'local', 786432, 'int8', 20480, 1, 'off'))
-        self.assertEqual(config['engine'], {'ram-reserve-mib': 1024})
+        self.assertEqual(config['engine'], {'ram-reserve-mib': 1024, 'resident-budget-gib': 11.0})
         self.assertEqual(config['server'], {'host': '127.0.0.1', 'port': 8080})
 
 
@@ -576,11 +576,12 @@ class StartTests(unittest.TestCase):
         self.assertEqual(llm.start_unit.call_count, 2)
         self.assertIn('read from the SSD', err.getvalue())  # still short after the second load: said so
 
-    def test_a_small_shortfall_is_not_worth_a_warning(self):
-        (llm.ROOT / 'server.log').write_text('[server] warning: 163 experts on SSD (0.3 GiB)\n')
+    def test_a_small_shortfall_is_not_worth_a_reload_nor_a_warning(self):
+        (llm.ROOT / 'server.log').write_text('[server] warning: 301 experts on SSD (0.5 GiB)\n')  # the cap's rest
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
             self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
-        self.assertEqual(llm.start_unit.call_count, 2)
+        self.assertEqual(llm.start_unit.call_count, 1)
+        llm.make_room.assert_not_called()
         self.assertNotIn('read from the SSD', err.getvalue())
 
     def test_only_a_preset_that_asks_makes_room(self):

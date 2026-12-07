@@ -51,7 +51,7 @@ TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
                    'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'},
                    'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib',
-                              'make_room'}}
+                              'make_room', 'resident_budget_gib'}}
 
 
 def local_host():
@@ -557,7 +557,7 @@ def delete_stale_tmp():
 
 
 ROOM_MARGIN_MIB = 1024  # beyond what Basalt said it lacked: its file cache floor and headroom move with the RAM
-SSD_WARNING_MIB = 1024  # less on the SSD cost a few percent (0.3 GiB: 216-229 tok/s against 236)
+SSD_WARNING_MIB = 1024  # less on the SSD costs a few percent at most: not worth a reload, nor a warning
 
 
 def make_room(want_mib):
@@ -890,7 +890,7 @@ def run_start(profile, holder='self'):
         print(f'{preset_label(profile)}: {profile["engine"]}, {mtp_label(profile)}, {cache_label(profile)} cache, text only.', flush=True)
         try:
             load(profile)
-            if profile.get('make_room') and (missing := experts_on_ssd_mib()):
+            if profile.get('make_room') and (missing := experts_on_ssd_mib()) > SSD_WARNING_MIB:
                 # Basalt sized its RAM copy of the experts to the RAM free at load: make the room it lacked, load again.
                 print(f'Too little RAM: {missing / 1024:.1f} GiB of experts would be read from the SSD. '
                       'Swapping out other processes, then loading again...', flush=True)

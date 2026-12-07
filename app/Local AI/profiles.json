@@ -207,7 +207,8 @@
               "kv": "int8",
               "kv_resident": 20480,
               "engine_ram_reserve_mib": 1024,
-              "make_room": true
+              "make_room": true,
+              "resident_budget_gib": 11.0
             },
             "validation": {
               "report": "v-legion-basalt-768k",
