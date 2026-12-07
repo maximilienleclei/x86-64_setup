@@ -64,6 +64,8 @@ class HomeLayoutTests(unittest.TestCase):
         _put(home / "consume#play#digital#content/19851120 Windows/Half-Life/hl.exe", "also in the cloud")
         _index(home, ["consume/play/digital/content/19851120 Windows/Half-Life"])
         _put(home / home_layout.NEXTCLOUD_SETTINGS, "[Accounts]\n0\\Folders\\1\\localPath=/home/max/cloud/Nextcloud/\n")
+        _put(home / home_layout.LUDUSAVI_SETTINGS,
+             "backup:\n  path: /home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi\n")
 
         log = _run(home)
 
@@ -73,6 +75,8 @@ class HomeLayoutTests(unittest.TestCase):
         self.assertEqual((home / "cloud/Nextcloud/GOAL.md").read_text(), "goal")
         self.assertIn("/home/max/produce/artificial_sapience_research/",
                       (home / home_layout.NEXTCLOUD_SETTINGS).read_text())
+        self.assertEqual((home / home_layout.LUDUSAVI_SETTINGS).read_text(),
+                         "backup:\n  path: /home/max/consume/play/digital/app/Ludusavi\n")
         # This disk's game the cloud lacks joins the library; the one it has is kept aside, never mixed
         windows = drive / "consume/play/digital/content/19851120 Windows"
         self.assertEqual((windows / "Overcooked/oc.exe").read_text(), "here only")
@@ -97,6 +101,21 @@ class HomeLayoutTests(unittest.TestCase):
         ])
 
         self.assertEqual(_run(home), "")  # Once: then nothing is there to move
+
+    def test_the_apps_links_into_proton_drive_follow_it_and_others_stay(self) -> None:
+        home = self.home
+        saves = home / "app/RetroArch/.config/retroarch/saves"
+        saves.parent.mkdir(parents=True)
+        saves.symlink_to("/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch/saves")
+        states = home / "app/RetroArch/.config/retroarch/states"
+        states.symlink_to("/home/max/consume/play/digital/app/RetroArch/states")  # Already where it goes
+        _run(home)
+        self.assertEqual(str(saves.readlink()), "/home/max/consume/play/digital/app/RetroArch/saves")
+        self.assertEqual(str(states.readlink()), "/home/max/consume/play/digital/app/RetroArch/states")
+
+    def test_its_links_are_the_builds(self) -> None:
+        app_data = importlib.import_module("step.ne_setup_app_data")
+        self.assertEqual(set(home_layout.LINKS), set(app_data.PROTON_DRIVE_LINKS))
 
     def test_games_wait_in_the_leftovers_when_the_cloud_is_unknown(self) -> None:
         home = self.home

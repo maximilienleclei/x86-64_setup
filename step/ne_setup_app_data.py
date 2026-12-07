@@ -37,9 +37,22 @@ def create_app_directories(username: str) -> None:
 
 
 _RETROARCH_SHARED_DIRS = ("saves", "states")
+# The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
+# move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
+PROTON_DRIVE_LINKS = (
+    *(f"app/RetroArch/.config/retroarch/{name}" for name in _RETROARCH_SHARED_DIRS),
+    "app/qBittorrent/.local/share/qBittorrent/BT_backup",
+)
 # The buildbot's PPSSPP core (step/hd_retroarch_cores.py) reads its fonts and
 # firmware files from RetroArch's system/PPSSPP: those of ppsspp-assets.
 _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
+
+
+def _layout_here(target: Path) -> bool:
+    """Whether the running system shows Proton Drive's folders in the home (~/consume...): the
+    target's top-level folder there. A machine on the layout before (~/cloud/Proton Drive) has none."""
+    parts = target.parts  # ("/", "home", "<user>", "consume", ...)
+    return len(parts) < 4 or Path(*parts[:4]).is_dir()
 
 
 def _link_into_proton_drive(
@@ -60,6 +73,11 @@ def _link_into_proton_drive(
             return
         if not any(link in (place, build_path(str(place))) for place in former):
             raise RuntimeError(f"Cannot use {local}: it points to {link}")
+        if not _layout_here(target):
+            # ~/app is the running system's too: this machine is still on the layout before (Proton
+            # Drive's folder in ~/cloud), so the link stays where its files are until the boot moves it
+            # (config/home_layout/home_layout.py), or the app would lose them until then
+            return
         local.unlink()
     elif local.exists():
         if not local.is_dir():
@@ -125,10 +143,12 @@ def setup_ludusavi(username: str) -> None:
     app_config = home / "app/Ludusavi/.config/ludusavi"
 
     app_config.mkdir(parents=True, exist_ok=True)
-    _set_ludusavi_backup_paths(
-        app_config / "config.yaml",
-        f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}",
-    )
+    backup = Path(f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
+    if not _layout_here(backup):
+        # The running system's settings too: on the layout before, its folder stays where it is until
+        # the boot moves the layout (config/home_layout/home_layout.py names it where it is then)
+        backup = Path(f"/home/{username}/{_FORMER_PROTON_DRIVE}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
+    _set_ludusavi_backup_paths(app_config / "config.yaml", str(backup))
 
 
 def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:

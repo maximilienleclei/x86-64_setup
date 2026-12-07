@@ -161,7 +161,7 @@ class AppSetupPathTests(unittest.TestCase):
             "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch",
             "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch",
         ):
-            with self.subTest(old=old), fake_build() as build:
+            with self.subTest(old=old), fake_build() as build, patch.object(app_data, "_layout_here", lambda t: True):
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
                 if old:
@@ -211,12 +211,24 @@ class AppSetupPathTests(unittest.TestCase):
     def test_qbittorrent_state_link_of_before_moves_along(self) -> None:
         for old in ("/home/max/cloud/Proton Drive/consume/app/qBittorrent/legion",
                     "/home/max/cloud/Proton Drive/consume/qBittorrent/legion"):
-            with self.subTest(old=old), fake_build() as build:
+            with self.subTest(old=old), fake_build() as build, patch.object(app_data, "_layout_here", lambda t: True):
                 link = build.home() / "app/qBittorrent/.local/share/qBittorrent/BT_backup"
                 link.parent.mkdir(parents=True)
                 link.symlink_to(old, target_is_directory=True)
                 app_data.setup_qbittorrent("max", "legion")
                 self.assertEqual(str(link.readlink()), "/home/max/consume/app/qBittorrent/legion")
+
+    def test_a_link_of_before_stays_while_the_machine_is_on_the_layout_before(self) -> None:
+        # ~/app is the running system's too: until its boot moves the layout, the app keeps its files
+        old = "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"
+        with fake_build() as build, patch.object(app_data, "_layout_here", lambda t: False):
+            local = build.home() / "app/RetroArch/.config/retroarch"
+            local.mkdir(parents=True)
+            for name in ("saves", "states"):
+                (local / name).symlink_to(f"{old}/{name}")
+            app_data.setup_retroarch("max")
+            for name in ("saves", "states"):
+                self.assertEqual(str((local / name).readlink()), f"{old}/{name}")
 
     def test_qbittorrent_state_links_into_proton_drive(self) -> None:
         with fake_build() as build:
@@ -287,8 +299,14 @@ class AppSetupPathTests(unittest.TestCase):
             ):
                 self.assertIn(line + "\n", bittorrent)
 
+    def test_ludusavi_backup_paths_on_the_layout_before_stay_where_its_files_are(self) -> None:
+        with fake_build() as build, patch.object(app_data, "_layout_here", lambda t: False):
+            app_data.setup_ludusavi("max")
+            config = (build.home("max") / "app/Ludusavi/.config/ludusavi/config.yaml").read_text()
+            self.assertEqual(config.count("path: /home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi"), 2)
+
     def test_ludusavi_backup_paths_are_set_without_losing_settings(self) -> None:
-        with fake_build() as build:
+        with fake_build() as build, patch.object(app_data, "_layout_here", lambda t: True):
             app_config = build.home("max") / "app/Ludusavi/.config/ludusavi"
             app_config.mkdir(parents=True)
             (app_config / "config.yaml").write_text(

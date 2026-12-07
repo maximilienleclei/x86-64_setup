@@ -20,7 +20,10 @@ this moves:
   there already) is a LEFTOVER. Each game moved leaves qBittorrent a note
   (QBITTORRENT_MOVES, as Digital Play Interface's play/qbittorrent.py does), so
   a torrent of it keeps seeding;
-- Nextcloud's settings: they name its folder, now at its new place;
+- Nextcloud's settings: they name its folder, now at its new place; so do
+  Ludusavi's its backups' (in Proton Drive's folder);
+- the apps' links into Proton Drive (LINKS: a build on the layout before left
+  them where their files were): to the same folder at its new place;
 - what else is in cloud/ or cloud/Proton Drive/ besides the kept folders (a
   desktop Trash, a folder Proton Drive no longer has): a LEFTOVER, as nothing
   mounts it any more and the cleanup would delete it.
@@ -44,7 +47,14 @@ LIBRARY = "consume/play/digital/content"  # In Proton Drive's folder
 LEFTOVERS = "app/home-layout-leftovers"
 PROTON_DRIVE_INDEX = "app/Proton Drive/data/sync-state.sqlite"
 NEXTCLOUD_SETTINGS = "app/Nextcloud/.config/Nextcloud/nextcloud.cfg"
+LUDUSAVI_SETTINGS = "app/Ludusavi/.config/ludusavi/config.yaml"
 QBITTORRENT_MOVES = "app/qBittorrent/moves"  # config/qbittorrent/follow_moves.py
+# step/ne_setup_app_data.py PROTON_DRIVE_LINKS: links in the apps' homes into Proton Drive's folder
+LINKS = (
+    "app/RetroArch/.config/retroarch/saves",
+    "app/RetroArch/.config/retroarch/states",
+    "app/qBittorrent/.local/share/qBittorrent/BT_backup",
+)
 
 
 def log(message: str) -> None:
@@ -149,15 +159,33 @@ def move_games(mover: Mover) -> None:
     old.rmdir()
 
 
-def tell_nextcloud(mover: Mover) -> None:
-    settings = mover.home / NEXTCLOUD_SETTINGS
-    if not settings.is_file():
-        return
-    text = settings.read_text()
-    new = text.replace(f"{mover.user_home}/cloud/Nextcloud", f"{mover.user_home}/{NEXTCLOUD_SHOWN}")
-    if new != text:
-        settings.write_text(new)  # In place: its owner and mode stay
-        log("Nextcloud's settings name its folder where it is now")
+def tell_apps(mover: Mover) -> None:
+    """The apps' settings that name a folder of the layout before name it where it is now."""
+    for relative, before, now in (
+            (NEXTCLOUD_SETTINGS, f"{mover.user_home}/{NEXTCLOUD}", f"{mover.user_home}/{NEXTCLOUD_SHOWN}"),
+            (LUDUSAVI_SETTINGS, f"{mover.user_home}/{PROTON_DRIVE}/", f"{mover.user_home}/")):
+        settings = mover.home / relative
+        if not settings.is_file():
+            continue
+        text = settings.read_text()
+        new = text.replace(before, now)
+        if new != text:
+            settings.write_text(new)  # In place: its owner and mode stay
+            log(f"~/{relative} names its folder where it is now")
+
+
+def repoint_links(mover: Mover) -> None:
+    before = f"{mover.user_home}/{PROTON_DRIVE}/"
+    for relative in LINKS:
+        link = mover.home / relative
+        if link.is_symlink() and str(link.readlink()).startswith(before):
+            target = f"{mover.user_home}/{str(link.readlink())[len(before):]}"
+            staged = link.with_name(link.name + ".home-layout")
+            staged.unlink(missing_ok=True)
+            staged.symlink_to(target, target_is_directory=True)
+            os.lchown(staged, *mover.owner)
+            staged.rename(link)  # In one step: never missing
+            log(f"~/{relative} -> {target}")
 
 
 def set_aside_strays(mover: Mover) -> None:
@@ -174,7 +202,8 @@ def set_aside_strays(mover: Mover) -> None:
 def main() -> None:
     mover = Mover(Path(sys.argv[1]))
     move_games(mover)
-    tell_nextcloud(mover)
+    tell_apps(mover)
+    repoint_links(mover)
     set_aside_strays(mover)
 
 
