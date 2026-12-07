@@ -41,6 +41,7 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Nintendo Switch Emulator",
                 "Comment=A Nintendo Switch Emulator",
             ),
+            "ShadPS4.desktop": ("Comment=Launcher for shadPS4 emulator",),
             "Steam.desktop": (
                 "Comment=Application for managing and playing games on Steam",
             ),

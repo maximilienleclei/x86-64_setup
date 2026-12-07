@@ -103,7 +103,7 @@ app/Digital Play Interface/
 │   ├── online_test.py
 │   ├── hooks.py                         # Optional personal hooks in data/hooks/: before_launch <online|offline> <appid> <folder>... (in a Windows game's command, before it), after_install <appid> <folder> (after a steamcmd install); none needed, a failing one stops nothing
 │   ├── hooks_test.py
-│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE: Cemu, Ryujinx, RPCS3, Lichii for Switch 2, SharpEmu for PS4 and PS5 (an eboot.bin, else a .zar or a fake .pkg)), via x86-64_setup's x86-64-setup-* wrappers (which keep each one's saves in Proton Drive's digital/app/<app>: saves_folder(), Play waits while it syncs them); picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
+│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE: Cemu, Ryujinx, RPCS3, Lichii for Switch 2, shadPS4 for PS4 (unpacked: eboot.bin), SharpEmu for PS5 and for a PS4 game that is only a .pkg / .zar (PACKED, emulator_of()); saves_folders(): every emulator a system's games may play on), via x86-64_setup's x86-64-setup-* wrappers (which keep each one's saves in Proton Drive's digital/app/<app>: saves_folder(), Play waits while it syncs them); picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/digital_play_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home content folder) / proton (Proton Drive content folder) / nvme / ssd480 / ssd240 / hdd / ehdd / sd, storage_of(path)
@@ -168,7 +168,7 @@ app/Digital Play Interface/
 
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
-- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, Lichii, SharpEmu) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB, ~/consume#play#digital#content, the desktop HDD's play#digital#content) read-only
+- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4, Lichii, SharpEmu) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, SD_512GB, ~/consume#play#digital#content, the desktop HDD's play#digital#content) read-only
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)

@@ -98,10 +98,10 @@ def test_unavailable(installed):
 
 def test_standalone_emulators_saves_are_in_proton_drive():
     from paths import DIGITAL
-    from play.emulator import saves_folder
-    assert saves_folder("Cemu") == DIGITAL / "app/Cemu"
-    assert saves_folder("PS4") == saves_folder("PS5") == DIGITAL / "app/SharpEmu"
-    assert saves_folder("Mesen") is None  # RetroArch's: its own folder
+    from play.emulator import saves_folders
+    assert saves_folders("Cemu") == [DIGITAL / "app/Cemu"]
+    assert saves_folders("PS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them
+    assert saves_folders("Mesen") == []  # RetroArch's: its own folder
 
 
 def test_ps5_games_play_from_their_eboot_else_a_zar_else_a_pkg(tmp_path):
@@ -117,7 +117,22 @@ def test_ps5_games_play_from_their_eboot_else_a_zar_else_a_pkg(tmp_path):
 
 
 def test_switch_2_and_ps5_play_on_lichii_and_sharpemu():
-    from play.emulator import STANDALONE, saves_folder
+    from play.emulator import STANDALONE, saves_folders
     assert STANDALONE["Switch 2"].wrapper == "x86-64-setup-lichii"
     assert STANDALONE["PS5"].wrapper == "x86-64-setup-sharpemu"
-    assert saves_folder("Switch 2").name == "Lichii" and saves_folder("PS5").name == "SharpEmu"
+    assert [f.name for f in saves_folders("Switch 2") + saves_folders("PS5")] == ["Lichii", "SharpEmu"]
+
+
+def test_ps4_games_play_on_shadps4_unless_only_a_pkg(tmp_path, monkeypatch):
+    from play import emulator
+    monkeypatch.setattr(emulator, "_which", lambda wrapper, binary: f"/usr/local/bin/{wrapper}")
+    monkeypatch.setattr(emulator, "unavailable_reason", lambda system: None)
+    unpacked, packed = tmp_path / "Bloodborne", tmp_path / "Gundam Breaker 3"
+    unpacked.mkdir(); packed.mkdir()
+    (unpacked / "eboot.bin").write_text("")
+    (packed / "Gundam Breaker 3.pkg").write_text("")
+    command, _ = emulator.command("PS4", [("PlayStation 4", str(unpacked))])
+    assert command.startswith("/usr/local/bin/x86-64-setup-shadps4 -g ") and command.endswith("eboot.bin")
+    command, _ = emulator.command("PS4", [("PlayStation 4", str(packed))])
+    assert command.startswith("/usr/local/bin/x86-64-setup-sharpemu --window-mode=borderless ")
+    assert command.endswith("Gundam Breaker 3.pkg'")

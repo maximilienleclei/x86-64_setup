@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ShadPS4
+Comment=Launcher for shadPS4 emulator
+Exec=/usr/local/bin/x86-64-setup-shadps4
+Icon=shadps4-qtlauncher
+Categories=Game;Emulator;
+StartupWMClass=shadPS4QtLauncher

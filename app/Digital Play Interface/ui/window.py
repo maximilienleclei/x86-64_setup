@@ -28,7 +28,7 @@ from play.config import (
 )
 from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
-    uses_setup, saves_folder as emulator_saves_folder,
+    uses_setup, saves_folders as emulator_saves_folders,
 )
 from play import scan as install_scan
 from play.online import plays_online, set_online
@@ -478,25 +478,25 @@ class MainWindow(QMainWindow):
         if self._restore_deferred and game and not self._saves_syncing(game):
             self._load_save_status(game)  # Its newer backup may be all here now
 
-    def _saves_folder(self, game: Game) -> Path | None:
-        """Where the game's saves are in Proton Drive (None: not kept there)."""
+    def _saves_folders(self, game: Game) -> list[Path]:
+        """Where the game's saves are in Proton Drive (none: not kept there)."""
         if self._tracks_saves(game):
-            return SAVE_BACKUPS / sanitize_game_title(game.save_name)
+            return [SAVE_BACKUPS / sanitize_game_title(game.save_name)]
         if game.system in RETROARCH_CORES:
-            return RETROARCH_SAVES
-        return emulator_saves_folder(game.system)
+            return [RETROARCH_SAVES]
+        return emulator_saves_folders(game.system)
 
     def _saves_syncing(self, game: Game) -> bool:
         """Proton Drive is still bringing or sending the game's saves (or hasn't said
         yet): don't play it nor restore them meanwhile, or another machine's newer
         saves could be played over."""
-        folder = self._saves_folder(game)
-        if folder is None:
+        folders = self._saves_folders(game)
+        if not folders:
             return False
         if self._sync_status is None:
             return True
         try:
-            return proton_drive.touches(proton_drive.rel(folder), self._sync_busy)
+            return any(proton_drive.touches(proton_drive.rel(folder), self._sync_busy) for folder in folders)
         except proton_drive.ProtonDriveError:
             return False
 

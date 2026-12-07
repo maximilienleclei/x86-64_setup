@@ -1,0 +1,9 @@
+# shadPS4's launcher, newest pre-release (step/he_upstream_packages.py): its
+# Linux AppImage, unpacked under /opt/shadPS4QtLauncher like the AUR's
+# shadps4-qtlauncher-pre-release-bin. The launcher downloads the emulator.
+github = "shadps4-emu/shadps4-qtlauncher"
+prerelease = true
+version = '-qt-(?P<version>[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]+)\.zip$'
+
+[files]
+"launcher.zip" = { asset = '^shadPS4QtLauncher-linux-qt-.*\.zip$' }

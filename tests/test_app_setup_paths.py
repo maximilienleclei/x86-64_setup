@@ -30,6 +30,7 @@ class AppSetupPathTests(unittest.TestCase):
             "x86-64-setup-rpcs3": "app/Emulator.sh",
             "x86-64-setup-retroarch": "app/RetroArch.sh",
             "x86-64-setup-ryujinx": "app/Emulator.sh",
+            "x86-64-setup-shadps4": "app/Emulator.sh",
             "x86-64-setup-qbittorrent": "app/qBittorrent.sh",
             "x86-64-setup-jellyfin": "app/Jellyfin.sh",
             "x86-64-setup-ludusavi": "app/Ludusavi.sh",
@@ -75,6 +76,7 @@ class AppSetupPathTests(unittest.TestCase):
             "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
             "Ryujinx.desktop": "/usr/local/bin/x86-64-setup-ryujinx",
+            "ShadPS4.desktop": "/usr/local/bin/x86-64-setup-shadps4",
             "Signal.desktop": "/usr/local/bin/x86-64-setup-signal %U",
             "Steam.desktop": "/usr/local/bin/x86-64-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
@@ -133,7 +135,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        for emulator in ("Cemu", "Lichii", "RPCS3", "RetroArch", "Ryujinx", "SharpEmu"):
+        for emulator in ("Cemu", "Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
         for name in ("Emulator.sh", "RetroArch.sh"):

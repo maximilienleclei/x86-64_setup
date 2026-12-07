@@ -1,6 +1,7 @@
 # SharpEmu's newest release (step/he_upstream_packages.py): its Linux build, a
 # single .NET executable with its plugins, under /opt/sharpemu. A PlayStation 5
-# and 4 emulator (it plays their games' fake .pkg files as they are).
+# emulator, which also plays PS4 games that are only a fake .pkg (shadPS4 plays
+# the unpacked ones).
 github = "sharpemu/sharpemu"
 
 [files]

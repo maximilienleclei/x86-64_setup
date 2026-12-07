@@ -49,15 +49,22 @@ class Standalone:
                         # wrapper binds them there: app/Emulator.sh, app/RetroArch.sh)
 
 
-# Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages")
+SHADPS4 = Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4")
+SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu")
+
+# Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages").
+# PS4: shadPS4, more compatible, plays unpacked games; a game that is only a
+# .pkg (or .zar) plays on SharpEmu, which runs those as they are (PACKED).
 STANDALONE = {
     "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}", "Cemu"),
     "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
     "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
+    "PS4": SHADPS4,
     "Switch 2": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
-    "PS4": Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu"),
-    "PS5": Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu"),
+    "PS5": SHARPEMU,
 }
+PACKED = {"PS4": SHARPEMU}  # System -> the emulator of its games that are a .pkg / .zar
+_PACKED_EXTENSIONS = (".zar", ".pkg")
 RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
 
 # Inside a game's folder, the file to load, best first (per system, else DEFAULT)
@@ -130,11 +137,11 @@ def content_path(system: str, path: str) -> str | None:
     if system == "RPCS3":  # Disc game folder
         eboot = entry / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
         return str(eboot) if eboot.exists() else path
-    if system in ("PS4", "PS5"):  # SharpEmu: an unpacked game's eboot.bin, else a .zar or a (fake) .pkg
+    if system in ("PS4", "PS5"):  # An unpacked game's eboot.bin, else a .zar or a (fake) .pkg
         eboot = entry / "eboot.bin"
         if eboot.exists():
             return str(eboot)
-        packed = sorted(f for f in entry.iterdir() if f.is_file() and f.suffix.lower() in (".zar", ".pkg"))
+        packed = sorted(f for f in entry.iterdir() if f.is_file() and f.suffix.lower() in _PACKED_EXTENSIONS)
         packed.sort(key=lambda f: f.suffix.lower() != ".zar")
         return str(packed[0]) if packed else None
 
@@ -152,12 +159,18 @@ def content_path(system: str, path: str) -> str | None:
     return None
 
 
-def saves_folder(system: str) -> Path | None:
-    """Where a standalone emulator's saves are in Proton Drive (None: not one)."""
-    emu = STANDALONE.get(system)
-    if emu is None or not emu.app:
-        return None
-    return DIGITAL / "app" / emu.app
+def emulator_of(system: str, content: str) -> Standalone:
+    """The standalone emulator that plays a game of system from content (content_path())."""
+    if system in PACKED and content.lower().endswith(_PACKED_EXTENSIONS):
+        return PACKED[system]
+    return STANDALONE[system]
+
+
+def saves_folders(system: str) -> list[Path]:
+    """Where the saves of a standalone emulator's games are in Proton Drive (every
+    emulator the system's games can play on; none: not one)."""
+    emulators = [STANDALONE[system], PACKED[system]] if system in PACKED else [STANDALONE.get(system)]
+    return [DIGITAL / "app" / emu.app for emu in emulators if emu is not None and emu.app]
 
 
 def command(system: str, locations: list[tuple[str, str]]) -> tuple[str | None, str | None]:
@@ -173,8 +186,10 @@ def command(system: str, locations: list[tuple[str, str]]) -> tuple[str | None, 
         if system in RETROARCH_CORES:
             emu, core = RETROARCH, str(LIBRETRO_DIR / RETROARCH_CORES[system])
         else:
-            emu, core = STANDALONE[system], ""
+            emu, core = emulator_of(system, content), ""
         exe = _which(emu.wrapper, emu.binary)
+        if exe is None:
+            return None, f"{emu.app} is not installed"
         args = emu.args.format(content=shlex.quote(content), core=shlex.quote(core))
         return f"{shlex.quote(exe)} {args}", None
     return None, "No playable file found in the game's folder"

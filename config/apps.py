@@ -250,6 +250,13 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("scrcpy.desktop", "scrcpy-console.desktop"),
     ),
     App(
+        "ShadPS4",
+        package="shadps4-qtlauncher",
+        wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
+        launcher="ShadPS4",
+        vendor_desktop_files=("shadps4-qtlauncher.desktop",),
+    ),
+    App(
         "SharpEmu",
         package="sharpemu",
         wrappers={"x86-64-setup-sharpemu": "app/Emulator.sh"},
