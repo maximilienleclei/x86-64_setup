@@ -233,8 +233,8 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    change the app name and binary:
    - offline app that needs only display, GPU, audio and input:
      `app/Emulator.sh` (the simplest script; for another standalone emulator
-     just add a line to its `case` block, with the folder of its saves in its
-     home as `saves_dir`: synced through Proton Drive, and the emulator's
+     just add a line to its `case` block, with the folders of its saves (and keys...)
+     in its home as `synced`: kept in Proton Drive, and the emulator's
      `app` in the Digital Play Interface's `play/emulator.py` `STANDALONE`);
    - app that needs the network, notifications, tray, or opening links:
      `app/Proton Pass.sh` (least access) or `app/Signal.sh` (adds audio,
