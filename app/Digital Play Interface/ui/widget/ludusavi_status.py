@@ -39,8 +39,6 @@ STATE_COLOR = "#3498DB"  # A state
 
 
 def _file_color(label: str) -> str:
-    if label.endswith("(bak)"):
-        return TEXT_SECONDARY
     return SAVE_COLOR if label.startswith("Save") else STATE_COLOR
 
 

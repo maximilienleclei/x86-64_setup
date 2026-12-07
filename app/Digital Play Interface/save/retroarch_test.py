@@ -15,8 +15,8 @@ def test_files_slots_and_exact_core_matching(tmp_path):
                  'saves/Mesen/Zelda II.srm', 'saves/bsnes/Zelda.srm'):
         put(tmp_path, name)
     files = find_saves('Mesen', {'zelda'}, tmp_path)
-    assert {f.label for f in files} == {'Save', 'State 0', 'State 1', 'Auto state', 'Auto state (bak)'}
-    assert len(files) == 5
+    assert {f.label for f in files} == {'Save', 'State 0', 'State 1', 'Auto state'}
+    assert len(files) == 4
     assert all(f.modified > 0 for f in files)
 
 

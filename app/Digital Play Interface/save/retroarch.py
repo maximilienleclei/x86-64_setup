@@ -29,7 +29,7 @@ class SaveFile:
     machine: str = ""  # The machine that wrote it ("" : not recorded)
 
 
-_STATE = re.compile(r"^(.*)\.state(\d*|\.auto)(\.bak)?$", re.IGNORECASE)
+_STATE = re.compile(r"^(.*)\.state(\d*|\.auto)$", re.IGNORECASE)
 _SAVE_EXTENSIONS = {".srm", ".sav", ".rtc", ".eep", ".fla", ".sra", ".mcr", ".ps2"}
 
 
@@ -61,8 +61,6 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
                 if match and _key(match[1]) in names:
                     slot = match[2]
                     label = "Auto state" if slot == ".auto" else f"State {slot or '0'}"
-                    if match[3]:
-                        label += " (bak)"
             elif path.suffix.lower() in _SAVE_EXTENSIONS and _key(path.stem) in names:
                 label = "Save" if path.suffix.lower() != ".rtc" else "Save clock"
             elif system == "MAME":
