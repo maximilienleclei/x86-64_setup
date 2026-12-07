@@ -118,14 +118,16 @@ Basalt lends their room to prompts and keeps none for its adaptive swaps ("the a
 free place"): its GPU expert cache stops adapting, its hit rate falls from about 88% to 30%, and Legion
 ran at 141 tok/s. With the cap: 233-244 (thinking off). Basalt refuses a cap above the RAM it finds
 free ("--resident-budget-gib 11.0 too high: ...; max 10.8"); the controller then swaps out other
-processes for the difference and loads again, and when it is still refused, loads with the cap Basalt
-named (10.8: about 215 tok/s; 9.7, with a 6 GB process kept in RAM: 117, and the warning). The 11 GiB
-copy needs about 27 GiB of Legion's 31 GiB available before loading.
+processes for the difference and loads again, and when it is still refused, loads without the cap:
+Basalt then takes the RAM it finds free and cannot refuse, and the cap only matters when every expert
+fits. A cap Basalt names is no safe second try: the processes swapped out take their RAM back within
+seconds, so each load found less than the one before (on 2026-12-07 Basalt named 10.9, then refused it
+for 7.4, and a start from the phone failed). Uncapped after a refusal: 10.4 GiB in RAM, 0.6 on the SSD,
+232 tok/s (thinking off) and 161 (high). The 11 GiB copy needs about 28 GiB of Legion's 31 GiB available
+before loading; that day, with Proton Drive holding 2.3 GiB, swapping reached 26.2.
 
-Between two loads the controller waits for the stopped server's RAM to come back (about 1.5 s on
-Legion, up to 15 s): a load started at once found a few GiB less, and Basalt refused the cap it had
-just named (10.9, then "max 7.4"; on 2026-12-07 a start from the phone failed so). A cap refused again
-gives way to the new one Basalt names, up to 3 times.
+Between two loads the controller also waits for the stopped server's RAM to come back (about 1.5 s on
+Legion, up to 15 s).
 
 ## Engines, files and pinning
 

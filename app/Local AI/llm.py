@@ -868,7 +868,6 @@ def refused_budget_gib():
 
 
 RAM_RELEASE_WAIT = 15  # seconds a stopped server's RAM may take to come back (about 1.5 measured on Legion)
-CAP_ATTEMPTS = 3  # loads with the cap Basalt names: what is free can still shrink between two loads
 
 
 def release_server():
@@ -886,7 +885,7 @@ def release_server():
 
 def load_making_room(profile, before_load):
     """Basalt sizes its RAM copy of the experts to the RAM free at load, and refuses a cap above it. When it lacked
-    RAM, swap out other processes for what it lacked and load again; a cap it still refuses becomes the one it takes."""
+    RAM, swap out other processes for what it lacked and load again; a cap it still refuses is dropped."""
     try:
         load(profile)
         missing = experts_on_ssd_mib()
@@ -903,16 +902,16 @@ def load_making_room(profile, before_load):
     print('Swapping out other processes, then loading again...', flush=True)
     release_server()
     make_room(before_load + missing + ROOM_MARGIN_MIB)
-    for attempt in range(CAP_ATTEMPTS):
-        try:
-            return load(profile)
-        except RuntimeError:
-            allowed = refused_budget_gib()
-            if allowed is None or attempt == CAP_ATTEMPTS - 1:
-                raise
-        print(f'Still too little RAM: loading with {allowed} GiB of experts in RAM.', flush=True)
+    try:
+        load(profile)
+    except RuntimeError:
+        if refused_budget_gib() is None:
+            raise
+        # What the processes swapped out take back between two loads makes any cap Basalt names a moving target.
+        # Uncapped, it takes what is free and cannot refuse; the cap only matters when every expert fits.
+        print('Still too little RAM: loading with the RAM Basalt finds free.', flush=True)
         release_server()
-        profile = {**profile, 'resident_budget_gib': allowed}
+        load({key: value for key, value in profile.items() if key != 'resident_budget_gib'})
 
 
 def run_start(profile, holder='self'):

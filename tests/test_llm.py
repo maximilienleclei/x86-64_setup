@@ -585,9 +585,14 @@ class StartTests(unittest.TestCase):
         def start(profile):
             caps.append(profile.get('resident_budget_gib'))
             fits = next(loads)
-            refused = fits is not None and profile['resident_budget_gib'] > fits
+            if fits == 'crash':
+                (llm.ROOT / 'server.log').write_text('[server] error: out of memory\n')
+                self.exited = True
+                return
+            cap = profile.get('resident_budget_gib')
+            refused = fits is not None and cap is not None and cap > fits  # uncapped, Basalt takes what is free
             (llm.ROOT / 'server.log').write_text(
-                f'[server] error: --resident-budget-gib {profile["resident_budget_gib"]} too high: 14.3 GiB free, '
+                f'[server] error: --resident-budget-gib {cap} too high: 14.3 GiB free, '
                 f'3.1 GiB reserve, file cache and the driver\'s page tracking; max {fits}\n' if refused else '')
             self.exited = refused
         llm.start_unit.side_effect = start
@@ -618,23 +623,19 @@ class StartTests(unittest.TestCase):
         llm.make_room.assert_called_once()
         self.assertAlmostEqual(llm.make_room.call_args.args[0], 26000 + 0.2 * 1024 + 1024)
 
-    def test_a_cap_still_refused_becomes_the_one_basalt_takes(self):
+    def test_a_cap_still_refused_is_dropped(self):
+        # What is free shrinks between two loads (the processes swapped out take theirs back): Basalt named 10.9,
+        # and would have refused it for 7.4. Uncapped, it cannot refuse.
         caps = self.refusing(10.8, 10.9, None)
         self.start_refused()
-        self.assertEqual(caps, [11.0, 11.0, 10.9])
+        self.assertEqual(caps, [11.0, 11.0, None])
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['resident_budget_gib'], 11.0)
 
-    def test_a_cap_refused_again_loads_with_the_smaller_one(self):
-        # What is free shrank between two loads: Basalt named 10.9, then refused it for 7.4.
-        caps = self.refusing(10.8, 10.9, 7.4, None)
-        self.start_refused()
-        self.assertEqual(caps, [11.0, 11.0, 10.9, 7.4])
-
-    def test_a_cap_refused_every_time_fails_the_start(self):
-        self.refusing(10.8, 10.9, 7.4, 5.0, None)
-        with self.assertRaisesRegex(RuntimeError, 'too high'):
+    def test_a_load_failing_otherwise_is_not_retried(self):
+        self.refusing(10.8, 'crash')
+        with self.assertRaisesRegex(RuntimeError, 'out of memory'):
             self.start_refused()
-        self.assertEqual(llm.start_unit.call_count, 1 + llm.CAP_ATTEMPTS)
+        self.assertEqual(llm.start_unit.call_count, 2)
 
     def test_a_small_shortfall_is_not_worth_a_reload_nor_a_warning(self):
         (llm.ROOT / 'server.log').write_text('[server] warning: 301 experts on SSD (0.5 GiB)\n')  # the cap's rest
