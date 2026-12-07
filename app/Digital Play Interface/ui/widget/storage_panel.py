@@ -467,7 +467,7 @@ class StoragePanel(QWidget):
         unknown = space is None and loc.storage == "proton" and loc.available  # Not fetched yet
         if space is None:
             self._bars[row].set_fraction(None)
-            free.setText("?" if unknown else "unplugged")
+            free.setText("?" if unknown else "")  # Unplugged: the empty bar and grey name say it
             free.setForeground(QColor(TEXT_SECONDARY))
         else:
             self._bars[row].set_fraction(space.used / space.total if space.total else None)
