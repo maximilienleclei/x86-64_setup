@@ -108,7 +108,7 @@ def test_record_status_skips_repeats(service):
     service.record_status("Game", "Synced")
     service.record_status("Game", "Synced")
     service.record_status("Game", "Failed")
-    assert [text for _, text in service.load_status_history("Game")] == ["Synced", "Failed"]
+    assert [text for _, text, _ in service.load_status_history("Game")] == ["Synced", "Failed"]
 
 
 def test_ludusavi_gets_its_own_name_for_the_game(service, tmp_path, monkeypatch):

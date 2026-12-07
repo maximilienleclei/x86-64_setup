@@ -196,8 +196,11 @@ class BackupStore:
             return []
         return history if isinstance(history, list) else []
 
-    def append_status_history(self, title: str, status_text: str):
+    def append_status_history(self, title: str, status_text: str, machine: str = ""):
+        """machine: whose saves the entry is about (the backup's, on a restore)."""
         entry = {"timestamp": datetime.now().isoformat(), "status": status_text}
+        if machine:
+            entry["machine"] = machine
         atomic_write(self._history_path(title), json.dumps([*self.load_status_history(title), entry]))
 
     # --- Folders from before this rule ---

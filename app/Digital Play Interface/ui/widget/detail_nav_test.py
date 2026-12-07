@@ -167,7 +167,7 @@ def _with_tables(d, history_rows=30, ranked=True):
                 rankings=[Ranking(f"s{i}", i + 1) for i in range(25)] if ranked else [])
     d.set_game(game)
     d.set_game_playable(True)
-    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * history_rows)
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced", "desktop")] * history_rows)
     d.resize(1400, 400)
     QApplication.processEvents()
     d.reset_button_focus()
@@ -204,7 +204,7 @@ def test_backup_table_fills_and_shows_blank_row(detail):
     _start(d, _games()[3])
     d.backup_section.set_history([])
     assert d.backup_section.rowCount() == 1 and not d.backup_section.has_content()  # One blank row
-    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * 40)
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced", "desktop")] * 40)
     assert d.backup_section.rowCount() == d.backup_section.MAX_ROWS  # The latest ones
     assert d.backup_section.verticalScrollBar().maximum() == 0  # Never scrolls
 

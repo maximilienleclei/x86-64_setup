@@ -41,3 +41,19 @@ def test_dolphin_core_folder_name(tmp_path):
 def test_windows_safe_colon_and_unicode_composition(tmp_path):
     expected = put(tmp_path, 'saves/melonDS/999∶ Pokémon.sav')
     assert [f.path for f in find_saves('melonDS', {'999: Poke\u0301mon'}, tmp_path)] == [expected]
+
+
+def test_whose_files_by_their_content(tmp_path):
+    import time
+    from save.retroarch import SaveFile, record_played, who_wrote
+    states = tmp_path / "states" / "Nintendo 64"
+    states.mkdir(parents=True)
+    state, save = states / "Zelda.state1", states / "Zelda.srm"
+    state.write_bytes(b"legion's progress")
+    save.write_bytes(b"old save")
+    files = [SaveFile(state, state.stat().st_mtime, "State 1"), SaveFile(save, 0, "Save")]
+    record_played(files, time.time() - 60, "legion", tmp_path)  # The state was written while playing
+    found = {f.label: f for f in who_wrote(files, tmp_path)}
+    assert found["State 1"].machine == "legion" and found["Save"].machine == ""
+    state.write_bytes(b"desktop's progress")  # Changed elsewhere, not recorded: nobody's
+    assert who_wrote([SaveFile(state, state.stat().st_mtime, "State 1")], tmp_path)[0].machine == ""

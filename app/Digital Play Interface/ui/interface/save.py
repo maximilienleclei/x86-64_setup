@@ -115,20 +115,21 @@ class SavesService(QObject):
         """The game's backup (which machine made it, when)."""
         return self._store.backup(game_title)
 
-    def load_status_history(self, game_title: str) -> list[tuple[str, str]]:
-        """This machine's history: (iso_timestamp, status_text), oldest first."""
-        return [(e.get("timestamp", ""), e.get("status", ""))
+    def load_status_history(self, game_title: str) -> list[tuple[str, str, str]]:
+        """This machine's history: (iso_timestamp, status_text, machine), oldest first."""
+        return [(e.get("timestamp", ""), e.get("status", ""), e.get("machine", ""))
                 for e in self._store.load_status_history(game_title)]
 
-    def append_status_history(self, game_title: str, status_text: str):
-        self._store.append_status_history(game_title, status_text)
+    def append_status_history(self, game_title: str, status_text: str, machine: str = ""):
+        """machine: whose saves it's about (the backup's, on a restore)."""
+        self._store.append_status_history(game_title, status_text, machine)
 
-    def record_status(self, game_title: str, status_text: str):
+    def record_status(self, game_title: str, status_text: str, machine: str = ""):
         """Persist a status entry unless it's what the history already ends with
         (for a game whose page isn't the one shown)."""
         history = self._store.load_status_history(game_title)
-        if not history or history[-1].get("status") != status_text:
-            self._store.append_status_history(game_title, status_text)
+        if not history or (history[-1].get("status"), history[-1].get("machine", "")) != (status_text, machine):
+            self._store.append_status_history(game_title, status_text, machine)
 
     def busy_job(self, game_title: str) -> str | None:
         """"backup" / "restore" while that runs on its saves (don't start the game

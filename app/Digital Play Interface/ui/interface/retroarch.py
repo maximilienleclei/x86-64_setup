@@ -1,20 +1,22 @@
-"""Discover RetroArch files off the UI thread; ignore superseded pages."""
+"""Discover RetroArch files off the UI thread; ignore superseded pages. After a
+game, the files it wrote are recorded as this machine's (save/retroarch.py)."""
 
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from play.emulator import SYSTEM_EXTENSIONS, DEFAULT_EXTENSIONS
-from save.retroarch import find_saves
+from save.backup import machine_name
+from save.retroarch import find_saves, record_played, who_wrote
 from .background import BackgroundWorker
 
 
 class _Scan(BackgroundWorker):
     loaded = pyqtSignal(int, object)
 
-    def __init__(self, generation, game, locations, parent):
+    def __init__(self, generation, game, locations, parent, since=None):
         super().__init__(parent)
-        self.generation, self.game, self.locations = generation, game, locations
+        self.generation, self.game, self.locations, self.since = generation, game, locations, since
 
     def run(self):
         try:
@@ -33,6 +35,9 @@ class _Scan(BackgroundWorker):
                 names.update(stem for stem, title in _load_mame_names().items()
                              if title.casefold() in titles)
             result = find_saves(self.game.system, names)
+            if self.since is not None:
+                record_played(result, self.since, machine_name())
+            result = who_wrote(result)
         except OSError:
             result = None  # Inaccessible is different from no saves.
         self.loaded.emit(self.generation, result)
@@ -50,8 +55,18 @@ class RetroarchSavesService(QObject):
         self._generation += 1
 
     def load(self, game, locations):
+        """The game's files, for its page (loaded)."""
         self.clear()
-        worker = _Scan(self._generation, game, locations, self)
+        self._start(_Scan(self._generation, game, locations, self))
+
+    def record(self, game, locations, since: float, shown: bool):
+        """The game, started at since (time.time()), has ended: its files written since
+        are this machine's. shown: its page is the one shown (loaded: its files then)."""
+        if shown:
+            self.clear()
+        self._start(_Scan(self._generation if shown else -1, game, locations, self, since))
+
+    def _start(self, worker):
         self._workers.append(worker)
         worker.loaded.connect(self._loaded)
         worker.start()

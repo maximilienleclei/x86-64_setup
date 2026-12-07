@@ -12,6 +12,7 @@ Sections below: setup, game selection, art, play, saves, navigation, window even
 
 import logging
 import subprocess
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QEvent, pyqtSignal
@@ -33,7 +34,7 @@ from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
 from save.proton_drive import StatusPoller as ProtonPoller, SyncStatus
-from save.backup import SyncState
+from save.backup import SyncState, machine_name
 
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
@@ -116,6 +117,8 @@ class MainWindow(QMainWindow):
         self._sync_status: SyncStatus | None = None  # None: not known yet
         self._sync_busy: frozenset[str] = frozenset()  # Paths Proton Drive is transferring now
         self._restore_deferred = False  # The shown game's newer backup waits for Proton Drive
+        self._machine = machine_name()
+        self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
         self._setup_window()
         self._setup_ui()
@@ -339,13 +342,25 @@ class MainWindow(QMainWindow):
         if shown and shown.save_name == game_title and self._tracks_saves(shown):
             self._set_ludusavi_status(status, game_title)
         else:
-            self.saves_service.record_status(game_title, STATUS_STYLES[status][1])
+            self.saves_service.record_status(game_title, STATUS_STYLES[status][1],
+                                             self._status_machine(status, game_title))
 
     def _set_ludusavi_status(self, status: LudusaviStatus, game_title: str | None = None):
         """Update indicator and persist to status history if a new entry was added."""
-        text = self.game_detail.set_ludusavi_status(status)
+        machine = self._status_machine(status, game_title) if game_title else ""
+        text = self.game_detail.set_ludusavi_status(status, machine)
         if text and game_title and self.saves_service.is_available and status != LudusaviStatus.NO_BACKUP:
-            self.saves_service.append_status_history(game_title, text)
+            self.saves_service.append_status_history(game_title, text, machine)
+
+    def _status_machine(self, status: LudusaviStatus, game_title: str) -> str:
+        """Whose saves a status is about: this machine's while it backs up or has newer
+        ones; else the backup's (after a backup: this machine's)."""
+        if status in (LudusaviStatus.BACKING_UP, LudusaviStatus.LOCAL_NEWER):
+            return self._machine
+        if status in (LudusaviStatus.RESTORING, LudusaviStatus.BACKUP_NEWER, LudusaviStatus.SYNCED):
+            backup = self.saves_service.backup_of(game_title)
+            return backup.machine if backup else ""
+        return ""
 
     # --- Game Selection ---
 
@@ -594,6 +609,8 @@ class MainWindow(QMainWindow):
             self.saves_service.mark_needs_backup(game.save_name)
             _write_marker(LAST_PLAYED_MARKER, game.save_name)
 
+        if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
+            self._retroarch_played = (game, time.time())
         error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
@@ -609,7 +626,15 @@ class MainWindow(QMainWindow):
         self._update_frame_pacer()
         self._refresh_play_button()
         self._post_game_backup()
-        if self._selected_game and self._selected_game.system in RETROARCH_CORES:
+        played = self._retroarch_played
+        self._retroarch_played = None
+        if played and played[0].normalized_title == normalized_title:
+            game, since = played
+            shown = self._selected_game is not None and self._selected_game.normalized_title == normalized_title
+            if shown:
+                self.game_detail.backup_section.set_retroarch_loading()
+            self.retroarch_saves.record(game, get_install_locations(normalized_title), since, shown)
+        elif self._selected_game and self._selected_game.system in RETROARCH_CORES:
             self._load_save_status(self._selected_game)
         # Back to the interface (the compositor may not let it take focus)
         self.raise_()

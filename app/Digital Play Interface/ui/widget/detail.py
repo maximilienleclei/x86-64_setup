@@ -440,8 +440,8 @@ class GameDetail(QScrollArea):
     def set_sync_status(self, status: SyncStatus):
         self.backup_section.set_sync_status(status)
 
-    def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
-        return self.backup_section.set_status(status)
+    def set_ludusavi_status(self, status: LudusaviStatus, machine: str = "") -> str | None:
+        return self.backup_section.set_status(status, machine)
 
     def _on_play_clicked(self):
         if self.current_game:
