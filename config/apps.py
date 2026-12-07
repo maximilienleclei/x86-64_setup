@@ -131,6 +131,13 @@ APPS: tuple[App, ...] = (
         launcher="Jellyfin Desktop",
     ),
     App(
+        "Lichii",
+        package="lichii",
+        wrappers={"x86-64-setup-lichii": "app/Emulator.sh"},
+        launcher="Lichii",
+        vendor_desktop_files=("io.github.zortos293.lichii.desktop",),
+    ),
+    App(
         "Ludusavi",
         package="ludusavi",
         wrappers={"x86-64-setup-ludusavi": "app/Ludusavi.sh"},
@@ -248,6 +255,12 @@ APPS: tuple[App, ...] = (
         wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
+    ),
+    App(
+        "SharpEmu",
+        package="sharpemu",
+        wrappers={"x86-64-setup-sharpemu": "app/Emulator.sh"},
+        launcher="SharpEmu",
     ),
     App(
         "Signal",

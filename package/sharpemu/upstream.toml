@@ -1,0 +1,7 @@
+# SharpEmu's newest release (step/he_upstream_packages.py): its Linux build, a
+# single .NET executable with its plugins, under /opt/sharpemu. A PlayStation 5
+# emulator (PS4 games: experimental; shadPS4 plays those).
+github = "sharpemu/sharpemu"
+
+[files]
+"sharpemu.tar.gz" = { asset = '^sharpemu-.*-linux-x64\.tar\.gz$' }

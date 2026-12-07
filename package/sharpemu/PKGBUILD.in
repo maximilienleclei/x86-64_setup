@@ -1,0 +1,23 @@
+# Built by step/he_upstream_packages.py from SharpEmu's newest release.
+pkgname=sharpemu
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="PlayStation 5 emulator (the project's Linux build)"
+arch=('x86_64')
+url="https://github.com/sharpemu/sharpemu"
+license=('GPL-2.0-or-later')
+# .NET loads ICU and OpenSSL itself; SharpEmu its window (SDL3) and Vulkan.
+depends=('glibc' 'gcc-libs' 'zlib' 'icu' 'openssl' 'sdl3' 'fontconfig' 'vulkan-icd-loader')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  # In /opt, which the user can't write: SharpEmu then keeps its data (settings,
+  # saves) in ~/.local/share/SharpEmu rather than beside the executable.
+  install -Dm755 "$srcdir/SharpEmu" "$pkgdir/opt/sharpemu/SharpEmu"
+  cp -a "$srcdir/plugins" "$pkgdir/opt/sharpemu/plugins"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/sharpemu" "$srcdir/LICENSE.txt" "$srcdir"/licenses/*
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/sharpemu/SharpEmu "$pkgdir/usr/bin/sharpemu"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/sharpemu"
+}

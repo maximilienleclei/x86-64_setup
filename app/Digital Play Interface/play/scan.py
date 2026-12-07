@@ -91,6 +91,8 @@ SYSTEM_PLATFORMS = {
     "Ryujinx": {"Nintendo Switch"},
     "ShadPS4": {"PlayStation 4"},
     "shadPS4": {"PlayStation 4"},
+    "Switch 2": {"Nintendo Switch 2"},
+    "PS5": {"PlayStation 5"},
 }
 
 # A found game: (platform, path)

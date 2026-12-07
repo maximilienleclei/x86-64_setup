@@ -43,4 +43,6 @@ packages = [
     "ryujinx", # 2 - Nintendo Switch (CachyOS repository)
     "rpcs3", # 3 - PlayStation 3 (package/rpcs3: the project's newest build)
     "shadps4-qtlauncher", # 4 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
+    "lichii", # 5 - Nintendo Switch 2 (package/lichii: the project's newest build)
+    "sharpemu", # 6 - PlayStation 5 (package/sharpemu: the project's newest release)
 ]

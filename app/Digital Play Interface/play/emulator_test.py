@@ -102,3 +102,22 @@ def test_standalone_emulators_saves_are_in_proton_drive():
     assert saves_folder("Cemu") == DIGITAL / "app/Cemu"
     assert saves_folder("shadPS4") == saves_folder("ShadPS4") == DIGITAL / "app/ShadPS4"
     assert saves_folder("Mesen") is None  # RetroArch's: its own folder
+
+
+def test_ps5_games_play_from_their_eboot_else_a_zar_else_a_pkg(tmp_path):
+    from play.emulator import content_path
+    game = tmp_path / "Astro Bot"
+    game.mkdir()
+    (game / "Astro Bot.pkg").write_text("")
+    assert content_path("PS5", str(game)) == str(game / "Astro Bot.pkg")
+    (game / "Astro Bot.zar").write_text("")
+    assert content_path("PS5", str(game)) == str(game / "Astro Bot.zar")
+    (game / "eboot.bin").write_text("")
+    assert content_path("PS5", str(game)) == str(game / "eboot.bin")
+
+
+def test_switch_2_and_ps5_play_on_lichii_and_sharpemu():
+    from play.emulator import STANDALONE, saves_folder
+    assert STANDALONE["Switch 2"].wrapper == "x86-64-setup-lichii"
+    assert STANDALONE["PS5"].wrapper == "x86-64-setup-sharpemu"
+    assert saves_folder("Switch 2").name == "Lichii" and saves_folder("PS5").name == "SharpEmu"

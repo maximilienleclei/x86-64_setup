@@ -56,6 +56,8 @@ STANDALONE = {
     "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
     "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
     "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
+    "Switch 2": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
+    "PS5": Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu"),
 }
 RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
 
@@ -132,6 +134,13 @@ def content_path(system: str, path: str) -> str | None:
     if system in ("ShadPS4", "shadPS4"):
         eboot = entry / "eboot.bin"
         return str(eboot) if eboot.exists() else path
+    if system == "PS5":  # SharpEmu: an unpacked game's eboot.bin, else a .zar or a (fake) .pkg
+        eboot = entry / "eboot.bin"
+        if eboot.exists():
+            return str(eboot)
+        packed = sorted(f for f in entry.iterdir() if f.is_file() and f.suffix.lower() in (".zar", ".pkg"))
+        packed.sort(key=lambda f: f.suffix.lower() != ".zar")
+        return str(packed[0]) if packed else None
 
     files = [f for f in entry.iterdir() if f.is_file() and not _EXTRA_RE.search(f.name)]
     for ext in SYSTEM_EXTENSIONS.get(system, DEFAULT_EXTENSIONS):

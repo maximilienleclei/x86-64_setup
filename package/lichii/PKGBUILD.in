@@ -1,0 +1,26 @@
+# Built by step/he_upstream_packages.py from Lichii's newest build.
+pkgname=lichii
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Nintendo Switch and Switch 2 emulator (the project's Linux build)"
+arch=('x86_64')
+url="https://github.com/zortos293/Lichii"
+license=('GPL-3.0-or-later')
+# The build carries its Qt and media libraries (usr/lib, found through its
+# RUNPATH); these are the ones it takes from the system.
+depends=('glibc' 'gcc-libs' 'zlib' 'bzip2' 'expat' 'libusb' 'libglvnd' 'systemd-libs' 'libx11'
+         'libxcb' 'libxau' 'libxdmcp' 'libdrm' 'fontconfig' 'freetype2' 'harfbuzz' 'fribidi'
+         'graphite' 'libgpg-error' 'e2fsprogs' 'vulkan-icd-loader' 'hicolor-icon-theme')
+options=('!debug' '!strip' '!emptydirs')
+@SOURCES@
+
+package() {
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -a "$srcdir/lichii" "$pkgdir/opt/lichii"
+  ln -s /opt/lichii/usr/bin/lichii "$pkgdir/usr/bin/lichii"
+  install -Dm644 "$srcdir/lichii/io.github.zortos293.lichii.desktop" \
+    "$pkgdir/usr/share/applications/io.github.zortos293.lichii.desktop"
+  install -Dm644 "$srcdir/lichii/usr/share/icons/hicolor/256x256/apps/io.github.zortos293.lichii.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.github.zortos293.lichii.png"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/lichii"
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lichii
+GenericName=Nintendo Switch 2 Emulator
+Comment=Experimental Nintendo Switch and Switch 2 emulator
+Exec=/usr/local/bin/x86-64-setup-lichii %f
+Icon=io.github.zortos293.lichii
+Categories=Game;Emulator;
+StartupWMClass=lichii

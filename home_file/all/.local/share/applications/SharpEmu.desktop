@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SharpEmu
+GenericName=PlayStation 5 Emulator
+Comment=PlayStation 5 emulator
+Exec=/usr/local/bin/x86-64-setup-sharpemu
+Icon=applications-games
+Categories=Game;Emulator;

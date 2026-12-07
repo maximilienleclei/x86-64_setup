@@ -135,7 +135,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
+        for emulator in ("Cemu", "Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
         for name in ("Emulator.sh", "RetroArch.sh"):
