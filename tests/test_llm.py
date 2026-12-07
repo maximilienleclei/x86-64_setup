@@ -576,6 +576,54 @@ class StartTests(unittest.TestCase):
         self.assertEqual(llm.start_unit.call_count, 2)
         self.assertIn('read from the SSD', err.getvalue())  # still short after the second load: said so
 
+    def refusing(self, *allowed):
+        """start_unit as Basalt refusing the RAM copy's cap while only `allowed` GiB fit, one value per load (None:
+        accepted); a refused load exits."""
+        loads = iter(allowed)
+        caps = []
+
+        def start(profile):
+            caps.append(profile.get('resident_budget_gib'))
+            fits = next(loads)
+            refused = fits is not None and profile['resident_budget_gib'] > fits
+            (llm.ROOT / 'server.log').write_text(
+                f'[server] error: --resident-budget-gib {profile["resident_budget_gib"]} too high: 14.3 GiB free, '
+                f'3.1 GiB reserve, file cache and the driver\'s page tracking; max {fits}\n' if refused else '')
+            self.exited = refused
+        llm.start_unit.side_effect = start
+        return caps
+
+    def start_refused(self):
+        def state(*_):
+            return {'ActiveState': 'failed' if self.exited else 'active'}
+        with patch.object(llm, 'unit_state', side_effect=state), contextlib.redirect_stdout(io.StringIO()) as out, \
+             contextlib.redirect_stderr(io.StringIO()):
+            profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+            healthy = self.api(profile['context'])
+
+            def api(path, body=None, timeout=5):
+                if self.exited:
+                    raise OSError('connection refused')
+                return healthy(path, body, timeout)
+            with on_host('legion'), patch.object(llm, 'api', side_effect=api), \
+                 patch.object(llm, 'gpu_memory', return_value={'free_mib': 300, 'used_mib': 11000}), \
+                 patch.object(llm, 'available_ram_mib', return_value=26000), patch.object(llm, 'stop_server'):
+                llm.run_start(profile)
+        return out.getvalue()
+
+    def test_a_refused_cap_makes_room_and_loads_again(self):
+        caps = self.refusing(10.8, None)
+        self.start_refused()
+        self.assertEqual(caps, [11.0, 11.0])
+        llm.make_room.assert_called_once()
+        self.assertAlmostEqual(llm.make_room.call_args.args[0], 26000 + 0.2 * 1024 + 1024)
+
+    def test_a_cap_still_refused_becomes_the_one_basalt_takes(self):
+        caps = self.refusing(10.8, 10.9, None)
+        self.start_refused()
+        self.assertEqual(caps, [11.0, 11.0, 10.9])
+        self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['resident_budget_gib'], 11.0)
+
     def test_a_small_shortfall_is_not_worth_a_reload_nor_a_warning(self):
         (llm.ROOT / 'server.log').write_text('[server] warning: 301 experts on SSD (0.5 GiB)\n')  # the cap's rest
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):

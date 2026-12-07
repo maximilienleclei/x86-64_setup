@@ -116,8 +116,11 @@ Its RAM copy is capped at 11 GiB (`resident_budget_gib`), just under the 11.1-11
 GPU does not hold, so about 0.5 GiB of the coldest stay on the SSD. Without the cap, once they all fit,
 Basalt lends their room to prompts and keeps none for its adaptive swaps ("the adaptive swaps have no
 free place"): its GPU expert cache stops adapting, its hit rate falls from about 88% to 30%, and Legion
-ran at 141 tok/s. With the cap: 233-244 (thinking off). The full copy needs about 27 GiB of Legion's
-31 GiB available before loading.
+ran at 141 tok/s. With the cap: 233-244 (thinking off). Basalt refuses a cap above the RAM it finds
+free ("--resident-budget-gib 11.0 too high: ...; max 10.8"); the controller then swaps out other
+processes for the difference and loads again, and when it is still refused, loads with the cap Basalt
+named (10.8: about 215 tok/s; 9.7, with a 6 GB process kept in RAM: 117, and the warning). The 11 GiB
+copy needs about 27 GiB of Legion's 31 GiB available before loading.
 
 ## Engines, files and pinning
 

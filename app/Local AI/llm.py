@@ -861,6 +861,42 @@ def load(profile):
         time.sleep(2)
 
 
+def refused_budget_gib():
+    """The cap Basalt takes now when it refused resident_budget_gib ("... too high: ...; max 10.8"), else None."""
+    found = re.search(r'--resident-budget-gib [\d.]+ too high: .*; max ([\d.]+)', server_log())
+    return float(found.group(1)) if found else None
+
+
+def load_making_room(profile, before_load):
+    """Basalt sizes its RAM copy of the experts to the RAM free at load, and refuses a cap above it. When it lacked
+    RAM, swap out other processes for what it lacked and load again; a cap it still refuses becomes the one it takes."""
+    try:
+        load(profile)
+        missing = experts_on_ssd_mib()
+        if missing <= SSD_WARNING_MIB:
+            return
+        print(f'Too little RAM: {missing / 1024:.1f} GiB of experts would be read from the SSD.', flush=True)
+    except RuntimeError:
+        allowed = refused_budget_gib()
+        if allowed is None:
+            raise
+        missing = (profile['resident_budget_gib'] - allowed) * 1024
+        print(f'Too little RAM: room for {allowed} of the {profile["resident_budget_gib"]} GiB of experts kept in RAM.',
+              flush=True)
+    print('Swapping out other processes, then loading again...', flush=True)
+    stop_server()
+    make_room(before_load + missing + ROOM_MARGIN_MIB)
+    try:
+        load(profile)
+    except RuntimeError:
+        allowed = refused_budget_gib()
+        if allowed is None:
+            raise
+        print(f'Still too little RAM: loading with {allowed} GiB of experts in RAM.', flush=True)
+        stop_server()
+        load({**profile, 'resident_budget_gib': allowed})
+
+
 def run_start(profile, holder='self'):
     if profile['mode'] != local_host():
         return run_start_peer(profile)
@@ -889,13 +925,9 @@ def run_start(profile, holder='self'):
         before_load = available_ram_mib()
         print(f'{preset_label(profile)}: {profile["engine"]}, {mtp_label(profile)}, {cache_label(profile)} cache, text only.', flush=True)
         try:
-            load(profile)
-            if profile.get('make_room') and (missing := experts_on_ssd_mib()) > SSD_WARNING_MIB:
-                # Basalt sized its RAM copy of the experts to the RAM free at load: make the room it lacked, load again.
-                print(f'Too little RAM: {missing / 1024:.1f} GiB of experts would be read from the SSD. '
-                      'Swapping out other processes, then loading again...', flush=True)
-                stop_server()
-                make_room(before_load + missing + ROOM_MARGIN_MIB)
+            if profile.get('make_room'):
+                load_making_room(profile, before_load)
+            else:
                 load(profile)
             warm(profile)
             if experts_on_ssd_mib() > SSD_WARNING_MIB:
