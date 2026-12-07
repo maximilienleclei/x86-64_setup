@@ -8,7 +8,7 @@ than its product ID or connector name, and set the whole profile on it
 ourselves, at login and every few seconds after.
 
 The settings KScreen reports back are checked on every pass. Those it does not
-report (bit depth, peak brightness) and the mode are set once each time the TV
+report (bit depth, peak brightness, color accuracy) and the mode are set once each time the TV
 appears, so a mode or setting chosen by hand afterwards stays until the next
 appearance.
 """
@@ -31,6 +31,7 @@ SCALE = 3
 SDR_BRIGHTNESS = 1400  # nits
 MAX_BPC = 10
 PEAK_BRIGHTNESS = 1950  # nits
+COLOR_POWER_TRADEOFF = "preferAccuracy"
 WIDTH, HEIGHT = 3840, 2160
 AUTOMATIC_VRR = 2  # KScreen::Output::VrrPolicy::Automatic
 
@@ -96,6 +97,7 @@ def appearance_changes(output):
     changes = [
         f"output.{name}.maxbpc.{MAX_BPC}",
         f"output.{name}.maxBrightnessOverride.{PEAK_BRIGHTNESS}",
+        f"output.{name}.colorPowerTradeoff.{COLOR_POWER_TRADEOFF}",
     ]
     mode = best_mode(output)
     if mode is not None and mode != output.get("currentModeId"):

@@ -73,6 +73,7 @@ class SonyTVProfileTests(unittest.TestCase):
             "output.HDMI-A-1.mode.6",
             "output.HDMI-A-1.maxbpc.10",
             "output.HDMI-A-1.maxBrightnessOverride.1950",
+            "output.HDMI-A-1.colorPowerTradeoff.preferAccuracy",
         ])
         self.assertEqual(checked, [
             "output.HDMI-A-1.scale.3",
