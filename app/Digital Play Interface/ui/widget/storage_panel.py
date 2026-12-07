@@ -6,7 +6,9 @@ for the game's platform folder (play.storage.locations(platform): Windows, or e.
 PlayStation for an emulated game; play.storage.game_platform()) - every drive, those
 that can't hold the platform greyed out (space shown, never a destination): its name, a bar of how full its drive is (in the storage's colour,
 as the sidebar's squares), the space left, and the size of this game's copy there.
-Under it, buttons acting on the selected row:
+The panel fills the height under the series row, whatever the number of
+locations (more drives: thinner rows), like the rank table. Under it, buttons
+acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
                   (on the Proton Drive row: Unsync, which takes it off this machine only)
 A game that is nowhere here is downloaded from the detail page's Play button, which
@@ -54,7 +56,7 @@ from ..theme import (
 from .info_table import InfoTable
 
 SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_SPACING)
-ROW_HEIGHT = 20  # 8 locations + the button row fit under the series row at 720p
+ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
@@ -154,6 +156,7 @@ class StorageTable(InfoTable):
     """The locations. Selection follows the panel's selected row."""
 
     HIGHLIGHT = False  # The table itself never lights up, only its rows
+    FILL = True        # As tall whatever the number of locations: its rows share the panel's height
     NAME, BAR, FREE, SIZE = range(4)  # Columns: location, space bar, free space, this game's size
 
     def __init__(self, width: int, parent=None):

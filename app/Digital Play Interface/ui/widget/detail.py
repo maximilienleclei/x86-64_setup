@@ -226,8 +226,9 @@ class GameDetail(QScrollArea):
         grid.setVerticalSpacing(BUTTON_SPACING)
         grid.addLayout(btn_row, 0, 0, top | left)
         grid.addLayout(series_row, 1, 0, top | left)
-        # Bottom level with the tables' (a gap above it, under the series row)
-        grid.addWidget(self.storage_panel, 2, 0, Qt.AlignmentFlag.AlignBottom | left)
+        # From under the series row down to the tables' bottom, whatever the number
+        # of locations (its table's rows share the height, like the rank table's)
+        grid.addWidget(self.storage_panel, 2, 0, left)
         # Backup table: placed by a leading spacer (see _balance_gaps) so the
         # visible gaps Change Art -> backup table -> rank table are equal (its
         # gutter, on its right, counts as gap)
