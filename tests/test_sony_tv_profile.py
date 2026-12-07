@@ -20,6 +20,7 @@ class SonyTVProfileTests(unittest.TestCase):
             for connector, vendor, product in (
                 ("card0-HDMI-A-1", "SNY", 58373),
                 ("card1-DP-2", "SNY", 45317),
+                ("card2-HDMI-A-2", "SNY", 54277),
                 ("card1-eDP-1", "SDC", 16923),
                 ("card0-DP-1", "SNY", 1234),
             ):
@@ -31,7 +32,7 @@ class SonyTVProfileTests(unittest.TestCase):
                 edid[8:10] = code.to_bytes(2, "big")
                 edid[10:12] = product.to_bytes(2, "little")
                 (path / "edid").write_bytes(edid)
-            self.assertEqual(profile.tv_connectors(root), {"HDMI-A-1", "DP-2"})
+            self.assertEqual(profile.tv_connectors(root), {"HDMI-A-1", "DP-2", "HDMI-A-2"})
 
     def test_only_active_tv_gets_settings(self):
         outputs = [

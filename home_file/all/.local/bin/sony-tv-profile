@@ -15,8 +15,9 @@ import time
 
 
 DRM_ROOT = Path("/sys/class/drm")
-# The TV advertises different product IDs with different HDMI input formats.
-TV_PRODUCTS = {45317, 58373}
+# The TV advertises different product IDs with different HDMI input formats
+# (54277 on Legion since December 2026).
+TV_PRODUCTS = {45317, 54277, 58373}
 AUTOMATIC_VRR = 2  # KScreen::Output::VrrPolicy::Automatic
 
 
