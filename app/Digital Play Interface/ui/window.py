@@ -28,7 +28,7 @@ from play.config import (
 )
 from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
-    uses_setup,
+    uses_setup, saves_folder as emulator_saves_folder,
 )
 from play import scan as install_scan
 from play.online import plays_online, set_online
@@ -484,7 +484,7 @@ class MainWindow(QMainWindow):
             return SAVE_BACKUPS / sanitize_game_title(game.save_name)
         if game.system in RETROARCH_CORES:
             return RETROARCH_SAVES
-        return None
+        return emulator_saves_folder(game.system)
 
     def _saves_syncing(self, game: Game) -> bool:
         """Proton Drive is still bringing or sending the game's saves (or hasn't said

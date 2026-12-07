@@ -13,6 +13,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from paths import DIGITAL
+
 LIBRETRO_DIR = Path("/usr/lib/libretro")
 NOT_EMULATED = {"Windows"}
 WEB_BROWSER = "Web Browser"
@@ -43,15 +45,17 @@ class Standalone:
     wrapper: str        # x86-64_setup's sandboxed launcher
     binary: str         # Fallback without x86-64_setup
     args: str           # {content} is replaced by the quoted content path
+    app: str = ""       # Its folder in Proton Drive's digital/app: its saves (x86-64_setup's
+                        # wrapper binds them there: app/Emulator.sh, app/RetroArch.sh)
 
 
 # Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages")
 STANDALONE = {
-    "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}"),
-    "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}"),
-    "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}"),
-    "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
-    "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
+    "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}", "Cemu"),
+    "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
+    "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
+    "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
+    "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4"),
 }
 RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
 
@@ -141,6 +145,14 @@ def content_path(system: str, path: str) -> str | None:
                 return str(m3u)
         return str(matches[0])
     return None
+
+
+def saves_folder(system: str) -> Path | None:
+    """Where a standalone emulator's saves are in Proton Drive (None: not one)."""
+    emu = STANDALONE.get(system)
+    if emu is None or not emu.app:
+        return None
+    return DIGITAL / "app" / emu.app
 
 
 def command(system: str, locations: list[tuple[str, str]]) -> tuple[str | None, str | None]:

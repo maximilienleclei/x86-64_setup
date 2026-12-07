@@ -94,3 +94,11 @@ def test_wrappers_from_before_the_rename_still_found(monkeypatch):
 def test_unavailable(installed):
     assert command("bsnes", [("x", "/a.sfc")]) == (None, "The bsnes RetroArch core is not installed")
     assert command("Xenia", [("x", "/a.iso")]) == (None, "No emulator for Xenia")
+
+
+def test_standalone_emulators_saves_are_in_proton_drive():
+    from paths import DIGITAL
+    from play.emulator import saves_folder
+    assert saves_folder("Cemu") == DIGITAL / "app/Cemu"
+    assert saves_folder("shadPS4") == saves_folder("ShadPS4") == DIGITAL / "app/ShadPS4"
+    assert saves_folder("Mesen") is None  # RetroArch's: its own folder

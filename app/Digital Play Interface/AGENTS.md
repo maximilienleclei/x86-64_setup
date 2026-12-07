@@ -103,7 +103,7 @@ app/Digital Play Interface/
 │   ├── online_test.py
 │   ├── hooks.py                         # Optional personal hooks in data/hooks/: before_launch <online|offline> <appid> <folder>... (in a Windows game's command, before it), after_install <appid> <folder> (after a steamcmd install); none needed, a failing one stops nothing
 │   ├── hooks_test.py
-│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via x86-64_setup's x86-64-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
+│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via x86-64_setup's x86-64-setup-* wrappers (which keep each one's saves in Proton Drive's digital/app/<app>: saves_folder(), Play waits while it syncs them); picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/digital_play_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home content folder) / proton (Proton Drive content folder) / nvme / ssd480 / ssd240 / hdd / ehdd / sd, storage_of(path)

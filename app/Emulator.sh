@@ -9,11 +9,18 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # One sandbox for the standalone emulators. This file is installed under
 # several command names (config/apps.py); the name it is started as selects
 # the emulator. To add one: add a line here and a registry entry.
+# saves_dir: the folder of its saves, in its home; synced through Proton Drive
+# (below). Ryujinx's bis/ holds its saves and the index naming whose each one
+# is; RPCS3's and ShadPS4's home/ are the console's users, their saves inside.
 case "$(basename "$0")" in
-  x86-64-setup-cemu)    app_name="Cemu";    emulator="/usr/bin/cemu" ;;
-  x86-64-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3" ;;
-  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx" ;;
-  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher" ;;
+  x86-64-setup-cemu)    app_name="Cemu";    emulator="/usr/bin/cemu"
+                        saves_dir=".local/share/Cemu/mlc01/usr/save" ;;
+  x86-64-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3"
+                        saves_dir=".config/rpcs3/dev_hdd0/home" ;;
+  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
+                        saves_dir=".config/Ryujinx/bis" ;;
+  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
+                        saves_dir=".local/share/shadPS4/home" ;;
   *)
     echo "Emulator.sh must be started through one of its installed names," >&2
     echo "for example /usr/local/bin/x86-64-setup-cemu." >&2
@@ -24,6 +31,23 @@ esac
 # The emulator sees this directory as its home directory.
 app_home="/home/max/app/$app_name"
 mkdir -p "$app_home"
+
+# Its saves live in Proton Drive, as RetroArch's do, so every machine plays on
+# from the same ones: that folder is bound over saves_dir. Saves made here
+# before are moved into it the first time (those Proton Drive already has a
+# file of are kept as they are there; the old folder stays as
+# <saves_dir>.before-proton-drive).
+cloud_saves="/home/max/cloud/Proton Drive/consume/play/digital/app/$app_name/$(basename "$saves_dir")"
+local_saves="$app_home/$saves_dir"
+sandbox_require_proton_drive "$app_name"
+mkdir -p "$cloud_saves" "$local_saves"
+if [ -n "$(ls -A "$local_saves")" ]; then
+  cp -a --update=none "$local_saves/." "$cloud_saves/"
+  kept="$local_saves.before-proton-drive"
+  [ -e "$kept" ] && kept="$kept.$(date +%Y%m%d%H%M%S)"
+  mv "$local_saves" "$kept"
+  mkdir -p "$local_saves"
+fi
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -66,6 +90,7 @@ exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
   --bind "$app_home" /home/max \
+  --bind "$cloud_saves" "/home/max/$saves_dir" \
   "${content_binds[@]}" \
   --dev /dev \
   "${device_binds[@]}" \
