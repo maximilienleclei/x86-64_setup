@@ -4,13 +4,19 @@ import { PrivateKey, SessionKey } from '../../crypto';
 import { NodeWithSameNameExistsValidationError, ValidationError } from '../../errors';
 import { Logger, ProtonDriveTelemetry, ThumbnailType, UploadMetadata } from '../../interface';
 import { reduceSizePrecision } from '../../telemetry';
-import { ErrorCode } from '../apiService';
+import { APICodeError, ErrorCode } from '../apiService';
 import { getErrorMessage } from '../errors';
 import { generateFileExtendedAttributes } from '../nodes';
 import { makeNodeUid, splitNodeUid } from '../uids';
 import { UploadAPIService } from './apiService';
 import { UploadCryptoService } from './cryptoService';
 import { NodeCrypto, NodeRevisionDraft, NodesService } from './interface';
+
+/**
+ * Local patch (not in upstream SDK): the API's answer (HTTP 409) to a new revision whose CurrentRevisionID is not the
+ * file's active revision any more: "Current revision is no longer up to date."
+ */
+export const REVISION_NO_LONGER_UP_TO_DATE = 2511;
 
 /**
  * UploadManager is responsible for creating and deleting draft nodes
@@ -234,19 +240,22 @@ export class UploadManager {
         if (!node.activeRevision) {
             throw new ValidationError(c('Error').t`File has no revision`);
         }
-        const result = await this.apiService.uploadSmallRevision(
-            nodeUid,
-            node.activeRevision.uid,
-            {
-                signatureEmail: nodeCrypto.signingKeys.email ?? null,
-                armoredExtendedAttributes: commitPayload.armoredExtendedAttributes,
-            },
-            {
-                armoredManifestSignature: commitPayload.armoredManifestSignature,
-                block: encryptedBlock,
-                thumbnails: encryptedThumbnails,
-            },
-            signal,
+        const activeRevisionUid = node.activeRevision.uid;
+        const result = await this.staleOnRevisionConflict(nodeUid, () =>
+            this.apiService.uploadSmallRevision(
+                nodeUid,
+                activeRevisionUid,
+                {
+                    signatureEmail: nodeCrypto.signingKeys.email ?? null,
+                    armoredExtendedAttributes: commitPayload.armoredExtendedAttributes,
+                },
+                {
+                    armoredManifestSignature: commitPayload.armoredManifestSignature,
+                    block: encryptedBlock,
+                    thumbnails: encryptedThumbnails,
+                },
+                signal,
+            ),
         );
         await this.nodesService.notifyNodeChanged(nodeUid);
         return result;
@@ -351,11 +360,14 @@ export class UploadManager {
             parentNodeUid: node.parentUid,
         });
 
-        const { nodeRevisionUid } = await this.apiService.createDraftRevision(nodeUid, {
-            currentRevisionUid: node.activeRevision.uid,
-            intendedUploadSize:
-                metadata.expectedSize !== null ? reduceSizePrecision(metadata.expectedSize) : undefined,
-        });
+        const currentRevisionUid = node.activeRevision.uid;
+        const { nodeRevisionUid } = await this.staleOnRevisionConflict(nodeUid, () =>
+            this.apiService.createDraftRevision(nodeUid, {
+                currentRevisionUid,
+                intendedUploadSize:
+                    metadata.expectedSize !== null ? reduceSizePrecision(metadata.expectedSize) : undefined,
+            }),
+        );
 
         return {
             nodeUid,
@@ -366,6 +378,24 @@ export class UploadManager {
                 signingKeys,
             },
         };
+    }
+
+    /**
+     * Local patch (not in upstream SDK): a new revision refused because the cached node's active revision is not the
+     * file's any more (another device uploaded one, and no event brought it here) marks the cached node stale, then
+     * fails as before. Otherwise every later try sends the same outdated revision, and the caller never sees the
+     * file's newer version: the next getNode() asks the API again.
+     */
+    private async staleOnRevisionConflict<T>(nodeUid: string, request: () => Promise<T>): Promise<T> {
+        try {
+            return await request();
+        } catch (error: unknown) {
+            if (error instanceof APICodeError && error.code === REVISION_NO_LONGER_UP_TO_DATE) {
+                this.logger.info(`Node ${nodeUid} has a newer revision than the cached one: marking it stale`);
+                await this.nodesService.notifyNodeChanged(nodeUid);
+            }
+            throw error;
+        }
     }
 
     async deleteDraftRevision(nodeRevisionUid: string): Promise<void> {

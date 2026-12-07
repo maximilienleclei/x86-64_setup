@@ -16,4 +16,6 @@ Local patches, each marked "Local patch (not in upstream SDK)" in the code:
   revision and its first blocks in one request, and hands that page to the FileDownloader.
 - client/js/src/internal/nodes/nodesRevisions.ts: decryptRevision(), getRevision() of a revision already asked for;
   nodes/apiService.ts: transformRevisionResponse exported.
-Tested in tests/sdkDownload.test.ts.
+- client/js/src/internal/upload/manager.ts: a new revision refused with API code 2511 ("Current revision is no longer
+  up to date": the cached node's active revision is outdated) marks the cached node stale before failing.
+Tested in tests/sdkDownload.test.ts and tests/sdkRevisionConflict.test.ts.
