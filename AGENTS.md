@@ -8,6 +8,12 @@ on a machine whose git is behind, `git fetch origin && git reset origin/main` (i
 Make sure to merge your changes into main at the end, then finish the job:
 `git push origin main` (the remote is the only copy outside this machine),
 `git worktree remove <your worktree>` and `git branch -d <your branch>`.
+Then bring this checkout's files up to main, or they stay old here and on every machine
+(they run from here: the Digital Play Interface, for one): in this checkout,
+`git fetch origin && git reset origin/main`, then `git checkout -- <file>` for each file
+`git status` shows, but only the ones that are an earlier commit's copy
+(`git hash-object <file>` is a blob of `git log --all --format=%H -- <file>`'s commits) or deleted here
+while git added them. Any other is someone's work in progress: leave it and tell the user.
 Once you understand what the user is working on, name the Konsole tab you run in
 after it, in a few words, and rename it again when the topic changes:
 `qdbus6 "$KONSOLE_DBUS_SERVICE" "$KONSOLE_DBUS_SESSION" setTabTitleFormat 0 "<summary>"`
