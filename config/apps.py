@@ -70,13 +70,6 @@ APPS: tuple[App, ...] = (
         launcher="Brave",
         vendor_desktop_files=("brave-browser.desktop",),
     ),
-    App(
-        "Cemu",
-        package="cemu",
-        wrappers={"x86-64-setup-cemu": "app/Emulator.sh"},
-        launcher="Cemu",
-        vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
-    ),
     # Claude Code and Codex are installed by their upstream installers into
     # ~/app/Claude Code and ~/app/Codex CLI (step/ne_setup_app_data.py).
     # Sign-in links open in the user's normal Brave profile: Claude's private

@@ -37,8 +37,10 @@ def create_app_directories(username: str) -> None:
 
 
 # system/pcsx2/memcards and bios: the PS2 cores' memory cards (LRPS2 here, ARMSX2 on the Android
-# devices keep Mcd001.ps2 there, every game on it) and BIOS, on every machine and device the same
-_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios")
+# devices keep Mcd001.ps2 there, every game on it) and BIOS, on every machine and device the same.
+# system/Cemu: the Wii U core's keys (keys.txt), shared fonts and graphic packs (its data, mlc01,
+# is in saves/Cemu)
+_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu")
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
 # move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
@@ -48,6 +50,24 @@ PROTON_DRIVE_LINKS = (
 # The buildbot's PPSSPP core (step/hd_retroarch_cores.py) reads its fonts and
 # firmware files from RetroArch's system/PPSSPP: those of ppsspp-assets.
 _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
+# Core options the build sets, in RetroArch's per-core option files (config/<core>/<core>.opt):
+# the Wii U core renders black through OpenGL on Wayland (its own notes), so it draws with Vulkan
+_CORE_OPTIONS = {"Cemu": {"cemu_gpu_api": "vulkan"}}
+
+
+def _set_core_options(config_dir: Path, core: str, options: dict[str, str]) -> None:
+    """Set these options in the core's option file, keeping the others it holds."""
+    path = config_dir / core / f"{core}.opt"
+    lines = path.read_text().splitlines() if path.is_file() else []
+    for key, value in options.items():
+        line = f'{key} = "{value}"'
+        at = [i for i, kept in enumerate(lines) if kept.split("=", 1)[0].strip() == key]
+        if at:
+            lines[at[0]] = line
+        else:
+            lines.append(line)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{kept}\n" for kept in lines))
 
 
 def _layout_here(target: Path) -> bool:
@@ -116,6 +136,8 @@ def setup_retroarch(username: str) -> None:
             user / _RETROARCH_DATA_RELATIVE_PATH / name,
             former=tuple(user / former / name for former in _RETROARCH_FORMER_RELATIVE_PATHS),
         )
+    for core, options in _CORE_OPTIONS.items():
+        _set_core_options(app_data / "config", core, options)
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
         ppsspp.parent.mkdir(parents=True, exist_ok=True)

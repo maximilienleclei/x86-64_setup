@@ -12,7 +12,7 @@ from util.local_package import RECIPES
 from util.testing import fake_build
 
 
-def _release(tag: str = "v2.6") -> dict:
+def _release(tag: str = "v0.30.0") -> dict:
     return {
         "tag_name": tag,
         "prerelease": False,
@@ -20,13 +20,15 @@ def _release(tag: str = "v2.6") -> dict:
         "assets": [
             {
                 "id": 1,
-                "name": f"cemu-{tag[1:]}-ubuntu-22.04-x64.zip",
+                "name": f"ludusavi-{tag}-linux.tar.gz",
                 "size": 10,
                 "digest": "sha256:" + "a" * 64,
-                "browser_download_url": f"https://example.org/{tag}/cemu.zip",
+                "browser_download_url": f"https://example.org/{tag}/ludusavi.tar.gz",
             },
-            {"id": 2, "name": "cemu-macos.dmg", "size": 10, "digest": None,
-             "browser_download_url": "https://example.org/mac.dmg"},
+            {"id": 2, "name": f"ludusavi-{tag}-legal.zip", "size": 10, "digest": "sha256:" + "d" * 64,
+             "browser_download_url": f"https://example.org/{tag}/legal.zip"},
+            {"id": 3, "name": f"ludusavi-{tag}-mac.tar.gz", "size": 10, "digest": None,
+             "browser_download_url": "https://example.org/mac.tar.gz"},
         ],
     }
 
@@ -65,15 +67,15 @@ class RecipeTests(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def test_latest_release_assets_and_tag_files(self) -> None:
-        spec = tomllib.loads((RECIPES / "cemu/upstream.toml").read_text())
+        spec = tomllib.loads((RECIPES / "ludusavi/upstream.toml").read_text())
         with patch.object(upstream, "_json", return_value=_release()) as fetch:
             release = upstream._release(spec)
-        fetch.assert_called_once_with("https://api.github.com/repos/cemu-project/Cemu/releases/latest")
-        self.assertEqual(release.version, "2.6")
-        self.assertEqual(release.sources["cemu.zip"].sha256, "a" * 64)
+        fetch.assert_called_once_with("https://api.github.com/repos/mtkennerly/ludusavi/releases/latest")
+        self.assertEqual(release.version, "0.30.0")
+        self.assertEqual(release.sources["ludusavi.tar.gz"].sha256, "a" * 64)
         self.assertEqual(
-            release.sources["info.cemu.Cemu.png"].url,
-            "https://raw.githubusercontent.com/cemu-project/Cemu/v2.6/dist/linux/info.cemu.Cemu.png",
+            release.sources["icon.png"].url,
+            "https://raw.githubusercontent.com/mtkennerly/ludusavi/v0.30.0/assets/icon.png",
         )
 
     def test_newest_pre_release_and_version_from_the_asset_name(self) -> None:
@@ -99,7 +101,7 @@ class ReleaseTests(unittest.TestCase):
 
 class InstallTests(unittest.TestCase):
     def _install(self, build, release, downloaded: list[str]) -> list:
-        """Run the step for cemu; return install_local_package's calls."""
+        """Run the step for ludusavi; return install_local_package's calls."""
         installs = []
 
         def install(name, username, recipe, key):
@@ -119,13 +121,13 @@ class InstallTests(unittest.TestCase):
             patch.object(upstream, "_download", side_effect=download),
             patch.object(upstream, "install_local_package", side_effect=install),
         ):
-            upstream.install_upstream_package("cemu", "max")
+            upstream.install_upstream_package("ludusavi", "max")
         return installs
 
     def test_built_once_per_release_and_reused_offline(self) -> None:
         def release(version):
             return lambda spec: upstream.Release(
-                version, {"cemu.zip": upstream.Source(f"https://example.org/{version}", None)},
+                version, {"ludusavi.tar.gz": upstream.Source(f"https://example.org/{version}", None)},
                 {"tag": version},
             )
 
@@ -146,19 +148,19 @@ class InstallTests(unittest.TestCase):
 
             newer = self._install(build, release("2.7"), downloaded)
             self.assertEqual(downloaded[-1], "https://example.org/2.7")
-            cache = build.path("/home/max/.cache/paru/clone/x86-64-setup-cemu")
+            cache = build.path("/home/max/.cache/paru/clone/x86-64-setup-ludusavi")
             self.assertEqual([p.name for p in cache.iterdir() if p.is_dir()], [newer[0][1]])
             self.assertEqual(json.loads((cache / "upstream.json").read_text())["version"], "2.7")
 
     def test_the_cache_belongs_to_the_user_before_makepkg_builds_into_it(self) -> None:
         def release(spec):
-            return upstream.Release("2.6", {"cemu.zip": upstream.Source("https://example.org/c", None)}, {})
+            return upstream.Release("2.6", {"ludusavi.tar.gz": upstream.Source("https://example.org/c", None)}, {})
 
         with fake_build() as build:
             calls = []
             with patch.object(upstream, "chroot", side_effect=lambda command: calls.append(command)):
                 self._install(build, release, [])
-        self.assertEqual(calls[0], "chown max:max /home/max/.cache/paru/clone/x86-64-setup-cemu")
+        self.assertEqual(calls[0], "chown max:max /home/max/.cache/paru/clone/x86-64-setup-ludusavi")
 
     def test_no_release_and_nothing_built_before_stops_the_build(self) -> None:
         with fake_build() as build, self.assertRaises(RuntimeError):

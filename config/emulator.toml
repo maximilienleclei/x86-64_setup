@@ -30,19 +30,19 @@ cores = [
     "flycast", # Flycast (Dreamcast)
     "ppsspp", # PPSSPP (PSP)
     "dolphin", # Dolphin (GameCube/Wii)
-    # Desktop/Legion-safe: the PS2 and 3DS cores need more headroom than the Deck provides.
+    # Desktop/Legion-safe: the PS2, 3DS and Wii U cores need more headroom than the Deck provides.
     "pcsx2", # LRPS2 (PS2)
     "azahar", # Azahar (3DS)
+    "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.
 # Each host sets emulator_level = N to install a prefix of this list.
 
 packages = [
-    "cemu", # 1 - Wii U (package/cemu: the project's newest release)
-    "ryujinx", # 2 - Nintendo Switch (CachyOS repository)
-    "rpcs3", # 3 - PlayStation 3 (package/rpcs3: the project's newest build)
-    "shadps4-qtlauncher", # 4 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
-    "lichii", # 5 - Nintendo Switch 2 (package/lichii: the project's newest build)
-    "sharpemu", # 6 - PlayStation 5, and PS4 games that are only a .pkg (package/sharpemu: the project's newest release)
+    "ryujinx", # 1 - Nintendo Switch (CachyOS repository)
+    "rpcs3", # 2 - PlayStation 3 (package/rpcs3: the project's newest build)
+    "shadps4-qtlauncher", # 3 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
+    "lichii", # 4 - Nintendo Switch 2 (package/lichii: the project's newest build)
+    "sharpemu", # 5 - PlayStation 5, and PS4 games that are only a .pkg (package/sharpemu: the project's newest release)
 ]

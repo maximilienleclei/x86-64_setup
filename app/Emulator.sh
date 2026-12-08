@@ -17,8 +17,6 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # ID is random: the machines must share it) and the firmware; keys/ its keys.
 # SharpEmu's savedata/ is per game.
 case "$(basename "$0")" in
-  x86-64-setup-cemu)    app_name="Cemu";    emulator="/usr/bin/cemu"
-                        synced=(".local/share/Cemu/mlc01/usr/save") ;;
   x86-64-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3"
                         synced=(".config/rpcs3/dev_hdd0/home") ;;
   x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
@@ -31,7 +29,7 @@ case "$(basename "$0")" in
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)
     echo "Emulator.sh must be started through one of its installed names," >&2
-    echo "for example /usr/local/bin/x86-64-setup-cemu." >&2
+    echo "for example /usr/local/bin/x86-64-setup-rpcs3." >&2
     exit 1
     ;;
 esac

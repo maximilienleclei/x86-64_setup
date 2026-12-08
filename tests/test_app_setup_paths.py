@@ -26,7 +26,6 @@ class AppSetupPathTests(unittest.TestCase):
             "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",
             "x86-64-setup-steam": "app/Steam.sh",
-            "x86-64-setup-cemu": "app/Emulator.sh",
             "x86-64-setup-rpcs3": "app/Emulator.sh",
             "x86-64-setup-retroarch": "app/RetroArch.sh",
             "x86-64-setup-ryujinx": "app/Emulator.sh",
@@ -43,14 +42,6 @@ class AppSetupPathTests(unittest.TestCase):
         for command, source in expected.items():
             self.assertEqual(registered[command], source)
             self.assertTrue((self.project_root / source).is_file())
-
-    def test_cemu_uses_its_installed_binary_name(self) -> None:
-        wrapper = (self.project_root / "app/Emulator.sh").read_text()
-
-        self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP["Cemu"], "cemu")
-        self.assertIn('emulator="/usr/bin/cemu"', wrapper)
-        self.assertIn('-- "$emulator" "$@"', wrapper)
-        self.assertNotIn("/usr/bin/Cemu", wrapper)
 
     def test_nextcloud_installs_the_shared_portal_url_wrapper(self) -> None:
         with fake_build() as build:
@@ -69,7 +60,6 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
-            "Cemu.desktop": "/usr/local/bin/x86-64-setup-cemu",
             "discord.desktop": "/usr/local/bin/x86-64-setup-discord --url -- %u",
             "fortivpn.desktop": "/usr/local/bin/x86-64-setup-fortivpn --connect",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
@@ -97,7 +87,6 @@ class AppSetupPathTests(unittest.TestCase):
             package_entries = {
                 "com.libretro.RetroArch.desktop": "RetroArch",
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
-                "info.cemu.Cemu.desktop": "Cemu",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(
@@ -135,7 +124,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        for emulator in ("Cemu", "Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
+        for emulator in ("Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
         for name in ("Emulator.sh", "RetroArch.sh"):
@@ -165,7 +154,7 @@ class AppSetupPathTests(unittest.TestCase):
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
                 if old:
-                    for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios"):
+                    for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu"):
                         (local / name).parent.mkdir(parents=True, exist_ok=True)
                         (local / name).symlink_to(f"{old}/{name}")
 
@@ -173,10 +162,21 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path("/home/max/consume/play/digital/app/RetroArch")
-                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios"):
+                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.
                 self.assertFalse((build.home() / "consume").exists())
+
+    def test_the_wii_u_core_draws_with_vulkan_and_keeps_its_other_options(self) -> None:
+        with fake_build() as build:
+            options = build.home() / "app/RetroArch/.config/retroarch/config/Cemu/Cemu.opt"
+            app_data.setup_retroarch("max")
+            self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\n')
+            # Switched back in RetroArch's menu, and another option set there: the next build
+            # sets Vulkan again, the other option stays
+            options.write_text('cemu_gpu_api = "opengl"\ncemu_internal_resolution = "2"\n')
+            app_data.setup_retroarch("max")
+            self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\ncemu_internal_resolution = "2"\n')
 
     def test_retroarch_gives_ppsspp_its_files_unless_it_has_some(self) -> None:
         with fake_build() as build:

@@ -118,9 +118,9 @@ class PackageInstallTests(unittest.TestCase):
             patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
             patch.object(h_install_packages, "_install_patched_packages"),
         ):
-            h_install_packages.h_install_packages(["retroarch", "steamcmd", "cemu"], "max")
+            h_install_packages.h_install_packages(["retroarch", "steamcmd", "ludusavi"], "max")
         repository.assert_called_once_with(["retroarch"])
-        self.assertEqual(upstream.call_args_list, [call("steamcmd", "max"), call("cemu", "max")])
+        self.assertEqual(upstream.call_args_list, [call("steamcmd", "max"), call("ludusavi", "max")])
 
     def test_package_install_prepares_paru_state_directory(self) -> None:
         with (

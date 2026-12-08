@@ -62,10 +62,11 @@ def test_ps3_folder_boots_eboot(tmp_path):
 
 @pytest.fixture
 def installed(monkeypatch, tmp_path):
-    """RetroArch, Cemu and the Mesen core installed (wrappers on PATH)."""
+    """RetroArch, RPCS3 and the Mesen and Cemu cores installed (wrappers on PATH)."""
     monkeypatch.setattr(emulator.shutil, "which",
                         lambda name: f"/usr/local/bin/{name}" if name.startswith("x86-64-setup-") else None)
     (tmp_path / "mesen_libretro.so").write_bytes(b"")
+    (tmp_path / "cemu_libretro.so").write_bytes(b"")
     monkeypatch.setattr(emulator, "LIBRETRO_DIR", tmp_path)
 
 
@@ -77,9 +78,14 @@ def test_retroarch_command(installed, tmp_path):
     assert cmd == f"/usr/local/bin/x86-64-setup-retroarch -f -L {tmp_path}/mesen_libretro.so '{rom}'"
 
 
-def test_standalone_command(installed, tmp_path):
+def test_wii_u_plays_in_retroarch(installed, tmp_path):
     cmd, _ = command("Cemu", [("20121118 Nintendo Wii U", str(tmp_path / "Mario Kart 8.wux"))])
-    assert cmd == f"/usr/local/bin/x86-64-setup-cemu -f -g '{tmp_path}/Mario Kart 8.wux'"
+    assert cmd == f"/usr/local/bin/x86-64-setup-retroarch -f -L {tmp_path}/cemu_libretro.so '{tmp_path}/Mario Kart 8.wux'"
+
+
+def test_standalone_command(installed, tmp_path):
+    cmd, _ = command("RPCS3", [("20061111 PlayStation 3", str(tmp_path / "Demon's Souls.iso"))])
+    assert cmd == f"/usr/local/bin/x86-64-setup-rpcs3 --no-gui '{tmp_path}/Demon'\"'\"'s Souls.iso'"
 
 
 def test_wrappers_from_before_the_rename_still_found(monkeypatch):
@@ -99,7 +105,8 @@ def test_unavailable(installed):
 def test_standalone_emulators_saves_are_in_proton_drive():
     from paths import DIGITAL
     from play.emulator import saves_folders
-    assert saves_folders("Cemu") == [DIGITAL / "app/Cemu"]
+    assert saves_folders("RPCS3") == [DIGITAL / "app/RPCS3"]
+    assert saves_folders("Cemu") == []  # RetroArch's: its own folder
     assert saves_folders("PS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them
     assert saves_folders("Mesen") == []  # RetroArch's: its own folder
 

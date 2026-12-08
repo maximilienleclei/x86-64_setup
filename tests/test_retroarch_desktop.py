@@ -25,10 +25,6 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Web Browser",
                 "Comment=Access the Internet",
             ),
-            "Cemu.desktop": (
-                "GenericName=Wii U Emulator",
-                "Comment=Software to emulate Wii U games and applications on PC",
-            ),
             "Nextcloud.desktop": (
                 "GenericName=Folder Sync",
                 "Comment=Nextcloud desktop synchronization client",

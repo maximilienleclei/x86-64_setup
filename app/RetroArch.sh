@@ -17,8 +17,9 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Only saves, states and the PS2 memory cards and BIOS are shared through Proton
-# Drive; the rest of the RetroArch config stays in the local app home.
+# Only saves, states, the PS2 memory cards and BIOS, and the Wii U core's keys
+# and files are shared through Proton Drive; the rest of the RetroArch config
+# stays in the local app home.
 data_binds=()
 for shared_dir in saves states; do
   if [ ! -d "$retroarch_data/$shared_dir" ]; then
@@ -36,6 +37,10 @@ data_binds+=(--bind "$memcards" "$memcards")
 ps2_bios="$retroarch_data/system/pcsx2/bios"
 mkdir -p "$ps2_bios"
 data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")
+# The Wii U core's keys (keys.txt), shared fonts and graphic packs
+cemu_system="$retroarch_data/system/Cemu"
+mkdir -p "$cemu_system"
+data_binds+=(--bind "$cemu_system" "$cemu_system")
 
 # ROM folders are exposed read-only.
 content_binds=()

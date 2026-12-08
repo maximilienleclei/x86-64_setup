@@ -55,6 +55,7 @@ LINKS = (
     "app/RetroArch/.config/retroarch/states",
     "app/RetroArch/.config/retroarch/system/pcsx2/memcards",
     "app/RetroArch/.config/retroarch/system/pcsx2/bios",
+    "app/RetroArch/.config/retroarch/system/Cemu",
     "app/qBittorrent/.local/share/qBittorrent/BT_backup",
 )
 

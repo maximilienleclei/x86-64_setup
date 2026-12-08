@@ -163,7 +163,7 @@ next update replaces both with the synced password. Without `secrets/`,
      it from the newest release at every update, checked against the
      checksums GitHub publishes; nobody changes a version by hand. The
      format is in `step/he_upstream_packages.py`'s docstring (examples:
-     `package/cemu/`, `package/steamcmd/`).
+     `package/ludusavi/`, `package/steamcmd/`).
    - **Otherwise** (a kernel module, say): copy an AUR recipe's files into
      `package/<name>/` after reading them and its sources (no `SKIP`
      checksums). Step h builds it from that recipe, so only a change made
@@ -282,7 +282,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    them with `pacman -Fl foo-bin | grep applications/` (or `pacman -Ql` if it
    is installed). They are deleted so that only our launcher shows up.
 4. **Menu entry** `home_file/all/.local/share/applications/Foo.desktop`.
-   Copy an existing one (for example `Cemu.desktop`) and set `Name`, `Icon`
+   Copy an existing one (for example `RPCS3.desktop`) and set `Name`, `Icon`
    and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `home_file/<host>/...`
    instead of `all` if only one host should show it.
 5. Optional:

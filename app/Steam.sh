@@ -42,7 +42,7 @@ done
 
 # Hide directories in /usr/share that Steam doesn't need
 for dir in \
-  /usr/share/Cemu /usr/share/dolphin-emu /usr/share/mgba /usr/share/pcsx2 \
+  /usr/share/dolphin-emu /usr/share/mgba /usr/share/pcsx2 \
   /usr/share/jellyfin /usr/share/nextcloud /usr/share/wine \
   /usr/share/emacs /usr/share/vim /usr/share/fish /usr/share/zsh \
   /usr/share/git /usr/share/git-core /usr/share/git-gui /usr/share/gitk /usr/share/gitweb \

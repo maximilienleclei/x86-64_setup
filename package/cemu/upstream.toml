@@ -1,9 +1,0 @@
-# Cemu's newest release (step/he_upstream_packages.py): its Linux build, the
-# same files as the AUR's cemu-bin.
-github = "cemu-project/Cemu"
-
-[files]
-"cemu.zip" = { asset = '^cemu-.*-ubuntu-[0-9.]+-x64\.zip$' }
-"info.cemu.Cemu.desktop" = { path = "dist/linux/info.cemu.Cemu.desktop" }
-"info.cemu.Cemu.png" = { path = "dist/linux/info.cemu.Cemu.png" }
-"info.cemu.Cemu.metainfo.xml" = { path = "dist/linux/info.cemu.Cemu.metainfo.xml" }

@@ -37,6 +37,7 @@ RETROARCH_CORES = {
     "melonDS": "melonds_libretro.so",
     "PPSSPP": "ppsspp_libretro.so",
     "Azahar": "azahar_libretro.so",
+    "Cemu": "cemu_libretro.so",  # Wii U
 }
 
 
@@ -56,7 +57,6 @@ SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=border
 # PS4: shadPS4, more compatible, plays unpacked games; a game that is only a
 # .pkg (or .zar) plays on SharpEmu, which runs those as they are (PACKED).
 STANDALONE = {
-    "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}", "Cemu"),
     "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
     "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
     "PS4": SHADPS4,
