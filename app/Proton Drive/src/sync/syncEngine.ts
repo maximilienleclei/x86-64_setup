@@ -114,6 +114,11 @@ const NEW_DOWNLOAD_CONCURRENCY = 15;
 // ones could hold over a gigabyte; one this large is bound by the bandwidth anyway, not by its round trips
 const LARGE_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 const LARGE_DOWNLOAD_CONCURRENCY = 4;
+// How many new files a sync pass uploads at once in one folder: a file here that Proton Drive has nothing of at its path,
+// with no record of it nor of anything it may have been moved from. As with downloads, each costs round trips before its
+// first byte, and one at a time leaves the connection idle on a folder of many small files (a game copied in). The SDK's
+// own limit (MAX_CONCURRENT_FILE_UPLOADS, vendor/sdk upload/queue.ts): it also caps the bytes of large ones at once.
+const NEW_UPLOAD_CONCURRENCY = 5;
 // Meta key, set at a stop that left nothing half done (recordCleanStop), and taken at the next start: that start then
 // catches up without walking everything (see fastStart). Never there after a crash, as each start takes it away.
 const CLEAN_STOP = 'cleanStop';
@@ -459,6 +464,8 @@ export class ProtonDriveSyncEngine {
     // New files a sync pass downloads at once (see NEW_DOWNLOAD_CONCURRENCY), and the large ones among them (see
     // LARGE_DOWNLOAD_BYTES): a large one takes one of each
     private readonly newDownloadSlots: Slots;
+    // New files a sync pass uploads at once (see NEW_UPLOAD_CONCURRENCY)
+    private readonly newUploadSlots: Slots;
     private readonly largeDownloadSlots: Slots;
     private readonly largeDownloadBytes: number;
     // The new files being downloaded, by node: the same file met at another path meanwhile (moved in Proton Drive while
@@ -591,6 +598,7 @@ export class ProtonDriveSyncEngine {
             localChangeConcurrency?: number;
             // How many new files a sync pass downloads at once in one folder (NEW_DOWNLOAD_CONCURRENCY; for tests)
             newDownloadConcurrency?: number;
+            newUploadConcurrency?: number;
             // From what size a new file is large, and how many of those at once (LARGE_DOWNLOAD_BYTES; for tests)
             largeDownload?: { bytes: number; concurrency: number };
             // Listings a walk fetches ahead (see LISTINGS_AHEAD): how many (0: none), and the clocks their age is told by
@@ -630,6 +638,7 @@ export class ProtonDriveSyncEngine {
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
+        this.newUploadSlots = new Slots(options.newUploadConcurrency ?? NEW_UPLOAD_CONCURRENCY);
         this.largeDownloadSlots = new Slots(options.largeDownload?.concurrency ?? LARGE_DOWNLOAD_CONCURRENCY);
         this.largeDownloadBytes = options.largeDownload?.bytes ?? LARGE_DOWNLOAD_BYTES;
         this.listingsAhead = options.listingsAhead?.count ?? LISTINGS_AHEAD;
@@ -8390,14 +8399,14 @@ export class ProtonDriveSyncEngine {
         }
 
         const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
-        // New files being downloaded alongside the rest of this folder's children, all done before its subfolders
-        const newDownloads: Promise<void>[] = [];
+        // New files being downloaded or uploaded alongside the rest of this folder's children, all done before its subfolders
+        const newTransfers: Promise<void>[] = [];
 
         for (const name of childNames) {
             walk.downloads?.throwIfFailed();
             const stepSettings = this.stateDb.getSettings();
             if (stepSettings.paused) {
-                await Promise.all(newDownloads); // Those already going finish: none is left running after the pass
+                await Promise.all(newTransfers); // Those already going finish: none is left running after the pass
                 return;
             }
             const relPath = prefix ? `${prefix}/${name}` : name;
@@ -8441,11 +8450,36 @@ export class ProtonDriveSyncEngine {
                         () => this.forgetFailure(relPath),
                         (error: unknown) => this.itemFailed(relPath, error, failed),
                     );
-                    newDownloads.push(download);
+                    newTransfers.push(download);
                     walk.downloads?.add(download);
                     continue;
                 }
                 await elsewhere.catch(() => {});
+            }
+
+            // A new file here, the other way round: nothing of it in Proton Drive at its path, no record of it, and none of
+            // anything it may have been moved from (by its identity, as followLocalMoveTo finds one). Its upload only adds
+            // a file where Proton Drive had none, so several go at once, as new downloads do. One with no identity to tell
+            // it by, or whose identity a record has, waits its turn as anything else.
+            if (
+                localChild &&
+                !localChild.isDirectory &&
+                !remoteChild &&
+                !dbRecord &&
+                localChild.identity !== null &&
+                this.stateDb.getItemsByIdentity(localChild.identity).length === 0
+            ) {
+                const upload = this.newUploadSlots
+                    .run(() =>
+                        this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
+                    )
+                    .then(
+                        () => this.forgetFailure(relPath),
+                        (error: unknown) => this.itemFailed(relPath, error, failed),
+                    );
+                newTransfers.push(upload);
+                walk.downloads?.add(upload);
+                continue;
             }
 
             // A new folder, in Proton Drive and nothing of it anywhere here: making it here only adds a folder where
@@ -8456,7 +8490,7 @@ export class ProtonDriveSyncEngine {
                 !dbRecord &&
                 this.stateDb.getItemByNodeUid(remoteChild.uid) === null;
             if (!newFolder) {
-                await Promise.all(newDownloads.splice(0));
+                await Promise.all(newTransfers.splice(0));
                 // And those of the walk in other folders: a move followed here, say, would take a folder from under one
                 await walk.downloads?.settled();
             }
@@ -8487,7 +8521,7 @@ export class ProtonDriveSyncEngine {
         }
 
         if (!walk.downloads) {
-            await Promise.all(newDownloads); // Each settles on its own (a failure is recorded as any other)
+            await Promise.all(newTransfers); // Each settles on its own (a failure is recorded as any other)
         }
 
         await this.intoSubfolders(subFoldersToRecurse, walk.fetchAhead, async (sub, fetched) => {
