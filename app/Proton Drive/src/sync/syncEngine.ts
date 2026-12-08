@@ -167,6 +167,10 @@ const UNSYNCABLE: unique symbol = Symbol('unsyncable name');
 const BUSY_MOVING = 'Proton Drive is busy moving files';
 // How long a start waits to check the account signed in to before going on as if offline (#35)
 const START_ACCOUNT_CHECK_MS = 10_000;
+// A sync pass that failed whole (Proton Drive didn't answer: a start just as a VPN takes over the network, say) is tried
+// again after this, then twice as long each time, up to the pass on the daemon's timer (reconcileIntervalSec): one
+// failed so isn't left to that pass alone, up to half an hour later
+const PASS_RETRY_FIRST_MS = 60_000;
 // Whether a relative path is base itself or inside it
 function isSameOrUnder(relPath: string, base: string): boolean {
     return relPath === base || relPath.startsWith(`${base}/`);
@@ -509,6 +513,14 @@ export class ProtonDriveSyncEngine {
     private readonly localWaiting = new Map<string, Promise<void>>();
     // Stopped: changes still waiting for their turn do nothing when it comes
     private stopped = false;
+    // Started (the daemon's engine), and not stopped since: only then is a failed pass tried again (see schedulePassRetry),
+    // as a CLI's engine is never started and its process ends after its pass
+    private running = false;
+    // The retry of a pass that failed whole, waiting (see schedulePassRetry), and the wait it was given
+    private passRetry: { cancel: () => void } | null = null;
+    private passRetryDelayMs = 0;
+    // The event subscriptions failed to start: started again after the next pass that gets through
+    private subscriptionsDown = false;
     // Held while the files move to a new sync folder (see holdForMove): nothing new starts, and
     // inFlight counts what started before, which the move waits for
     private held = false;
@@ -599,6 +611,7 @@ export class ProtonDriveSyncEngine {
             // How many new files a sync pass downloads at once in one folder (NEW_DOWNLOAD_CONCURRENCY; for tests)
             newDownloadConcurrency?: number;
             newUploadConcurrency?: number;
+            passRetry?: { firstMs?: number; schedule?: (run: () => void, delayMs: number) => () => void }; // for tests
             // From what size a new file is large, and how many of those at once (LARGE_DOWNLOAD_BYTES; for tests)
             largeDownload?: { bytes: number; concurrency: number };
             // Listings a walk fetches ahead (see LISTINGS_AHEAD): how many (0: none), and the clocks their age is told by
@@ -1020,9 +1033,8 @@ export class ProtonDriveSyncEngine {
         }
 
         await this.watcher.start();
-        void this.eventsManager.startSubscriptions?.()?.catch((err) => {
-            this.logger.warn(`Failed starting event subscriptions: ${err}`);
-        });
+        this.running = true;
+        this.startEventSubscriptions();
 
         if (mismatched) {
             this.state = 'error';
@@ -1202,8 +1214,68 @@ export class ProtonDriveSyncEngine {
         return clean;
     }
 
+    // Proton Drive's events, which tell of changes made elsewhere: started at the engine's start, and after a pass that got
+    // through if they failed then (see subscriptionsDown). Starting them again is harmless: each subscription is made once.
+    private startEventSubscriptions(): void {
+        const starting = this.eventsManager.startSubscriptions?.();
+        if (!starting) {
+            return;
+        }
+        this.subscriptionsDown = false;
+        void starting.catch((err: unknown) => {
+            this.subscriptionsDown = true;
+            this.logger.warn(`Failed starting event subscriptions: ${err}`);
+        });
+    }
+
+    // The next try of a pass that failed whole (see PASS_RETRY_FIRST_MS), unless the engine isn't running
+    private schedulePassRetry(): void {
+        if (!this.running || this.stopped) {
+            return;
+        }
+        this.passRetry?.cancel();
+        const first = this.options.passRetry?.firstMs ?? PASS_RETRY_FIRST_MS;
+        const max = Math.max(30, this.stateDb.getSettings().reconcileIntervalSec) * 1000;
+        const delayMs = Math.min(this.passRetryDelayMs === 0 ? first : this.passRetryDelayMs * 2, max);
+        this.passRetryDelayMs = delayMs;
+        this.logger.info(`Trying the sync again in ${Math.round(delayMs / 1000)} s`);
+        const schedule =
+            this.options.passRetry?.schedule ??
+            ((run: () => void, ms: number) => {
+                const timer = setTimeout(run, ms);
+                return () => clearTimeout(timer);
+            });
+        this.passRetry = {
+            cancel: schedule(() => {
+                this.passRetry = null;
+                if (this.running && !this.stopped) {
+                    void this.reconcileNow({ mayCatchUp: true });
+                }
+            }, delayMs),
+        };
+    }
+
+    // A pass (or a catch-up in its place) got through: Proton Drive answers. No retry waits, a failure from here on waits the
+    // shortest again, and event subscriptions that failed are started again.
+    private passGotThrough(): void {
+        this.cancelPassRetry();
+        if (this.subscriptionsDown && this.running) {
+            this.logger.info('Starting the event subscriptions again, as Proton Drive answers now');
+            this.startEventSubscriptions();
+        }
+    }
+
+    // No retry waiting, and the next failure's waits start from the shortest again
+    private cancelPassRetry(): void {
+        this.passRetry?.cancel();
+        this.passRetry = null;
+        this.passRetryDelayMs = 0;
+    }
+
     async stop(): Promise<void> {
         this.stopped = true;
+        this.running = false;
+        this.cancelPassRetry();
         this.catchUpPending = false;
         this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
         this.watcher.stop();
@@ -1847,6 +1919,7 @@ export class ProtonDriveSyncEngine {
                 this.reconcileRunning = false;
             }
             if (caughtUp) {
+                this.passGotThrough();
                 if (this.reconcileQueued) {
                     this.reconcileQueued = false;
                     void this.reconcileNow();
@@ -1937,6 +2010,7 @@ export class ProtonDriveSyncEngine {
             }
 
             this.lastSyncAt = Date.now();
+            this.passGotThrough();
             this.consistent = failed.length === 0;
             if (failed.length === 0) {
                 this.stateDb.deleteMeta(FAST_STARTS); // Walked everything: the count starts again
@@ -1966,6 +2040,7 @@ export class ProtonDriveSyncEngine {
             this.currentAction = null;
             this.state = 'error';
             this.logger.error('Reconcile failed', error);
+            this.schedulePassRetry();
             this.stateDb.logActivity({
                 action: 'error',
                 localRelPath: '/',
