@@ -82,11 +82,15 @@ if [ -e /dev/nvidia0 ] && [ -f /usr/share/vulkan/icd.d/nvidia_icd.json ]; then
   vulkan_env+=(--setenv VK_ICD_FILENAMES /usr/share/vulkan/icd.d/nvidia_icd.json)
 fi
 
-retroarch_args=()
+# No save states (x86-64_setup's config/retroarch/no-save-states.cfg): appended last, so that
+# nothing turns them back on
+no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
+appended="$no_save_states"
 if [ -f "$retroarch_launch_config" ]; then
   data_binds+=(--ro-bind "$retroarch_launch_config" "$retroarch_launch_config")
-  retroarch_args+=(--appendconfig="$retroarch_launch_config")
+  appended="$retroarch_launch_config|$no_save_states"
 fi
+retroarch_args=(--appendconfig="$appended")
 
 # `--ro-bind / /` below would also show the session's whole runtime directory:
 # the real D-Bus socket, systemd's private socket, other applications'

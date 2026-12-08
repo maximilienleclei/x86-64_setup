@@ -178,6 +178,16 @@ class AppSetupPathTests(unittest.TestCase):
             app_data.setup_retroarch("max")
             self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\ncemu_internal_resolution = "2"\n')
 
+    def test_retroarch_gets_the_settings_that_keep_save_states_off(self) -> None:
+        with fake_build() as build:
+            app_data.setup_retroarch("max")
+            settings = build.read(app_data.NO_SAVE_STATES)
+            # None made or loaded on their own, no rewind, no buttons or menu entries for them
+            for line in ('savestate_auto_save = "false"', 'savestate_auto_load = "false"', 'rewind_enable = "false"',
+                         'quick_menu_show_save_load_state = "false"', 'input_save_state = "nul"',
+                         'input_load_state_btn = "nul"', 'input_rewind_axis = "nul"'):
+                self.assertIn(line, settings.splitlines())
+
     def test_retroarch_gives_ppsspp_its_files_unless_it_has_some(self) -> None:
         with fake_build() as build:
             local = build.home() / "app/RetroArch/.config/retroarch"

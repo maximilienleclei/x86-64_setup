@@ -131,7 +131,10 @@ class AppSetupWrapperTests(unittest.TestCase):
             'vulkan_env+=(--setenv VK_ICD_FILENAMES /usr/share/vulkan/icd.d/nvidia_icd.json)',
             wrapper,
         )
-        self.assertIn('retroarch_args+=(--appendconfig="$retroarch_launch_config")', wrapper)
+        # No save states: the build's file, appended after the launch config
+        self.assertIn('no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"', wrapper)
+        self.assertIn('appended="$retroarch_launch_config|$no_save_states"', wrapper)
+        self.assertIn('retroarch_args=(--appendconfig="$appended")', wrapper)
         self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:

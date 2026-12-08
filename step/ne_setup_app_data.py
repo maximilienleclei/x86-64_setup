@@ -53,6 +53,8 @@ _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 # Core options the build sets, in RetroArch's per-core option files (config/<core>/<core>.opt):
 # the Wii U core renders black through OpenGL on Wayland (its own notes), so it draws with Vulkan
 _CORE_OPTIONS = {"Cemu": {"cemu_gpu_api": "vulkan"}}
+# RetroArch's settings that keep save states off (config/retroarch/no-save-states.cfg)
+NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 
 
 def _set_core_options(config_dir: Path, core: str, options: dict[str, str]) -> None:
@@ -138,6 +140,8 @@ def setup_retroarch(username: str) -> None:
         )
     for core, options in _CORE_OPTIONS.items():
         _set_core_options(app_data / "config", core, options)
+    # No save states: app/RetroArch.sh appends it at every launch
+    copy_project_file("config/retroarch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
         ppsspp.parent.mkdir(parents=True, exist_ok=True)
