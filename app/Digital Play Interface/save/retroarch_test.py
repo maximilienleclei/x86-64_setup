@@ -33,6 +33,14 @@ def test_no_saves_or_shared_card(tmp_path):
     assert find_saves('Mesen', {'Missing'}, tmp_path) == []
 
 
+def test_ps2_games_save_on_the_shared_cards(tmp_path):
+    card = put(tmp_path, 'system/pcsx2/memcards/Mcd001.ps2')
+    put(tmp_path, 'system/pcsx2/bios/scph39001.bin')
+    found = find_saves('PCSX2', {'Okami'}, tmp_path)
+    assert [(f.path, f.label) for f in found] == [(card, 'Memory card (every game)')]
+    assert find_saves('Beetle PSX HW', {'Okami'}, tmp_path) == []
+
+
 def test_dolphin_core_folder_name(tmp_path):
     expected = put(tmp_path, 'states/dolphin-emu/Animal Crossing.state')
     assert [f.path for f in find_saves('Dolphin', {'Animal Crossing'}, tmp_path)] == [expected]

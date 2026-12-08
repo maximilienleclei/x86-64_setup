@@ -19,6 +19,8 @@ from paths import RETROARCH_SAVES
 from save.proton_drive import sha1 as _sha1
 
 PLAYED_DIR = ".played"
+# The PS2 cores' memory cards (LRPS2, ARMSX2 on Android: Mcd001.ps2, Mcd002.ps2), every game's saves
+PS2_CARDS = "system/pcsx2/memcards"
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,8 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
 
     MAME NVRAM lives below mame/nvram/<romset>, rather than in a .srm.
     Shared memory cards and emulator-internal saves cannot safely be attributed
-    to a title by filename and are left out.
+    to a title by filename and are left out, except the PS2 cores' cards (PS2_CARDS):
+    every PS2 game saves on them, on every machine and Android device.
     """
     names = {_key(name) for name in names}
     found = []
@@ -69,6 +72,10 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
                     label = "Save (NVRAM)"
             if label:
                 found.append(SaveFile(path, path.stat().st_mtime, label))
+    if system == "PCSX2":
+        for path in sorted((root / PS2_CARDS).glob("*.ps2")):
+            if path.is_file():
+                found.append(SaveFile(path, path.stat().st_mtime, "Memory card (every game)"))
     return sorted(found, key=lambda item: (-item.modified, str(item.path)))
 
 

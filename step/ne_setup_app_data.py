@@ -36,7 +36,9 @@ def create_app_directories(username: str) -> None:
         chroot(f"chown {username}:{username} {shlex.quote(f'/home/{username}/app/{app}')}")
 
 
-_RETROARCH_SHARED_DIRS = ("saves", "states")
+# system/pcsx2/memcards: the PS2 cores' memory cards (LRPS2 here, ARMSX2 on the Android devices
+# keep Mcd001.ps2 there, every game on it), on every machine and device the same card
+_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards")
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
 # move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
@@ -94,7 +96,8 @@ def _link_into_proton_drive(
 
 
 def setup_retroarch(username: str) -> None:
-    """Keep RetroArch config local; link only saves and states into Proton Drive.
+    """Keep RetroArch config local; link only saves, states and the PS2 memory cards into
+    Proton Drive.
 
     Also gives the PPSSPP core its files (``_PPSSPP_ASSETS``) unless system/PPSSPP
     already holds some.

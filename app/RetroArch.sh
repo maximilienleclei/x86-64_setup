@@ -17,8 +17,8 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Only saves and states are shared through Proton Drive; the rest of the
-# RetroArch config stays in the local app home.
+# Only saves, states and the PS2 memory cards are shared through Proton Drive;
+# the rest of the RetroArch config stays in the local app home.
 data_binds=()
 for shared_dir in saves states; do
   if [ ! -d "$retroarch_data/$shared_dir" ]; then
@@ -27,6 +27,11 @@ for shared_dir in saves states; do
   fi
   data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")
 done
+# The PS2 cores' memory cards (every game on one card): made on first use, as
+# the core would make it, once RetroArch's folder is here (its saves are)
+memcards="$retroarch_data/system/pcsx2/memcards"
+mkdir -p "$memcards"
+data_binds+=(--bind "$memcards" "$memcards")
 
 # ROM folders are exposed read-only.
 content_binds=()
