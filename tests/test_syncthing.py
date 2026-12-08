@@ -24,6 +24,18 @@ configure = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(configure)
 
 
+def _NO_REALIZE(path: Path) -> None:
+    pass
+
+
+def _SAME(path: Path) -> Path:
+    return path
+
+
+def _VIEW(path: Path) -> Path:
+    return Path("/view") / path.name
+
+
 class FakeApi:
     """Syncthing's configuration, changed by the calls the script makes."""
 
@@ -47,13 +59,15 @@ class SyncthingConfigureTests(unittest.TestCase):
                 "a#b": (Path(directory), "sendonly"),
                 "gone": (Path(directory) / "gone", "sendreceive"),
             }
+            realized = []
             configure.apply_devices(api, {"phone": "ID1"})
-            configure.apply_folders(api, {"phone": "ID1"}, folders)
+            configure.apply_folders(api, {"phone": "ID1"}, folders, views=_VIEW, realize=realized.append)
 
+        self.assertEqual(realized, [Path(directory)])
         self.assertEqual(api.writes, [
             ("POST", "config/devices", {"deviceID": "ID1", "name": "phone"}),
             ("POST", "config/folders", {
-                "id": "a#b", "label": "a#b", "path": directory,
+                "id": "a#b", "label": "a#b", "path": str(_VIEW(Path(directory))),
                 "type": "sendonly", "devices": [{"deviceID": "ID1"}],
             }),
         ])
@@ -65,8 +79,10 @@ class SyncthingConfigureTests(unittest.TestCase):
             [{"id": "a#b", "devices": [own]}],
         )
         folders = {"a#b": (Path("/nowhere"), "sendonly")}
+        known = api.tables["config/folders"][0]
+        known["path"] = str(_VIEW(Path("/nowhere")))
         configure.apply_devices(api, {"phone": "ID1"})
-        configure.apply_folders(api, {"phone": "ID1"}, folders)
+        configure.apply_folders(api, {"phone": "ID1"}, folders, views=_VIEW)
 
         self.assertEqual(api.writes, [
             ("PATCH", "config/devices/ID1", {"name": "phone"}),
@@ -98,13 +114,17 @@ class SyncthingConfigureTests(unittest.TestCase):
             folders = {"a#b": (Path(directory), "sendonly")}
             known = {"id": "a#b", "path": "/old", "devices": [{"deviceID": "ID1"}]}
             api = FakeApi(folders=[known])
-            configure.apply_folders(api, {"phone": "ID1"}, folders)
-            self.assertEqual(api.writes, [])
+            realized = []
+            configure.apply_folders(api, {"phone": "ID1"}, folders, views=_VIEW, realize=realized.append)
+            self.assertEqual((api.writes, realized), ([], []))
             (Path(directory) / ".stfolder").mkdir()
-            configure.apply_folders(api, {"phone": "ID1"}, folders)
-            self.assertEqual(
-                api.writes, [("PATCH", "config/folders/a%23b", {"path": directory, "paused": False})]
-            )
+            configure.apply_folders(api, {"phone": "ID1"}, folders, views=_VIEW, realize=realized.append)
+            # Paused while names are realized, then it looks through the view
+            self.assertEqual(api.writes, [
+                ("PATCH", "config/folders/a%23b", {"paused": True}),
+                ("PATCH", "config/folders/a%23b", {"path": str(_VIEW(Path(directory))), "paused": False}),
+            ])
+            self.assertEqual(realized, [Path(directory)])
 
     def test_a_folder_that_sends_moves_once_what_it_sends_is_all_here(self) -> None:
         with TemporaryDirectory() as directory:
@@ -121,12 +141,12 @@ class SyncthingConfigureTests(unittest.TestCase):
             known = {"id": "a#b", "path": "/old", "paused": True, "devices": [{"deviceID": "ID1"}]}
             with patch.object(configure, "CLOUD", root), patch.object(configure, "PROTON_DRIVE_INDEX", index):
                 api = FakeApi(folders=[known])
-                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores})
+                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores}, realize=_NO_REALIZE, views=_SAME)
                 # B isn't here yet: the devices would delete it, so the folder stays where it was, paused
                 self.assertEqual([w for w in api.writes if "paused" in str(w)], [])
                 self.assertFalse((library / ".stfolder").exists())
                 (library / "PS1/B").mkdir()
-                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores})
+                configure.apply_folders(api, {"phone": "ID1"}, folders, retired=set(), ignores={"a#b": ignores}, realize=_NO_REALIZE, views=_SAME)
             self.assertIn(("PATCH", "config/folders/a%23b", {"path": str(library), "paused": False}), api.writes)
             self.assertTrue((library / ".stfolder").is_dir())
             self.assertEqual((library / ".stignore").read_text(), "// sent\n!/PS1\n*\n")
@@ -136,7 +156,7 @@ class SyncthingConfigureTests(unittest.TestCase):
             folders = {"new": (Path(directory), "sendreceive")}
             known = {"id": "old#x", "path": directory, "devices": [{"deviceID": "ID1"}]}
             api = FakeApi(folders=[known, {"id": "kept", "devices": []}])
-            configure.apply_folders(api, {"phone": "ID1"}, folders, retired={"old#x", "absent"})
+            configure.apply_folders(api, {"phone": "ID1"}, folders, retired={"old#x", "absent"}, realize=_NO_REALIZE, views=_SAME)
 
         self.assertEqual(api.writes, [
             ("DELETE", "config/folders/old%23x", None),
@@ -153,14 +173,14 @@ class SyncthingConfigureTests(unittest.TestCase):
             source.write_text("/logs\n")
             api = FakeApi()
             configure.apply_folders(
-                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}
+                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}, realize=_NO_REALIZE, views=_SAME
             )
             self.assertEqual((folder / ".stignore").read_text(), "/logs\n")
             self.assertEqual([write[0] for write in api.writes], ["POST"])
             # A change in the repository's file wins over the folder's copy
             source.write_text("/temp\n")
             configure.apply_folders(
-                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}
+                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}, realize=_NO_REALIZE, views=_SAME
             )
             self.assertEqual((folder / ".stignore").read_text(), "/temp\n")
 
@@ -182,10 +202,33 @@ class SyncthingConfigureTests(unittest.TestCase):
             configure.write_tray_connection(path, "http://x", "KEY")
             self.assertIn("user's settings", path.read_text())
 
-    def test_every_configured_folder_is_bound_into_the_sandbox(self) -> None:
+    def test_retroarch_is_scanned_every_minute(self) -> None:
+        # Through its view, Syncthing hears of no change made below it
+        folder_id = "consume#play#digital#app#RetroArch"
+        with TemporaryDirectory() as directory:
+            api = FakeApi()
+            configure.apply_folders(api, {"phone": "ID1"}, {folder_id: (Path(directory), "sendreceive")},
+                                    retired=set(), ignores={}, realize=_NO_REALIZE, views=_SAME)
+            self.assertEqual(api.writes[0][2]["rescanIntervalS"], 60)
+            api = FakeApi(folders=[{"id": folder_id, "path": directory, "devices": [{"deviceID": "ID1"}],
+                                    "rescanIntervalS": 3600}])
+            configure.apply_folders(api, {"phone": "ID1"}, {folder_id: (Path(directory), "sendreceive")},
+                                    retired=set(), ignores={}, realize=_NO_REALIZE, views=_SAME)
+            self.assertEqual(api.writes, [("PATCH", "config/folders/consume%23play%23digital%23app%23RetroArch",
+                                           {"rescanIntervalS": 60})])
+
+    def test_syncthing_binds_to_every_configured_folders_view(self) -> None:
         unit = (_SCRIPT.parent / "x86-64-setup-syncthing.service").read_text()
+        needs = {line.split("=", 1)[0]: line.split("=", 1)[1].split()
+                 for line in unit.splitlines() if line.startswith(("After=x86-64-setup-syncthing-view", "BindsTo="))}
         for path, _ in configure.FOLDERS.values():
-            self.assertIn(f'="-%h/{path.relative_to(configure.HOME)}"\n', unit)
+            relative = str(path.relative_to(configure.HOME))
+            instance = f"x86-64-setup-syncthing-view@{relative.replace('/', '-')}.service"
+            self.assertNotIn("-", relative.replace("/", ""))  # Else systemd-escape writes it otherwise
+            self.assertIn(instance, needs["After"])
+            self.assertIn(instance, needs["BindsTo"])
+            self.assertEqual(configure.view_of(path), configure.HOME / "app/Syncthing/view" / path.name)
+        self.assertNotIn("consume", unit.split("[Service]")[1])  # Only the views, inside its own home
 
 
 class SyncthingTests(unittest.TestCase):
@@ -212,6 +255,9 @@ class SyncthingTests(unittest.TestCase):
             self.assertTrue(
                 build.path("/usr/local/bin/x86-64-setup-syncthing-configure").is_file()
             )
+            self.assertTrue(build.path("/usr/local/bin/x86-64-setup-syncthing-view").is_file())
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-syncthing-view",
+                          build.read("/etc/systemd/user/x86-64-setup-syncthing-view@.service"))
             self.assertIn(
                 "chown max:max /home/max/app/Syncthing", build.chroot_commands
             )

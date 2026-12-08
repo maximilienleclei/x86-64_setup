@@ -1,0 +1,19 @@
+# A folder Syncthing shares with the Android devices, as they can store it:
+# the characters their storage refuses in a name (":"...) shown with
+# look-alikes, the real ones written back (colon_view.py). The instance is the
+# folder in the home, escaped (systemd-escape): consume-play-digital-content is
+# ~/consume/play/digital/content, mounted at ~/app/Syncthing/view/content.
+# Syncthing binds to it: it never sees the folder without it.
+[Unit]
+Description=Syncthing's view of ~/%I, as Android stores names
+After=x86-64-setup-proton-drive-ready.service
+BindsTo=x86-64-setup-proton-drive-ready.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/bin/x86-64-setup-syncthing-view "%h/%I"
+# A view left mounted by a crash would be "transport endpoint not connected"
+ExecStopPost=-/usr/local/bin/x86-64-setup-syncthing-view --unmount "%h/%I"
+Restart=on-failure
+RestartSec=5

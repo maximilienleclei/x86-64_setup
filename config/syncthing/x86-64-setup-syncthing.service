@@ -14,6 +14,10 @@ Documentation=man:syncthing(1)
 After=network-online.target x86-64-setup-proton-drive-ready.service
 # Its sandbox binds the folders at its start: a mount made later stays unseen.
 BindsTo=x86-64-setup-proton-drive-ready.service
+# It shares the folders' views (names as Android stores them: colon_view.py), never the
+# folders: without a view it would see an empty folder, and the devices would delete theirs
+After=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
+BindsTo=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
 
 [Service]
 # No ~/Sync default folder: syncthing_configure.py adds the shared folders.
@@ -25,9 +29,8 @@ SuccessExitStatus=3 4
 RestartForceExitStatus=3 4
 
 TemporaryFileSystem=%h:ro
+# Its home, with the views mounted in it (app/Syncthing/view/...)
 BindPaths=%h/app/Syncthing
-BindPaths="-%h/consume/play/digital/app/RetroArch"
-BindPaths="-%h/consume/play/digital/content"
 ProtectSystem=strict
 PrivateTmp=yes
 NoNewPrivileges=yes

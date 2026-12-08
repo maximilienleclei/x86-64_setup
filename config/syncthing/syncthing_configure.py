@@ -14,6 +14,7 @@ checkout: git-ignored (the repository is public), synced by Proton Drive.
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
@@ -30,6 +31,21 @@ DEVICES_FILE = HOME / "produce/x86-64_setup/secrets/syncthing_devices.json"
 CLOUD = HOME  # Proton Drive's folder
 LIBRARY = CLOUD / "consume/play/digital/content"
 LIBRARY_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")
+# Syncthing shares each folder through its view, where the names Android's storage refuses
+# (":"...) show as look-alikes (colon_view.py, x86-64-setup-syncthing-view@.service):
+# VIEW_DIR/<the folder's name>
+VIEW_DIR = HOME / "app/Syncthing/view"
+VIEW_COMMAND = "/usr/local/bin/x86-64-setup-syncthing-view"
+
+
+def view_of(real: Path) -> Path:
+    return VIEW_DIR / real.name
+
+
+def realize_names(real: Path) -> None:
+    """Names a device made with look-alikes before the view, given the real characters: the
+    view then shows them as the devices have them (nothing seen as deleted or new)."""
+    subprocess.run([VIEW_COMMAND, "--realize", str(real)], check=True)
 PROTON_DRIVE_INDEX = HOME / "app/Proton Drive/data/sync-state.sqlite"  # The client's index of the cloud
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
@@ -58,6 +74,10 @@ IGNORES = {
     ),
     "consume#play#digital#content": LIBRARY_IGNORES,
 }
+# Seconds between full scans. Through a view Syncthing hears of no change made below it
+# (Proton Drive bringing a PC's save, RetroArch here): it finds them by scanning, which
+# compares sizes and times only. The library barely changes: Syncthing's hour.
+RESCAN_SECONDS = {"consume#play#digital#app#RetroArch": 60}
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
 # files stay): RetroArch's five folders (in consume/play/digital/self, then
 # in RetroArch), replaced by the whole RetroArch folder, and that folder's ID
@@ -164,7 +184,11 @@ def every_sent_folder_here(folder: Path, source: Path | None, index: Path | None
     return True
 
 
-def apply_folders(api, devices: dict[str, str], folders=None, retired=None, ignores=None) -> None:
+def apply_folders(api, devices: dict[str, str], folders=None, retired=None, ignores=None, views=None,
+                  realize=None) -> None:
+    """folders: their real paths; Syncthing has each one's view (views(real))."""
+    views = view_of if views is None else views
+    realize = realize_names if realize is None else realize
     folders = FOLDERS if folders is None else folders
     retired = RETIRED_FOLDERS if retired is None else retired
     ignores = IGNORES if ignores is None else ignores
@@ -184,30 +208,40 @@ def apply_folders(api, devices: dict[str, str], folders=None, retired=None, igno
                 print(f"Not adding {folder_id} yet: {path} does not exist")
                 continue
             print(f"Adding folder {folder_id}")
+            realize(path)
             api("POST", "config/folders", {
                 "id": folder_id,
                 "label": folder_id,
-                "path": str(path),
+                "path": str(views(path)),
                 "type": kind,
                 "devices": [{"deviceID": device} for device in wanted],
+                **({"rescanIntervalS": RESCAN_SECONDS[folder_id]} if folder_id in RESCAN_SECONDS else {}),
             })
             continue
+        rescan = RESCAN_SECONDS.get(folder_id)
+        if rescan is not None and known[folder_id].get("rescanIntervalS") != rescan:
+            print(f"Scanning {folder_id} every {rescan} s")
+            api("PATCH", f"config/folders/{urllib.parse.quote(folder_id, safe='')}", {"rescanIntervalS": rescan})
         # Moved: only to a folder that has Syncthing's marker, hence is the synced one,
         # or to one whose sent files are all here (every_sent_folder_here): for a
         # folder that only sends, a file not here yet would be deleted on the devices.
-        if known[folder_id].get("path", str(path)) != str(path):
+        shown = views(path)
+        if known[folder_id].get("path", str(shown)) != str(shown):
             source = ignores.get(folder_id)
             if not (path / ".stfolder").is_dir() and kind == "sendonly" and every_sent_folder_here(path, source):
                 (path / ".stfolder").mkdir(exist_ok=True)
             if (path / ".stfolder").is_dir():
-                print(f"Moving {folder_id} to {path}")
+                # Paused first: a name realized under a running Syncthing would be sent as deleted
+                api("PATCH", f"config/folders/{urllib.parse.quote(folder_id, safe='')}", {"paused": True})
+                realize(path)  # Before Syncthing looks through the view: the devices' names as they were
+                print(f"Moving {folder_id} to {shown}")
                 api(
                     "PATCH",
                     f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
-                    {"path": str(path), "paused": False},
+                    {"path": str(shown), "paused": False},
                 )
             else:
-                print(f"Not moving {folder_id} to {path} yet: what it sends isn't all here")
+                print(f"Not moving {folder_id} to {shown} yet: what it sends isn't all here")
         # The existing entries are sent back whole: they hold each device's
         # own settings.
         shared = known[folder_id]["devices"]

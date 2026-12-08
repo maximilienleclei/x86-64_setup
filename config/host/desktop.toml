@@ -83,6 +83,7 @@ extra = [
     "osu-lazer", # osu! (package/osu-lazer, app/osu.sh)
     "syncthing", # RetroArch saves, states and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
+    "python-pyfuse3", # Syncthing's view of the folders, ":" as Android stores it (colon_view.py)
     "vulkan-icd-loader",
     "vulkan-radeon", # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]

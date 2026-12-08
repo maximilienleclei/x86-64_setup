@@ -197,6 +197,16 @@ def setup_syncthing(username: str, android_platforms: list[str]) -> None:
         build_path("/usr/local/bin/x86-64-setup-syncthing-configure"),
         mode=0o755,
     )
+    # What it shares, as the devices store names (":" as "∶"): Syncthing binds to its instances
+    copy_project_file(
+        "config/syncthing/colon_view.py",
+        build_path("/usr/local/bin/x86-64-setup-syncthing-view"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/syncthing/x86-64-setup-syncthing-view@.service",
+        build_path("/etc/systemd/user/x86-64-setup-syncthing-view@.service"),
+    )
     copy_project_file(
         "config/syncthing/RetroArch.stignore",
         build_path("/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"),
