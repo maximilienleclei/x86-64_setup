@@ -1,4 +1,5 @@
-"""Storage jobs (install a Windows game / copy / move / delete any game), one at a time.
+"""Storage jobs (install a Windows game / copy / move / delete any game), one at a time, here or
+on another machine (play.devices: its Home, over SSH).
 
 Runs play.storage operations in a daemon thread; progress and the result come
 back as signals (queued to the main thread). A job keeps running when the
@@ -14,8 +15,9 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import proton_sync, qbittorrent, storage
+from play import devices, proton_sync, qbittorrent, storage
 from play.config import get_install_locations
+from save import proton_drive
 
 log = logging.getLogger("ui.interface.storage")
 
@@ -28,10 +30,15 @@ class Job:
     text: str = ""
 
 
+ONLINE_CHECK_S = 60  # How often the other machines are asked whether they answer
+
+
 class StorageService(QObject):
     started = pyqtSignal(object)                # Job
     progress = pyqtSignal(object)               # Job (fraction/text updated)
     finished = pyqtSignal(object, bool, str)    # Job, success, message
+    # The other machines: one came online or went, or said what it has (play.devices)
+    devices_changed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -39,6 +46,36 @@ class StorageService(QObject):
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
         self._rescan_drives = None
+        self._watcher: threading.Thread | None = None  # Watches the other machines (watch_devices())
+        self._stop_watching = threading.Event()
+
+    # --- the other machines ---
+
+    def watch_devices(self):
+        """Publish this machine's status, and ask the others whether they answer now and every
+        ONLINE_CHECK_S (a daemon thread)."""
+        if self._watcher is not None:
+            return
+
+        def watch():
+            devices.publish()
+            while True:
+                if devices.refresh_online():
+                    self._emit_devices_changed()
+                if self._stop_watching.wait(ONLINE_CHECK_S):
+                    return
+        self._watcher = threading.Thread(target=watch, name="Devices", daemon=True)
+        self._watcher.start()
+
+    def publish_soon(self):
+        """What this machine has changed (a rescan): its status, published off the UI thread."""
+        threading.Thread(target=devices.publish, name="Publish", daemon=True).start()
+
+    def _emit_devices_changed(self):
+        try:
+            self.devices_changed.emit()
+        except RuntimeError:  # Service deleted (quitting)
+            pass
 
     def set_rescan(self, rescan):
         """rescan(): where every game is now, blocking (called from the job thread
@@ -107,18 +144,61 @@ class StorageService(QObject):
         where = loc.name if loc else str(path.parent)
         return self._start(game, f"Deleting from {where}", run, done=f"Deleted from {where}")
 
+    # --- jobs on another machine (its Home) ---
+
+    def remote_download(self, game: Game, loc: "devices.RemoteLocation", cloud: Path) -> bool:
+        """A game in Proton Drive kept on that machine (downloaded there by its own Proton Drive)."""
+        there = devices.REMOTE_HOME / proton_drive.rel(cloud)
+        return self._start(game, f"Downloading on {loc.name}", lambda p, c: devices.remote(
+            loc.name, ["download", str(there)], p, c), done=f"Downloaded on {loc.name}", remote=True)
+
+    def remote_install(self, game: Game, loc: "devices.RemoteLocation") -> bool:
+        """A Steam game installed there by its steamcmd; not logged in there yet: the login terminal
+        (here, ssh -t there) opens, then the install goes on."""
+        account = game.steam_account
+        args = ["steam", str(game.steam_app_id), account, loc.path.name, _folder_name(game)]
+
+        def run(p, c):
+            try:
+                devices.remote(loc.name, args, p, c)
+            except devices.NotLoggedIn:
+                devices.login(loc.name, account, p, c)
+                try:
+                    devices.remote(loc.name, args, p, c)
+                except devices.NotLoggedIn as e:
+                    raise storage.JobError(f"{e}: Download again to log in")
+        return self._start(game, f"Downloading on {loc.name}", run, done=f"Downloaded on {loc.name}", remote=True)
+
+    def copy_to_device(self, game: Game, src: Path, loc: "devices.RemoteLocation") -> bool:
+        return self._start(game, f"Copying to {loc.name}", lambda p, c: devices.copy_to(
+            loc.name, src, loc.device, loc.path.name, p, c), done=f"Copied to {loc.name}", remote=True)
+
+    def copy_from_device(self, game: Game, src: "devices.RemoteLocation", name: str, loc: storage.Location) -> bool:
+        return self._start(game, f"Copying from {src.name}", lambda p, c: devices.copy_from(
+            src.name, src.device, src.path.name, name, loc, p, c), done=f"Copied to {loc.name}")
+
+    def remote_remove(self, game: Game, loc: "devices.RemoteLocation", path: Path, unsync: bool) -> bool:
+        """Off that machine: unsynced (a game Proton Drive has stays in it), else deleted."""
+        action = "unsync" if unsync else "delete"
+        verb = "Unsyncing" if unsync else "Deleting"
+        return self._start(game, f"{verb} from {loc.name}", lambda p, c: devices.remote(
+            loc.name, [action, str(path)], p, c), done=f"{'Unsynced' if unsync else 'Deleted'} from {loc.name}",
+            remote=True)
+
     def cancel(self):
         self._cancel.set()
 
     def shutdown(self, timeout: float = 10):
         """Quitting: cancel the job and give it a moment to clean up."""
+        self._stop_watching.set()
         if self._thread and self._thread.is_alive():
             self._cancel.set()
             self._thread.join(timeout)
 
     # --- plumbing ---
 
-    def _start(self, game: Game, description: str, run, done: str) -> bool:
+    def _start(self, game: Game, description: str, run, done: str, remote: bool = False) -> bool:
+        """remote: a job on another machine (what it has now is said by the job, devices_changed)."""
         if self.job is not None:
             return False
         job = Job(game, description, text="Starting...")
@@ -143,6 +223,9 @@ class StorageService(QObject):
                 ok, message = False, f"{type(e).__name__}: {e}"
             log.info(f"{game.name}: {description}: {message}")
             self._rescan()
+            devices.publish()  # What this machine has now, for the others
+            if remote:
+                self._emit_devices_changed()
             self._finish(job, ok, message)
 
         self._thread = threading.Thread(target=target, name="StorageJob", daemon=True)

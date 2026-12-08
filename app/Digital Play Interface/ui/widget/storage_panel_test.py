@@ -378,3 +378,85 @@ def test_a_steam_game_s_size_for_the_download_button(app, setup, monkeypatch):
         size_sweep.SWEEPING.clear()
     storage.STEAM_SIZES.set("10", 700_000_000)  # As the sweep found it
     assert panel.install_size() == 700_000_000 and not panel.install_size_loading()
+
+
+@pytest.fixture
+def other_machine(app, setup, monkeypatch):
+    """The desktop's Home as a row too (today's layout), online, without the game."""
+    import paths
+    from play import devices
+    panel, service, a, b = setup
+    desktop = devices.Device("desktop", devices.LAYOUT, "2026-12-07T10:00:00", 2000 * 10**9, 500 * 10**9, {})
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
+    monkeypatch.setattr(devices, "others", lambda: [desktop])
+    monkeypatch.setattr(devices, "ONLINE", {"desktop"})
+    calls = []
+    for name in ("copy_to_device", "copy_from_device", "remote_remove", "remote_download", "remote_install"):
+        monkeypatch.setattr(service, name, lambda *args, n=name, **kw: calls.append((n, *args, *kw.values())))
+    panel.reload_locations()
+    return panel, service, desktop, calls, monkeypatch
+
+
+def test_another_machines_home_is_a_row_to_copy_the_game_to(app, other_machine):
+    panel, service, desktop, calls, _ = other_machine
+    assert [loc.name for loc in panel._locations] == ["A", "B", "desktop"]
+    assert panel.table.item(2, 2).text() == storage.format_size(500 * 10**9)  # Its space, as it said
+    panel._select(2)
+    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
+    assert _enabled(panel) == [True, False, False]  # Copied there, never moved: deleting there is its own choice
+    panel._buttons[0].click()
+    assert calls == [("copy_to_device", panel.game, panel._locations[0].path / "Game", panel._locations[2])]
+
+
+def test_a_game_on_another_machine_only_is_downloaded_here_or_copied_from_there(app, other_machine):
+    from play import devices
+    panel, service, desktop, calls, monkeypatch = other_machine
+    has_it = devices.Device("desktop", devices.LAYOUT, "", 10**12, 10**12, {"19851120 Windows/Game": 1234})
+    monkeypatch.setattr(devices, "others", lambda: [has_it])
+    panel.reload_locations()
+    panel._copies.pop(0, None)
+    a_copy = panel._locations[0].path / "Game"
+    import shutil
+    shutil.rmtree(a_copy)
+    from play import config
+    config._scanned = {}
+    panel.refresh()
+    assert list(panel._copies) == [2] and panel.needs_install()  # Not here: Play still reads Download
+    assert panel.table.item(2, 3).text() == storage.format_size(1234)
+    panel._select(1)  # Here: copied from the desktop
+    panel._buttons[0].click()
+    assert calls[-1][0] == "copy_from_device" and calls[-1][3] == "Game"
+    from save import proton_drive
+    panel._select(2)  # On the desktop: Unsync while Proton Drive can't say (never deleted everywhere)...
+    assert _texts(panel)[2] == "Unsync"
+    monkeypatch.setattr(proton_drive, "in_cloud", lambda path: False)
+    panel._rebuild_actions()  # ...Delete once it says it doesn't have it
+    assert _texts(panel)[2] == "Delete"
+    panel._buttons[2].click()
+    panel._buttons[2].click()
+    assert calls[-1][0] == "remote_remove" and calls[-1][-1] is False
+
+
+def test_downloading_onto_another_machine(app, other_machine):
+    panel, service, desktop, calls, _ = other_machine
+    import shutil
+    shutil.rmtree(panel._locations[0].path / "Game")
+    from play import config
+    config._scanned = {}
+    panel.refresh()
+    panel._select(2)
+    assert panel.install_location() is panel._locations[2]
+    panel.install()  # A Steam game: its steamcmd there
+    assert calls == [("remote_install", panel.game, panel._locations[2])]
+
+
+def test_an_offline_machine_or_one_on_the_layout_before_is_greyed_out(app, other_machine):
+    from play import devices
+    panel, service, desktop, calls, monkeypatch = other_machine
+    monkeypatch.setattr(devices, "ONLINE", set())
+    panel.refresh()
+    assert not panel._selectable(2)
+    monkeypatch.setattr(devices, "ONLINE", {"desktop"})
+    monkeypatch.setattr(devices, "others", lambda: [devices.Device("desktop", 1, "", 1, 1, {})])
+    panel.reload_locations()
+    assert not panel._selectable(2)

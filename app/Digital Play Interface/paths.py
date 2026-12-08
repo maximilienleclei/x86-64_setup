@@ -16,6 +16,9 @@ HOME = Path.home()
 # checkout, which reaches every machine before its rebuild changes the layout.
 _FORMER_CLOUD_ROOT = HOME / "cloud/Proton Drive"
 CLOUD_ROOT = _FORMER_CLOUD_ROOT if (_FORMER_CLOUD_ROOT / "consume").is_dir() else HOME
+# The layout of today: the game library is in the home (one Home row for it: play/storage.py), and a
+# game a machine adds to it stays there, never uploaded (x86-64_setup's proton_drive_frozen)
+HOME_IS_PROTON_DRIVE = CLOUD_ROOT == HOME
 QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a note per moved game, for this machine's qBittorrent
 
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---

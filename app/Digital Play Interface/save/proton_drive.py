@@ -129,6 +129,16 @@ def children(folder: str) -> list[tuple[str, bool, int]]:
         raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
 
 
+def in_cloud(path: str) -> bool:
+    """Whether Proton Drive has this path (the client's index): a game of the library a machine added
+    itself (never uploaded: x86-64_setup's proton_drive_frozen) isn't."""
+    try:
+        with closing(_index()) as db:
+            return db.execute("SELECT 1 FROM remote_nodes WHERE relPath = ?", (path,)).fetchone() is not None
+    except sqlite3.Error as e:
+        raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
+
+
 def files(path: str) -> list[tuple[str, int]]:
     """(path, size) of a file, or of every file below a folder, as Proton Drive has them."""
     pattern = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"

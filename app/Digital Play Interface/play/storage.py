@@ -149,9 +149,9 @@ def game_platform(system: str, copies: list[tuple[str, str]], known: list[str] |
 def _location_name(root: Path) -> str:
     if root.is_relative_to(scan.MNT):
         return root.relative_to(scan.MNT).parts[0]
-    if "Proton Drive" in root.parts:
+    if root == paths.CLOUD_CONTENT and not paths.HOME_IS_PROTON_DRIVE:
         return "Proton Drive"
-    return "Home"
+    return "Home"  # This disk: the library in the home (today's layout), or its own games folder (before)
 
 
 def locations(platform: str = scan.WINDOWS) -> list[Location]:
@@ -165,6 +165,8 @@ def locations(platform: str = scan.WINDOWS) -> list[Location]:
     for root in scan.ROOTS:
         if root.is_relative_to(scan.MNT) and not (scan.MNT / _location_name(root)).is_dir():
             continue  # Another host's drive
+        if not root.is_relative_to(scan.MNT) and root != paths.CLOUD_CONTENT and not root.is_dir():
+            continue  # The home's games folder of the layout before, on a machine with today's
         if not _mounted(root):  # Unplugged drive: can't tell what it holds
             result.append(Location(_location_name(root), scan.storage_of(root) or "", root, root))
             continue
@@ -216,8 +218,8 @@ def space(loc: Location) -> Space | None:
     space as last fetched (None until then; see fetch_proton_space)."""
     if not loc.available:
         return None
-    if loc.storage == "proton":
-        return _proton_space
+    if loc.storage == "proton" and not paths.HOME_IS_PROTON_DRIVE:
+        return _proton_space  # (Today's layout: the library is on this disk, its space is the home's)
     try:
         usage = shutil.disk_usage(loc.path if loc.path.is_dir() else loc.root)
     except OSError:
@@ -492,33 +494,43 @@ class NotLoggedIn(JobError):
     """steamcmd has no cached credentials for the account: log in (steam_login) first."""
 
 
-def login_command(account: str) -> list[str]:
-    """A terminal running an interactive steamcmd login (password + Steam Guard, once):
-    afterwards steamcmd logs in with cached credentials. Its own process (--separate),
-    so it can be waited for; it closes by itself unless steamcmd failed."""
+def login_inner(account: str) -> str:
+    """The shell command of an interactive steamcmd login (password + Steam Guard, once): afterwards
+    steamcmd logs in with cached credentials. It waits for Enter if steamcmd failed. The same on every
+    machine (play.devices runs it on another one, over ssh -t)."""
     home = shlex.quote(str(paths.STEAMCMD_HOME))
-    inner = (f"mkdir -p {home} && HOME={home} steamcmd +login {shlex.quote(account)} +quit"
-             " || { echo; read -r -p 'Press Enter to close'; }")
-    return ["konsole", "--separate", "-e", "bash", "-c", inner]
+    return (f"mkdir -p {home} && HOME={home} steamcmd +login {shlex.quote(account)} +quit"
+            " || { echo; read -r -p 'Press Enter to close'; }")
+
+
+def login_command(account: str) -> list[str]:
+    """A terminal running the login (login_inner). Its own process (--separate), so it can be
+    waited for; it closes by itself unless steamcmd failed."""
+    return ["konsole", "--separate", "-e", "bash", "-c", login_inner(account)]
+
+
+def wait_for_terminal(command: list[str], text: str, on_progress: Progress, cancel: threading.Event):
+    """Open a terminal (command) and wait until it's closed (cancel: close it)."""
+    on_progress(None, text)
+    try:
+        proc = subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise JobError(f"Couldn't open a terminal: {e}")
+    while True:
+        try:
+            proc.wait(0.2)
+            return
+        except subprocess.TimeoutExpired:
+            if cancel.is_set():
+                _kill(proc)
+                raise Cancelled()
 
 
 def steam_login(account: str, on_progress: Progress, cancel: threading.Event):
     """Open the login terminal and wait until it's closed (cancel: close it)."""
-    on_progress(None, f"Log in to {account} in the terminal...")
     with STEAMCMD_LOCK:
-        try:
-            proc = subprocess.Popen(login_command(account), start_new_session=True, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError as e:
-            raise JobError(f"Couldn't open a terminal: {e}")
-        while True:
-            try:
-                proc.wait(0.2)
-                return
-            except subprocess.TimeoutExpired:
-                if cancel.is_set():
-                    _kill(proc)
-                    raise Cancelled()
+        wait_for_terminal(login_command(account), f"Log in to {account} in the terminal...", on_progress, cancel)
 
 
 _STEAM_PROGRESS = re.compile(r"Update state \(0x[0-9a-fA-F]+\) ([^,]+), progress: ([\d.]+) \((\d+) / (\d+)\)")

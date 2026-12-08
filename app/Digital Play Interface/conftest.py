@@ -4,7 +4,9 @@ is a temporary one (a window test may press the wifi button), and so are the log
 files (a game-runner test starts fake games); Proton Drive is never asked
 anything (its list of what is kept here is the real one); steamcmd's home is a temporary one, and steamcmd never runs;
 a started game holds no inhibition of the desktop's idle and sleep, and is not
-recorded as the running game (the TV's display profile reads that)."""
+recorded as the running game (the TV's display profile reads that); this machine's
+status is never published into Proton Drive, no other machine is asked anything (ssh)
+nor listed (only those a test gives)."""
 
 import pytest
 
@@ -29,3 +31,5 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)
     monkeypatch.setattr("play.launch.INHIBIT", ("no-inhibit-in-tests",))  # Not found: games start bare
     monkeypatch.setattr("paths.RUNNING_GAME", tmp_path / "running-game.pid")  # Not the TV's
+    monkeypatch.setattr("play.devices.STATUS_DIR", tmp_path / "devices")  # Not Proton Drive's
+    monkeypatch.setattr("play.devices.reachable", lambda host: False)  # No ssh

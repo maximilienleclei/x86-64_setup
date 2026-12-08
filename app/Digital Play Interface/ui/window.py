@@ -216,7 +216,10 @@ class MainWindow(QMainWindow):
         # Then keeps watching the game folders: changes show up straight away
         self.install_watcher = InstallWatcher(self.games, self)
         self.install_watcher.updated.connect(self._set_installed_games)
+        # What this machine has, for the other machines' storage panels (play.devices); theirs, here
+        self.install_watcher.updated.connect(lambda *_: self.storage_service.publish_soon())
         self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
+        self.storage_service.watch_devices()
         self.install_watcher.start()
         # The size of every game Download could get: found once, kept for good (Download shows it)
         self.size_sweeper = SizeSweeper(self)

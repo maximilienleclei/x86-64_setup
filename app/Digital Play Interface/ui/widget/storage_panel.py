@@ -45,9 +45,11 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+import paths
 from library import Game
-from play import proton_sync, scan, size_sweep, storage
+from play import devices, proton_sync, scan, size_sweep, storage
 from play.config import games_at, get_install_locations
+from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS,
@@ -299,13 +301,15 @@ class StoragePanel(QWidget):
         service.started.connect(self._on_job_started)
         service.progress.connect(self._on_job_progress)
         service.finished.connect(self._on_job_finished)
+        service.devices_changed.connect(self.reload_locations)
 
     def _build_rows(self):
         T = StorageTable
         self.table.setRowCount(len(self._locations))
         self._bars: list[SpaceBar] = []
         for row, loc in enumerate(self._locations):
-            color = STORAGE_COLORS.get(loc.storage, "")
+            # Another machine's Home: a Home, blue like this one's (not one of the sidebar's storages)
+            color = STORAGE_COLORS.get("proton" if loc.storage == "remote" else loc.storage, "")
             # The storage's colour is its space bar's (no square)
             self.table.setItem(row, T.NAME, QTableWidgetItem(f" {loc.name}"))  # A space from the edge
             self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)
@@ -319,9 +323,24 @@ class StoragePanel(QWidget):
         self.table.rows_changed()
 
     def _platform_locations(self, platform: str) -> list:
+        """This machine's places for the platform, then (today's layout) each other machine's Home."""
         if platform not in self._locations_by_platform:
-            self._locations_by_platform[platform] = storage.locations(platform)
+            others = devices.locations(platform) if paths.HOME_IS_PROTON_DRIVE else []
+            self._locations_by_platform[platform] = storage.locations(platform) + others
         return self._locations_by_platform[platform]
+
+    def _remote(self, row: int) -> bool:
+        """Another machine's Home."""
+        return 0 <= row < len(self._locations) and isinstance(self._locations[row], devices.RemoteLocation)
+
+    def _names(self) -> set[str]:
+        """The names this game's folder (or file) has: here, in Proton Drive, as Download would make it."""
+        names = {c.name for r, c in self._copies.items() if not self._remote(r)}
+        cloud = proton_sync.cloud_path(self.game.normalized_title)
+        if cloud is not None:
+            names.add(cloud.name)
+        names.add(self.game.name.replace("/", "-"))
+        return names
 
     def reload_locations(self):
         """Drives plugged in / out, folders made: list the locations again."""
@@ -360,16 +379,20 @@ class StoragePanel(QWidget):
         self.refresh()
         self.table.verticalScrollBar().setValue(0)
 
+    def _here(self) -> bool:
+        """The game is on this machine (a copy on another one doesn't count)."""
+        return any(not self._remote(r) for r in self._copies)
+
     def _cloud_path(self) -> Path | None:
         """The game's folder in Proton Drive, if it's nowhere here and not synced to this machine."""
-        return proton_sync.cloud_path(self.game.normalized_title) if self.game and not self._copies else None
+        return proton_sync.cloud_path(self.game.normalized_title) if self.game and not self._here() else None
 
     def needs_install(self) -> bool:
         """Nowhere here, but in Proton Drive (not synced to this machine) or a games.tsv
         "Steam (APPID, account)" Windows game: Play reads Download."""
         steam = bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
                      and self.game.system == "Windows")
-        return bool(self.game and not self._copies and (self._cloud_path() or steam))
+        return bool(self.game and not self._here() and (self._cloud_path() or steam))
 
     def install_location(self) -> "storage.Location | None":
         """Where Download puts the game: the selected row, if it can hold it; none
@@ -377,7 +400,7 @@ class StoragePanel(QWidget):
         if not self.needs_install():
             return None
         row = self.selected_row()
-        if self._selectable(row):
+        if self._selectable(row) and not (self._remote(row) and self.install_source() is None):
             return self._locations[row]
         if self._cloud_path() is not None:
             return next((loc for loc in self._locations if loc.storage == "proton"), None)
@@ -391,7 +414,12 @@ class StoragePanel(QWidget):
         if loc is None or self.service is None:
             return
         cloud = self._cloud_path()
-        if cloud is not None and loc.storage == "proton":
+        if isinstance(loc, devices.RemoteLocation):  # Another machine's Home: its Proton Drive, or its steamcmd
+            if cloud is not None:
+                self.service.remote_download(self.game, loc, cloud)
+            else:
+                self.service.remote_install(self.game, loc)
+        elif cloud is not None and loc.storage == "proton":
             self.service.proton_download(self.game, cloud)
         elif cloud is not None:
             self.service.proton_download_to(self.game, cloud, loc)
@@ -408,9 +436,10 @@ class StoragePanel(QWidget):
         if self.game is not None and self.game.windows_only:
             return False
         loc = self._locations[row]
-        # Proton Drive is only ever copied/moved from: greyed out unless the game got there by other
-        # means, or is there but not synced here (selected: Download syncs it here again)
-        if loc.storage == "proton" and row not in self._copies:
+        # Proton Drive (the layout before) is only ever copied/moved from: greyed out unless the game got
+        # there by other means, or is there but not synced here (selected: Download syncs it here again).
+        # Today's Home row is this disk: a game copied there stays on this machine.
+        if loc.storage == "proton" and row not in self._copies and not paths.HOME_IS_PROTON_DRIVE:
             return self._cloud_path() is not None and loc.usable
         return loc.usable
 
@@ -436,13 +465,19 @@ class StoragePanel(QWidget):
         self._copies = {}
         for row, loc in enumerate(self._locations):  # All of them first: rows' states depend on them
             copy = next((c for c in copies if loc.holds and c.parent == loc.path), None)
-            if copy is not None:
+            if copy is not None and not self._remote(row):
                 self._copies[row] = copy
+        names = self._names()
+        for row, loc in enumerate(self._locations):  # Another machine's: what it said it has
+            if self._remote(row):
+                name = next((n for n in sorted(names) if loc.device.size(loc.path.name, n) is not None), None)
+                if name is not None:
+                    self._copies[row] = loc.path / name
         for row, loc in enumerate(self._locations):
             copy = self._copies.get(row)
-            if loc.storage == "proton" and loc.available:
+            if loc.storage == "proton" and loc.available and not paths.HOME_IS_PROTON_DRIVE:
                 self._fetch_proton_space()
-            space = storage.space(loc)
+            space = loc.space() if self._remote(row) else storage.space(loc)
             self._show_space(row, loc, space)
             name = self.table.item(row, StorageTable.NAME)
             # Greyed out (name, bar, free space, size): unplugged, or (space shown only) can't hold this platform
@@ -453,9 +488,9 @@ class StoragePanel(QWidget):
                 if item is not None:
                     item.setFlags(item.flags() | _SELECTABLE if self._can_use(row) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
-            size.setText(self._size_text(copy) if copy is not None else "")
+            size.setText(self._row_size_text(row, copy) if copy is not None else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
-        self._measure([c for c in self._copies.values() if c not in self._sizes])
+        self._measure([c for r, c in self._copies.items() if c not in self._sizes and not self._remote(r)])
         self._rebuild_actions()
         self._show_job()
 
@@ -464,7 +499,8 @@ class StoragePanel(QWidget):
         free = self.table.item(row, StorageTable.FREE)
         usable = self._can_use(row)
         self._bars[row].set_dimmed(not usable)
-        unknown = space is None and loc.storage == "proton" and loc.available  # Not fetched yet
+        unknown = (space is None and loc.storage == "proton" and loc.available  # Not fetched yet
+                   and not paths.HOME_IS_PROTON_DRIVE)
         if space is None:
             self._bars[row].set_fraction(None)
             free.setText("?" if unknown else "")  # Unplugged: the empty bar and grey name say it
@@ -489,6 +525,11 @@ class StoragePanel(QWidget):
     def _size_text(self, copy: Path) -> str:
         size = self._sizes.get(copy)
         return storage.format_size(size) if size is not None else "..."
+
+    def _row_size_text(self, row: int, copy: Path) -> str:
+        if self._remote(row):  # As that machine said
+            return storage.format_size(self._locations[row].device.size(copy.parent.name, copy.name))
+        return self._size_text(copy)
 
     def install_source(self) -> str | None:
         """Where Download gets the game: "proton", "steam" (None: no Download)."""
@@ -525,7 +566,7 @@ class StoragePanel(QWidget):
             if loc.storage == "proton" and loc.available:
                 self._show_space(row, loc, storage.space(loc))
         for row, copy in self._copies.items():
-            self.table.item(row, StorageTable.SIZE).setText(self._size_text(copy))
+            self.table.item(row, StorageTable.SIZE).setText(self._row_size_text(row, copy))
         self.actions_changed.emit()  # (Download shows the size of what it gets)
 
     # --- buttons for the selected row ---
@@ -544,15 +585,23 @@ class StoragePanel(QWidget):
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
+            # In Proton Drive: off this machine only (deleting it here would delete it everywhere). A game this
+            # machine added to its Home (today's layout: never uploaded) is deleted as on any drive. Another
+            # machine's Home: the same, judged by where the game is in Proton Drive.
+            unsync = there and loc.storage in ("proton", "remote") and self._in_cloud(self._cloud_twin(row, copy))
             # On a row without the game, copying (or moving, when it's in one place only)
-            # takes it straight from where it is (copy: the fastest source)
-            free = loc is not None and self._can_use(row) and not there and bool(self._copies)
+            # takes it straight from where it is (copy: the fastest source). Between this machine and
+            # another one: a copy only, one end here (never moved: deleting there is its own choice)
+            remote = self._remote(row)
+            free = (loc is not None and self._can_use(row) and not there and bool(self._copies)
+                    and self._copy_source(row) is not None)
+            movable = not remote and not any(self._remote(r) for r in self._copies)
             specs = [("Copy To...", self._copy_here if free else lambda: self._start_pick("copy"),
                       free),
                      ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
-                      (free and len(self._copies) == 1) or (there and len(self._copies) > 1)),
-                     # Proton Drive: off this machine only (deleting it there deletes it everywhere)
-                     ("Unsync", self._unsync, there) if loc is not None and loc.storage == "proton"
+                      movable and ((free and len(self._copies) == 1) or (there and len(self._copies) > 1))),
+                     ("Unsync", self._unsync, there) if unsync or (loc is not None and loc.storage == "proton"
+                                                                   and not there)
                      else ("Delete", self._delete, there)]
 
         for btn in self._buttons:
@@ -577,6 +626,20 @@ class StoragePanel(QWidget):
         self._update_highlight()
         self.actions_changed.emit()
 
+    def _cloud_twin(self, row: int, copy: Path) -> Path:
+        """Where a copy would be in this machine's Proton Drive folder (another machine's Home: the same
+        path in the library here)."""
+        return paths.CLOUD_CONTENT / copy.parent.name / copy.name if self._remote(row) else copy
+
+    @staticmethod
+    def _in_cloud(copy: Path) -> bool:
+        """Whether Proton Drive has this copy (else it is this machine's own); unknown: taken as in it (only
+        unsynced then, never deleted)."""
+        try:
+            return proton_drive.in_cloud(proton_drive.rel(copy))
+        except proton_drive.ProtonDriveError:
+            return True
+
     def _enabled_buttons(self) -> list[QPushButton]:
         return [b for b in self._buttons if b.isEnabled()]
 
@@ -598,26 +661,46 @@ class StoragePanel(QWidget):
                 break
         self._rebuild_actions()
 
-    def _fastest_source(self) -> Path:
+    def _copy_source(self, dest_row: int) -> int | None:
+        """The row a copy to dest_row takes the game from: the fastest of this machine's; to this machine,
+        another machine's if it has none (online). None: from nowhere it can (between two other machines)."""
         def speed(row: int) -> int:
             name = self._locations[row].storage
             return READ_SPEED_ORDER.index(name) if name in READ_SPEED_ORDER else len(READ_SPEED_ORDER)
-        return self._copies[min(self._copies, key=speed)]
+        local = [r for r in self._copies if not self._remote(r)]
+        if local:
+            return min(local, key=speed)
+        if self._remote(dest_row):
+            return None
+        return next((r for r in self._copies if self._locations[r].available), None)
 
-    def _direct(self, op: str, src: Path):
+    def _copy(self, src_row: int, dest_row: int):
+        """A copy from a row to another, wherever each is (this machine, another)."""
+        src, loc = self._copies[src_row], self._locations[dest_row]
+        if self._remote(dest_row):
+            self.service.copy_to_device(self.game, src, loc)
+        elif self._remote(src_row):
+            self.service.copy_from_device(self.game, self._locations[src_row], src.name, loc)
+        else:
+            self.service.copy(self.game, src, loc)
+
+    def _direct(self, op: str, src_row: int):
         row = self.selected_row()
         if not self._selectable(row) or row in self._copies or self.service is None:
             return
-        loc = self._locations[row]
-        (self.service.copy if op == "copy" else self.service.move)(self.game, src, loc)
+        if op == "copy":
+            self._copy(src_row, row)
+        else:
+            self.service.move(self.game, self._copies[src_row], self._locations[row])
 
     def _copy_here(self):
-        if self._copies:
-            self._direct("copy", self._fastest_source())
+        source = self._copy_source(self.selected_row())
+        if source is not None:
+            self._direct("copy", source)
 
     def _move_here(self):
         if len(self._copies) == 1:
-            self._direct("move", next(iter(self._copies.values())))
+            self._direct("move", next(iter(self._copies)))
 
     def _end_pick(self):
         """Back to the Copy To... / Move To... that started picking."""
@@ -638,7 +721,13 @@ class StoragePanel(QWidget):
         op, src = self._pick
         self._pick = None
         self._nav = _Nav.ROWS
-        (self.service.copy if op == "copy" else self.service.move)(self.game, src, loc)
+        src_row = next(r for r, c in self._copies.items() if c == src)
+        if op == "copy":
+            if self._remote(src_row) and self._remote(row):
+                return  # Between two other machines: not from here
+            self._copy(src_row, row)
+        else:
+            self.service.move(self.game, src, loc)
 
     def _delete(self):
         btn = next((b for b in self._buttons if b.text().startswith(("Delete", "Confirm Delete"))), None)
@@ -652,12 +741,18 @@ class StoragePanel(QWidget):
             self._update_highlight()
             return
         self._confirm_delete = None
-        if self.service:
-            self.service.delete(self.game, self._copies[self.selected_row()])
+        row = self.selected_row()
+        if self.service and self._remote(row):
+            self.service.remote_remove(self.game, self._locations[row], self._copies[row], unsync=False)
+        elif self.service:
+            self.service.delete(self.game, self._copies[row])
 
     def _unsync(self):
-        if self.service and self.selected_row() in self._copies:
-            self.service.unsync(self.game, self._copies[self.selected_row()])
+        row = self.selected_row()
+        if self.service and row in self._copies and self._remote(row):
+            self.service.remote_remove(self.game, self._locations[row], self._copies[row], unsync=True)
+        elif self.service and row in self._copies:
+            self.service.unsync(self.game, self._copies[row])
 
     def _reset_confirm(self):
         if self._confirm_delete is not None:

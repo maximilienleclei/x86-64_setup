@@ -64,7 +64,8 @@ def split(games: Games) -> tuple[Games, Games] | None:
     kept, cloud = [], []
     for game in games:
         try:
-            here = _kept_here(Path(game[2]), flags, hidden)
+            # One the cloud doesn't have is this machine's own (added here, never uploaded): here
+            here = not proton_drive.in_cloud(proton_drive.rel(Path(game[2]))) or _kept_here(Path(game[2]), flags, hidden)
         except ProtonDriveError:
             here = True  # Not in Proton Drive: on a drive of this machine
         (kept if here else cloud).append(game)

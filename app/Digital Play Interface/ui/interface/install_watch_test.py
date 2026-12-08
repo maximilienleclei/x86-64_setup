@@ -105,11 +105,18 @@ def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
     monkeypatch.setattr(proton_sync.proton_drive, "pin_flags", lambda: {})
     monkeypatch.setattr(proton_sync.proton_drive, "hidden", lambda: set())
     pins = set()
+    in_cloud = {str(game)}
+    monkeypatch.setattr(proton_sync.proton_drive, "in_cloud", lambda path: path in in_cloud)
     monkeypatch.setattr(proton_sync, "_kept_here", lambda path, flags, hidden: path in pins)
     watcher = install_watch.InstallWatcher(_games())
     watcher.rescan(wait=True)
     assert proton_sync.cloud_path("crash bandicoot") == game
     pins.add(game)
+    watcher.rescan(wait=True)
+    assert proton_sync.cloud_path("crash bandicoot") is None
+    # One the cloud doesn't have (added on this machine, never uploaded) is here, kept or not
+    pins.clear()
+    in_cloud.clear()
     watcher.rescan(wait=True)
     assert proton_sync.cloud_path("crash bandicoot") is None
     watcher.stop()
