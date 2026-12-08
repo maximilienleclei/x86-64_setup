@@ -569,6 +569,11 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
 def main() -> None:
     wait_for("sign-in (open Proton Drive, or run: proton_drive auth login)", lambda s: s.get("loggedIn"))
     fresh = not (APPLIED.exists() or SEEN.exists() or OLD_MARKER.exists())
+    if not fresh:
+        # A client that has synced before syncs again from its start, with the ignore list it had: one
+        # added to it (Nextcloud's folder, when the home became Proton Drive's folder) would sync until
+        # the selection below is applied, minutes later. So the list comes first.
+        set_ignored(IGNORED)
     apply(read_lines(INCLUDE_LIST), read_lines(LISTED_LIST))
     # Only now: what a first sync under the exclusions before still ignored is hidden by then
     set_ignored(IGNORED)

@@ -390,6 +390,18 @@ class ProtonDriveReadyTests(unittest.TestCase):
         self.assertIn(".git", d.ignored)
         self.assertIn(".git/**", d.ignored)
 
+    def test_a_client_that_synced_before_gets_the_ignore_list_before_anything_else(self) -> None:
+        # It syncs from its start: a path the list gained (Nextcloud's folder) would sync until then
+        self._run()
+        d = self.daemon
+        d.events.clear()
+        d.ignored = [".git", ".git/**"]
+        self.kept.write_text(self.kept.read_text() + f"{_GAME_A}\n")  # Something for the selection to do
+        self._run()
+        self.assertGreater(len(d.events), 1)
+        self.assertTrue(d.events and d.events[0].startswith("ignore"), d.events)
+        self.assertIn("produce/artificial_sapience_research/**", d.ignored)
+
     def test_applied_again_the_machine_keeps_to_its_selection_not_its_configuration(self) -> None:
         self._run()
         d = self.daemon
