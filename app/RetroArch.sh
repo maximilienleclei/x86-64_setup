@@ -17,8 +17,8 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Only saves, states and the PS2 memory cards are shared through Proton Drive;
-# the rest of the RetroArch config stays in the local app home.
+# Only saves, states and the PS2 memory cards and BIOS are shared through Proton
+# Drive; the rest of the RetroArch config stays in the local app home.
 data_binds=()
 for shared_dir in saves states; do
   if [ ! -d "$retroarch_data/$shared_dir" ]; then
@@ -32,6 +32,10 @@ done
 memcards="$retroarch_data/system/pcsx2/memcards"
 mkdir -p "$memcards"
 data_binds+=(--bind "$memcards" "$memcards")
+# The PS2 BIOS, the same for every machine and Android device: only read
+ps2_bios="$retroarch_data/system/pcsx2/bios"
+mkdir -p "$ps2_bios"
+data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")
 
 # ROM folders are exposed read-only.
 content_binds=()

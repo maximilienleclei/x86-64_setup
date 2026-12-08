@@ -165,7 +165,7 @@ class AppSetupPathTests(unittest.TestCase):
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
                 if old:
-                    for name in ("saves", "states", "system/pcsx2/memcards"):
+                    for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios"):
                         (local / name).parent.mkdir(parents=True, exist_ok=True)
                         (local / name).symlink_to(f"{old}/{name}")
 
@@ -173,7 +173,7 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path("/home/max/consume/play/digital/app/RetroArch")
-                for name in ("saves", "states", "system/pcsx2/memcards"):
+                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.
                 self.assertFalse((build.home() / "consume").exists())

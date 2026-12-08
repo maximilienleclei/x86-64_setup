@@ -115,6 +115,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         # The PS2 memory cards, every game's saves, are shared too
         self.assertIn('memcards="$retroarch_data/system/pcsx2/memcards"', wrapper)
         self.assertIn('data_binds+=(--bind "$memcards" "$memcards")', wrapper)
+        self.assertIn('data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")', wrapper)
         self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
         self.assertIn('"${data_binds[@]}"', wrapper)
         self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)
