@@ -40,6 +40,9 @@ android_platforms = [
     "20010321 Game Boy Advance",
     "20041121 Nintendo DS",
 ]
+# Sent too, but only the games kept here (installed on the desktop's Home in the Digital Play
+# Interface): the whole library is too big. The S9 and the S10 ignore it on their side.
+android_platforms_chosen = ["20000304 PlayStation 2"]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
 # key, which every device knows), who may use Clipboard Sync and Pi Remote, and

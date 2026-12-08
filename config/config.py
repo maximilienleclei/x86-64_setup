@@ -54,6 +54,7 @@ class ProtonDriveSetup:
     sync_only: list[str] = field(default_factory=list)
     frozen: list[str] = field(default_factory=list)
     android_platforms: list[str] = field(default_factory=list)  # Kept whole (in always) and sent by Syncthing
+    android_platforms_chosen: list[str] = field(default_factory=list)  # Sent as far as kept here
 
 
 @dataclass
@@ -82,6 +83,10 @@ class Config:
     # The game library's platform folders the Android devices emulate: this machine keeps them
     # whole and Syncthing sends them to the devices (the desktop's; step/nb_setup_app_services.py)
     android_platforms: list[str] = field(default_factory=list)
+    # Platforms Syncthing sends too, but only the games this machine keeps (chosen in the Digital
+    # Play Interface: installed on its Home): too big to keep whole. A device that doesn't want
+    # them ignores them on its side.
+    android_platforms_chosen: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     # Files kept in secrets/state/<host>/ and put back after a reinstall (base and host
     # lists together; step/j_configure_system.py)
@@ -106,6 +111,7 @@ class Config:
         return ProtonDriveSetup(
             list(self.proton_drive_include), list(self.proton_drive_listed), always,
             list(self.proton_drive_sync_only), list(self.proton_drive_frozen), list(self.android_platforms),
+            list(self.android_platforms_chosen),
         )
 
     @property

@@ -60,7 +60,8 @@ def n_setup_apps(
     services.setup_krdp_server(username, hostname)
     if hostname == "desktop":
         services.setup_jellyfin(username)
-        services.setup_syncthing(username, (proton_drive or ProtonDriveSetup([], [])).android_platforms)
+        setup = proton_drive or ProtonDriveSetup([], [])
+        services.setup_syncthing(username, setup.android_platforms, setup.android_platforms_chosen)
         services.setup_headscale()
         services.setup_jellyfin_proxy()
         services.setup_clipboard_sync(username)

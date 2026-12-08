@@ -31,6 +31,8 @@ DEVICES_FILE = HOME / "produce/x86-64_setup/secrets/syncthing_devices.json"
 CLOUD = HOME  # Proton Drive's folder
 LIBRARY = CLOUD / "consume/play/digital/content"
 LIBRARY_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")
+# The platforms it sends only as far as this machine keeps them (android_platforms_chosen)
+LIBRARY_CHOSEN = Path("/usr/local/share/x86-64-setup/syncthing/content.chosen")
 # Syncthing shares each folder through its view, where the names Android's storage refuses
 # (":"...) show as look-alikes (colon_view.py, x86-64-setup-syncthing-view@.service):
 # VIEW_DIR/<the folder's name>
@@ -60,7 +62,8 @@ FOLDERS = {
         "sendreceive",
     ),
     # The game library's platforms the devices emulate (LIBRARY_IGNORES, built from
-    # config/host/desktop.toml's android_platforms): sent to them, nothing taken back.
+    # config/host/desktop.toml's android_platforms, and of android_platforms_chosen the games
+    # kept here): sent to them, nothing taken back.
     # The ID is from when they were a folder of their own: the devices know it.
     "consume#play#digital#content": (LIBRARY, "sendonly"),
     # Files dropped for every device go through Clipboard Sync now (Share -> Copy
@@ -159,15 +162,20 @@ def write_ignores(folder: Path, source: Path) -> None:
         target.write_text(source.read_text())
 
 
-def every_sent_folder_here(folder: Path, source: Path | None, index: Path | None = None) -> bool:
+def every_sent_folder_here(folder: Path, source: Path | None, index: Path | None = None,
+                           chosen: Path | None = None) -> bool:
     """Each folder an ignore file sends ("!/name" lines) holds every entry Proton Drive's
     index lists in it: Proton Drive has brought them (it keeps them whole:
-    proton_drive_always). Unknown (no index, a folder it doesn't list): no."""
+    proton_drive_always). Unknown (no index, a folder it doesn't list): no.
+    The chosen platforms (chosen: one per line) are sent as far as kept here: not checked."""
     if source is None or not source.is_file():
         return False
     names = [line[2:].strip() for line in source.read_text().splitlines() if line.startswith("!/")]
-    if not names:
+    chosen = LIBRARY_CHOSEN if chosen is None else chosen
+    partial = set(chosen.read_text().splitlines()) if chosen.is_file() else set()
+    if not [name for name in names if name not in partial]:
         return False
+    names = [name for name in names if name not in partial]
     index = index or PROTON_DRIVE_INDEX
     try:
         with closing(sqlite3.connect(f"{index.as_uri()}?mode=ro", uri=True, timeout=10)) as db:

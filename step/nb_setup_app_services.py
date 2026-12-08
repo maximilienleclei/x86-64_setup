@@ -179,9 +179,10 @@ _PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
 _PROTON_DRIVE_SERVICE = "proton_drive.service"  # The package's own unit (app/Proton Drive)
 
 
-def setup_syncthing(username: str, android_platforms: list[str]) -> None:
+def setup_syncthing(username: str, android_platforms: list[str], chosen: list[str] = ()) -> None:
     """Run Syncthing as a sandboxed user service, with its tray icon (desktop only).
-    It sends the game library's android_platforms to the devices (its .stignore there)."""
+    It sends the game library's android_platforms to the devices (its .stignore there), and of
+    the chosen platforms the games this machine keeps (listed in content.chosen)."""
     units = {
         "x86-64-setup-syncthing.service": _PROTON_DRIVE_READY,
         "x86-64-setup-syncthing-configure.service": _PROTON_DRIVE_READY,
@@ -214,9 +215,15 @@ def setup_syncthing(username: str, android_platforms: list[str]) -> None:
     write_file(
         build_path("/usr/local/share/x86-64-setup/syncthing/content.stignore"),
         "// The game library's platforms the Android devices emulate (config/host/desktop.toml\n"
-        "// android_platforms); nothing else of it is sent\n"
-        + "".join(f"!/{platform}\n" for platform in android_platforms)
+        "// android_platforms, and android_platforms_chosen as far as kept here); nothing else of it\n"
+        "// is sent, nor Proton Drive's downloads in progress\n"
+        ".proton-drive-tmp-*\n"
+        + "".join(f"!/{platform}\n" for platform in [*android_platforms, *chosen])
         + "*\n",
+    )
+    write_file(
+        build_path("/usr/local/share/x86-64-setup/syncthing/content.chosen"),
+        "".join(f"{platform}\n" for platform in chosen),
     )
     # Their keys, device ID, folder list and, in its .config, the tray's
     # settings: ~/app is kept across reboots.

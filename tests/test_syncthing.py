@@ -202,6 +202,27 @@ class SyncthingConfigureTests(unittest.TestCase):
             configure.write_tray_connection(path, "http://x", "KEY")
             self.assertIn("user's settings", path.read_text())
 
+    def test_a_chosen_platform_is_sent_as_far_as_kept_here(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            library, ignores, index, chosen = (root / "content", root / "content.stignore",
+                                               root / "index.sqlite", root / "content.chosen")
+            (library / "PS1/A").mkdir(parents=True)
+            (library / "PS2/Kept").mkdir(parents=True)
+            ignores.write_text("// sent\n.proton-drive-tmp-*\n!/PS1\n!/PS2\n*\n")
+            chosen.write_text("PS2\n")
+            with closing(sqlite3.connect(index)) as db:
+                db.execute("CREATE TABLE remote_nodes (uid TEXT, parentUid TEXT, relPath TEXT, name TEXT)")
+                db.executemany("INSERT INTO remote_nodes VALUES (?, ?, ?, ?)", [
+                    ("p", "c", "content/PS1", "PS1"), ("a", "p", "content/PS1/A", "A"),
+                    ("q", "c", "content/PS2", "PS2"), ("k", "q", "content/PS2/Kept", "Kept"),
+                    ("n", "q", "content/PS2/Not kept", "Not kept")])
+                db.commit()
+            with patch.object(configure, "CLOUD", root):
+                self.assertTrue(configure.every_sent_folder_here(library, ignores, index, chosen))
+                chosen.write_text("")
+                self.assertFalse(configure.every_sent_folder_here(library, ignores, index, chosen))
+
     def test_retroarch_is_scanned_every_minute(self) -> None:
         # Through its view, Syncthing hears of no change made below it
         folder_id = "consume#play#digital#app#RetroArch"
@@ -234,11 +255,16 @@ class SyncthingConfigureTests(unittest.TestCase):
 class SyncthingTests(unittest.TestCase):
     def test_service_is_installed_enabled_and_sandboxed(self) -> None:
         with fake_build() as build:
-            app_services.setup_syncthing("max", ["19941203 PlayStation", "20041121 Nintendo DS"])
+            app_services.setup_syncthing("max", ["19941203 PlayStation", "20041121 Nintendo DS"],
+                                         ["20000304 PlayStation 2"])
 
-            # Only the platforms the devices emulate are sent of the game library
-            self.assertEqual(build.read("/usr/local/share/x86-64-setup/syncthing/content.stignore").splitlines()[2:],
-                             ["!/19941203 PlayStation", "!/20041121 Nintendo DS", "*"])
+            # Only the platforms the devices emulate are sent of the game library (the chosen
+            # ones as far as kept here), never a download in progress
+            self.assertEqual(build.read("/usr/local/share/x86-64-setup/syncthing/content.stignore").splitlines()[3:],
+                             [".proton-drive-tmp-*", "!/19941203 PlayStation", "!/20041121 Nintendo DS",
+                              "!/20000304 PlayStation 2", "*"])
+            self.assertEqual(build.read("/usr/local/share/x86-64-setup/syncthing/content.chosen"),
+                             "20000304 PlayStation 2\n")
             unit = build.read(_UNIT)
             self.assertIn("ExecStart=/usr/bin/syncthing serve", unit)
             self.assertIn("--home=%h/app/Syncthing", unit)
