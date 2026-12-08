@@ -24,9 +24,12 @@ proton_drive_include = [
     "consume/app/qBittorrent/desktop",
     "consume/app/Nicotine+/desktop",
 ]
-# The game library's platforms the Android devices emulate (RetroArch there):
-# kept here whole, and sent to the devices by Syncthing.
-android_platforms = [
+# The game library's platforms the Android devices emulate (RetroArch there): of each, only the
+# games kept here are sent, the games being played (each device's own include list then says
+# which platforms it takes). None is kept here whole any more: all 39 PlayStation games alone
+# were 31 GB on every device.
+android_platforms = []
+android_platforms_chosen = [
     "19711101 Arcade",
     "19830715 Family Computer",
     "19851020 Sega Mark III",
@@ -37,12 +40,10 @@ android_platforms = [
     "19911213 PC Engine Super CD-ROM²",
     "19941203 PlayStation",
     "19981021 Game Boy Color",
+    "20000304 PlayStation 2",
     "20010321 Game Boy Advance",
     "20041121 Nintendo DS",
 ]
-# Sent too, but only the games kept here (installed on the desktop's Home in the Digital Play
-# Interface): the whole library is too big. The S9 and the S10 ignore it on their side.
-android_platforms_chosen = ["20000304 PlayStation 2"]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
 # key, which every device knows), who may use Clipboard Sync and Pi Remote, and
