@@ -219,13 +219,6 @@ APPS: tuple[App, ...] = (
         ),
     ),
     App(
-        "RPCS3",
-        package="rpcs3",
-        wrappers={"x86-64-setup-rpcs3": "app/Emulator.sh"},
-        launcher="RPCS3",
-        vendor_desktop_files=("rpcs3.desktop",),
-    ),
-    App(
         "Ryujinx",
         package="ryujinx",
         wrappers={"x86-64-setup-ryujinx": "app/Emulator.sh"},

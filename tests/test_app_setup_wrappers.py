@@ -30,7 +30,7 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
-            # Cemu, RPCS3, Ryujinx and ShadPS4 share app/Emulator.sh.
+            # Ryujinx, ShadPS4, Lichii and SharpEmu share app/Emulator.sh.
             "Emulator": 'app_home="/home/max/app/$app_name"',
             "RetroArch": 'app_home="/home/max/app/RetroArch"',
         }
@@ -117,8 +117,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('data_binds+=(--bind "$memcards" "$memcards")', wrapper)
         self.assertIn('data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")', wrapper)
         # The Wii U core's keys and files, written by the core (graphic packs, installs)
-        self.assertIn('cemu_system="$retroarch_data/system/Cemu"', wrapper)
-        self.assertIn('data_binds+=(--bind "$cemu_system" "$cemu_system")', wrapper)
+        # The Wii U, PS3, Xbox and Xbox 360 cores' system folders, written by the cores
+        self.assertIn("for core_system in Cemu rpcs3 xemu Xenia-Edge; do", wrapper)
+        self.assertIn('data_binds+=(--bind "$retroarch_data/system/$core_system" "$retroarch_data/system/$core_system")',
+                      wrapper)
         self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
         self.assertIn('"${data_binds[@]}"', wrapper)
         self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)

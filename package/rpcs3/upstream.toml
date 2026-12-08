@@ -1,7 +1,0 @@
-# RPCS3's newest build (step/he_upstream_packages.py): its Linux AppImage,
-# unpacked under /opt/rpcs3 like the AUR's rpcs3-bin.
-github = "RPCS3/rpcs3-binaries-linux"
-version = '^rpcs3-v(?P<version>[0-9.]+-[0-9]+)-'
-
-[files]
-"rpcs3.AppImage" = { asset = '^rpcs3-v.*_linux64\.AppImage$' }

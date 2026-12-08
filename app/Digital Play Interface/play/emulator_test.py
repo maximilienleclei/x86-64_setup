@@ -53,20 +53,21 @@ def test_switch_skips_updates(tmp_path):
     assert content_path("Ryujinx", str(game)).endswith("[v0].xci")
 
 
-def test_ps3_folder_boots_eboot(tmp_path):
-    eboot = tmp_path / "Demon's Souls" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
-    eboot.parent.mkdir(parents=True)
-    eboot.write_bytes(b"")
-    assert content_path("RPCS3", str(tmp_path / "Demon's Souls")) == str(eboot)
+def test_ps3_folder_loads_by_its_disc_file(tmp_path):
+    sfb = tmp_path / "Demon's Souls" / "PS3_DISC.SFB"
+    (sfb.parent / "PS3_GAME" / "USRDIR").mkdir(parents=True)
+    sfb.write_bytes(b"")
+    assert content_path("RPCS3", str(tmp_path / "Demon's Souls")) == str(sfb)
 
 
 @pytest.fixture
 def installed(monkeypatch, tmp_path):
-    """RetroArch, RPCS3 and the Mesen and Cemu cores installed (wrappers on PATH)."""
+    """RetroArch, Ryujinx and the Mesen, Cemu, RPCS3, xemu and Xenia Edge cores installed (wrappers on PATH)."""
     monkeypatch.setattr(emulator.shutil, "which",
                         lambda name: f"/usr/local/bin/{name}" if name.startswith("x86-64-setup-") else None)
     (tmp_path / "mesen_libretro.so").write_bytes(b"")
-    (tmp_path / "cemu_libretro.so").write_bytes(b"")
+    for core in ("cemu", "rpcs3", "xemu", "xenia_edge"):
+        (tmp_path / f"{core}_libretro.so").write_bytes(b"")
     monkeypatch.setattr(emulator, "LIBRETRO_DIR", tmp_path)
 
 
@@ -83,9 +84,20 @@ def test_wii_u_plays_in_retroarch(installed, tmp_path):
     assert cmd == f"/usr/local/bin/x86-64-setup-retroarch -f -L {tmp_path}/cemu_libretro.so '{tmp_path}/Mario Kart 8.wux'"
 
 
+def test_ps3_and_xbox_play_in_retroarch(installed, tmp_path):
+    for system, platform, game, core in (
+        ("RPCS3", "20061111 PlayStation 3", "God of War III.iso", "rpcs3"),
+        ("xemu", "20011115 Xbox", "Ninja Gaiden.iso", "xemu"),
+        ("Xenia", "20051122 Xbox 360", "Gears of War.iso", "xenia_edge"),
+    ):
+        cmd, reason = command(system, [(platform, str(tmp_path / game))])
+        assert reason is None
+        assert cmd == f"/usr/local/bin/x86-64-setup-retroarch -f -L {tmp_path}/{core}_libretro.so '{tmp_path}/{game}'"
+
+
 def test_standalone_command(installed, tmp_path):
-    cmd, _ = command("RPCS3", [("20061111 PlayStation 3", str(tmp_path / "Demon's Souls.iso"))])
-    assert cmd == f"/usr/local/bin/x86-64-setup-rpcs3 --no-gui '{tmp_path}/Demon'\"'\"'s Souls.iso'"
+    cmd, _ = command("Ryujinx", [("20170303 Nintendo Switch", str(tmp_path / "Metroid Dread.xci"))])
+    assert cmd == f"/usr/local/bin/x86-64-setup-ryujinx --fullscreen '{tmp_path}/Metroid Dread.xci'"
 
 
 def test_wrappers_from_before_the_rename_still_found(monkeypatch):
@@ -99,13 +111,14 @@ def test_wrappers_from_before_the_rename_still_found(monkeypatch):
 
 def test_unavailable(installed):
     assert command("bsnes", [("x", "/a.sfc")]) == (None, "The bsnes RetroArch core is not installed")
-    assert command("Xenia", [("x", "/a.iso")]) == (None, "No emulator for Xenia")
+    assert command("Xbox One", [("x", "/a.iso")]) == (None, "No emulator for Xbox One")
 
 
 def test_standalone_emulators_saves_are_in_proton_drive():
     from paths import DIGITAL
     from play.emulator import saves_folders
-    assert saves_folders("RPCS3") == [DIGITAL / "app/RPCS3"]
+    assert saves_folders("Ryujinx") == [DIGITAL / "app/Ryujinx"]
+    assert saves_folders("RPCS3") == []  # RetroArch's core: in its system/rpcs3
     assert saves_folders("Cemu") == []  # RetroArch's: its own folder
     assert saves_folders("PS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them
     assert saves_folders("Mesen") == []  # RetroArch's: its own folder

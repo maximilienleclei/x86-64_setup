@@ -56,6 +56,9 @@ LINKS = (
     "app/RetroArch/.config/retroarch/system/pcsx2/memcards",
     "app/RetroArch/.config/retroarch/system/pcsx2/bios",
     "app/RetroArch/.config/retroarch/system/Cemu",
+    "app/RetroArch/.config/retroarch/system/rpcs3",
+    "app/RetroArch/.config/retroarch/system/xemu",
+    "app/RetroArch/.config/retroarch/system/Xenia-Edge",
     "app/qBittorrent/.local/share/qBittorrent/BT_backup",
 )
 

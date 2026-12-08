@@ -24,3 +24,8 @@
 /saves/Cemu/**/shaderCache
 /system/Cemu/shaderCache
 /system/Cemu/**/shaderCache
+// The PS3, Xbox and Xbox 360 cores' (desktop and legion only): everything they keep, game
+// data, saves and firmware included, is in their system folder
+/system/rpcs3
+/system/xemu
+/system/Xenia-Edge

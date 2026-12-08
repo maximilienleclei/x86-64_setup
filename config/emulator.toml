@@ -30,10 +30,15 @@ cores = [
     "flycast", # Flycast (Dreamcast)
     "ppsspp", # PPSSPP (PSP)
     "dolphin", # Dolphin (GameCube/Wii)
-    # Desktop/Legion-safe: the PS2, 3DS and Wii U cores need more headroom than the Deck provides.
+    # Desktop/Legion-safe: the PS2, 3DS, Wii U, PS3, Xbox and Xbox 360 cores need more headroom
+    # than the Deck provides. The last three keep everything (game data, saves, firmware, the
+    # Xbox's hard disk) in their system/ folder.
     "pcsx2", # LRPS2 (PS2)
     "azahar", # Azahar (3DS)
     "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
+    "rpcs3", # RPCS3 (PS3): system/rpcs3 (dev_hdd0, dev_flash; PS3UPDAT.PUP installed on first run)
+    "xemu", # xemu (Xbox): system/xemu (the MCPX boot ROM and flash BIOS dumped from an Xbox, its hard disk)
+    "xenia_edge", # Xenia Edge (Xbox 360): system/Xenia-Edge; needs RetroArch's Vulkan driver
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.
@@ -41,8 +46,7 @@ cores = [
 
 packages = [
     "ryujinx", # 1 - Nintendo Switch (CachyOS repository)
-    "rpcs3", # 2 - PlayStation 3 (package/rpcs3: the project's newest build)
-    "shadps4-qtlauncher", # 3 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
-    "lichii", # 4 - Nintendo Switch 2 (package/lichii: the project's newest build)
-    "sharpemu", # 5 - PlayStation 5, and PS4 games that are only a .pkg (package/sharpemu: the project's newest release)
+    "shadps4-qtlauncher", # 2 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
+    "lichii", # 3 - Nintendo Switch 2 (package/lichii: the project's newest build)
+    "sharpemu", # 4 - PlayStation 5, and PS4 games that are only a .pkg (package/sharpemu: the project's newest release)
 ]

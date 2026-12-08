@@ -12,13 +12,11 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # synced: folders in its home kept in Proton Drive (below), each under its own
 # name: saves, and what the console needs on every machine. Ryujinx's bis/
 # holds its saves, the index naming whose each one is, and the firmware; its
-# system/ its keys and users. RPCS3's and ShadPS4's home/ are the console's
-# users, their saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
+# system/ its keys and users. ShadPS4's home/ is the console's users, their
+# saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
 # ID is random: the machines must share it) and the firmware; keys/ its keys.
 # SharpEmu's savedata/ is per game.
 case "$(basename "$0")" in
-  x86-64-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3"
-                        synced=(".config/rpcs3/dev_hdd0/home") ;;
   x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
                         synced=(".config/Ryujinx/bis" ".config/Ryujinx/system") ;;
   x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
@@ -29,7 +27,7 @@ case "$(basename "$0")" in
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)
     echo "Emulator.sh must be started through one of its installed names," >&2
-    echo "for example /usr/local/bin/x86-64-setup-rpcs3." >&2
+    echo "for example /usr/local/bin/x86-64-setup-ryujinx." >&2
     exit 1
     ;;
 esac

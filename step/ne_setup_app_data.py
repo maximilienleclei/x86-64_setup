@@ -39,8 +39,11 @@ def create_app_directories(username: str) -> None:
 # system/pcsx2/memcards and bios: the PS2 cores' memory cards (LRPS2 here, ARMSX2 on the Android
 # devices keep Mcd001.ps2 there, every game on it) and BIOS, on every machine and device the same.
 # system/Cemu: the Wii U core's keys (keys.txt), shared fonts and graphic packs (its data, mlc01,
-# is in saves/Cemu)
-_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu")
+# is in saves/Cemu).
+# system/rpcs3, system/xemu, system/Xenia-Edge: all the PS3, Xbox and Xbox 360 cores keep (game
+# data, saves, firmware, the Xbox's hard disk image)
+_RETROARCH_CORE_SYSTEM_DIRS = ("system/Cemu", "system/rpcs3", "system/xemu", "system/Xenia-Edge")
+_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
 # move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
@@ -53,6 +56,9 @@ _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 # Core options the build sets, in RetroArch's per-core option files (config/<core>/<core>.opt):
 # the Wii U core renders black through OpenGL on Wayland (its own notes), so it draws with Vulkan
 _CORE_OPTIONS = {"Cemu": {"cemu_gpu_api": "vulkan"}}
+# RetroArch's settings the build sets only where its config has none of its own: Vulkan, which the
+# Xbox 360 core needs (Xenia Edge's notes) and the PS3 and Wii U cores use, as on the Android devices
+_RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
 # RetroArch's settings that keep save states off (config/retroarch/no-save-states.cfg)
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 
@@ -70,6 +76,14 @@ def _set_core_options(config_dir: Path, core: str, options: dict[str, str]) -> N
             lines.append(line)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{kept}\n" for kept in lines))
+
+
+def _set_missing_settings(config: Path, settings: dict[str, str]) -> None:
+    """Add the settings a RetroArch config file lacks; those it has stay as they are."""
+    lines = config.read_text().splitlines() if config.is_file() else []
+    have = {line.split("=", 1)[0].strip() for line in lines if "=" in line}
+    lines += [f'{key} = "{value}"' for key, value in settings.items() if key not in have]
+    config.write_text("".join(f"{line}\n" for line in lines))
 
 
 def _layout_here(target: Path) -> bool:
@@ -140,6 +154,7 @@ def setup_retroarch(username: str) -> None:
         )
     for core, options in _CORE_OPTIONS.items():
         _set_core_options(app_data / "config", core, options)
+    _set_missing_settings(app_data / "retroarch.cfg", _RETROARCH_DEFAULTS)
     # No save states: app/RetroArch.sh appends it at every launch
     copy_project_file("config/retroarch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
     ppsspp = app_data / "system/PPSSPP"

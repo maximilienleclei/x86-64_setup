@@ -181,7 +181,7 @@ class CommunicationServiceTests(unittest.TestCase):
             ):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)
 
-            for emulator in ("Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
+            for emulator in ("Lichii", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
                 self.assertTrue((home / f"app/{emulator}").is_dir(), emulator)
 
             self.assertFalse((home / "cloud/Proton Drive/video_game").exists())

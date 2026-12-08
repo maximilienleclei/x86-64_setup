@@ -127,13 +127,3 @@ is done.
   After legion rebuilds, check that Wi-Fi connects on 6 GHz and reconnects
   after sleep, that Bluetooth works, and that `modinfo -n mt7925e` is under
   `kernel/`, not `updates/dkms/`.
-- **PS3 in RetroArch once its core has save states.** RPCS3 stays standalone
-  (`config/emulator.toml` packages) only because RetroArch's RPCS3 core
-  (`rpcs3_libretro`, https://git.libretro.com/libretro/rpcs3-libretro) has
-  none: `retro_serialize` in `rpcs3/libretro/libretro_core.cpp` returns
-  false ("Save states not fully implemented yet"), and the `savestate` line
-  of `https://raw.githubusercontent.com/libretro/libretro-core-info/master/rpcs3_libretro.info`
-  says `"false"`. When that line says `"true"`, tell the user: PS3 can then
-  move to the core as Wii U did (commit `cf31cb1`: the core in `cores`,
-  `system/rpcs3` linked into Proton Drive and kept off the Android devices,
-  standalone RPCS3 removed).

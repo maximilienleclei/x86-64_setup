@@ -17,8 +17,8 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Only saves, states, the PS2 memory cards and BIOS, and the Wii U core's keys
-# and files are shared through Proton Drive; the rest of the RetroArch config
+# Only saves, states, the PS2 memory cards and BIOS, and the Wii U, PS3, Xbox and
+# Xbox 360 cores' system folders are shared through Proton Drive; the rest of the RetroArch config
 # stays in the local app home.
 data_binds=()
 for shared_dir in saves states; do
@@ -37,10 +37,13 @@ data_binds+=(--bind "$memcards" "$memcards")
 ps2_bios="$retroarch_data/system/pcsx2/bios"
 mkdir -p "$ps2_bios"
 data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")
-# The Wii U core's keys (keys.txt), shared fonts and graphic packs
-cemu_system="$retroarch_data/system/Cemu"
-mkdir -p "$cemu_system"
-data_binds+=(--bind "$cemu_system" "$cemu_system")
+# What the Wii U, PS3, Xbox and Xbox 360 cores keep in system/: keys, fonts and
+# graphic packs (Wii U); game data, saves and firmware (PS3); the BIOS dumps and
+# the hard disk, saves inside (Xbox); saves, updates and DLC (Xbox 360)
+for core_system in Cemu rpcs3 xemu Xenia-Edge; do
+  mkdir -p "$retroarch_data/system/$core_system"
+  data_binds+=(--bind "$retroarch_data/system/$core_system" "$retroarch_data/system/$core_system")
+done
 
 # ROM folders are exposed read-only.
 content_binds=()

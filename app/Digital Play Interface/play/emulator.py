@@ -38,6 +38,9 @@ RETROARCH_CORES = {
     "PPSSPP": "ppsspp_libretro.so",
     "Azahar": "azahar_libretro.so",
     "Cemu": "cemu_libretro.so",  # Wii U
+    "RPCS3": "rpcs3_libretro.so",  # PS3
+    "xemu": "xemu_libretro.so",  # Xbox
+    "Xenia": "xenia_edge_libretro.so",  # Xbox 360 (Xenia Edge)
 }
 
 
@@ -58,7 +61,6 @@ SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=border
 # .pkg (or .zar) plays on SharpEmu, which runs those as they are (PACKED).
 STANDALONE = {
     "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
-    "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}", "RPCS3"),
     "PS4": SHADPS4,
     "Switch 2": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
     "PS5": SHARPEMU,
@@ -134,9 +136,9 @@ def content_path(system: str, path: str) -> str | None:
     entry = Path(path)
     if not entry.is_dir():
         return path
-    if system == "RPCS3":  # Disc game folder
-        eboot = entry / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
-        return str(eboot) if eboot.exists() else path
+    if system == "RPCS3":  # A disc dump folder: the core loads it by its PS3_DISC.SFB
+        sfb = entry / "PS3_DISC.SFB"
+        return str(sfb) if sfb.exists() else path
     if system in ("PS4", "PS5"):  # An unpacked game's eboot.bin, else a .zar or a (fake) .pkg
         eboot = entry / "eboot.bin"
         if eboot.exists():

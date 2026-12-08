@@ -26,7 +26,6 @@ class AppSetupPathTests(unittest.TestCase):
             "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",
             "x86-64-setup-steam": "app/Steam.sh",
-            "x86-64-setup-rpcs3": "app/Emulator.sh",
             "x86-64-setup-retroarch": "app/RetroArch.sh",
             "x86-64-setup-ryujinx": "app/Emulator.sh",
             "x86-64-setup-shadps4": "app/Emulator.sh",
@@ -63,7 +62,6 @@ class AppSetupPathTests(unittest.TestCase):
             "discord.desktop": "/usr/local/bin/x86-64-setup-discord --url -- %u",
             "fortivpn.desktop": "/usr/local/bin/x86-64-setup-fortivpn --connect",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
-            "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
             "Ryujinx.desktop": "/usr/local/bin/x86-64-setup-ryujinx",
             "ShadPS4.desktop": "/usr/local/bin/x86-64-setup-shadps4",
@@ -124,7 +122,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        for emulator in ("Lichii", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
+        for emulator in ("Lichii", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
         for name in ("Emulator.sh", "RetroArch.sh"):
@@ -162,7 +160,8 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path("/home/max/consume/play/digital/app/RetroArch")
-                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu"):
+                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu",
+                             "system/rpcs3", "system/xemu", "system/Xenia-Edge"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.
                 self.assertFalse((build.home() / "consume").exists())
@@ -177,6 +176,15 @@ class AppSetupPathTests(unittest.TestCase):
             options.write_text('cemu_gpu_api = "opengl"\ncemu_internal_resolution = "2"\n')
             app_data.setup_retroarch("max")
             self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\ncemu_internal_resolution = "2"\n')
+
+    def test_retroarch_draws_with_vulkan_unless_another_driver_was_chosen(self) -> None:
+        with fake_build() as build:
+            config = build.home() / "app/RetroArch/.config/retroarch/retroarch.cfg"
+            app_data.setup_retroarch("max")
+            self.assertEqual(config.read_text(), 'video_driver = "vulkan"\n')
+            config.write_text('video_driver = "glcore"\nmenu_driver = "ozone"\n')
+            app_data.setup_retroarch("max")
+            self.assertEqual(config.read_text(), 'video_driver = "glcore"\nmenu_driver = "ozone"\n')
 
     def test_retroarch_gets_the_settings_that_keep_save_states_off(self) -> None:
         with fake_build() as build:

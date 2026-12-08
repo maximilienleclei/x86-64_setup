@@ -29,10 +29,6 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Folder Sync",
                 "Comment=Nextcloud desktop synchronization client",
             ),
-            "RPCS3.desktop": (
-                "GenericName=PlayStation 3 Emulator",
-                "Comment=An open-source PlayStation 3 emulator/debugger written in C++.",
-            ),
             "Ryujinx.desktop": (
                 "GenericName=Nintendo Switch Emulator",
                 "Comment=A Nintendo Switch Emulator",
