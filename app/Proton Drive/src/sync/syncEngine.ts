@@ -42,7 +42,7 @@ import { isDisposable } from './disposable';
 import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
-import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
+import { LocalFolderWatcher, matchesIgnorePatterns, matchesPatternList } from './localWatcher';
 import { configureSyncScope, currentSyncScope, scopeFromEnv, unsafeRootReason } from './syncScope';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
@@ -817,6 +817,33 @@ export class ProtonDriveSyncEngine {
         }
     }
 
+    // The records under paths the ignore patterns now cover, as a path synced before it was ignored leaves them (a folder
+    // another app syncs now, say): dropped, so nothing acts on them any more. Above all a delete in Proton Drive, which
+    // would otherwise take their local copies, now that app's files, with it. Only rows go: nothing on disk is looked at
+    // or touched for them, and nothing in Proton Drive. Should the path stop being ignored, it syncs afresh as one both
+    // sides have (both kept where they differ). Looked at once at a start, then whenever the patterns change.
+    private dropIgnoredRecords(): void {
+        const patterns = this.stateDb.getSettings().ignorePatterns;
+        const key = JSON.stringify(patterns);
+        if (key === this.ignoredRecordsDroppedFor) {
+            return;
+        }
+        let dropped: string[];
+        try {
+            // The user's patterns only: the sync scope's frozen folders turn on what the remote index holds, which a
+            // listing still under way leaves short (a record there is no less synced for it)
+            dropped = this.stateDb.dropItemsUnderMatching((relPath) => matchesPatternList(relPath, patterns));
+        } catch (error: unknown) {
+            this.logger.warn(`Could not drop the records of ignored paths: ${error}`);
+            return;
+        }
+        this.ignoredRecordsDroppedFor = key;
+        for (const relPath of dropped) {
+            this.clearPendingUploadsWithin(relPath);
+            this.logger.info(`Dropped the records at and under ${quotedName(relPath)}: it is ignored now, its files are left as they are`);
+        }
+    }
+
     // The first symbolic link inside the local root at relPath or above it, or null (see findSymlinkInPath)
     private symlinkIn(relPath: string): string | null {
         return findSymlinkInPath(this.localRoot(), relPath);
@@ -932,6 +959,7 @@ export class ProtonDriveSyncEngine {
             throw new Error(`Not syncing: ${unsafeRoot}`);
         }
         this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
+        this.dropIgnoredRecords(); // Before any event or pass could act on them
         this.dropRecordsAtLinks(); // Before the watcher starts, and before any pass (#578)
         const settings = this.stateDb.getSettings();
         // Made only on a fresh install (no records): a missing folder with records is the files missing (see filesGone)
@@ -1789,6 +1817,7 @@ export class ProtonDriveSyncEngine {
             return;
         }
         this.dropUnsafePaths(); // Before the pass reads the records (#536)
+        this.dropIgnoredRecords(); // The patterns may have changed since
         if (!this.linksLookedAt) {
             this.dropRecordsAtLinks(); // An engine that wasn't started (the CLI's) looks before its first pass (#578)
         }
@@ -4195,6 +4224,11 @@ export class ProtonDriveSyncEngine {
         if (relPath === '') {
             return; // Never the whole sync folder
         }
+        if (matchesPatternList(relPath, this.stateDb.getSettings().ignorePatterns)) {
+            // Ignored since it synced, and no pass has dropped its records yet: its local copy isn't the client's to take
+            this.dropIgnoredRecords();
+            return;
+        }
         await this.inAvailabilityRun(async () => {
             if (this.isResolvingWithin(relPath)) {
                 // A conflict of it, or of something in it, is being resolved: removing it now would pull the files and
@@ -5144,6 +5178,8 @@ export class ProtonDriveSyncEngine {
     private linkRecordsDropsTold = 0;
     // Whether the records' paths were looked at for links since this engine was made (see dropRecordsAtLinks)
     private linksLookedAt = false;
+    // The ignore patterns (as JSON) whose paths' records were last dropped (see dropIgnoredRecords)
+    private ignoredRecordsDroppedFor: string | null = null;
 
     // What the file manager shows on a folder and each of its children, in a fixed number of queries (see
     // AvailabilityPolicy.childStates): the availability, and a transfer under way, an error or a conflict at the item or

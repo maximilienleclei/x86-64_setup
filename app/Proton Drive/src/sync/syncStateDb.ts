@@ -721,6 +721,29 @@ export class SyncStateDatabase {
         }
     }
 
+    // Drops the records at each path `matches` (and those under it), in one transaction, and returns those paths (the
+    // topmost of each subtree). Only the records go: whatever is on disk is never looked at or touched for them
+    dropItemsUnderMatching(matches: (relPath: string) => boolean): string[] {
+        const dropped: string[] = [];
+        for (const relPath of this.getAllItemPaths()) {
+            const last = dropped[dropped.length - 1];
+            if (last !== undefined && relPath.startsWith(`${last}/`)) {
+                continue; // Sorted: under the one dropped last, gone with it
+            }
+            if (relPath !== '' && matches(relPath)) {
+                dropped.push(relPath);
+            }
+        }
+        if (dropped.length > 0) {
+            this.db.transaction(() => {
+                for (const relPath of dropped) {
+                    this.removeItemByPath(relPath);
+                }
+            })();
+        }
+        return dropped;
+    }
+
     // Drops the records whose path could lead outside the folder, or names no item in it, as a sync before #536 could
     // leave them (a folder named `..` in Proton Drive, say), and returns them. Only the records go: whatever is on disk
     // is never looked at or touched for them
