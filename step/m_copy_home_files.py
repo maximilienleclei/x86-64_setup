@@ -39,9 +39,11 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
 
     _remove_obsolete_home_desktop_files(home / ".local/share/applications")
 
-    # Remove desktop files for packages not installed on this host
+    # Remove desktop files for packages not installed on this host: menu entries, and the
+    # autostart entries, which would otherwise fail at each login (the Deck's Nextcloud)
     apps_dir = home / ".local/share/applications"
     remove_uninstalled_desktop_files(apps_dir, chroot)
+    remove_uninstalled_desktop_files(home / ".config/autostart", chroot)
 
     # Fix ownership on the non-persistent home tree. Persistent directories
     # are bind-mounted from the live system and may be modified concurrently

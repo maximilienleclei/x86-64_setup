@@ -31,6 +31,39 @@ class HomeFileTests(unittest.TestCase):
         # An entry removed since (an app this machine doesn't have) isn't asked for
         self.assertFalse([w for w in words if w.endswith("fortivpn.desktop")])
 
+    def test_an_app_this_host_does_not_install_does_not_start_at_login(self) -> None:
+        # The Deck excludes nextcloud-client: its autostart entry failed at every login (2026-12-03 on)
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from util import dot_desktop
+        from util.shell import PROJECT_ROOT
+
+        autostart = PROJECT_ROOT / "home_file/all/.config/autostart"
+        self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP.get("Nextcloud"), "nextcloud-client")
+        self.assertTrue((autostart / "Nextcloud.desktop").is_file())
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for entry in autostart.glob("*.desktop"):
+                (folder / entry.name).write_text(entry.read_text())
+            missing = lambda command, check=True: SimpleNamespace(returncode=1 if "nextcloud-client" in command else 0)
+            dot_desktop.remove_uninstalled_desktop_files(folder, missing)
+            left = sorted(p.name for p in folder.iterdir())
+        self.assertNotIn("Nextcloud.desktop", left)
+        self.assertIn("protonpass.desktop", left)  # Not an app's that a host can leave out: stays
+
+        with TemporaryDirectory() as directory, \
+                patch.object(home_files, "user_home", return_value=Path(directory)), \
+                patch.object(home_files, "run_cmd"), patch.object(home_files, "chroot"), \
+                patch.object(home_files.app_homes, "rename_app_homes"), \
+                patch.object(home_files, "install_hidden_menu"), \
+                patch.object(home_files, "_create_configured_xdg_directories"), \
+                patch.object(home_files, "_own_home_files"), \
+                patch.object(home_files, "remove_uninstalled_desktop_files") as remove:
+            home_files.m_copy_home_files("max", "deck")
+            folders = [call.args[0] for call in remove.call_args_list]
+            self.assertIn(Path(directory) / ".config/autostart", folders)
+
     def test_a_fresh_install_gives_the_user_its_persisted_files_too(self) -> None:
         from unittest.mock import patch
 
