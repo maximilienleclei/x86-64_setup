@@ -57,12 +57,15 @@ for dir in "${synced[@]}"; do
   synced_binds+=(--bind "$cloud_dir" "/home/max/$dir")
 done
 
+# Both displays: Wayland, and X11 (XWayland) for the emulators whose interface
+# only speaks X11 (Ryujinx's Avalonia: without it, "XOpenDisplay failed")
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
     && [ -n "${XDG_RUNTIME_DIR:-}" ] \
     && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
   display_binds+=(--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")
-elif [ -n "${DISPLAY:-}" ]; then
+fi
+if [ -n "${DISPLAY:-}" ]; then
   [ -d /tmp/.X11-unix ] && display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
   xauthority="${XAUTHORITY:-/home/max/.Xauthority}"
   [ -f "$xauthority" ] && display_binds+=(--setenv XAUTHORITY "$xauthority" --ro-bind "$xauthority" "$xauthority")

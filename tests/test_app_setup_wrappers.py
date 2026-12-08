@@ -28,6 +28,14 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--no-sandbox", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
 
+    def test_emulators_get_both_wayland_and_x11(self) -> None:
+        # Ryujinx's interface (Avalonia) only speaks X11: given Wayland alone, it fails with "XOpenDisplay failed"
+        wrapper = (self.project_root / "app/Emulator.sh").read_text()
+        self.assertNotIn('elif [ -n "${DISPLAY:-}" ]', wrapper)
+        self.assertIn('if [ -n "${DISPLAY:-}" ]; then', wrapper)
+        self.assertIn('display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)', wrapper)
+        self.assertIn('display_binds+=(--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")', wrapper)
+
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
             # Ryujinx, ShadPS4, Lichii and SharpEmu share app/Emulator.sh.
