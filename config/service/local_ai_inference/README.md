@@ -194,7 +194,7 @@ switches to max-power and back: with `nvidia-powerd` (Dynamic Boost) its GPU may
 to 140 W instead of 70 W ([the December 1 report](../../../doc/llm-trials/LEGION_POWER_2026_12_01.md)).
 Before loading on Legion, the controller gives its GPU up to 60 s to reach runtime idle.
 
-## Installation and tests
+## Installation and test
 
 Machine setup installs the controller under `/usr/local/lib/x86-64-setup-llm`
 (`step/na_setup_app_wrappers.py`).

@@ -1,7 +1,7 @@
 """Run the configuration steps for every host against a fake build root.
 
 Nothing is installed and no command runs (see ``util/testing.py``). The test
-catches what unit tests of single functions miss: a step that crashes on one
+catches what unit test of single functions miss: a step that crashes on one
 host, a launcher that points at a command no step installs, and so on.
 
 If a step starts reading a file that pacstrap or a package would normally

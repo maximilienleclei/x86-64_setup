@@ -1,11 +1,11 @@
-"""Run the unit tests quietly.
+"""Run the unit test quietly.
 
     python run_tests.py                 # everything (about 20 seconds)
-    python run_tests.py registry        # only tests/test_*registry*.py
+    python run_tests.py registry        # only test/test_*registry*.py
     python run_tests.py -v smoke        # verbose
 
-The tests never touch the real system: no root, no network, no disks.
-Equivalent without this helper: ``python -m unittest discover -s tests``.
+The test never touch the real system: no root, no network, no disks.
+Equivalent without this helper: ``python -m unittest discover -s test``.
 """
 
 import logging
@@ -29,7 +29,7 @@ def main() -> int:
 
     os.chdir(PROJECT_ROOT)
     sys.path.insert(0, str(PROJECT_ROOT))
-    suite = unittest.defaultTestLoader.discover("tests", pattern=pattern)
+    suite = unittest.defaultTestLoader.discover("test", pattern=pattern)
 
     if not verbose:
         # Importing build.py configures DEBUG logging to the terminal. Drop

@@ -8,7 +8,7 @@ NMI station pointer and the nan_peer_sched_changed() callback. Building against
 a 6.17 through 7.0 host fails with undeclared identifiers.
 
 Kbuild defines MT76_NO_NAN when the host's nl80211.h lacks
-NL80211_IFTYPE_NAN_DATA, which tests the symbol and so also handles a distro
+NL80211_IFTYPE_NAN_DATA, which test the symbol and so also handles a distro
 kernel that backported it. In that case the NAN-only code is not compiled, the
 NAN entry points in nan.c become stubs, and the wiphy does not advertise NAN,
 so none of them is reached. Behaviour on a 7.1 or newer host is unchanged.

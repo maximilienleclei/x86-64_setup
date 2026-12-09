@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Where the new system is assembled. Everything a step writes goes below this
 # directory; ``build_path()``, ``user_home()``, ``chroot()`` and
-# ``chroot_user()`` all read it at call time, so tests redirect a whole build
+# ``chroot_user()`` all read it at call time, so test redirect a whole build
 # by replacing this one value (see ``util/testing.py``).
 BUILD_ROOT = Path("/mnt/build")
 

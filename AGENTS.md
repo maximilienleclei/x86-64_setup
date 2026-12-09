@@ -57,7 +57,7 @@ Read these two files before changing anything non-trivial:
 | `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
-| `tests/` | Unit tests. `python run_tests.py` runs them. |
+| `test/` | Unit tests. `python run_tests.py` runs them. |
 | `secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 
 ## Rules
@@ -74,8 +74,8 @@ Read these two files before changing anything non-trivial:
    recreate a worktree while a build runs from it (check
    `pgrep -f "[b]uild.py update"` first), or the build fails halfway.
 2. **Run `python run_tests.py` before every commit.** It needs no root and
-   changes nothing on the machine. All tests must pass. The run includes
-   `ruff` and `shellcheck` (`tests/test_lint.py`).
+   changes nothing on the machine. All test must pass. The run includes
+   `ruff` and `shellcheck` (`test/test_lint.py`).
 3. **Do not edit files outside this repository to change the system** (for
    example under `/etc` or `~/.config`). The home directory and `/` are
    rebuilt from this repository; manual edits disappear at the next boot.
@@ -114,7 +114,7 @@ Read these two files before changing anything non-trivial:
    left off the install USB) is for private use: read its `README.md` before
    touching it. Never commit anything from it, Windows binaries, or a file,
    comment or commit message that names or describes what it holds.
-   `tests/test_private_files.py` fails if such a file is tracked; a local
+   `test/test_private_files.py` fails if such a file is tracked; a local
    pre-push hook refuses a push that names it. Never push with `--no-verify`.
 
 ## Pending

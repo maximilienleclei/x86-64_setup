@@ -117,8 +117,8 @@ extra = [
     "ninja", # llama.cpp build backend
     "fd", # Pi file discovery
     "ripgrep", # Pi repository searches
-    "ruff", # Python lint run by run_tests.py (tests/test_lint.py)
-    "shellcheck", # Shell lint run by run_tests.py (tests/test_lint.py)
+    "ruff", # Python lint run by run_tests.py (test/test_lint.py)
+    "shellcheck", # Shell lint run by run_tests.py (test/test_lint.py)
     "socat", # Sandbox-to-local-gateway bridge
     "zenity", # Host-side approval for Pi web requests
     "curl", # Native Claude Code and Codex installers

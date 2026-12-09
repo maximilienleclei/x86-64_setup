@@ -1,6 +1,6 @@
 """Consistency checks for the registries in ``config/``.
 
-These tests fail when an entry in ``config/apps.py`` or ``config/hosts.py``
+These test fail when an entry in ``config/apps.py`` or ``config/hosts.py``
 does not match the files and package lists in the repository. The failure
 message says which entry to fix.
 """

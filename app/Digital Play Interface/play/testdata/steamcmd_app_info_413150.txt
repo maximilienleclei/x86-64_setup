@@ -37,7 +37,7 @@ AppID : 413150, change number : 0/0, last change : Thu Jan  1 00:00:00 1970
 			"steam_machine_compatibility"		"3"
 			"test_timestamp"		"1645228800"
 			"tested_build_id"		"8043676"
-			"tests"
+			"test"
 			{
 				"0"
 				{
@@ -109,7 +109,7 @@ AppID : 413150, change number : 0/0, last change : Thu Jan  1 00:00:00 1970
 			"category"		"3"
 			"test_timestamp"		"1793363051"
 			"tested_build_id"		"16826371"
-			"tests"
+			"test"
 			{
 				"0"
 				{

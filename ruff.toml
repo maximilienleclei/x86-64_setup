@@ -1,4 +1,4 @@
-# Lint rules for `python run_tests.py` (tests/test_lint.py).
+# Lint rules for `python run_tests.py` (test/test_lint.py).
 #
 # Only rules that point at real mistakes are enabled: syntax errors, undefined
 # and unused names, broken f-strings. Formatting and style are not checked.

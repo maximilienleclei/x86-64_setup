@@ -1,6 +1,6 @@
 # Digital Play Interface
 
-Part of x86-64_setup (`app/Digital Play Interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's tests as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
+Part of x86-64_setup (`app/Digital Play Interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's test as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
@@ -30,7 +30,7 @@ Run everything from this folder with the venv's Python: `/home/max/app/Digital P
 5. **Identity of a game:** `Game.name` is what's shown (the games.tsv spelling). `Game.normalized_title` is the key for launch.json, art files, logo positions and the installed state. `Game.title` is the key for Proton prefixes. `Game.save_name` is the key for save backups (their folders in `Ludusavi`): the games.tsv name, plus ` (YEAR)` when two games share it. Don't mix them up.
 6. **One place for each thing:** folders outside the repo: `paths.py`. Colours, button styles, ranking sources: `ui/theme.py`. Button icons: `ui/widget/icon.py`. Table look: `ui/widget/info_table.py`.
 7. **`ui/window.py` only wires** widgets and services together. Logic goes in the widget (how it looks and is navigated), in `ui/interface/` (Qt services, threads) or in `play/`, `save/`, `library/`, `art/` (plain Python without Qt, unit-tested).
-8. **Tests** live next to the code as `*_test.py`. Add some for new logic. Widget tests create the widget offscreen (`ui/widget/detail_nav_test.py` shows how).
+8. **Tests** live next to the code as `*_test.py`. Add some for new logic. Widget test create the widget offscreen (`ui/widget/detail_nav_test.py` shows how).
 9. **Scripts that drive the interface** (like `dev/snapshot.py`) must start it through `dev/harness.py`, which turns off Play (and the Setup dialog it may open), Change Art, storage jobs, saves and the network. Without it, pressing buttons from a script launches games, opens dialogs that block forever, or deletes game folders.
 
 ### Recipes

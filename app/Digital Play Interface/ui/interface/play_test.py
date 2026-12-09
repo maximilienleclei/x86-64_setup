@@ -18,7 +18,7 @@ def app():
 
 @pytest.fixture
 def runner(app, monkeypatch):
-    # No controller watching in tests
+    # No controller watching in test
     monkeypatch.setattr(play_mod.KillComboMonitor, "start", lambda self: True)
     monkeypatch.setattr(play_mod.KillComboMonitor, "stop", lambda self: None)
     return play_mod.GameRunner()

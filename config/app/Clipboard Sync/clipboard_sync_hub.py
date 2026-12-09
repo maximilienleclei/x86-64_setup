@@ -231,7 +231,7 @@ def digest(kind: str, data: bytes) -> str:
 class Hub:
     def __init__(self, cache: Path, desktop: bool = True) -> None:
         self.cache = cache
-        self.clipboard = Clipboard() if desktop else None  # None in tests
+        self.clipboard = Clipboard() if desktop else None  # None in test
         self.lock = threading.Condition()
         self.clips: dict[int, Clip] = {}
         self.current: Clip | None = None

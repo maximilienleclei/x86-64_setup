@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_file_location("pi_remote", PROJECT_ROOT / "app/P
 remote = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(remote)
 
-FAKE_PI = PROJECT_ROOT / "tests/fixtures/fake_pi_rpc.py"
+FAKE_PI = PROJECT_ROOT / "test/fixtures/fake_pi_rpc.py"
 
 
 class InstallTests(unittest.TestCase):

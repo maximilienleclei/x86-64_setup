@@ -15,7 +15,7 @@
 # Changing a function here changes every launcher that calls it. To give one
 # app something extra, add it in that app's launcher, not here.
 #
-# Tests: tests/test_sandbox_library.py. After a change, check a launcher by
+# Tests: test/test_sandbox_library.py. After a change, check a launcher by
 # hand with:  bash -n app/<Name>.sh
 
 # sandbox_require_session "<App name>"

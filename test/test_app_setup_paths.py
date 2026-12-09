@@ -36,7 +36,7 @@ class AppSetupPathTests(unittest.TestCase):
 
         # Desktop entries, autostart files and other scripts call these
         # command names, so they must not be renamed by accident. New apps
-        # do not need to be added here; tests/test_registry.py checks them.
+        # do not need to be added here; test/test_registry.py checks them.
         registered = app_wrappers()
         for command, source in expected.items():
             self.assertEqual(registered[command], source)

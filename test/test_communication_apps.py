@@ -176,7 +176,7 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertIn(home_declaration, wrapper)
             self.assertIn('--bind "$', wrapper)
             # The isolation flags themselves are in the shared library
-            # (sandbox_namespace_args, tests/test_sandbox_library.py).
+            # (sandbox_namespace_args, test/test_sandbox_library.py).
             self.assertIn("\nsandbox_namespace_args\n", wrapper, name)
             self.assertIn('    "${namespace_args[@]}" \\\n', wrapper, name)
             self.assertNotIn("--ro-bind /home/max /home/max", wrapper)

@@ -19,7 +19,7 @@ Inside the ``with`` block:
   is recorded and reported as successful.
 
 This works for every step module no matter how it imported the helpers, so
-tests do not need to patch ``build_path``/``chroot`` module by module.
+test do not need to patch ``build_path``/``chroot`` module by module.
 """
 
 import subprocess

@@ -177,11 +177,11 @@ All files under `/home/max/app/Pi/` can be deleted. On the next `pi` launch, mis
 ## Provider verification
 
 ```sh
-python3 -m unittest discover -s tests -p test_pi.py -v
-/home/max/app/Pi/venv/bin/python -m unittest discover -s tests -p test_pi_providers.py -v
+python3 -m unittest discover -s test -p test_pi.py -v
+/home/max/app/Pi/venv/bin/python -m unittest discover -s test -p test_pi_providers.py -v
 ```
 
-The provider tests use a fake Anthropic server and the installed Pi SDK inside
+The provider test use a fake Anthropic server and the installed Pi SDK inside
 an isolated network namespace. They exercise a streamed tool call/result,
 usage caching counters, credential/session controls and upstream errors. They
 make no paid Anthropic requests. A real key is supplied separately by the user.

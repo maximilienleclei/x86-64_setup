@@ -1,4 +1,4 @@
-"""The Digital Play Interface's own tests (app/Digital Play Interface, pytest),
+"""The Digital Play Interface's own test (app/Digital Play Interface, pytest),
 run with its venv, offscreen. Skipped where the venv isn't made yet (run.sh
 makes it on the interface's first start)."""
 

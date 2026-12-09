@@ -17,7 +17,7 @@ not have:
     reports a cluster join. Kbuild defines MT76_NO_NAN_CLUSTER_JOINED when it is
     missing, and the notification is then not sent.
 
-Kbuild tests for the symbol in the host headers, not the kernel version, so a
+Kbuild test for the symbol in the host headers, not the kernel version, so a
 distro kernel that backported one keeps using it.
 
 --- a/mt7925/regd.c

@@ -29,7 +29,7 @@ secrets/
 
 # Private only, never published (this repository is public): private/ (synced
 # by Proton Drive, left off the install USB) and Windows binaries.
-# tests/test_private_files.py fails if a tracked file matches these anyway.
+# test/test_private_files.py fails if a tracked file matches these anyway.
 private/
 *.exe
 *.EXE

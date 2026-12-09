@@ -259,7 +259,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
      `sandbox_private_runtime_dir` (as `app/Emulator.sh` does); otherwise the
      whole runtime directory, including the real bus socket, is visible.
 
-   `tests/test_sandbox_library.py` enforces both.
+   `test/test_sandbox_library.py` enforces both.
 
    Keep `app_home="/home/max/app/Foo"`; the sandbox's home directory is that
    folder, so the app's state persists and stays out of the real home.
@@ -290,11 +290,11 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    - extra setup (config files, migrations): a function
      `setup_foo(username)` in `step/ne_setup_app_data.py`, called from
      `step/n_setup_apps.py`.
-6. `python run_tests.py`. `tests/test_registry.py` and
-   `tests/test_build_smoke.py` verify that the script exists, the package is
+6. `python run_tests.py`. `test/test_registry.py` and
+   `test/test_build_smoke.py` verify that the script exists, the package is
    listed, and the menu entry points at an installed command.
 
-The tests cannot start the app. Say that the sandbox itself is untested
+The test cannot start the app. Say that the sandbox itself is untested
 until someone launches it.
 
 When you change an existing launcher or `app/lib/sandbox.sh` without meaning
@@ -337,7 +337,7 @@ saved login, a button without effect) is often a refused bus name.
      would expose every object of that process.
 4. Never add `org.freedesktop.systemd1`, `org.kde.KWin`,
    `org.kde.plasmashell`, `org.kde.krunner`, `org.kde.klauncher*`,
-   `org.kde.kded6` or `org.freedesktop.Flatpak`; the tests reject them.
+   `org.kde.kded6` or `org.freedesktop.Flatpak`; the test reject them.
 
 Links and files that an app opens go through the desktop portal:
 `sandbox_url_opener_binds` puts `app/OpenURL.sh` in place of `xdg-open` and
@@ -415,7 +415,7 @@ unique.
    menu entry, autostart entry, D-Bus service, MIME associations in
    `home_file/all/.config/mimeapps.list`.
 4. Remove the package from the TOML files.
-5. Remove dedicated code: `rg -n -i '<name>' step util config tests`.
+5. Remove dedicated code: `rg -n -i '<name>' step util config test`.
    Delete its setup function, the call in the orchestrator, and its tests.
 6. `python run_tests.py`.
 
@@ -438,7 +438,7 @@ BraveWebApp(
 Optional fields: `desktop_only=True` (desktop host only), `start_menu=False`
 (installed but hidden from the menu), `icon_url=...` when the automatic
 favicon looks wrong (also raise `icon_revision` to replace a cached icon).
-`tests/test_brave_web_apps.py` lists the expected app ids; add the new id
+`test/test_brave_web_apps.py` lists the expected app ids; add the new id
 there.
 
 ## Patch a repository package
@@ -546,7 +546,7 @@ Working examples: `step/laa_setup_battery_limits.py` (system),
 | The same host group in two or more steps | A named set in `config/hosts.py` |
 | A setting that is data, not behaviour (a disk, a display name) | [Add a configuration option](#add-a-configuration-option) |
 
-`tests/test_build_smoke.py` runs every host; it will catch a branch that
+`test/test_build_smoke.py` runs every host; it will catch a branch that
 crashes on a host you did not think about.
 
 ## Change a KDE Plasma setting
@@ -633,7 +633,7 @@ What this machine should have comes from its build:
 `step/ng_install_post_install_check.py` from the configuration. A new
 feature that can go missing after an install gets a small check in
 `config/setup/post_install_check/post_install_check.py` (a function returning
-`Result`s, listed in `CHECKS`) and a test in `tests/test_post_install_check.py`.
+`Result`s, listed in `CHECKS`) and a test in `test/test_post_install_check.py`.
 
 ## Keep a machine's state through a reinstall
 
@@ -735,7 +735,7 @@ order, up to the day asked for.
    a misspelled one) stops the build with a `ConfigError` that names the key.
 3. Pass `config.<name>` to the step that needs it in `build.py` and add the
    parameter to that step's function (and to `_run_configuration_steps` in
-   `tests/test_build_smoke.py` if the step signature changed).
+   `test/test_build_smoke.py` if the step signature changed).
 
 ## Add a host
 
@@ -748,12 +748,12 @@ order, up to the day asked for.
 4. `home_file/<name>/`: display configuration and other host-only files.
 5. Search for host checks and decide each one:
    `rg -n 'hostname (==|!=|in|not in)' step`.
-6. `python run_tests.py`; the registry and smoke tests pick up the new host
+6. `python run_tests.py`; the registry and smoke test pick up the new host
    automatically.
 
 ## Write a test
 
-Create `tests/test_<feature>.py`:
+Create `test/test_<feature>.py`:
 
 ```python
 import importlib

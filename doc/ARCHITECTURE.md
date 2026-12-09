@@ -168,26 +168,26 @@ Other conventions:
 
 ## 5. Tests
 
-`python run_tests.py` (or `python -m unittest discover -s tests`) runs
+`python run_tests.py` (or `python -m unittest discover -s test`) runs
 everything in about 20 seconds without root, network or side effects.
 
 - `util/testing.py:fake_build()` gives a test a temporary build root and
   records every command instead of running it. It works for any step.
-- `tests/test_build_smoke.py` runs steps e-q for all four hosts in a fake
+- `test/test_build_smoke.py` runs steps e-q for all four hosts in a fake
   build and checks that every launcher points to an installed command.
-- `tests/test_registry.py` checks `config/apps.py` and `config/hosts.py`
+- `test/test_registry.py` checks `config/apps.py` and `config/hosts.py`
   against the files and package lists.
-- `tests/test_lint.py` runs `ruff` (rules in `ruff.toml`) over the Python code
+- `test/test_lint.py` runs `ruff` (rules in `ruff.toml`) over the Python code
   and `shellcheck` over every shell script. A tool that is not installed is
   skipped, not failed.
 - The other files test one feature each, mostly by asserting on the content
   of generated files and on recorded commands.
 
-Older tests redirect a single module with
+Older test redirect a single module with
 `patch.object(module, "build_path", ...)`. That still works for functions
-defined in that module; new tests should use `fake_build()`.
+defined in that module; new test should use `fake_build()`.
 
-What the tests cannot check: whether a package exists, whether a command
+What the test cannot check: whether a package exists, whether a command
 succeeds on a real system, whether a sandboxed app starts. Say so when you
 hand over a change that depends on those.
 

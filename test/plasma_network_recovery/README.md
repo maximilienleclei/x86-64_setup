@@ -1,4 +1,4 @@
-These native Qt tests exercise the patched KDE source rather than checking patch
+These native Qt test exercise the patched KDE source rather than checking patch
 text. They cover initial download failure, retries through the event loop,
 bounded backoff, forecast retention and timestamps, successful recovery, and
 turning weather updates off. The weather transport is replaced with a request
@@ -9,7 +9,7 @@ apply `package/kdeplasma-addons/envcan-weather-crash-guard.patch` with `patch -p
 then run from the repository root:
 
 ```sh
-cmake -S tests/plasma_network_recovery -B /tmp/plasma-recovery-tests \
+cmake -S test/plasma_network_recovery -B /tmp/plasma-recovery-tests \
   -DPLASMA_SOURCE=/absolute/path/to/patched/kdeplasma-addons
 cmake --build /tmp/plasma-recovery-tests -j 4
 ctest --test-dir /tmp/plasma-recovery-tests --output-on-failure

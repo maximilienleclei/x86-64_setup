@@ -21,7 +21,7 @@ the new names, so building against pre-7.2 host headers fails:
                 'IEEE80211_EML_CAP_EML_TRANSITION_DELAY'
 
 Define the new names when the host headers do not already provide them.
-The guard tests for the macro itself rather than LINUX_VERSION_CODE so
+The guard test for the macro itself rather than LINUX_VERSION_CODE so
 that a distro kernel carrying a backport of the rename is handled
 correctly, which a version comparison would get wrong.
 

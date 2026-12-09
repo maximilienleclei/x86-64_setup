@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from config.hosts import HOSTS
-from tests.test_build_smoke import _built_host
+from test.test_build_smoke import _built_host
 
 _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(

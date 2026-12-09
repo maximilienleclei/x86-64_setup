@@ -11,7 +11,7 @@ One ``App`` entry is the single place that tells the build:
 * whether the app's private home needs the dark Qt theme (``qt_dark_theme``).
 
 The steps in ``step/n*`` read this table; they contain no per-app lists.
-``tests/test_registry.py`` checks every entry against the files in the repo.
+``test/test_registry.py`` checks every entry against the files in the repo.
 
 How to add or remove an app: doc/RECIPES.md, "Add a sandboxed app".
 

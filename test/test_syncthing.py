@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from config.hosts import HOSTS
-from tests.test_build_smoke import _built_host
+from test.test_build_smoke import _built_host
 from util.testing import fake_build
 
 # Always import step modules this way: `from step import x` can return the

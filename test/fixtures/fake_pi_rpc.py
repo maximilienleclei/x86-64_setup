@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for `pi --mode rpc` (tests/test_pi_remote.py): answers a few
+"""A stand-in for `pi --mode rpc` (test/test_pi_remote.py): answers a few
 commands with the records Pi sends. Its arguments are recorded in
 $FAKE_PI_LOG with every command it receives."""
 import json

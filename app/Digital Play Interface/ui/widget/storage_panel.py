@@ -104,7 +104,7 @@ _proton_asked = -60.0  # time.monotonic() of the last fetch of Proton Drive's sp
 
 def _bridge() -> _SizeBridge:
     global _size_bridge
-    if _size_bridge is None or sip.isdeleted(_size_bridge):  # (Gone with a QApplication: tests)
+    if _size_bridge is None or sip.isdeleted(_size_bridge):  # (Gone with a QApplication: test)
         _size_bridge = _SizeBridge()
     return _size_bridge
 

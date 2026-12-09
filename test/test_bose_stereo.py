@@ -14,7 +14,7 @@ class BoseStereoTests(unittest.TestCase):
         subprocess.run(
             [
                 "lua",
-                str(ROOT / "tests/fixtures/bose_stereo.lua"),
+                str(ROOT / "test/fixtures/bose_stereo.lua"),
                 str(ROOT / "home_file/all/.local/share/wireplumber/scripts/bose-stereo.lua"),
             ],
             check=True,
