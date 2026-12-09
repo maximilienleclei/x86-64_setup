@@ -133,6 +133,7 @@ extra = [
     "android-tools", # adb, used by scrcpy
     "kdeplasma-addons", # Weather Report widget
     "kate",
+    "krita", # Painting and image editing
     "patchelf", # Moves the library path of llama.cpp's binaries with its folder (step/ma_rename_app_homes.py)
     "krdc", # Remote desktop client: views the other machines' screens (their KRDP)
     "krdp", # Remote desktop server: lets the other machines view this screen (RDP, tailnet only)
