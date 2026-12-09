@@ -43,7 +43,10 @@ def create_app_directories(username: str) -> None:
 # system/rpcs3, system/xemu, system/Xenia-Edge: all the PS3, Xbox and Xbox 360 cores keep (game
 # data, saves, firmware, the Xbox's hard disk image)
 _RETROARCH_CORE_SYSTEM_DIRS = ("system/Cemu", "system/rpcs3", "system/xemu", "system/Xenia-Edge")
-_RETROARCH_SHARED_DIRS = ("saves", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
+# config, shaders: the per-platform looks and settings (shader presets, core options, overrides,
+# remaps) and the shaders they use, the same folder the Android devices' RetroArch reads (a preset
+# refers to its shaders by ../shaders/..., which works on either)
+_RETROARCH_SHARED_DIRS = ("saves", "config", "shaders", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
 # move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
@@ -53,29 +56,11 @@ PROTON_DRIVE_LINKS = (
 # The buildbot's PPSSPP core (step/hd_retroarch_cores.py) reads its fonts and
 # firmware files from RetroArch's system/PPSSPP: those of ppsspp-assets.
 _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
-# Core options the build sets, in RetroArch's per-core option files (config/<core>/<core>.opt):
-# the Wii U core renders black through OpenGL on Wayland (its own notes), so it draws with Vulkan
-_CORE_OPTIONS = {"Cemu": {"cemu_gpu_api": "vulkan"}}
 # RetroArch's settings the build sets only where its config has none of its own: Vulkan, which the
 # Xbox 360 core needs (Xenia Edge's notes) and the PS3 and Wii U cores use, as on the Android devices
 _RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
 # RetroArch's settings that keep save states off (config/retroarch/no-save-states.cfg)
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
-
-
-def _set_core_options(config_dir: Path, core: str, options: dict[str, str]) -> None:
-    """Set these options in the core's option file, keeping the others it holds."""
-    path = config_dir / core / f"{core}.opt"
-    lines = path.read_text().splitlines() if path.is_file() else []
-    for key, value in options.items():
-        line = f'{key} = "{value}"'
-        at = [i for i, kept in enumerate(lines) if kept.split("=", 1)[0].strip() == key]
-        if at:
-            lines[at[0]] = line
-        else:
-            lines.append(line)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{kept}\n" for kept in lines))
 
 
 def _set_missing_settings(config: Path, settings: dict[str, str]) -> None:
@@ -132,8 +117,8 @@ def _link_into_proton_drive(
 
 
 def setup_retroarch(username: str) -> None:
-    """Keep RetroArch config local; link only saves and the PS2 memory cards and BIOS
-    into Proton Drive.
+    """Keep RetroArch's own settings (retroarch.cfg) local; link saves, the per-platform
+    settings and shaders, and the PS2 memory cards and BIOS into Proton Drive.
 
     Also gives the PPSSPP core its files (``_PPSSPP_ASSETS``) unless system/PPSSPP
     already holds some.
@@ -152,8 +137,6 @@ def setup_retroarch(username: str) -> None:
             user / _RETROARCH_DATA_RELATIVE_PATH / name,
             former=tuple(user / former / name for former in _RETROARCH_FORMER_RELATIVE_PATHS),
         )
-    for core, options in _CORE_OPTIONS.items():
-        _set_core_options(app_data / "config", core, options)
     _set_missing_settings(app_data / "retroarch.cfg", _RETROARCH_DEFAULTS)
     # No save states: app/RetroArch.sh appends it at every launch
     copy_project_file("config/retroarch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)

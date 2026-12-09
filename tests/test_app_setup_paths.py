@@ -160,22 +160,11 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path("/home/max/consume/play/digital/app/RetroArch")
-                for name in ("saves", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu",
-                             "system/rpcs3", "system/xemu", "system/Xenia-Edge"):
+                for name in ("saves", "config", "shaders", "system/pcsx2/memcards", "system/pcsx2/bios",
+                             "system/Cemu", "system/rpcs3", "system/xemu", "system/Xenia-Edge"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.
                 self.assertFalse((build.home() / "consume").exists())
-
-    def test_the_wii_u_core_draws_with_vulkan_and_keeps_its_other_options(self) -> None:
-        with fake_build() as build:
-            options = build.home() / "app/RetroArch/.config/retroarch/config/Cemu/Cemu.opt"
-            app_data.setup_retroarch("max")
-            self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\n')
-            # Switched back in RetroArch's menu, and another option set there: the next build
-            # sets Vulkan again, the other option stays
-            options.write_text('cemu_gpu_api = "opengl"\ncemu_internal_resolution = "2"\n')
-            app_data.setup_retroarch("max")
-            self.assertEqual(options.read_text(), 'cemu_gpu_api = "vulkan"\ncemu_internal_resolution = "2"\n')
 
     def test_retroarch_draws_with_vulkan_unless_another_driver_was_chosen(self) -> None:
         with fake_build() as build:

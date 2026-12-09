@@ -52,6 +52,8 @@ QBITTORRENT_MOVES = "app/qBittorrent/moves"  # config/qbittorrent/follow_moves.p
 # step/ne_setup_app_data.py PROTON_DRIVE_LINKS: links in the apps' homes into Proton Drive's folder
 LINKS = (
     "app/RetroArch/.config/retroarch/saves",
+    "app/RetroArch/.config/retroarch/config",
+    "app/RetroArch/.config/retroarch/shaders",
     "app/RetroArch/.config/retroarch/system/pcsx2/memcards",
     "app/RetroArch/.config/retroarch/system/pcsx2/bios",
     "app/RetroArch/.config/retroarch/system/Cemu",

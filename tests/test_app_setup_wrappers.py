@@ -115,7 +115,8 @@ class AppSetupWrapperTests(unittest.TestCase):
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
             wrapper,
         )
-        self.assertIn('data_binds=(--bind "$retroarch_data/saves" "$retroarch_data/saves")', wrapper)
+        self.assertIn('for shared_dir in saves config shaders; do', wrapper)
+        self.assertIn('data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")', wrapper)
         self.assertNotIn('$retroarch_data/states', wrapper)
         # The PS2 memory cards, every game's saves, are shared too
         self.assertIn('memcards="$retroarch_data/system/pcsx2/memcards"', wrapper)
