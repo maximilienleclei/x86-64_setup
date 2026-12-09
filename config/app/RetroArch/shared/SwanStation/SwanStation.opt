@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+swanstation_GPU_ResolutionScale = "1"

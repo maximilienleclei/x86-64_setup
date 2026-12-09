@@ -13,6 +13,7 @@ import build.nc_setup_brave as brave
 import build.ne_setup_app_data as app_data
 import build.nf_cleanup_app_files as cleanup
 import build.ng_install_post_install_check as post_install_check
+import build.nh_retroarch_shared_settings as retroarch_shared
 from config.config import ProtonDriveSetup
 from util.shell import HostName
 
@@ -60,6 +61,7 @@ def n_setup_apps(
     services.setup_proton_pass_tray()
     services.setup_krdp_server(username, hostname)
     if hostname == "desktop":
+        retroarch_shared.write_shared_settings(username)
         services.setup_jellyfin(username)
         setup = proton_drive or ProtonDriveSetup([], [])
         services.setup_syncthing(username, setup.android_platforms, setup.android_platforms_chosen)

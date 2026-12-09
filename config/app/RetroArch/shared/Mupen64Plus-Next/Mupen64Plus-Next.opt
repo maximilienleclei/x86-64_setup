@@ -1,0 +1,3 @@
+# Native resolution: every game as its console drew it (no upscaling)
+# (the core's default is 640x480, twice the N64's 320x240)
+mupen64plus-43screensize = "320x240"

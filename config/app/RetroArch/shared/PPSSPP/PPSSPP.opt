@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+ppsspp_internal_resolution = "480x272"

@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+xenia_draw_resolution_scale = "1"

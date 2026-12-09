@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+reicast_internal_resolution = "640x480"

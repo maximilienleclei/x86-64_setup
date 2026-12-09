@@ -1,0 +1,4 @@
+# Original Game Boy games in the green of its screen (the core's default is greyscale)
+sameboy_mono_palette = "lime"
+sameboy_mono_palette_1 = "lime"
+sameboy_mono_palette_2 = "lime"

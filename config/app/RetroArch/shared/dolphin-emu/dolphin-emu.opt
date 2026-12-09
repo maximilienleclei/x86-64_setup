@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+dolphin_efb_scale = "1"

@@ -1,0 +1,2 @@
+# Native resolution: every game as its console drew it (no upscaling)
+xemu_surface_scale = "1"

@@ -1,0 +1,3 @@
+# The 8 lines at the top and bottom a TV of the time hid (the core shows them: garbage in many games)
+mesen_overscan_up = "8px"
+mesen_overscan_down = "8px"

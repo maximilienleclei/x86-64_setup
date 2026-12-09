@@ -1,0 +1,3 @@
+# Native resolution; Vulkan: the Wii U core draws black through OpenGL on Wayland
+cemu_gpu_api = "vulkan"
+cemu_internal_resolution = "native"
