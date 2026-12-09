@@ -19,7 +19,7 @@ def _load(name: str, path: Path):
 
 
 upload = _load("backup_upload", ROOT / "config/setup/backup/backup_upload.py")
-ready = _load("proton_drive_ready", ROOT / "config/app/Proton Drive/proton_drive_ready.py")
+ready = _load("proton_drive_ready", ROOT / "config/app/Proton Drive/system/proton_drive_ready.py")
 
 
 class BackupSetupTests(unittest.TestCase):

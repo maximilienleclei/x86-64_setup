@@ -15,7 +15,7 @@ from util.testing import fake_build
 
 services = importlib.import_module("step.nb_setup_app_services")
 
-spec = importlib.util.spec_from_file_location("pi_remote", PROJECT_ROOT / "app/Pi/remote.py")
+spec = importlib.util.spec_from_file_location("pi_remote", PROJECT_ROOT / "config/app/Pi/remote.py")
 remote = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(remote)
 

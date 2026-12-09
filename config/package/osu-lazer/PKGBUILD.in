@@ -23,7 +23,7 @@ build() {
 
 package() {
   # The AppImage's AppRun only starts usr/bin/osu!, which finds its files
-  # next to itself: the launcher (app/osu!.sh) starts /opt/osu-lazer/osu!.
+  # next to itself: the launcher (config/app/osu!/osu!.sh) starts /opt/osu-lazer/osu!.
   install -dm755 "$pkgdir/opt/osu-lazer" "$pkgdir/usr/share"
   cp -ar "$srcdir/squashfs-root/usr/bin/." "$pkgdir/opt/osu-lazer/"
   cp -ar "$srcdir/squashfs-root/usr/share/icons" "$pkgdir/usr/share/"

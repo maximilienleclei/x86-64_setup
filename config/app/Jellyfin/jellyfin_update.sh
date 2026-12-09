@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-# Jellyfin's updates: the container (app/Jellyfin.sh) runs the image's latest
+# Jellyfin's updates: the container (config/app/Jellyfin/Jellyfin.sh) runs the image's latest
 # tag, which nothing else pulls. Run daily by x86-64-setup-jellyfin-update.timer
 # (a user unit, as jellyfin.service): pulls that tag, and restarts Jellyfin only
 # when the image it runs is no longer the newest one.

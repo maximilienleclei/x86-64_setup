@@ -18,7 +18,7 @@ class ProtonPassTests(unittest.TestCase):
         self.assertIn("bubblewrap", packages)
 
     def test_wrapper_isolates_the_official_package_home(self) -> None:
-        wrapper = (self.project_root / "app/Proton Pass.sh").read_text()
+        wrapper = (self.project_root / "config/app/Proton Pass/Proton Pass.sh").read_text()
 
         self.assertIn('proton_pass_home="/home/max/app/Proton Pass"', wrapper)
         self.assertIn('--ro-bind /usr/share/proton-pass /usr/share/proton-pass', wrapper)
@@ -26,7 +26,7 @@ class ProtonPassTests(unittest.TestCase):
         self.assertIn('--bind "$proton_pass_home" "$sandbox_home"', wrapper)
         self.assertIn('--no-sandbox', wrapper)
         self.assertIn('--password-store=basic', wrapper)
-        # Isolation flags: sandbox_namespace_args in app/lib/sandbox.sh.
+        # Isolation flags: sandbox_namespace_args in config/app/lib/sandbox.sh.
         self.assertIn('    "${namespace_args[@]}" \\\n', wrapper)
         self.assertNotIn('--ro-bind /home/max /home/max', wrapper)
 

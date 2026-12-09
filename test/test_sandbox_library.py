@@ -6,13 +6,13 @@ import unittest
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = PROJECT_ROOT / "app/lib/sandbox.sh"
+LIBRARY = PROJECT_ROOT / "config/app/lib/sandbox.sh"
 INSTALLED_LIBRARY = "/usr/local/lib/x86-64-setup/sandbox.sh"
 BASH = shutil.which("bash")
 
 
 def _shell_scripts() -> list[Path]:
-    scripts = [*PROJECT_ROOT.glob("app/*.sh"), *PROJECT_ROOT.glob("app/lib/*.sh")]
+    scripts = [*PROJECT_ROOT.glob("app/*.sh"), *PROJECT_ROOT.glob("config/app/lib/*.sh")]
     scripts += PROJECT_ROOT.glob("config/**/*.sh")
     return sorted(scripts)
 

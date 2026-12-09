@@ -45,9 +45,8 @@ Read these two files before changing anything non-trivial:
 | `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
 | `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
-| `app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
-| `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
-| `config/app/<App>/` | What the build installs for one app, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. |
+| `config/app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
+| `config/app/<App>/` | Everything of one app: its sandbox launcher (`<App>.sh`, copied to `/usr/local/bin`) and what the build installs for it, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. `config/app/lib/` holds what several launchers share (`sandbox.sh`). |
 | `config/service/<name>/` | Background services of this setup's own that belong to no app (`local_ai_inference`, `media_ranking`). |
 | `config/system/<topic>/` | The operating system's: boot, packages, hardware, network, the desktop (`mkinitcpio`, `battery`, `Plasma`). |
 | `config/setup/<topic>/` | How this setup keeps itself: persistence, renamed homes, backups, checks (`home_layout`, `backup`). |
@@ -97,7 +96,7 @@ Read these two files before changing anything non-trivial:
 8. **Tests use `fake_build()`** from `util/testing.py` (example in
    `doc/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
    functions to make them testable.
-9. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
+9. The paths `/home/max` and the user name `max` are hard-coded in `config/app/*/*.sh`
    and several `config/home/` entries. That is intentional; do not parameterize
    them as part of another change.
 10. `doc/BOOT_SAFETY.md` describes the boot-file transaction
@@ -107,7 +106,7 @@ Read these two files before changing anything non-trivial:
    `config/system/mkinitcpio/` can make a machine unbootable: keep them minimal and
    say so explicitly when you make one.
 11. **A sandbox never gets the session D-Bus socket.** Launchers use
-   `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app
+   `sandbox_session_bus` from `config/app/lib/sandbox.sh`; what to do when an app
    needs one more service is in `doc/RECIPES.md`, "Give a sandboxed app
    access to a D-Bus service".
 12. **This repository is public.** `private/` (gitignored, synced by Proton Drive,

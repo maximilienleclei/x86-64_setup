@@ -1,0 +1,85 @@
+"""Where things live on this setup (the same on every host): THE place to look
+up or change a folder outside the repo.
+
+Modules import what they need from here. Files inside the repo are located by
+the module that owns them (e.g. play/config.py: play/launch.json).
+"""
+
+import os
+from pathlib import Path
+
+HOME = Path.home()
+
+# Proton Drive's folder, synced both ways (save/proton_drive.py): the home, of which only its
+# consume, exist and produce sync (x86-64_setup's config/base.toml). On a machine still on the
+# layout before (~/cloud/Proton Drive), that one: this interface runs straight from the synced
+# checkout, which reaches every machine before its rebuild changes the layout.
+_FORMER_CLOUD_ROOT = HOME / "cloud/Proton Drive"
+CLOUD_ROOT = _FORMER_CLOUD_ROOT if (_FORMER_CLOUD_ROOT / "consume").is_dir() else HOME
+# The layout of today: the game library is in the home (one Home row for it: play/storage.py), and a
+# game a machine adds to it stays there, never uploaded (x86-64_setup's proton_drive_frozen)
+HOME_IS_PROTON_DRIVE = CLOUD_ROOT == HOME
+QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a note per moved game, for this machine's qBittorrent
+
+# --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
+DIGITAL = CLOUD_ROOT / "consume/play/digital"
+GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
+RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves, synced by Proton Drive
+SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
+CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
+
+# --- Games on local drives (play/scan.py lists the drives themselves) ---
+MNT = HOME / "mnt"                          # Where the other drives are mounted
+GAME_STORAGE = HOME / "local/storage"       # Where Setup's file dialog starts
+
+# --- Proton, run directly (no Steam client): everything of it in one folder ---
+PROTON = HOME / "app/Proton"
+PROTON_VERSIONS = PROTON / "version"        # One folder per Proton build, each with a `proton` executable
+PROTON_PREFIXES = PROTON / "prefix"         # One Proton prefix per game, named after it (Game.title)
+PROTON_DIRS = [PROTON_VERSIONS]             # Folders holding Proton versions
+
+# --- Steam: installed natively, or sandboxed with its HOME remapped ---
+# steamcmd's home (its own files, cached logins, app info): in ~/app, kept across reboots
+# (its default, ~/.steam, is on the system image, rebuilt at every boot: logins forgotten)
+STEAMCMD_HOME = HOME / "app/SteamCMD"
+STEAM_SANDBOX_HOME = HOME / "app/Steam"         # x86-64_setup's Steam sandbox (config/app/Steam/Steam.sh) keeps its home here
+STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
+
+# Ludusavi's list of games (where they save, how they launch), kept up to date by Ludusavi
+LUDUSAVI_MANIFEST = HOME / ".config/ludusavi/manifest.yaml"
+
+# --- This interface's own files outside the repo ---
+CACHE_DIR = HOME / ".cache/digital_play_interface"
+STEAM_ACCOUNT_NOTICES = CACHE_DIR / "steam_account_notices.json"  # play/online.py: a game's own-account notice on Steam's store
+# What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
+STATE_DIR = HOME / ".local/state/digital_play_interface"
+# This machine's selection in Proton Drive, one path a line (x86-64_setup's config/app/Proton Drive/
+# proton_drive_ready.py, its CHOSEN): the games kept here are added and removed in it, as Proton Drive's
+# Choose files does with what it ticks. Each machine has its own (not synced).
+PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
+LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
+
+# The process ID of the game running now (play/launch.py start()), for the
+# Sony TV's display profile (x86-64_setup's config/home/all/.local/bin/sony-tv-profile,
+# which names the same file): a lower SDR brightness while a game runs. A game
+# that ended leaves its file behind, with the ID of a process gone.
+RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"
+
+# --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
+# The main checkout's data/ (absolute path: a worktree uses the same data)
+INTERFACE_DATA = CLOUD_ROOT / "produce/x86-64_setup/config/app/Digital Play Interface/data"
+LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
+INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
+ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
+ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
+LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
+EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
+ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online (play/online.py): the rest offline
+# Sizes of the games Download could get (play/size_sweep.py), found once and kept for good: here, as
+# data/ outlives a reboot and is the same on every machine (Proton Drive syncs it)
+PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
+STEAM_SIZES = INTERFACE_DATA / "steam_sizes.json"
+HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
+STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)
+# SteamGridDB API key (art/util.py), the key alone
+STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"

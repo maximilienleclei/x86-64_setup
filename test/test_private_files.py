@@ -28,7 +28,7 @@ PRIVATE_PATHS = LEAK_GUARD / "paths"
 PUBLIC_PATTERNS = (
     r"(^|/)private/",
     r"\.(exe|dll)$",
-    r"^app/Digital Play Interface/data/",
+    r"^config/app/Digital Play Interface/data/",
 )
 
 
@@ -58,10 +58,10 @@ class PrivateFilesTests(unittest.TestCase):
     def test_the_public_patterns_catch_what_they_are_for(self) -> None:
         pattern = private_pattern()
         for path in ("private/notes.md", "private/tools/a/b.txt", "a/setup.EXE", "game/x64/lib.dll",
-                     "app/Digital Play Interface/data/launch.json"):
+                     "config/app/Digital Play Interface/data/launch.json"):
             with self.subTest(path=path):
                 self.assertRegex(path, pattern)
-        for path in ("config/app/Proton/setup.sh", "app/Proton.sh", "app/Digital Play Interface/play/exe_guess.py",
-                     "doc/RECIPES.md", "app/Digital Play Interface/data_test.py"):
+        for path in ("config/app/Proton/setup.sh", "config/app/Proton/Proton.sh", "config/app/Digital Play Interface/play/exe_guess.py",
+                     "doc/RECIPES.md", "config/app/Digital Play Interface/data_test.py"):
             with self.subTest(path=path):
                 self.assertNotRegex(path, pattern)

@@ -4,7 +4,7 @@
 Run in the desktop session, where Proton Drive is signed in: started by the
 nightly pack when the session runs, and once Proton Drive is ready (at login). The archives go to "produce/x86-64_setup/backup/<host>/"
 in Proton Drive with the client's own upload, one way: that folder is in the
-client's ignore list (config/app/Proton Drive/proton_drive_ready.py), so the sync
+client's ignore list (config/app/Proton Drive/system/proton_drive_ready.py), so the sync
 never downloads it and never mirrors a deletion into it.
 
 Kept: every archive of the last 7 days, and the last full archive before them

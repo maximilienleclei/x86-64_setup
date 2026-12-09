@@ -28,7 +28,7 @@ _DROPIN = "/etc/systemd/user/proton_drive.service.d/10-x86-64-setup.conf"
 
 def _load_ready_script():
     spec = importlib.util.spec_from_file_location(
-        "proton_drive_ready", _ROOT / "config/app/Proton Drive/proton_drive_ready.py"
+        "proton_drive_ready", _ROOT / "config/app/Proton Drive/system/proton_drive_ready.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -86,19 +86,19 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertNotIn(gone, recipe)
         # Choose files' hidden desktop entry, under the name its window gives (KDE's icon and name for it, and the
         # desktop portal's registration of it)
-        chooser = (_ROOT / "app/Proton Drive/linux/chooser/choose_files.py").read_text()
+        chooser = (_ROOT / "config/app/Proton Drive/linux/chooser/choose_files.py").read_text()
         self.assertIn('DESKTOP_FILE_NAME = "proton_drive-choose-files"', chooser)
         self.assertIn(
             "install -Dm644 linux/chooser/proton_drive-choose-files.desktop"
             ' "$pkgdir/usr/share/applications/proton_drive-choose-files.desktop"',
             recipe,
         )
-        self.assertTrue((_ROOT / "app/Proton Drive/linux/chooser/proton_drive-choose-files.desktop").is_file())
+        self.assertTrue((_ROOT / "config/app/Proton Drive/linux/chooser/proton_drive-choose-files.desktop").is_file())
         # The daemon is a Bun executable, broken by strip.
         self.assertIn("'!strip'", recipe)
         # It takes the place of the client it came from
         self.assertIn("replaces=('kosidhar-protondrive')", recipe)
-        code = _ROOT / "app/Proton Drive"
+        code = _ROOT / "config/app/Proton Drive"
         self.assertTrue((code / "LICENSE").is_file())
         self.assertIn("kosidhar", (code / "README.md").read_text())
 

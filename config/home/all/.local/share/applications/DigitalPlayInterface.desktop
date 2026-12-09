@@ -2,8 +2,8 @@
 Type=Application
 Name=Digital Play Interface
 Comment=Browse, install and play your digital game library
-Exec=/usr/bin/bash "/home/max/produce/x86-64_setup/app/Digital Play Interface/run.sh"
-Icon=/home/max/produce/x86-64_setup/app/Digital Play Interface/icon.webp
+Exec=/usr/bin/bash "/home/max/produce/x86-64_setup/config/app/Digital Play Interface/run.sh"
+Icon=/home/max/produce/x86-64_setup/config/app/Digital Play Interface/icon.webp
 Terminal=false
 StartupNotify=false
 Categories=Game;

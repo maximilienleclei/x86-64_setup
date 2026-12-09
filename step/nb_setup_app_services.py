@@ -31,7 +31,7 @@ def install_tailscaled_wrapper(hostname: HostName) -> None:
         remove_path(wrapper_path, dropin_path)
         return
 
-    wrapper_src = PROJECT_ROOT / "app/Tailscale.sh"
+    wrapper_src = PROJECT_ROOT / "config/app/Tailscale/Tailscale.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
 
     # tailscaled must retain the host network namespace and the two
@@ -84,7 +84,7 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
         remove_path(wrapper_path, redraw_path, service_path, wants_path, *legacy_paths)
         return
 
-    wrapper_src = PROJECT_ROOT / "app/TailscaleSystray.sh"
+    wrapper_src = PROJECT_ROOT / "config/app/Tailscale/TailscaleSystray.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
     copy_project_file("config/app/Tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
     service_src = PROJECT_ROOT / (
@@ -176,7 +176,7 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
 
 
 _PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
-_PROTON_DRIVE_SERVICE = "proton_drive.service"  # The package's own unit (app/Proton Drive)
+_PROTON_DRIVE_SERVICE = "proton_drive.service"  # The package's own unit (config/app/Proton Drive)
 
 
 def setup_syncthing(username: str, android_platforms: list[str], chosen: list[str] = ()) -> None:
@@ -365,10 +365,10 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
     `setup.include` names (Proton Drive paths, with everything in them, the
     first time; `setup.always` at every run) and the `setup.listed` catalogues'
     entries that something includes: the rest is never downloaded, not even by
-    the first sync (config/app/Proton Drive/proton_drive_ready.py).
+    the first sync (config/app/Proton Drive/system/proton_drive_ready.py).
     """
     copy_project_file(
-        "config/app/Proton Drive/10-x86-64-setup.conf",
+        "config/app/Proton Drive/system/10-x86-64-setup.conf",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_SERVICE}.d/10-x86-64-setup.conf"),
     )
     copy_project_file(
@@ -382,7 +382,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         ("proton_drive_ready.py", "x86-64-setup-proton-drive-ready"),
     ):
         copy_project_file(
-            f"config/app/Proton Drive/{script}",
+            f"config/app/Proton Drive/system/{script}",
             build_path(f"/usr/local/bin/{command}"),
             mode=0o755,
         )
@@ -401,7 +401,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n",
     )
     copy_project_file(
-        f"config/app/Proton Drive/{_PROTON_DRIVE_READY}",
+        f"config/app/Proton Drive/system/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
     # The unit is the package's own, hence no enable_unit (its link would
@@ -530,13 +530,13 @@ def setup_clipboard_sync(username: str) -> None:
 
 
 def setup_pi_remote() -> None:
-    """Pi Remote's hub (app/Pi/remote.py, installed with Pi's files): Pi
+    """Pi Remote's hub (config/app/Pi/remote.py, installed with Pi's files): Pi
     sessions on the desktop, started and used from the phone's Pi Remote app
     (AArch64_setup). It uses Clipboard Sync's certificates, so it needs
     setup_clipboard_sync()'s files.
     """
     unit = "x86-64-setup-pi-remote.service"
-    copy_project_file("app/Pi/remote.service", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file("config/app/Pi/remote.service", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 

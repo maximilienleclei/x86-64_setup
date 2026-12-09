@@ -1,4 +1,4 @@
-"""The Digital Play Interface's own test (app/Digital Play Interface, pytest),
+"""The Digital Play Interface's own test (config/app/Digital Play Interface, pytest),
 run with its venv, offscreen. Skipped where the venv isn't made yet (run.sh
 makes it on the interface's first start)."""
 
@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-INTERFACE = Path(__file__).resolve().parents[1] / "app/Digital Play Interface"
+INTERFACE = Path(__file__).resolve().parents[1] / "config/app/Digital Play Interface"
 VENV_PYTHON = Path("/home/max/app/Digital Play Interface/venv/bin/python")
 
 

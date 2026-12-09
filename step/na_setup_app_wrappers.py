@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 # Shell functions shared by several launchers. Launchers load the installed
 # copy with `source /usr/local/lib/x86-64-setup/sandbox.sh`.
-_SANDBOX_LIBRARY_SOURCE = "app/lib/sandbox.sh"
+_SANDBOX_LIBRARY_SOURCE = "config/app/lib/sandbox.sh"
 _SANDBOX_LIBRARY_TARGET = "/usr/local/lib/x86-64-setup/sandbox.sh"
 
 
@@ -19,7 +19,7 @@ def make_app_scripts_executable() -> None:
     files receive mode 0755 in ``write_file()``, so a read-only source payload
     must not abort the build here.
     """
-    app_dir = PROJECT_ROOT / "app"
+    app_dir = PROJECT_ROOT / "config/app"
     for sh_file in app_dir.rglob("*.sh"):
         if sh_file.stat().st_mode & 0o111 == 0o111:
             continue
@@ -68,7 +68,7 @@ def install_llm_wrapper() -> None:
 
 def install_pi_wrapper() -> None:
     """Install everything required for a first-run Pi bootstrap."""
-    for source in sorted((PROJECT_ROOT / "app/Pi").iterdir()):
-        if source.is_file():
+    for source in sorted((PROJECT_ROOT / "config/app/Pi").iterdir()):
+        if source.is_file() and source.name != "Pi.sh":  # Pi.sh is the command, below
             write_file(build_path(f"/usr/local/lib/x86-64-setup-pi/{source.name}"), source.read_text(), mode=0o644)
-    write_file(build_path("/usr/local/bin/pi"), (PROJECT_ROOT / "app/Pi.sh").read_text(), mode=0o755)
+    write_file(build_path("/usr/local/bin/pi"), (PROJECT_ROOT / "config/app/Pi/Pi.sh").read_text(), mode=0o755)

@@ -1,6 +1,6 @@
-# Proton Drive (app/Proton Drive): two-way sync of Proton Drive to a plain folder, with a tray icon and a Choose
+# Proton Drive (config/app/Proton Drive): two-way sync of Proton Drive to a plain folder, with a tray icon and a Choose
 # folders window (no Dolphin right-click menu). Built from this repository's own copy, which step/hc_proton_drive.py
-# puts next to this file (proton_drive/); its code is MIT (app/Proton Drive/LICENSE), from kosidhar/proton-drive and
+# puts next to this file (proton_drive/); its code is MIT (config/app/Proton Drive/LICENSE), from kosidhar/proton-drive and
 # Proton's Drive SDK.
 
 pkgname=proton_drive

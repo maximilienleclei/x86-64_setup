@@ -1,4 +1,4 @@
-"""config/app/Proton Drive/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
+"""config/app/Proton Drive/system/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
 
 import importlib.util
 import tempfile
@@ -7,7 +7,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "proton_drive_ready", _ROOT / "config/app/Proton Drive/proton_drive_ready.py")
+    "proton_drive_ready", _ROOT / "config/app/Proton Drive/system/proton_drive_ready.py")
 ready = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ready)
 
@@ -192,12 +192,12 @@ class SelectionTests(unittest.TestCase):
                                          f"{LIBRARY}/19941203 PlayStation/Game A"])
 
     def test_the_choices_are_where_choose_files_and_digital_play_interface_write_them(self) -> None:
-        spec = importlib.util.spec_from_file_location("dpi_paths", _ROOT / "app/Digital Play Interface/paths.py")
+        spec = importlib.util.spec_from_file_location("dpi_paths", _ROOT / "config/app/Digital Play Interface/paths.py")
         dpi_paths = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(dpi_paths)
         self.assertEqual(ready.CHOSEN, dpi_paths.PROTON_DRIVE_CHOSEN)
         spec = importlib.util.spec_from_file_location(
-            "choose_files", _ROOT / "app/Proton Drive/linux/chooser/choose_files.py")
+            "choose_files", _ROOT / "config/app/Proton Drive/linux/chooser/choose_files.py")
         chooser = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(chooser)
         self.assertEqual(Path(chooser.CHOSEN_LIST), ready.CHOSEN)

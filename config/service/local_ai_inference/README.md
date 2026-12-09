@@ -9,7 +9,7 @@ Each machine runs its own local model and serves only itself:
 - the Deck (APU) and the MacBook (Iris Plus) run Qwen3.5 on llama.cpp.
 
 You use them through Pi: selecting a preset in `/model` loads it, and closing the last Pi
-session releases it ([Pi's README](../../../app/Pi/README.md)). The OpenAI-compatible API is at
+session releases it ([Pi's README](../../app/Pi/README.md)). The OpenAI-compatible API is at
 `http://127.0.0.1:8080/v1` for the machine's own model.
 
 Every machine also offers the desktop's and Legion's models: Pi on the desktop can use

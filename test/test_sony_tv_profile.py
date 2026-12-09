@@ -132,7 +132,7 @@ class SonyTVProfileTests(unittest.TestCase):
             self.assertFalse(profile.game_running(marker))
 
     def test_the_interface_names_the_same_file(self):
-        interface = (Path(__file__).parents[1] / "app/Digital Play Interface/paths.py").read_text()
+        interface = (Path(__file__).parents[1] / "config/app/Digital Play Interface/paths.py").read_text()
         self.assertIn(f'/ "{profile.RUNNING_GAME.name}"', interface)
 
 

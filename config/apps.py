@@ -66,7 +66,7 @@ APPS: tuple[App, ...] = (
     App(
         "Brave",
         package="brave-bin",
-        wrappers={"brave": "app/Brave.sh"},
+        wrappers={"brave": "config/app/Brave/Brave.sh"},
         launcher="Brave",
         vendor_desktop_files=("brave-browser.desktop",),
     ),
@@ -77,12 +77,12 @@ APPS: tuple[App, ...] = (
     App(
         "Claude Code",
         wrappers={
-            "claude": "app/Claude Code.sh",
-            "x86-64-setup-claude-browser": "app/Claude Code browser.sh",
+            "claude": "config/app/Claude Code/Claude Code.sh",
+            "x86-64-setup-claude-browser": "config/app/Claude Code/Claude Code browser.sh",
         },
         app_home=False,
     ),
-    App("Codex CLI", wrappers={"codex": "app/Codex CLI.sh"}, app_home=False),
+    App("Codex CLI", wrappers={"codex": "config/app/Codex CLI/Codex CLI.sh"}, app_home=False),
     # FortiGate SSL VPN with SAML login, on the hosts whose TOML lists
     # openfortivpn. A tray connects and disconnects (started by the menu
     # entry, not at login); the login window is sandboxed, the connection runs as
@@ -91,8 +91,8 @@ APPS: tuple[App, ...] = (
         "Discord",
         package="discord",
         wrappers={
-            "x86-64-setup-discord": "app/Discord.sh",
-            "discord": "app/Discord.sh",
+            "x86-64-setup-discord": "config/app/Discord/Discord.sh",
+            "discord": "config/app/Discord/Discord.sh",
         },
         vendor_desktop_files=("discord.desktop",),
     ),
@@ -100,10 +100,10 @@ APPS: tuple[App, ...] = (
         "FortiGate VPN",
         package="openfortivpn",
         wrappers={
-            "x86-64-setup-fortivpn": "app/FortiGate VPN tray.py",
-            "x86-64-setup-fortivpn-signin": "app/FortiGate VPN sign-in.sh",
-            "x86-64-setup-fortivpn-login": "app/FortiGate VPN login.py",
-            "x86-64-setup-fortivpn-connect": "app/FortiGate VPN connect.sh",
+            "x86-64-setup-fortivpn": "config/app/FortiGate VPN/FortiGate VPN tray.py",
+            "x86-64-setup-fortivpn-signin": "config/app/FortiGate VPN/FortiGate VPN sign-in.sh",
+            "x86-64-setup-fortivpn-login": "config/app/FortiGate VPN/FortiGate VPN login.py",
+            "x86-64-setup-fortivpn-connect": "config/app/FortiGate VPN/FortiGate VPN connect.sh",
         },
         launcher="fortivpn",
         qt_dark_theme=True,
@@ -112,7 +112,7 @@ APPS: tuple[App, ...] = (
     # (step/nb_setup_app_services.py).
     App(
         "Jellyfin",
-        wrappers={"x86-64-setup-jellyfin": "app/Jellyfin.sh"},
+        wrappers={"x86-64-setup-jellyfin": "config/app/Jellyfin/Jellyfin.sh"},
         app_home=False,
     ),
     # legion only (config/host/legion/legion.toml): Jellyfin with Atmos passthrough.
@@ -120,20 +120,20 @@ APPS: tuple[App, ...] = (
     App(
         "Jellyfin Desktop",
         package="jellyfin-desktop",
-        wrappers={"x86-64-setup-jellyfin-desktop": "app/Jellyfin Desktop.sh"},
+        wrappers={"x86-64-setup-jellyfin-desktop": "config/app/Jellyfin Desktop/Jellyfin Desktop.sh"},
         launcher="Jellyfin Desktop",
     ),
     App(
         "Lichii",
         package="lichii",
-        wrappers={"x86-64-setup-lichii": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-lichii": "config/app/Emulator/Emulator.sh"},
         launcher="Lichii",
         vendor_desktop_files=("io.github.zortos293.lichii.desktop",),
     ),
     App(
         "Ludusavi",
         package="ludusavi",
-        wrappers={"x86-64-setup-ludusavi": "app/Ludusavi.sh"},
+        wrappers={"x86-64-setup-ludusavi": "config/app/Ludusavi/Ludusavi.sh"},
         launcher="Ludusavi",
         vendor_desktop_files=("com.mtkennerly.ludusavi.desktop",),
     ),
@@ -141,8 +141,8 @@ APPS: tuple[App, ...] = (
         "Nicotine+",
         package="nicotine+",
         wrappers={
-            "x86-64-setup-nicotine": "app/Nicotine+.sh",
-            "nicotine": "app/Nicotine+.sh",
+            "x86-64-setup-nicotine": "config/app/Nicotine+/Nicotine+.sh",
+            "nicotine": "config/app/Nicotine+/Nicotine+.sh",
         },
         launcher="Nicotine+",
         vendor_desktop_files=("org.nicotine_plus.Nicotine.desktop",),
@@ -151,11 +151,11 @@ APPS: tuple[App, ...] = (
         "Nextcloud",
         package="nextcloud-client",
         wrappers={
-            "nextcloud": "app/Nextcloud.sh",
+            "nextcloud": "config/app/Nextcloud/Nextcloud.sh",
             # Portal URL/file opener: xdg-open inside the sandboxes
             # (sandbox_url_opener_binds).
-            "nextcloud-open-url": "app/OpenURL.sh",
-            "x86-64-setup-open-url": "app/OpenURL.sh",
+            "nextcloud-open-url": "config/app/lib/OpenURL.sh",
+            "x86-64-setup-open-url": "config/app/lib/OpenURL.sh",
         },
         launcher="Nextcloud",
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
@@ -165,7 +165,7 @@ APPS: tuple[App, ...] = (
     App(
         "osu!",
         package="osu-lazer",
-        wrappers={"x86-64-setup-osu": "app/osu!.sh"},
+        wrappers={"x86-64-setup-osu": "config/app/osu!/osu!.sh"},
         launcher="osu",
     ),
     # Windows games through Proton without the Steam client (umu-launcher),
@@ -176,15 +176,15 @@ APPS: tuple[App, ...] = (
         "Proton",
         package="umu-launcher",
         wrappers={
-            "x86-64-setup-umu": "app/Proton.sh",
-            "x86-64-setup-umu-online": "app/Proton.sh",
-            "x86-64-setup-proton-steam": "app/Proton.sh",
+            "x86-64-setup-umu": "config/app/Proton/Proton.sh",
+            "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
+            "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
         },
     ),
     App(
         "Proton Pass",
         package="proton-pass",
-        wrappers={"x86-64-setup-proton-pass": "app/Proton Pass.sh"},
+        wrappers={"x86-64-setup-proton-pass": "config/app/Proton Pass/Proton Pass.sh"},
         launcher="ProtonPass",
         vendor_desktop_files=("proton-pass.desktop",),
     ),
@@ -193,21 +193,21 @@ APPS: tuple[App, ...] = (
     App(
         "Proton VPN",
         package="proton-vpn-gtk-app",
-        wrappers={"protonvpn": "app/Proton VPN.sh"},
+        wrappers={"protonvpn": "config/app/Proton VPN/Proton VPN.sh"},
         vendor_desktop_files=("proton.vpn.app.gtk.desktop",),
     ),
     # ~/app/qBittorrent is created by setup_qbittorrent (step/ne_setup_app_data.py).
     App(
         "qBittorrent",
         package="qbittorrent",
-        wrappers={"x86-64-setup-qbittorrent": "app/qBittorrent.sh"},
+        wrappers={"x86-64-setup-qbittorrent": "config/app/qBittorrent/qBittorrent.sh"},
         app_home=False,
         qt_dark_theme=True,
     ),
     App(
         "RetroArch",
         package="retroarch",
-        wrappers={"x86-64-setup-retroarch": "app/RetroArch.sh"},
+        wrappers={"x86-64-setup-retroarch": "config/app/RetroArch/RetroArch.sh"},
         launcher="RetroArch",
         vendor_desktop_files=(
             "retroarch.desktop",
@@ -217,7 +217,7 @@ APPS: tuple[App, ...] = (
     App(
         "Ryujinx",
         package="ryujinx",
-        wrappers={"x86-64-setup-ryujinx": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-ryujinx": "config/app/Emulator/Emulator.sh"},
         launcher="Ryujinx",
         vendor_desktop_files=("ryujinx.desktop",),
     ),
@@ -225,31 +225,31 @@ APPS: tuple[App, ...] = (
         "SCRCPY",
         package="scrcpy",
         wrappers={
-            "x86-64-setup-scrcpy": "app/SCRCPY.sh",
+            "x86-64-setup-scrcpy": "config/app/SCRCPY/SCRCPY.sh",
             # Runs inside that sandbox: picks the device's best link.
-            "x86-64-setup-android-screen": "app/SCRCPY device.py",
+            "x86-64-setup-android-screen": "config/app/SCRCPY/SCRCPY device.py",
         },
         vendor_desktop_files=("scrcpy.desktop", "scrcpy-console.desktop"),
     ),
     App(
         "ShadPS4",
         package="shadps4-qtlauncher",
-        wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-shadps4": "config/app/Emulator/Emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
     ),
     App(
         "SharpEmu",
         package="sharpemu",
-        wrappers={"x86-64-setup-sharpemu": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-sharpemu": "config/app/Emulator/Emulator.sh"},
         launcher="SharpEmu",
     ),
     App(
         "Signal",
         package="signal-desktop",
         wrappers={
-            "x86-64-setup-signal": "app/Signal.sh",
-            "signal-desktop": "app/Signal.sh",
+            "x86-64-setup-signal": "config/app/Signal/Signal.sh",
+            "signal-desktop": "config/app/Signal/Signal.sh",
         },
         launcher="Signal",
         vendor_desktop_files=("signal.desktop",),
@@ -258,7 +258,7 @@ APPS: tuple[App, ...] = (
     App(
         "Steam",
         package="steam",
-        wrappers={"x86-64-setup-steam": "app/Steam.sh"},
+        wrappers={"x86-64-setup-steam": "config/app/Steam/Steam.sh"},
         launcher="Steam",
         vendor_desktop_files=("steam.desktop",),
         qt_dark_theme=True,
@@ -267,7 +267,7 @@ APPS: tuple[App, ...] = (
     App(
         "VSCodium",
         package="vscodium",
-        wrappers={"code": "app/VSCodium.sh"},
+        wrappers={"code": "config/app/VSCodium/VSCodium.sh"},
         launcher="VSCodium",
         vendor_desktop_files=(
             "vscodium.desktop", "vscodium-uri-handler.desktop", "vscodium-wayland.desktop",
@@ -278,8 +278,8 @@ APPS: tuple[App, ...] = (
         "WeChat",
         package="wechat",
         wrappers={
-            "x86-64-setup-wechat": "app/WeChat.sh",
-            "wechat": "app/WeChat.sh",
+            "x86-64-setup-wechat": "config/app/WeChat/WeChat.sh",
+            "wechat": "config/app/WeChat/WeChat.sh",
         },
         launcher="WeChat",
         vendor_desktop_files=("wechat.desktop",),

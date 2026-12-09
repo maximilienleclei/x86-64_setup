@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'app/Pi'
+SOURCE = Path(__file__).resolve().parents[1] / 'config/app/Pi'
 spec = importlib.util.spec_from_file_location('pi_launcher', SOURCE/'pi.py')
 pi = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pi)
@@ -391,6 +391,6 @@ class GatewayReasoningTests(unittest.TestCase):
 class BridgeTests(unittest.TestCase):
     def test_the_bridge_never_writes_over_pis_screen(self):
         # socat reports every client that hangs up mid-request; Pi's terminal is not the place for it.
-        script = (Path(__file__).resolve().parents[1] / 'app/Pi/inside.sh').read_text()
+        script = (Path(__file__).resolve().parents[1] / 'config/app/Pi/inside.sh').read_text()
         bridge = script[script.index('socat TCP4-LISTEN:18080'):script.index('bridge_pid=$!')]
         self.assertIn('2>>/tmp/gateway-bridge.log', bridge)

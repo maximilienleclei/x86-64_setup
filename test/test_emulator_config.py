@@ -45,7 +45,7 @@ class EmulatorConfigTests(unittest.TestCase):
         self.assertNotIn("mame", macbook)
 
     def test_digital_play_interface_finds_every_core(self) -> None:
-        emulator = (Path(__file__).parents[1] / "app/Digital Play Interface/play/emulator.py").read_text()
+        emulator = (Path(__file__).parents[1] / "config/app/Digital Play Interface/play/emulator.py").read_text()
         for core in _EMULATORS["cores"]:
             with self.subTest(core=core):
                 self.assertIn(f'"{core}_libretro.so"', emulator)

@@ -14,23 +14,23 @@ class AppSetupWrapperTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
 
     def test_brave_does_not_bind_proc_mounts_symlink(self) -> None:
-        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        wrapper = (self.project_root / "config/app/Brave/Brave.sh").read_text()
         self.assertNotIn('proc_dir/mounts" /proc/mounts', wrapper)
 
     def test_brave_binds_downloads_only_when_it_exists(self) -> None:
-        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        wrapper = (self.project_root / "config/app/Brave/Brave.sh").read_text()
         self.assertIn("downloads_binds=()", wrapper)
         self.assertIn("if [ -d /home/max/Downloads ]; then", wrapper)
         self.assertIn('"${downloads_binds[@]}"', wrapper)
 
     def test_brave_keeps_chromium_sandbox_enabled(self) -> None:
-        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        wrapper = (self.project_root / "config/app/Brave/Brave.sh").read_text()
         self.assertNotIn("--no-sandbox", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
 
     def test_emulators_get_both_wayland_and_x11(self) -> None:
         # Ryujinx's interface (Avalonia) only speaks X11: given Wayland alone, it fails with "XOpenDisplay failed"
-        wrapper = (self.project_root / "app/Emulator.sh").read_text()
+        wrapper = (self.project_root / "config/app/Emulator/Emulator.sh").read_text()
         self.assertNotIn('elif [ -n "${DISPLAY:-}" ]', wrapper)
         self.assertIn('if [ -n "${DISPLAY:-}" ]; then', wrapper)
         self.assertIn('display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)', wrapper)
@@ -38,14 +38,14 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
-            # Ryujinx, ShadPS4, Lichii and SharpEmu share app/Emulator.sh.
+            # Ryujinx, ShadPS4, Lichii and SharpEmu share config/app/Emulator/Emulator.sh.
             "Emulator": 'app_home="/home/max/app/$app_name"',
             "RetroArch": 'app_home="/home/max/app/RetroArch"',
         }
 
         for name, home_declaration in wrappers.items():
             with self.subTest(name=name):
-                wrapper = (self.project_root / f"app/{name}.sh").read_text()
+                wrapper = (self.project_root / f"config/app/{name}/{name}.sh").read_text()
                 self.assertIn(home_declaration, wrapper)
                 self.assertIn("--ro-bind / /", wrapper)
                 self.assertIn("--tmpfs /home", wrapper)
@@ -57,7 +57,7 @@ class AppSetupWrapperTests(unittest.TestCase):
                 self.assertNotIn("--bind / /", wrapper)
 
     def test_proton_sees_only_its_home_and_the_game_folder(self) -> None:
-        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        wrapper = (self.project_root / "config/app/Proton/Proton.sh").read_text()
         self.assertIn('app_home="/home/max/app/Proton"', wrapper)
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn("--tmpfs /home", wrapper)
@@ -75,19 +75,19 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("/ | /home | /home/max | /home/max/app | /home/max/app/*)", wrapper)
 
     def test_proton_is_offline_unless_started_as_online(self) -> None:
-        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        wrapper = (self.project_root / "config/app/Proton/Proton.sh").read_text()
         self.assertIn("x86-64-setup-umu)          network_args=(--unshare-net) ;;", wrapper)
         self.assertIn("x86-64-setup-umu-online)   network_args=() ;;", wrapper)
         self.assertIn("x86-64-setup-proton-steam) network_args=(); steam=1 ;;", wrapper)
         self.assertIn('"${network_args[@]}"', wrapper)
         self.assertEqual(
-            {c: s for c, s in registered_wrappers().items() if s == "app/Proton.sh"},
-            {"x86-64-setup-umu": "app/Proton.sh", "x86-64-setup-umu-online": "app/Proton.sh",
-             "x86-64-setup-proton-steam": "app/Proton.sh"},
+            {c: s for c, s in registered_wrappers().items() if s == "config/app/Proton/Proton.sh"},
+            {"x86-64-setup-umu": "config/app/Proton/Proton.sh", "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
+             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh"},
         )
 
     def test_proton_shares_steam_only_when_started_for_it(self) -> None:
-        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        wrapper = (self.project_root / "config/app/Proton/Proton.sh").read_text()
         # By default: private shared memory and process list, through umu
         self.assertIn("isolation_args=(--tmpfs /dev/shm --unshare-pid)", wrapper)
         self.assertIn("runner=(/usr/bin/umu-run)", wrapper)
@@ -101,7 +101,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('steam_binds=(--bind "$steam_userdata" "$steam_userdata")', wrapper)
 
     def test_retroarch_binds_shared_data(self) -> None:
-        wrapper = (self.project_root / "app/RetroArch.sh").read_text()
+        wrapper = (self.project_root / "config/app/RetroArch/RetroArch.sh").read_text()
 
         self.assertIn(
             'retroarch_data="/home/max/consume/play/digital/app/RetroArch"',
@@ -146,7 +146,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
-        wrapper = (self.project_root / "app/VSCodium.sh").read_text()
+        wrapper = (self.project_root / "config/app/VSCodium/VSCodium.sh").read_text()
 
         self.assertIn('codium_runtime_dir="$codium_home/.runtime"', wrapper)
         self.assertIn('mkdir -p "$codium_runtime_dir"', wrapper)
@@ -171,7 +171,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--dev-bind / /", wrapper)
 
     def test_ludusavi_uses_private_home_and_explicit_save_roots(self) -> None:
-        wrapper = (self.project_root / "app/Ludusavi.sh").read_text()
+        wrapper = (self.project_root / "config/app/Ludusavi/Ludusavi.sh").read_text()
 
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
@@ -241,10 +241,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("WebUI\\\\Enabled", source)  # qBittorrent < 5.3's key
         self.assertNotIn("_setup_qbittorrent_service", source)
         self.assertEqual(
-            registered_wrappers()["x86-64-setup-qbittorrent"], "app/qBittorrent.sh"
+            registered_wrappers()["x86-64-setup-qbittorrent"], "config/app/qBittorrent/qBittorrent.sh"
         )
 
-        wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
+        wrapper = (self.project_root / "config/app/qBittorrent/qBittorrent.sh").read_text()
         self.assertIn("    bwrap \\", wrapper)
         self.assertIn("exec /usr/bin/systemd-run", wrapper)
         self.assertIn("--scope", wrapper)
@@ -341,7 +341,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_claude_uses_only_app_local_xdg_directories(self) -> None:
-        wrapper = (self.project_root / "app/Claude Code.sh").read_text()
+        wrapper = (self.project_root / "config/app/Claude Code/Claude Code.sh").read_text()
 
         for setting in (
             'CLAUDE_XDG_CONFIG_HOME="$CLAUDE_HOME/.config"',
@@ -364,7 +364,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
     def test_jellyfin_exposes_media_read_only(self) -> None:
-        wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
+        wrapper = (self.project_root / "config/app/Jellyfin/Jellyfin.sh").read_text()
 
         for content in ("watch#content", "listen#content"):
             with self.subTest(content=content):

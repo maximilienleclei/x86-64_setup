@@ -33,9 +33,9 @@ Consequences that every change must respect:
 - **Configuration is not persisted; it is rebuilt.** To change a setting
   permanently, change this repository and rebuild.
 - **Applications keep their state in `~/app/<Name>`.** Most GUI applications
-  run in a bubblewrap sandbox (`app/<Name>.sh`) whose home directory is
+  run in a bubblewrap sandbox (`config/app/<Name>/<Name>.sh`) whose home directory is
   `~/app/<Name>`; they cannot see the rest of the home directory. Blocks
-  shared by several launchers are shell functions in `app/lib/sandbox.sh`
+  shared by several launchers are shell functions in `config/app/lib/sandbox.sh`
   (installed as `/usr/local/lib/x86-64-setup/sandbox.sh`). A sandbox never gets
   the session D-Bus socket itself, only a filtered proxy of it
   (`sandbox_session_bus`); the reason and the rules are at the top of the
@@ -129,7 +129,7 @@ Everything a step does to the new system goes through `util/shell.py`:
 | `build_path("/etc/x")` | Host-side `Path` of a file in the new system (`/mnt/build/etc/x`). |
 | `user_home(username)` | Host-side `Path` of the user's home in the new system. |
 | `write_file(path, text, mode=None)` | Write a file (creates parent directories). Use `mode=0o755` for executables. |
-| `copy_project_file("app/X.sh", build_path("/usr/local/bin/x"), mode=0o755)` | Copy a file from this repository. |
+| `copy_project_file("config/app/X/X.sh", build_path("/usr/local/bin/x"), mode=0o755)` | Copy a file from this repository. |
 | `read_project_file("config/x/y.sh")` | Text of a repository file, for payloads with `@NAME@` placeholders. |
 | `chroot("command")` | Run a command as root inside the new system. A failure raises `CommandError`, which stops the build (cleanup still runs). Pass `check=False` to handle the return code yourself. |
 | `chroot_user("command", username)` | Same, as the user. The command may contain any quotes. |
@@ -156,7 +156,7 @@ Other conventions:
   with `_`.
 - **Scripts and long configuration files are real files, not Python
   strings.** Shell, JavaScript and Python payloads live under `config/<group>/<topic>/`
-  (or `app/` for launchers) and are installed with `copy_project_file`. A
+  (launchers too: `config/app/<App>/`) and are installed with `copy_project_file`. A
   payload that needs one value filled in uses an `@NAME@` placeholder and
   `read_project_file(...).replace("@NAME@", value)`. Only short systemd units
   and config snippets, and text that is generated from data, stay inline.
@@ -193,8 +193,8 @@ hand over a change that depends on those.
 
 ## 6. Other components
 
-- `app/Pi/`, `app/Pi.sh`: the Pi coding-agent sandbox and its gateway
-  (`app/Pi/README.md`).
+- `config/app/Pi/`, `config/app/Pi/Pi.sh`: the Pi coding-agent sandbox and its gateway
+  (`config/app/Pi/README.md`).
 - `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
   (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
   `doc/llm-trials/`; they are records, not code.
@@ -248,13 +248,13 @@ hand over a change that depends on those.
   line revokes it); the other computers run it as a
   client (`setup_clipboard_sync_client()`), with their certificate from
   `secrets/clipboard_sync_devices/<host>.*`. The module's docstring has the rest.
-- `app/Pi/remote.py` (desktop only): Pi Remote's hub, Pi sessions started and
+- `config/app/Pi/remote.py` (desktop only): Pi Remote's hub, Pi sessions started and
   used from the phone (AArch64_setup's `Pi Remote/`) through `pi --mode rpc`,
   on the tailnet address only (port 1766), behind Clipboard Sync's certificates and its own device list,
-  `~/app/Pi/remote-devices` (`setup_pi_remote()` in step n). `app/Pi/README.md`
+  `~/app/Pi/remote-devices` (`setup_pi_remote()` in step n). `config/app/Pi/README.md`
   has the rest.
 - `config/app/Jellyfin/` (desktop only): Jellyfin runs in rootless podman
-  (`app/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
+  (`config/app/Jellyfin/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
   capability, `no-new-privileges` and the media mounted read-only (it keeps
   its metadata, art and subtitles in its own folders). For the devices on
   Proton VPN, whose apps can't present a client certificate, Caddy

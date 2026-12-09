@@ -46,7 +46,7 @@ class CommunicationAppTests(unittest.TestCase):
                 dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
                 self.assertEqual(
                     wrapper_path.read_text(),
-                    (self.project_root / "app/Tailscale.sh").read_text(),
+                    (self.project_root / "config/app/Tailscale/Tailscale.sh").read_text(),
                 )
                 self.assertTrue(wrapper_path.stat().st_mode & 0o111)
 
@@ -72,7 +72,7 @@ class CommunicationAppTests(unittest.TestCase):
                 )
 
     def test_tailscaled_wrapper_keeps_network_and_tun_access_but_drops_extra_caps(self) -> None:
-        wrapper = (self.project_root / "app/Tailscale.sh").read_text()
+        wrapper = (self.project_root / "config/app/Tailscale/Tailscale.sh").read_text()
 
         for path in (
             "/var/lib/tailscale",
@@ -91,7 +91,7 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("--unshare-cgroup", wrapper)
 
     def test_tailscale_systray_is_sandboxed_and_uses_the_installed_wrapper(self) -> None:
-        wrapper = (self.project_root / "app/TailscaleSystray.sh").read_text()
+        wrapper = (self.project_root / "config/app/Tailscale/TailscaleSystray.sh").read_text()
 
         for option in (
             "exec bwrap",
@@ -140,7 +140,7 @@ class CommunicationAppTests(unittest.TestCase):
             service_path = root / "etc/systemd/user/tailscale-systray.service"
             self.assertEqual(
                 wrapper_path.read_text(),
-                (self.project_root / "app/TailscaleSystray.sh").read_text(),
+                (self.project_root / "config/app/Tailscale/TailscaleSystray.sh").read_text(),
             )
             self.assertTrue(wrapper_path.stat().st_mode & 0o111)
             service = service_path.read_text()
@@ -172,7 +172,7 @@ class CommunicationAppTests(unittest.TestCase):
         }
 
         for name, home_declaration in wrappers.items():
-            wrapper = (self.project_root / f"app/{name}.sh").read_text()
+            wrapper = (self.project_root / f"config/app/{name}/{name}.sh").read_text()
             self.assertIn(home_declaration, wrapper)
             self.assertIn('--bind "$', wrapper)
             # The isolation flags themselves are in the shared library
@@ -183,7 +183,7 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertNotIn("$HOME", wrapper)
 
     def test_nextcloud_treats_optional_libheif_as_optional(self) -> None:
-        wrapper = (self.project_root / "app/Nextcloud.sh").read_text()
+        wrapper = (self.project_root / "config/app/Nextcloud/Nextcloud.sh").read_text()
 
         self.assertIn("if [ -d /usr/lib/libheif ]; then", wrapper)
         self.assertIn('"${libheif_binds[@]}"', wrapper)
@@ -195,11 +195,11 @@ class CommunicationAppTests(unittest.TestCase):
     def test_nextcloud_account_window_gets_the_qt_effects_library(self) -> None:
         # Its buttons use QtQuick.Effects: without libQt6QuickEffects the
         # "Add account" window fails to load and nothing opens.
-        wrapper = (self.project_root / "app/Nextcloud.sh").read_text()
+        wrapper = (self.project_root / "config/app/Nextcloud/Nextcloud.sh").read_text()
         self.assertIn("       /usr/lib/qt6/qml/QtQuick/Effects \\\n", wrapper)
 
     def test_signal_keeps_keyring_integration_without_plaintext_storage(self) -> None:
-        wrapper = (self.project_root / "app/Signal.sh").read_text()
+        wrapper = (self.project_root / "config/app/Signal/Signal.sh").read_text()
 
         self.assertIn('--ro-bind /usr/lib/signal-desktop /usr/lib/signal-desktop', wrapper)
         self.assertIn('"/usr/lib/signal-desktop/signal-desktop"', wrapper)
@@ -212,7 +212,7 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertNotIn("--password-store=basic", wrapper)
 
     def test_discord_runs_its_downloaded_client_in_its_private_home(self) -> None:
-        wrapper = (self.project_root / "app/Discord.sh").read_text()
+        wrapper = (self.project_root / "config/app/Discord/Discord.sh").read_text()
 
         self.assertIn('discord_home="/home/max/app/Discord"', wrapper)
         self.assertIn('--bind "$discord_home" "$sandbox_home"', wrapper)
@@ -231,7 +231,7 @@ class CommunicationAppTests(unittest.TestCase):
         # Tray names hold the owner's process id; the other sandboxes' main
         # processes are process 2. Discord is started by a shell, so it is
         # process 3 and owns the "-3-" names.
-        wrapper = (self.project_root / "app/Discord.sh").read_text()
+        wrapper = (self.project_root / "config/app/Discord/Discord.sh").read_text()
 
         self.assertIn(
             "-- /usr/bin/bash -c '/usr/share/discord/discord \"$@\"; exit \"$?\"' discord",
@@ -244,7 +244,7 @@ class CommunicationAppTests(unittest.TestCase):
                 )
 
     def test_wechat_mounts_the_vendor_runtime_and_media_devices(self) -> None:
-        wrapper = (self.project_root / "app/WeChat.sh").read_text()
+        wrapper = (self.project_root / "config/app/WeChat/WeChat.sh").read_text()
 
         self.assertIn("--ro-bind /opt/wechat /opt/wechat", wrapper)
         self.assertIn('"/opt/wechat/wechat"', wrapper)

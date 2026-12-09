@@ -24,7 +24,7 @@ build() {
 
 package() {
   # AppRun finds everything next to itself: the launcher
-  # (app/Jellyfin Desktop.sh) starts /opt/jellyfin-desktop/AppRun.
+  # (config/app/Jellyfin Desktop/Jellyfin Desktop.sh) starts /opt/jellyfin-desktop/AppRun.
   install -dm755 "$pkgdir/opt" "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   cp -ar "$srcdir/squashfs-root" "$pkgdir/opt/jellyfin-desktop"
   install -m644 "$srcdir/squashfs-root/usr/share/icons/hicolor/scalable/apps/org.jellyfin.JellyfinDesktop.svg" \

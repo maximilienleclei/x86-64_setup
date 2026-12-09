@@ -9,7 +9,7 @@ import unittest
 
 class CodexWrapperTests(unittest.TestCase):
     def test_trust_and_argument_forwarding(self):
-        source = (Path(__file__).parents[1] / "app/Codex CLI.sh").read_text()
+        source = (Path(__file__).parents[1] / "config/app/Codex CLI/Codex CLI.sh").read_text()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "bin").mkdir()

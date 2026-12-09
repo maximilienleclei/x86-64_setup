@@ -1,4 +1,4 @@
-"""Build Proton Drive (``app/Proton Drive``) with ``config/package/proton_drive``.
+"""Build Proton Drive (``config/app/Proton Drive``) with ``config/package/proton_drive``.
 
 The code is this repository's own copy, so the package is built from it, not
 downloaded (``util/local_package.py``): a change to the code or the recipe
@@ -10,9 +10,10 @@ from util.shell import PROJECT_ROOT
 
 PROTON_DRIVE_PACKAGE = "proton_drive"
 _RECIPE = RECIPES / PROTON_DRIVE_PACKAGE
-_CODE = PROJECT_ROOT / "app" / "Proton Drive"
-# Made by building or testing it here, never part of the code
-_NOT_CODE = frozenset({"node_modules", "release", "__pycache__", ".pytest_cache"})
+_CODE = PROJECT_ROOT / "config/app/Proton Drive"
+# Made by building or testing it here, never part of the code; system/ holds what the
+# build installs around the client (its services, the ready check), not the client
+_NOT_CODE = frozenset({"node_modules", "release", "__pycache__", ".pytest_cache", "system"})
 
 
 def _version() -> str:

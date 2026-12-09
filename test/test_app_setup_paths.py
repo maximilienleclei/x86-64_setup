@@ -18,20 +18,20 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_sandboxed_wrappers_have_stable_install_commands(self) -> None:
         expected = {
-            "x86-64-setup-proton-pass": "app/Proton Pass.sh",
-            "x86-64-setup-discord": "app/Discord.sh",
-            "discord": "app/Discord.sh",
-            "x86-64-setup-signal": "app/Signal.sh",
-            "signal-desktop": "app/Signal.sh",
-            "x86-64-setup-wechat": "app/WeChat.sh",
-            "wechat": "app/WeChat.sh",
-            "x86-64-setup-steam": "app/Steam.sh",
-            "x86-64-setup-retroarch": "app/RetroArch.sh",
-            "x86-64-setup-ryujinx": "app/Emulator.sh",
-            "x86-64-setup-shadps4": "app/Emulator.sh",
-            "x86-64-setup-qbittorrent": "app/qBittorrent.sh",
-            "x86-64-setup-jellyfin": "app/Jellyfin.sh",
-            "x86-64-setup-ludusavi": "app/Ludusavi.sh",
+            "x86-64-setup-proton-pass": "config/app/Proton Pass/Proton Pass.sh",
+            "x86-64-setup-discord": "config/app/Discord/Discord.sh",
+            "discord": "config/app/Discord/Discord.sh",
+            "x86-64-setup-signal": "config/app/Signal/Signal.sh",
+            "signal-desktop": "config/app/Signal/Signal.sh",
+            "x86-64-setup-wechat": "config/app/WeChat/WeChat.sh",
+            "wechat": "config/app/WeChat/WeChat.sh",
+            "x86-64-setup-steam": "config/app/Steam/Steam.sh",
+            "x86-64-setup-retroarch": "config/app/RetroArch/RetroArch.sh",
+            "x86-64-setup-ryujinx": "config/app/Emulator/Emulator.sh",
+            "x86-64-setup-shadps4": "config/app/Emulator/Emulator.sh",
+            "x86-64-setup-qbittorrent": "config/app/qBittorrent/qBittorrent.sh",
+            "x86-64-setup-jellyfin": "config/app/Jellyfin/Jellyfin.sh",
+            "x86-64-setup-ludusavi": "config/app/Ludusavi/Ludusavi.sh",
         }
 
         # Desktop entries, autostart files and other scripts call these
@@ -48,7 +48,7 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper_step.install_app_wrappers()
 
             expected = (
-                self.project_root / "app/OpenURL.sh"
+                self.project_root / "config/app/lib/OpenURL.sh"
             ).read_text()
             for command in ("nextcloud-open-url", "x86-64-setup-open-url"):
                 wrapper = (root / f"usr/local/bin/{command}").read_text()
@@ -103,8 +103,8 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_emulator_homes_do_not_use_the_old_game_tree(self) -> None:
         files = [
-            self.project_root / "app/Emulator.sh",
-            self.project_root / "app/RetroArch.sh",
+            self.project_root / "config/app/Emulator/Emulator.sh",
+            self.project_root / "config/app/RetroArch/RetroArch.sh",
             self.project_root / "step/n_setup_apps.py",
             self.project_root / "step/o_configure_session.py",
         ]
@@ -115,7 +115,7 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_emulators_see_the_rom_folders_read_only(self) -> None:
         for name in ("Emulator", "RetroArch"):
-            content = (self.project_root / f"app/{name}.sh").read_text()
+            content = (self.project_root / f"config/app/{name}/{name}.sh").read_text()
             self.assertIn('"/home/max/mnt/SD_512GB"', content)
             self.assertIn('"/home/max/consume/play/digital/content"', content)
             self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
@@ -126,7 +126,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn(emulator, app_home_names())
 
         for name in ("Emulator.sh", "RetroArch.sh"):
-            wrapper = (self.project_root / "app" / name).read_text()
+            wrapper = (self.project_root / "config/app" / name.removesuffix(".sh") / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
     def test_retroarch_rejects_unexpected_config_symlink(self) -> None:

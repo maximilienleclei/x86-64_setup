@@ -198,7 +198,7 @@ the same on both. A core is added by its name on the buildbot
 (`https://buildbot.libretro.com/nightly/linux/x86_64/latest/`); the Digital
 Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
 
-Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
+Proton Drive is this repository's own client, in `config/app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
 rules and checks). `config/package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
@@ -229,21 +229,21 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
 `/usr/bin/foo`.
 
 1. **Package.** Add `"foo-bin"` as in the previous recipe.
-2. **Launcher script** `app/Foo.sh`. Copy the closest existing script and
+2. **Launcher script** `config/app/Foo/Foo.sh`. Copy the closest existing script and
    change the app name and binary:
    - offline app that needs only display, GPU, audio and input:
-     `app/Emulator.sh` (the simplest script; for another standalone emulator
+     `config/app/Emulator/Emulator.sh` (the simplest script; for another standalone emulator
      just add a line to its `case` block, with the folders of its saves (and keys...)
      in its home as `synced`: kept in Proton Drive, and the emulator's
      `app` in the Digital Play Interface's `play/emulator.py` `STANDALONE`);
    - app that needs the network, notifications, tray, or opening links:
-     `app/Proton Pass.sh` (least access) or `app/Signal.sh` (adds audio,
+     `config/app/Proton Pass/Proton Pass.sh` (least access) or `config/app/Signal/Signal.sh` (adds audio,
      camera and the system bus).
 
    Read the script you copy from top to bottom: everything the app may see
    is listed explicitly, and anything not bound is invisible to it.
-   `app/Proton Pass.sh`, `app/Signal.sh` and `app/WeChat.sh` take their
-   common blocks from `app/lib/sandbox.sh`
+   `config/app/Proton Pass/Proton Pass.sh`, `config/app/Signal/Signal.sh` and `config/app/WeChat/WeChat.sh` take their
+   common blocks from `config/app/lib/sandbox.sh`
    (`sandbox_gpu_binds`, `sandbox_audio_binds`, ...). A launcher has a
    capability only if it calls the function and passes the resulting array
    to `bwrap`. Give an app less by deleting those two lines; give it
@@ -256,7 +256,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
      notifications, the tray, portals and nothing else. See
      [Give a sandboxed app access to a D-Bus service](#give-a-sandboxed-app-access-to-a-d-bus-service).
    - A launcher that starts from `--ro-bind / /` must call
-     `sandbox_private_runtime_dir` (as `app/Emulator.sh` does); otherwise the
+     `sandbox_private_runtime_dir` (as `config/app/Emulator/Emulator.sh` does); otherwise the
      whole runtime directory, including the real bus socket, is visible.
 
    `test/test_sandbox_library.py` enforces both.
@@ -270,7 +270,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    App(
        "Foo",
        package="foo-bin",
-       wrappers={"x86-64-setup-foo": "app/Foo.sh"},
+       wrappers={"x86-64-setup-foo": "config/app/Foo/Foo.sh"},
        launcher="Foo",                       # only if not installed on every host
        vendor_desktop_files=("foo.desktop",),
    ),
@@ -297,7 +297,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
 The test cannot start the app. Say that the sandbox itself is untested
 until someone launches it.
 
-When you change an existing launcher or `app/lib/sandbox.sh` without meaning
+When you change an existing launcher or `config/app/lib/sandbox.sh` without meaning
 to change what the app can access, prove it: put a fake `bwrap` that prints
 its arguments first in `PATH`
 (`printf '#!/bin/bash\nprintf "%s\\n" "$@"\n' > /tmp/stub/bwrap`), run the
@@ -307,7 +307,7 @@ outputs. They must be identical.
 ## Give a sandboxed app access to a D-Bus service
 
 Sandboxed apps talk to the session bus through a filter
-(`sandbox_session_bus` in `app/lib/sandbox.sh`, which runs `xdg-dbus-proxy`).
+(`sandbox_session_bus` in `config/app/lib/sandbox.sh`, which runs `xdg-dbus-proxy`).
 Without the filter an app could ask systemd, KWin or Plasma to run a program
 outside the sandbox. A feature that silently does nothing (no tray icon, no
 saved login, a button without effect) is often a refused bus name.
@@ -340,7 +340,7 @@ saved login, a button without effect) is often a refused bus name.
    `org.kde.kded6` or `org.freedesktop.Flatpak`; the test reject them.
 
 Links and files that an app opens go through the desktop portal:
-`sandbox_url_opener_binds` puts `app/OpenURL.sh` in place of `xdg-open` and
+`sandbox_url_opener_binds` puts `config/app/lib/OpenURL.sh` in place of `xdg-open` and
 `kde-open` inside the sandbox.
 
 Not filtered, on purpose: VSCodium (it has the real home directory and a
@@ -354,7 +354,7 @@ To act on many torrents at once (rename, recategorize, list files), use
 qBittorrent's Web API, not its files. Nothing to build: this works on the
 running app.
 
-- The sandbox (`app/qBittorrent.sh`) shares the host network, so the API is
+- The sandbox (`config/app/qBittorrent/qBittorrent.sh`) shares the host network, so the API is
   at `http://127.0.0.1:8085` from outside it.
 - `config/service/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
   web interface on before each start, with user `admin` and a new random
@@ -409,7 +409,7 @@ unique.
 ## Remove an app
 
 1. Delete its `App(...)` entry in `config/apps.py`.
-2. Delete `app/<Name>.sh` (check with `rg -n '<Name>.sh'` that nothing else
+2. Delete `config/app/<Name>/` (its launcher `<Name>.sh` and the rest) (check with `rg -n '<Name>.sh'` that nothing else
    uses it).
 3. Delete its files under `config/home/` (`rg -n -i '<name>' home_file`):
    menu entry, autostart entry, D-Bus service, MIME associations in

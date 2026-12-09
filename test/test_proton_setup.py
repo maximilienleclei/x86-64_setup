@@ -33,7 +33,7 @@ class ProtonSetupTests(unittest.TestCase):
     def test_fills_the_proton_sandbox_home(self) -> None:
         script = SCRIPT.read_text()
         self.assertIn('proton_home="/home/max/app/Proton"', script)
-        # The same HOME and XDG folders as app/Proton.sh, so umu finds its runtime there
+        # The same HOME and XDG folders as config/app/Proton/Proton.sh, so umu finds its runtime there
         for var, sub in (("DATA", ".local/share"), ("CONFIG", ".config"),
                          ("CACHE", ".cache"), ("STATE", ".local/state")):
             self.assertIn(f'XDG_{var}_HOME="$proton_home/{sub}"', script)

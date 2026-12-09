@@ -247,7 +247,7 @@ class JellyfinMirrorSetupTests(unittest.TestCase):
             self.assertEqual(str(link.readlink()), "../jellyfin-mirror.service")
 
     def test_the_launcher_prepares_jellyfin_before_starting_it(self):
-        launcher = (PROJECT_ROOT / "app/Jellyfin.sh").read_text()
+        launcher = (PROJECT_ROOT / "config/app/Jellyfin/Jellyfin.sh").read_text()
 
         self.assertLess(launcher.index("x86-64-setup-jellyfin-mirror prepare"), launcher.index("exec podman run"))
 

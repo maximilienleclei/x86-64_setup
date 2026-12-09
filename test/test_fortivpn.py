@@ -18,7 +18,7 @@ def _load(path: str):
 
 
 def _load_login():
-    return _load("app/FortiGate VPN login.py")
+    return _load("config/app/FortiGate VPN/FortiGate VPN login.py")
 
 
 def _has_webengine() -> bool:
@@ -47,21 +47,21 @@ class FortiGateVpnTests(unittest.TestCase):
             self.assertTrue((PROJECT_ROOT / script).is_file(), command)
 
     def test_the_login_window_is_sandboxed_without_the_session_bus(self) -> None:
-        signin = (PROJECT_ROOT / "app/FortiGate VPN sign-in.sh").read_text()
+        signin = (PROJECT_ROOT / "config/app/FortiGate VPN/FortiGate VPN sign-in.sh").read_text()
         self.assertIn('--bind "$vpn_home" "$sandbox_home"', signin)
         self.assertIn("--unsetenv DBUS_SESSION_BUS_ADDRESS", signin)
         self.assertNotIn("sandbox_session_bus", signin)
         self.assertNotIn("/bus", signin)
 
     def test_the_sign_in_refuses_anything_but_a_host_name(self) -> None:
-        signin = PROJECT_ROOT / "app/FortiGate VPN sign-in.sh"
+        signin = PROJECT_ROOT / "config/app/FortiGate VPN/FortiGate VPN sign-in.sh"
         for gateway in ("", "--pppd-plugin=/tmp/x.so", "vpn.example.org; reboot"):
             with self.subTest(gateway=gateway):
                 result = subprocess.run(["bash", str(signin), gateway], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
 
     def test_the_tray_connects_through_sudo_with_the_cookie_on_its_input(self) -> None:
-        tray = (PROJECT_ROOT / "app/FortiGate VPN tray.py").read_text()
+        tray = (PROJECT_ROOT / "config/app/FortiGate VPN/FortiGate VPN tray.py").read_text()
         # The cookie goes to the root helper through a pipe, never as an argument.
         self.assertIn('self.connection.start("sudo", ["-n", CONNECT, self.gateway])', tray)
         self.assertIn('self.connection.write((cookie + "\\n").encode())', tray)
@@ -79,14 +79,14 @@ class FortiGateVpnTests(unittest.TestCase):
         self.assertFalse((PROJECT_ROOT / "config/fortivpn").exists())
 
     def test_the_root_helper_refuses_anything_but_a_host_name(self) -> None:
-        helper = PROJECT_ROOT / "app/FortiGate VPN connect.sh"
+        helper = PROJECT_ROOT / "config/app/FortiGate VPN/FortiGate VPN connect.sh"
         for gateway in ("", "--pppd-plugin=/tmp/x.so", "vpn.example.org; reboot", "host:port", "-x"):
             with self.subTest(gateway=gateway):
                 result = subprocess.run(["bash", str(helper), gateway], input="", capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
 
     def test_the_root_helper_stops_openfortivpn_cleanly_on_hangup(self) -> None:
-        helper = (PROJECT_ROOT / "app/FortiGate VPN connect.sh").read_text()
+        helper = (PROJECT_ROOT / "config/app/FortiGate VPN/FortiGate VPN connect.sh").read_text()
         self.assertIn("trap stop HUP INT TERM", helper)
         self.assertIn('kill -INT "$vpn"', helper)
         self.assertIn("--cookie-on-stdin", helper)
@@ -96,7 +96,7 @@ class FortiGateVpnTests(unittest.TestCase):
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-fortivpn --connect\n", entry)
 
     def test_the_tray_names_why_openfortivpn_stopped(self) -> None:
-        tray = _load("app/FortiGate VPN tray.py")
+        tray = _load("config/app/FortiGate VPN/FortiGate VPN tray.py")
         output = "INFO:   Connected to gateway.\nERROR:  Could not authenticate to gateway. Please check the password\n"
         self.assertEqual(tray.last_error(output), "Could not authenticate to gateway. Please check the password")
         self.assertEqual(tray.last_error("INFO: bye\n"), "")

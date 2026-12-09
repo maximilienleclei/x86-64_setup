@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fills ~/app/Proton, the home of the Proton sandbox (app/Proton.sh), with what
+# Fills ~/app/Proton, the home of the Proton sandbox (config/app/Proton/Proton.sh), with what
 # the Digital Play Interface needs to play Windows games without Steam:
 #   version/<build>/                 the Proton build (GE-Proton), pinned below
 #   .local/share/umu/                umu's Steam Linux Runtime (umu fetches and updates it)
@@ -41,7 +41,7 @@ fi
 
 # umu's runtime, fetched (or updated) the way the sandbox would, with the same
 # HOME and XDG folders: umu sets it up for the Proton build, then runs `true`
-# in it. Games run offline afterwards (app/Proton.sh: no runtime update then).
+# in it. Games run offline afterwards (config/app/Proton/Proton.sh: no runtime update then).
 echo "Setting up umu's runtime"
 (
   cd "$work"

@@ -201,7 +201,7 @@ def copy_project_file(
     """Copy a text file from this repository to ``destination``.
 
     Args:
-        source: Path relative to the repository root, e.g. "app/Steam.sh".
+        source: Path relative to the repository root, e.g. "config/app/Steam/Steam.sh".
         destination: Absolute host-side path, normally ``build_path("/...")``.
         mode: Optional file mode (0o755 for anything that must be executable).
     """

@@ -1,0 +1,121 @@
+#!/bin/bash
+
+set -euo pipefail
+
+# Shared sandbox building blocks (config/app/lib/sandbox.sh in the repository).
+# shellcheck source=config/app/lib/sandbox.sh
+source /usr/local/lib/x86-64-setup/sandbox.sh
+
+# One sandbox for the standalone emulators. This file is installed under
+# several command names (config/apps.py); the name it is started as selects
+# the emulator. To add one: add a line here and a registry entry.
+# synced: folders in its home kept in Proton Drive (below), each under its own
+# name: saves, and what the console needs on every machine. Ryujinx's bis/
+# holds its saves, the index naming whose each one is, and the firmware; its
+# system/ its keys and users. ShadPS4's home/ is the console's users, their
+# saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
+# ID is random: the machines must share it) and the firmware; keys/ its keys.
+# SharpEmu's savedata/ is per game.
+case "$(basename "$0")" in
+  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
+                        synced=(".config/Ryujinx/bis" ".config/Ryujinx/system") ;;
+  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
+                        synced=(".local/share/shadPS4/home") ;;
+  x86-64-setup-lichii)  app_name="Lichii";  emulator="/usr/bin/lichii"
+                        synced=(".local/share/lichii/nand" ".local/share/lichii/keys") ;;
+  x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"
+                        synced=(".local/share/SharpEmu/user/savedata") ;;
+  *)
+    echo "Emulator.sh must be started through one of its installed names," >&2
+    echo "for example /usr/local/bin/x86-64-setup-ryujinx." >&2
+    exit 1
+    ;;
+esac
+
+# The emulator sees this directory as its home directory.
+app_home="/home/max/app/$app_name"
+mkdir -p "$app_home"
+
+# Its saves (and keys...) live in Proton Drive, as RetroArch's do, so every
+# machine plays on from the same ones: each synced folder is bound over its
+# place in the home. What a folder held here before is moved into Proton Drive
+# the first time (a file Proton Drive already has is kept as it is there; the
+# old folder stays as <folder>.before-proton-drive).
+sandbox_require_proton_drive "$app_name"
+synced_binds=()
+for dir in "${synced[@]}"; do
+  cloud_dir="/home/max/consume/play/digital/app/$app_name/$(basename "$dir")"
+  local_dir="$app_home/$dir"
+  mkdir -p "$cloud_dir" "$local_dir"
+  if [ -n "$(ls -A "$local_dir")" ]; then
+    cp -a --update=none "$local_dir/." "$cloud_dir/"
+    kept="$local_dir.before-proton-drive"
+    [ -e "$kept" ] && kept="$kept.$(date +%Y%m%d%H%M%S)"
+    mv "$local_dir" "$kept"
+    mkdir -p "$local_dir"
+  fi
+  synced_binds+=(--bind "$cloud_dir" "/home/max/$dir")
+done
+
+# Both displays: Wayland, and X11 (XWayland) for the emulators whose interface
+# only speaks X11 (Ryujinx's Avalonia: without it, "XOpenDisplay failed")
+display_binds=()
+if [ -n "${WAYLAND_DISPLAY:-}" ] \
+    && [ -n "${XDG_RUNTIME_DIR:-}" ] \
+    && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+  display_binds+=(--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")
+fi
+if [ -n "${DISPLAY:-}" ]; then
+  [ -d /tmp/.X11-unix ] && display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
+  xauthority="${XAUTHORITY:-/home/max/.Xauthority}"
+  [ -f "$xauthority" ] && display_binds+=(--setenv XAUTHORITY "$xauthority" --ro-bind "$xauthority" "$xauthority")
+fi
+
+device_binds=()
+for device_dir in /dev/dri /dev/input /dev/snd; do
+  [ -d "$device_dir" ] && device_binds+=(--dev-bind "$device_dir" "$device_dir")
+done
+
+# ROM folders are exposed read-only (as for RetroArch), so games can be
+# launched with a content path (e.g. by the Digital Play Interface).
+content_paths=(
+  "/home/max/consume/play/digital/content"
+  "/home/max/mnt/SD_512GB"
+  "/home/max/mnt/SATA_HDD_8000GB/play#digital#content"
+)
+content_binds=()
+for content_path in "${content_paths[@]}"; do
+  if [ -d "$content_path" ]; then
+    content_binds+=(--ro-bind "$content_path" "$content_path")
+  fi
+done
+
+# `--ro-bind / /` below would also show the session's whole runtime directory:
+# the real D-Bus socket, systemd's private socket, other applications'
+# sockets. Cover it and put back only sound and a filtered bus; the display
+# socket is added by display_binds.
+sandbox_private_runtime_dir "$app_name" "${sandbox_bus_desktop_rules[@]}"
+
+exec bwrap \
+  --ro-bind / / \
+  --tmpfs /home \
+  --bind "$app_home" /home/max \
+  "${synced_binds[@]}" \
+  "${content_binds[@]}" \
+  --dev /dev \
+  "${device_binds[@]}" \
+  --tmpfs /tmp \
+  --tmpfs /dev/shm \
+  --proc /proc \
+  --unshare-net \
+  --unshare-pid \
+  --unshare-ipc \
+  --unshare-uts \
+  --unshare-cgroup \
+  --hostname localhost \
+  --cap-drop ALL \
+  --new-session \
+  "${runtime_dir_binds[@]}" \
+  "${display_binds[@]}" \
+  --die-with-parent \
+  -- "$emulator" "$@"

@@ -138,7 +138,7 @@ def setup_retroarch(username: str) -> None:
             former=tuple(user / former / name for former in _RETROARCH_FORMER_RELATIVE_PATHS),
         )
     _set_missing_settings(app_data / "retroarch.cfg", _RETROARCH_DEFAULTS)
-    # No save states: app/RetroArch.sh appends it at every launch
+    # No save states: config/app/RetroArch/RetroArch.sh appends it at every launch
     copy_project_file("config/app/RetroArch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
@@ -247,7 +247,7 @@ _PROTON_SETUP = "/usr/local/lib/x86-64-setup-proton/setup.sh"
 
 
 def setup_proton(username: str) -> None:
-    """Fill ~/app/Proton (the Proton sandbox's home, app/Proton.sh) with the pinned
+    """Fill ~/app/Proton (the Proton sandbox's home, config/app/Proton/Proton.sh) with the pinned
     Proton build and umu's runtime: config/app/Proton/setup.sh."""
     copy_project_file("config/app/Proton/setup.sh", build_path(_PROTON_SETUP), mode=0o755)
     chroot_user(_PROTON_SETUP, username)

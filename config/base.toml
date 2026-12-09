@@ -4,7 +4,7 @@ default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Proton Drive is a plain folder, and a machine downloads of it what it includes,
-# nothing else (config/app/Proton Drive/proton_drive_ready.py makes the client keep
+# nothing else (config/app/Proton Drive/system/proton_drive_ready.py makes the client keep
 # that and nothing else, when it starts). Proton Drive paths, each kept with
 # everything in it; the rest stays online-only, and what a machine makes stays on it.
 # Every machine: this repository (with its secrets/), and RetroArch, the PC games'
@@ -122,7 +122,7 @@ extra = [
     "socat", # Sandbox-to-local-gateway bridge
     "zenity", # Host-side approval for Pi web requests
     "curl", # Native Claude Code and Codex installers
-    "discord", # Discord (app/Discord.sh); the package is its launcher, which downloads Discord into its sandbox
+    "discord", # Discord (config/app/Discord/Discord.sh); the package is its launcher, which downloads Discord into its sandbox
     "dolphin",
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
@@ -144,7 +144,7 @@ extra = [
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
-    "proton_drive", # Built from app/Proton Drive (config/package/proton_drive)
+    "proton_drive", # Built from config/app/Proton Drive (config/package/proton_drive)
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
@@ -161,7 +161,7 @@ extra = [
     "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)
     "steam",
     "steamcmd", # Steam command-line client (config/package/steamcmd, from Valve): the game interface installs Steam games with it
-    "umu-launcher", # Runs Proton without the Steam client (app/Proton.sh): the game interface plays Windows games with it
+    "umu-launcher", # Runs Proton without the Steam client (config/app/Proton/Proton.sh): the game interface plays Windows games with it
     "tailscale",
     "tmux",
     "tree",

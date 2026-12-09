@@ -6,7 +6,7 @@ where one is not installed yet, its test is skipped (shown as ``s``).
 * Python rules: ``ruff.toml`` in the repository root.
 * Shell: every tracked ``*.sh`` file and every tracked file whose first line
   is a ``sh``/``bash`` shebang, at severity "warning" and above. Launchers
-  name the library they load with ``# shellcheck source=app/lib/sandbox.sh``
+  name the library they load with ``# shellcheck source=config/app/lib/sandbox.sh``
   so that shellcheck also checks the variables that library sets.
 
 To silence a finding that is intended, put ``# shellcheck disable=SCxxxx``
@@ -70,8 +70,8 @@ class LintTests(unittest.TestCase):
     def test_shell_script_discovery_finds_launchers_and_hooks(self) -> None:
         names = {str(path.relative_to(PROJECT_ROOT)) for path in shell_scripts()}
         for expected in (
-            "app/Signal.sh",
-            "app/lib/sandbox.sh",
+            "config/app/Signal/Signal.sh",
+            "config/app/lib/sandbox.sh",
             "config/system/mkinitcpio/impermanence/hook",
         ):
             self.assertIn(expected, names)

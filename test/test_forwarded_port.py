@@ -149,7 +149,7 @@ class ForwardedPortTests(unittest.TestCase):
 
     def test_launchers_and_the_service_use_it(self) -> None:
         for app in ("Nicotine+", "qBittorrent"):
-            launcher = (PROJECT_ROOT / f"app/{app}.sh").read_text()
+            launcher = (PROJECT_ROOT / f"config/app/{app}/{app}.sh").read_text()
             self.assertIn("x86-64-setup-forwarded-port", launcher)
         with fake_build() as build:
             app_services.setup_forwarded_port()
