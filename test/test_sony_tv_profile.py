@@ -34,7 +34,7 @@ def tv(name="HDMI-A-1", **settings):
             {"id": "6", "refreshRate": 119.88, "size": {"width": 3840, "height": 2160}},
             {"id": "13", "refreshRate": 119.88, "size": {"width": 1920, "height": 1080}},
         ],
-        "scale": 3, "hdr": True, "wcg": True, "sdr-brightness": 800, "vrrPolicy": 2,
+        "scale": 3, "hdr": False, "wcg": False, "vrrPolicy": 0,
     }
     output.update(settings)
     return output
@@ -66,7 +66,7 @@ class SonyTVProfileTests(unittest.TestCase):
             self.assertNotEqual(before, profile.tv_connectors(Path(directory)))
 
     def test_default_settings_get_the_whole_profile(self):
-        outputs = [tv(scale=2.2, hdr=False, wcg=False, vrrPolicy=0, currentModeId="1",
+        outputs = [tv(scale=2.2, hdr=True, wcg=True, vrrPolicy=2, currentModeId="1",
                       **{"sdr-brightness": 500})]
         seen = set()
         once, checked = profile.desired_changes(outputs, {"HDMI-A-1": "a"}, seen)
@@ -78,19 +78,18 @@ class SonyTVProfileTests(unittest.TestCase):
         ])
         self.assertEqual(checked, [
             "output.HDMI-A-1.scale.3",
-            "output.HDMI-A-1.hdr.enable",
-            "output.HDMI-A-1.wcg.enable",
-            "output.HDMI-A-1.sdr-brightness.800",
-            "output.HDMI-A-1.vrrpolicy.automatic",
+            "output.HDMI-A-1.hdr.disable",
+            "output.HDMI-A-1.wcg.disable",
+            "output.HDMI-A-1.vrrpolicy.never",
         ])
         self.assertEqual(seen, {("HDMI-A-1", "a")})
 
     def test_once_settings_wait_for_the_next_appearance(self):
         seen = {("HDMI-A-1", "a")}
         once, checked = profile.desired_changes(
-            [tv(currentModeId="1", hdr=False)], {"HDMI-A-1": "a"}, seen)
+            [tv(currentModeId="1", hdr=True)], {"HDMI-A-1": "a"}, seen)
         self.assertEqual(once, [])
-        self.assertEqual(checked, ["output.HDMI-A-1.hdr.enable"])
+        self.assertEqual(checked, ["output.HDMI-A-1.hdr.disable"])
 
         once, _ = profile.desired_changes([tv()], {"HDMI-A-1": "b"}, seen)
         self.assertIn("output.HDMI-A-1.maxbpc.10", once)
@@ -103,7 +102,7 @@ class SonyTVProfileTests(unittest.TestCase):
 
     def test_only_active_tv_gets_settings(self):
         outputs = [
-            tv("DP-2", hdr=False),
+            tv("DP-2", hdr=True),
             {"name": "eDP-1", "connected": True, "enabled": True, "hdr": False, "vrrPolicy": 0},
             tv("HDMI-A-1", enabled=False, hdr=False),
             tv("DP-3", connected=False, hdr=False),
@@ -111,16 +110,29 @@ class SonyTVProfileTests(unittest.TestCase):
         seen = {("DP-2", "a")}
         once, checked = profile.desired_changes(
             outputs, {"DP-2": "a", "HDMI-A-1": "b", "DP-3": "c"}, seen)
-        self.assertEqual((once, checked), ([], ["output.DP-2.hdr.enable"]))
+        self.assertEqual((once, checked), ([], ["output.DP-2.hdr.disable"]))
 
     def test_correct_settings_need_no_change(self):
         seen = {("HDMI-A-1", "a")}
         self.assertEqual(profile.desired_changes([tv()], {"HDMI-A-1": "a"}, seen), ([], []))
 
-    def test_a_running_game_lowers_sdr_brightness(self):
-        once, checked = profile.desired_changes(
-            [tv()], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, profile.GAME_SDR_BRIGHTNESS)
-        self.assertEqual(checked, ["output.HDMI-A-1.sdr-brightness.250"])
+    def test_a_running_game_gets_hdr_wide_color_and_vrr(self):
+        _, checked = profile.desired_changes([tv()], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, playing=True)
+        self.assertEqual(checked, [
+            "output.HDMI-A-1.hdr.enable",
+            "output.HDMI-A-1.wcg.enable",
+            "output.HDMI-A-1.sdr-brightness.250",
+            "output.HDMI-A-1.vrrpolicy.automatic",
+        ])
+        in_game = tv(hdr=True, wcg=True, vrrPolicy=2, **{"sdr-brightness": 250})
+        self.assertEqual(profile.desired_changes([in_game], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, playing=True), ([], []))
+
+    def test_off_once_the_game_is_over(self):
+        in_game = tv(hdr=True, wcg=True, vrrPolicy=2, **{"sdr-brightness": 250})
+        _, checked = profile.desired_changes([in_game], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")})
+        self.assertEqual(checked, [
+            "output.HDMI-A-1.hdr.disable", "output.HDMI-A-1.wcg.disable", "output.HDMI-A-1.vrrpolicy.never",
+        ])
 
     def test_game_running_needs_the_games_session_alive(self):
         with tempfile.TemporaryDirectory() as directory:
