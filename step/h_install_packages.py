@@ -9,7 +9,7 @@ from util.shell import (
 from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
 from step.hd_retroarch_cores import install_retroarch_cores
 from step.he_upstream_packages import install_upstream_package, upstream_packages
-from util.local_package import RECIPES, fingerprint, install_local_package
+from util.local_package import fingerprint, install_local_package, recipe
 
 
 logger = logging.getLogger(__name__)
@@ -26,17 +26,16 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-vpn-api-core",
 )
 
-_QCA_PACKAGE_SOURCE = PROJECT_ROOT / "config/package/qca-qt6"
+_QCA_PACKAGE_SOURCE = recipe("qca-qt6")
 _QCA_PACKAGE_TARGET = "/var/tmp/x86-64-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
-_PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "config/package"
 
 
 @dataclass(frozen=True)
 class PatchedPackage:
     """A repository package that is rebuilt locally with one source patch.
 
-    ``config/package/<name>/`` must contain ``PKGBUILD.in``, the patch,
+    Its recipe folder (``package/<name>/`` next to what it is for) must contain ``PKGBUILD.in``, the patch,
     ``x86-64-setup-patch-<name>`` (rebuilds and installs the package) and
     ``90-x86-64-setup-<name>.hook`` (re-runs the helper after each upgrade).
     """
@@ -118,7 +117,7 @@ def h_install_packages(
     """Install the extra packages, then RetroArch's cores.
 
     Nothing comes from the AUR: a package is taken from the repositories,
-    built from its recipe in ``config/package/`` or built from its project's newest
+    built from its recipe (a ``package/<name>/`` folder) or built from its project's newest
     release (``step/he_upstream_packages.py``).
     """
     _install_makepkg_download_retry()
@@ -143,8 +142,8 @@ def h_install_packages(
     if other_packages:
         _repository_install(other_packages)
     for name in recipe_packages:
-        recipe = RECIPES / name
-        install_local_package(name, username, recipe, fingerprint({"recipe": recipe}))
+        folder = recipe(name)
+        install_local_package(name, username, folder, fingerprint({"recipe": folder}))
     for name in released_packages:
         install_upstream_package(name, username)
     install_retroarch_cores(retroarch_cores or [], username)
@@ -156,7 +155,7 @@ def h_install_packages(
 
 
 def _recipe_packages(packages: list[str]) -> list[str]:
-    """Return the packages built from their own recipe, ``config/package/<name>/PKGBUILD``.
+    """Return the packages built from their own recipe, a ``package/<name>/PKGBUILD``.
 
     Such a package (a recipe kept here after review, or one of our own):
     only a change made in this repository reaches the machines. Proton Drive
@@ -164,7 +163,7 @@ def _recipe_packages(packages: list[str]) -> list[str]:
     """
     return [
         p for p in packages
-        if p != PROTON_DRIVE_PACKAGE and (RECIPES / p / "PKGBUILD").is_file()
+        if p != PROTON_DRIVE_PACKAGE and (recipe(p) / "PKGBUILD").is_file()
     ]
 
 
@@ -335,7 +334,7 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
     maintaining a permanently forked distribution package.
     """
     name = package.name
-    source = _PATCHED_PACKAGE_ROOT / name
+    source = recipe(name)
     helper_name = f"x86-64-setup-patch-{name}"
     hook_name = f"90-x86-64-setup-{name}.hook"
     helper_target = f"/usr/local/sbin/{helper_name}"
@@ -379,5 +378,5 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
 
 def _install_patched_package_cache() -> None:
     """Share cache helpers; archives live under the persistent pacman cache."""
-    source = PROJECT_ROOT / "config/package/patched-cache.sh"
+    source = PROJECT_ROOT / "config/setup/patched_packages/patched-cache.sh"
     write_file(build_path("/usr/share/x86-64-setup/patched-cache.sh"), source.read_text())

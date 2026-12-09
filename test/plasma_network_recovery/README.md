@@ -5,7 +5,7 @@ turning weather updates off. The weather transport is replaced with a request
 counter; no network changes or VPN disconnects are needed.
 
 On the configured Arch system, extract the matching kdeplasma-addons release,
-apply `config/package/kdeplasma-addons/envcan-weather-crash-guard.patch` with `patch -p1`,
+apply `config/system/Plasma/package/kdeplasma-addons/envcan-weather-crash-guard.patch` with `patch -p1`,
 then run from the repository root:
 
 ```sh

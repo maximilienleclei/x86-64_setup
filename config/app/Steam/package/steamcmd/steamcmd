@@ -1,5 +1,5 @@
 #!/bin/sh
-# /usr/bin/steamcmd (config/package/steamcmd): SteamCMD keeps itself up to date in
+# /usr/bin/steamcmd (config/app/Steam/package/steamcmd): SteamCMD keeps itself up to date in
 # ~/.steam, so its first run there starts from the copy this package holds.
 
 # A Steam installation in ~/.steam, so that SteamCMD does not make ~/Steam.

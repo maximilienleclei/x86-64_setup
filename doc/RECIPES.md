@@ -43,7 +43,7 @@ Contents:
 | Anything else | `sudo python build.py update` | After the next reboot |
 
 `build.py update` needs network access and takes about ten minutes when the
-package caches are warm (longer when a recipe in `config/package/` must be rebuilt).
+package caches are warm (longer when a package recipe must be rebuilt).
 The currently running system is not modified by it. Never run
 `build.py install`.
 
@@ -154,21 +154,23 @@ next update replaces both with the synced password. Without `private/secrets/`,
 2. Add the line, with a short comment saying why:
    `"ripgrep", # Pi repository searches`
 3. Nothing is installed from the AUR: a name in the list is taken from the
-   repositories, unless `config/package/<name>/` holds its recipe. For software
+   repositories, unless a recipe folder of that name holds its recipe: a
+   `package/<name>/` next to what it is for (`config/app/<App>/`, `config/system/<topic>/`, `config/host/<host>/`); the build finds it by its name, and a name
+   found twice stops it (`test/test_recipes.py`). For software
    the repositories don't have:
    - **Its project publishes releases** (GitHub releases, or a fixed URL
-     that always serves the newest file): write `config/package/<name>/upstream.toml`
-     (where the files come from) and `config/package/<name>/PKGBUILD.in` (how they
+     that always serves the newest file): write `package/<name>/upstream.toml`
+     (where the files come from) and `package/<name>/PKGBUILD.in` (how they
      are installed; `@PKGVER@` and `@SOURCES@` are filled in). Step h builds
      it from the newest release at every update, checked against the
      checksums GitHub publishes; nobody changes a version by hand. The
      format is in `step/he_upstream_packages.py`'s docstring (examples:
-     `config/package/ludusavi/`, `config/package/steamcmd/`).
+     `config/app/Ludusavi/package/ludusavi/`, `config/app/Steam/package/steamcmd/`).
    - **Otherwise** (a kernel module, say): copy an AUR recipe's files into
-     `config/package/<name>/` after reading them and its sources (no `SKIP`
+     `package/<name>/` after reading them and its sources (no `SKIP`
      checksums). Step h builds it from that recipe, so only a change made
      here reaches the machines; its version is updated here by hand
-     (example: `config/package/applesmc-next-dkms/`).
+     (example: `config/host/macbook/package/applesmc-next-dkms/`).
 
 To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
@@ -200,7 +202,7 @@ Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
 
 Proton Drive is this repository's own client, in `config/app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
-rules and checks). `config/package/proton_drive/PKGBUILD` builds it from that folder
+rules and checks). `config/app/Proton Drive/package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
 window (no Dolphin right-click menu). Its folder is the home, of which only `~/consume`,
@@ -444,9 +446,9 @@ there.
 ## Patch a repository package
 
 For a package that needs a small source patch which upstream does not ship
-yet (existing examples: `config/package/kio/`, `config/package/plasma-nm/`):
+yet (existing examples: `config/app/Dolphin/package/kio/`, `config/system/Plasma/package/plasma-nm/`):
 
-1. Copy an existing `config/package/<name>/` directory and adapt its four files:
+1. Copy an existing patched `package/<name>/` folder next to what the package is for and adapt its four files:
    `PKGBUILD.in`, the `.patch`, the helper `x86-64-setup-patch-<name>` and the
    pacman hook `90-x86-64-setup-<name>.hook`. The file names must follow this
    pattern.

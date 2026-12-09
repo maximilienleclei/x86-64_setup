@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
+from util.local_package import RECIPES
 from util.testing import fake_build
 
 
@@ -29,7 +30,7 @@ class PackageInstallTests(unittest.TestCase):
             self.assertIn("kio", names)
 
     def test_kio_disables_global_lto_for_jobserver_crash(self) -> None:
-        recipe = Path(__file__).parents[1] / "config/package/kio/PKGBUILD.in"
+        recipe = Path(__file__).parents[1] / "config/app/Dolphin/package/kio/PKGBUILD.in"
         result = subprocess.run(
             ["bash", "-c", 'source "$1"; printf "%s\\n" "${options[@]}"', "bash", str(recipe)],
             check=True, capture_output=True, text=True,
@@ -76,14 +77,14 @@ class PackageInstallTests(unittest.TestCase):
                 ["retroarch", "applesmc-next-dkms", "proton_drive"], "max",
             )
         repository.assert_called_once_with(["retroarch"])
-        recipe = h_install_packages.RECIPES / "applesmc-next-dkms"
+        recipe = h_install_packages.recipe("applesmc-next-dkms")
         local.assert_called_once_with(
             "applesmc-next-dkms", "max", recipe,
             h_install_packages.fingerprint({"recipe": recipe}),
         )
 
     def test_no_recipe_skips_a_checksum(self) -> None:
-        recipes = [*h_install_packages.RECIPES.glob("*/PKGBUILD"), *h_install_packages.RECIPES.glob("*/PKGBUILD.in")]
+        recipes = [path for folder in RECIPES.values() for path in (folder / "PKGBUILD", folder / "PKGBUILD.in") if path.is_file()]
         for recipe in sorted(recipes):
             with self.subTest(recipe=recipe.parent.name):
                 self.assertNotIn("SKIP", recipe.read_text())
@@ -144,7 +145,7 @@ class PackageInstallTests(unittest.TestCase):
         )
 
     def test_qca_package_recipe_contains_default_provider_fix(self) -> None:
-        package_dir = Path(__file__).parent.parent / "config/package/qca-qt6"
+        package_dir = Path(__file__).parent.parent / "config/app/KWallet/package/qca-qt6"
         pkgbuild = (package_dir / "PKGBUILD").read_text()
         patch_text = (
             package_dir / "qca-qt6-openssl-default-provider.patch"
@@ -208,7 +209,7 @@ class PackageInstallTests(unittest.TestCase):
         self.assertIn("2.3.10-8.1", chroot.call_args.args[0])
 
     def test_plasma_nm_patch_and_upgrade_hook_are_setup_assets(self) -> None:
-        package_dir = Path(__file__).parent.parent / "config/package/plasma-nm"
+        package_dir = Path(__file__).parent.parent / "config/system/Plasma/package/plasma-nm"
         patch_text = (
             package_dir / "plasma-nm-ignore-dummy-killswitch.patch"
         ).read_text()
@@ -237,7 +238,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
+                patch.object(h_install_packages, "recipe", lambda name: root / name),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -276,7 +277,7 @@ class PackageInstallTests(unittest.TestCase):
             )
 
     def test_kio_capacity_bar_patch_and_upgrade_hook_are_setup_assets(self) -> None:
-        package_dir = Path(__file__).parent.parent / "config/package/kio"
+        package_dir = Path(__file__).parent.parent / "config/app/Dolphin/package/kio"
         patch_text = (package_dir / "kio-capacitybar-blue.patch").read_text()
         hook_text = (package_dir / "90-x86-64-setup-kio.hook").read_text()
         helper_text = (package_dir / "x86-64-setup-patch-kio").read_text()
@@ -309,7 +310,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
+                patch.object(h_install_packages, "recipe", lambda name: root / name),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -345,7 +346,7 @@ class PackageInstallTests(unittest.TestCase):
             chroot.assert_any_call("/usr/local/sbin/x86-64-setup-patch-kio --initial")
 
     def test_envcan_patch_and_upgrade_hook_are_setup_assets(self) -> None:
-        package_dir = Path(__file__).parent.parent / "config/package/kdeplasma-addons"
+        package_dir = Path(__file__).parent.parent / "config/system/Plasma/package/kdeplasma-addons"
         patch_text = (package_dir / "envcan-weather-crash-guard.patch").read_text()
         hook_text = (
             package_dir / "90-x86-64-setup-kdeplasma-addons.hook"
@@ -383,7 +384,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
+                patch.object(h_install_packages, "recipe", lambda name: root / name),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -424,7 +425,7 @@ class PackageInstallTests(unittest.TestCase):
             )
 
     def test_kwin_patch_and_upgrade_hook_are_setup_assets(self) -> None:
-        package_dir = Path(__file__).parent.parent / "config/package/kwin"
+        package_dir = Path(__file__).parent.parent / "config/system/Plasma/package/kwin"
         patch_text = (package_dir / "kwin-tablet-startup-crash.patch").read_text()
         hook_text = (package_dir / "90-x86-64-setup-kwin.hook").read_text()
         helper_text = (package_dir / "x86-64-setup-patch-kwin").read_text()

@@ -1,6 +1,6 @@
 """Build packages from their project's own newest release, without the AUR.
 
-A recipe ``config/package/<name>/`` with an ``upstream.toml`` names where its files
+A recipe (``package/<name>/`` next to what it is for) with an ``upstream.toml`` names where its files
 come from, and its ``PKGBUILD.in`` installs them. At each build this step asks
 the project for its newest release, downloads the files, checks them against
 the checksums GitHub publishes, and builds the package with ``makepkg``
@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from util.local_package import RECIPES, archive_path, fingerprint, install_local_package
+from util.local_package import archive_path, fingerprint, install_local_package, recipe
 from util.shell import build_path, chroot
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ class Release:
 
 def upstream_packages(packages: list[str]) -> list[str]:
     """The packages of ``packages`` built by this step (their recipe has an ``upstream.toml``)."""
-    return [p for p in packages if (RECIPES / p / "upstream.toml").is_file()]
+    return [p for p in packages if (recipe(p) / "upstream.toml").is_file()]
 
 
 def _request(url: str, method: str = "GET") -> urllib.request.Request:
@@ -196,7 +196,7 @@ def _drop_other_builds(cache: Path, key: str) -> None:
 
 def install_upstream_package(name: str, username: str) -> None:
     """Install ``name`` from its project's newest release (or the one last built)."""
-    template = RECIPES / name
+    template = recipe(name)
     spec = tomllib.loads((template / "upstream.toml").read_text())
     cache_path = f"/home/{username}/.cache/paru/clone/x86-64-setup-{name}"
     cache = build_path(cache_path)

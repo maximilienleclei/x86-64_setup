@@ -8,7 +8,7 @@ from unittest.mock import patch
 from config.hosts import HOSTS
 from config.loader import load_config
 from step import he_upstream_packages as upstream
-from util.local_package import RECIPES
+from util.local_package import RECIPES, recipe
 from util.testing import fake_build
 
 
@@ -38,36 +38,36 @@ class RecipeTests(unittest.TestCase):
         listed = set()
         for host in HOSTS:
             listed.update(load_config(host).packages.extra)
-        recipes = sorted(path.parent for path in RECIPES.glob("*/upstream.toml"))
+        recipes = sorted(folder for folder in RECIPES.values() if (folder / "upstream.toml").is_file())
         self.assertTrue(recipes)
-        for recipe in recipes:
-            with self.subTest(recipe=recipe.name):
-                template = (recipe / "PKGBUILD.in").read_text()
+        for folder in recipes:
+            with self.subTest(folder=folder.name):
+                template = (folder / "PKGBUILD.in").read_text()
                 self.assertIn("pkgver=@PKGVER@", template)
                 self.assertIn("\n@SOURCES@\n", template)
-                self.assertIn(f"pkgname={recipe.name}\n", template)
+                self.assertIn(f"pkgname={folder.name}\n", template)
                 self.assertNotIn("SKIP", template)
-                spec = tomllib.loads((recipe / "upstream.toml").read_text())
+                spec = tomllib.loads((folder / "upstream.toml").read_text())
                 self.assertTrue(spec["files"])
-                self.assertIn(recipe.name, listed)
+                self.assertIn(folder.name, listed)
 
     def test_rendered_recipe_lists_every_file_with_its_checksum(self) -> None:
         with fake_build() as build:
             target = build.path("/var/tmp/steamcmd")
-            upstream._render(RECIPES / "steamcmd", target, "20180105", {"steamcmd_linux.tar.gz": "b" * 64})
+            upstream._render(recipe("steamcmd"), target, "20180105", {"steamcmd_linux.tar.gz": "b" * 64})
             result = subprocess.run(
                 ["bash", "-c", 'source "$1"; echo "$pkgver"; printf "%s\\n" "${source[@]}" "${sha256sums[@]}"',
                  "bash", str(target / "PKGBUILD")],
                 check=True, capture_output=True, text=True,
             )
         lines = result.stdout.splitlines()
-        wrapper = hashlib.sha256((RECIPES / "steamcmd/steamcmd").read_bytes()).hexdigest()
+        wrapper = hashlib.sha256((recipe("steamcmd") / "steamcmd").read_bytes()).hexdigest()
         self.assertEqual(lines, ["20180105", "steamcmd_linux.tar.gz", "steamcmd", "b" * 64, wrapper])
 
 
 class ReleaseTests(unittest.TestCase):
     def test_latest_release_assets_and_tag_files(self) -> None:
-        spec = tomllib.loads((RECIPES / "ludusavi/upstream.toml").read_text())
+        spec = tomllib.loads((recipe("ludusavi") / "upstream.toml").read_text())
         with patch.object(upstream, "_json", return_value=_release()) as fetch:
             release = upstream._release(spec)
         fetch.assert_called_once_with("https://api.github.com/repos/mtkennerly/ludusavi/releases/latest")
@@ -86,7 +86,7 @@ class ReleaseTests(unittest.TestCase):
                  "digest": None, "browser_download_url": "https://example.org/l.zip"},
             ]},
         ]
-        spec = tomllib.loads((RECIPES / "shadps4-qtlauncher/upstream.toml").read_text())
+        spec = tomllib.loads((recipe("shadps4-qtlauncher") / "upstream.toml").read_text())
         with patch.object(upstream, "_json", return_value=releases):
             release = upstream._release(spec)
         self.assertEqual(release.version, "2026.11.19.1c35b9b")

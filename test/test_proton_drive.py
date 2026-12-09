@@ -72,7 +72,7 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("consume/app/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
-        recipe = (_ROOT / "config/package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
+        recipe = (_ROOT / "config/app/Proton Drive/package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
         # The code next to the recipe (step/hc_proton_drive.py puts it there), nothing downloaded
         self.assertIn('cp -a "$startdir/proton_drive" "$srcdir/proton_drive"', recipe)
         self.assertNotIn("source=", recipe)

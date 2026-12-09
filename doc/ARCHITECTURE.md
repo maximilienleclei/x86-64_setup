@@ -69,7 +69,7 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | e | `e_enable_persistence_service` | boot-time persistence services |
 | f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
 | g | `g_setup_user` | user account (password hash from the git-ignored `private/secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
-| h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in `config/package/` (`he`: from each project's newest release), locally patched packages; never the AUR |
+| h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in the `package/` folders (`he`: from each project's newest release), locally patched packages; never the AUR |
 | i | `i_enable_services` | system services, KWallet |
 | j | `j_configure_system` | hostname, locale, timezone |
 | k | `k_configure_gpu` | GPU environment variables |
@@ -115,8 +115,8 @@ Packages are split in two lists: `packages.core` is installed by `pacstrap`
 (step d) and must contain what is needed to boot and to build packages;
 `packages.extra` is installed by pacman (step h), from the repositories only.
 A name in `packages.extra` that has a recipe is built from it instead
-(`util/local_package.py`): `config/package/<name>/PKGBUILD` as it is, or
-`config/package/<name>/PKGBUILD.in` with `upstream.toml`, filled in from the
+(`util/local_package.py`, which finds `package/<name>/` next to what the package is
+for): `PKGBUILD` as it is, or `PKGBUILD.in` with `upstream.toml`, filled in from the
 project's newest release (`step/he_upstream_packages.py`). Nothing comes from
 the AUR.
 
@@ -198,7 +198,7 @@ hand over a change that depends on those.
 - `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
   (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
   `doc/llm-trials/`; they are records, not code.
-- `config/package/<name>/`: a patch plus helper that rebuilds a repo package with the
+- `config/<group>/<owner>/package/<name>/`: a package's recipe, next to what it is for: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
   (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
 - `install/`: builds and flashes the live USB (`install/README.md`).

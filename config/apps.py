@@ -31,7 +31,7 @@ class App:
     #: Directory name under ``~/app`` and the name used in documentation.
     name: str
 
-    #: pacman package that provides the application (repositories or config/package/). The package must
+    #: pacman package that provides the application (repositories or a recipe: a package/<name>/ folder). The package must
     #: also be listed in ``config/base.toml``, a host TOML or
     #: ``config/emulator.toml``; this field does not install anything.
     package: str | None = None
@@ -116,7 +116,7 @@ APPS: tuple[App, ...] = (
         app_home=False,
     ),
     # legion only (config/host/legion/legion.toml): Jellyfin with Atmos passthrough.
-    # The menu entry is ours: the package installs none (config/package/jellyfin-desktop).
+    # The menu entry is ours: the package installs none (config/app/Jellyfin Desktop/package/jellyfin-desktop).
     App(
         "Jellyfin Desktop",
         package="jellyfin-desktop",
@@ -161,7 +161,7 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
         qt_dark_theme=True,
     ),
-    # The menu entry is ours: the package installs none (config/package/osu-lazer).
+    # The menu entry is ours: the package installs none (config/app/osu!/package/osu-lazer).
     App(
         "osu!",
         package="osu-lazer",

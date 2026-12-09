@@ -1,4 +1,5 @@
-"""Build and install a package from its recipe in this repository's ``config/package/<name>/``.
+"""Build and install a package from its recipe in this repository: ``package/<name>/`` next to
+what the package is for (``config/app/osu!/package/osu-lazer/``, ``config/host/legion/package/...``).
 
 A built package is kept in the persisted Paru cache under a fingerprint of the
 recipe (and of the code it is built from, when that code is in this
@@ -13,7 +14,30 @@ from pathlib import Path
 
 from util.shell import PROJECT_ROOT, build_path, chroot, chroot_user
 
-RECIPES = PROJECT_ROOT / "config/package"
+
+
+def _find_recipes(root: Path) -> dict[str, Path]:
+    """Every ``<group>/<owner>/package/<name>/`` folder under ``root`` (``config/``), by name;
+    a name found twice is an error."""
+    found: dict[str, Path] = {}
+    for folder in sorted(root.glob("*/*/package")):
+        if not folder.is_dir():
+            continue
+        for recipe in sorted(path for path in folder.iterdir() if path.is_dir()):
+            if recipe.name in found:
+                raise RuntimeError(f"Two recipes for {recipe.name}: {found[recipe.name]} and {recipe}")
+            found[recipe.name] = recipe
+    return found
+
+
+#: The recipes of this repository, by package name: each in a ``package/`` folder
+#: next to the app, part of the system or machine it is for.
+RECIPES: dict[str, Path] = _find_recipes(PROJECT_ROOT / "config")
+
+
+def recipe(name: str) -> Path:
+    """The folder of ``name``'s recipe; for a package without one, a path that does not exist."""
+    return RECIPES.get(name, PROJECT_ROOT / "config/no-recipe" / name)
 
 
 def version(recipe: Path) -> str:

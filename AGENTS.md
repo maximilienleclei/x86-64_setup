@@ -53,7 +53,7 @@ Read these two files before changing anything non-trivial:
 | | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
 | `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
 | `config/home/all/`, `config/home/<host>/` | Files copied verbatim into the user's home (host directory wins). |
-| `config/package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
+| `config/<group>/<owner>/package/<name>/` | A package's recipe, next to the app, part of the system or machine it is for (`config/app/osu!/package/osu-lazer/`, `config/host/legion/package/...`): a locally patched package, or one the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). The build finds a recipe by its name. |
 | `install/` | The live USB used for a fresh installation (`install/install`: its one command). |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `test/` | Unit tests. `python run_tests.py` runs them. |
@@ -123,9 +123,9 @@ is done.
 
 - **legion: the kernel's own MT7927 driver.** Run `pacman -Si linux-cachyos`.
   If its version is 7.4 or newer, run `git revert a86bdf3` and delete
-  `config/package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back
+  `config/host/legion/package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back
   `b07ee52`: legion drops `mediatek-mt7927-dkms` for the kernel's own driver
-  plus `config/package/mediatek-mt7927-bt-firmware`. Commit the revert and tell the
+  plus `package/mediatek-mt7927-bt-firmware` (put it in `config/host/legion/package/`). Commit the revert and tell the
   user. The DKMS package stays until then only because the kernel's 7.3
   driver lacks the 4-way handshake timeout fix, and legion uses 6 GHz.
   After legion rebuilds, check that Wi-Fi connects on 6 GHz and reconnects
