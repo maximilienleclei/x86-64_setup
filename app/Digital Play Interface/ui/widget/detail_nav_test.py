@@ -275,7 +275,7 @@ def test_emulated_game_has_storage(detail, monkeypatch):
     monkeypatch.setattr(storage, "platforms", lambda: ["19901121 Super Famicom"])
     d = detail
     d.storage_panel.reload_locations()
-    game = Game(id=10, title="Zelda", normalized_title="zelda", system="bsnes")
+    game = Game(id=10, title="Zelda", normalized_title="zelda", system="Snes9x")
     _start(d, game)
     assert d.storage_panel.is_active()
     assert d.storage_panel._platform == "19901121 Super Famicom"

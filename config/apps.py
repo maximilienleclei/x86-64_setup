@@ -207,11 +207,7 @@ APPS: tuple[App, ...] = (
     App(
         "RetroArch",
         package="retroarch",
-        wrappers={
-            "x86-64-setup-retroarch": "app/RetroArch.sh",
-            # Which synced save states this computer's cores load
-            "x86-64-setup-retroarch-check-states": "app/RetroArch states.py",
-        },
+        wrappers={"x86-64-setup-retroarch": "app/RetroArch.sh"},
         launcher="RetroArch",
         vendor_desktop_files=(
             "retroarch.desktop",

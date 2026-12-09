@@ -52,7 +52,7 @@ PROTON_DRIVE_INDEX = HOME / "app/Proton Drive/data/sync-state.sqlite"  # The cli
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {
-    # RetroArch's folder on each Android device: saves, states, its settings
+    # RetroArch's folder on each Android device: saves, its settings
     # (config: core options, overrides, remaps, shader presets), shaders and
     # BIOS files (system); IGNORES leaves out what each device has of its
     # own. The desktop only passes them on: its own RetroArch keeps its

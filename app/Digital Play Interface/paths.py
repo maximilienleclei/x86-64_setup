@@ -24,7 +24,7 @@ QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a not
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"
 GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
-RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves and states, synced by Proton Drive
+RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves, synced by Proton Drive
 SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
 CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 

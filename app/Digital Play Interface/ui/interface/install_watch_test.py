@@ -36,7 +36,7 @@ def roots(tmp_path, monkeypatch):
 def _games():
     return [
         Game(id=1, title="Undertale", normalized_title="undertale", system="Windows"),
-        Game(id=2, title="Crash Bandicoot", normalized_title="crash bandicoot", system="Beetle PSX HW"),
+        Game(id=2, title="Crash Bandicoot", normalized_title="crash bandicoot", system="SwanStation"),
     ]
 
 

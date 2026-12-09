@@ -101,14 +101,14 @@ class BackupSection(InfoTable):
 
     def set_retroarch_loading(self):
         self._files = []
-        self._set_rows([("", "Loading saves…", TEXT_SECONDARY, "", "RetroArch saves and states in Proton Drive")])
+        self._set_rows([("", "Loading saves…", TEXT_SECONDARY, "", "RetroArch saves in Proton Drive")])
 
     def set_retroarch_files(self, files):
         """Live files (save/retroarch.py's SaveFile), not events; full paths on hover.
         None: they couldn't be read."""
         if files is None:
             self._files = []
-            self._set_rows([("", "Unavailable", TEXT_SECONDARY, "", "Could not read RetroArch saves and states")])
+            self._set_rows([("", "Unavailable", TEXT_SECONDARY, "", "Could not read RetroArch saves")])
             return
         self._files = files
         self._update_display()

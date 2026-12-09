@@ -1,5 +1,5 @@
 # Syncthing between this desktop and the Android devices: RetroArch's folder
-# (saves, states, settings, shaders, BIOS files) both ways, the game library's
+# (saves, settings, shaders, BIOS files) both ways, the game library's
 # platforms the devices emulate (config/host/desktop.toml android_platforms) to
 # the devices. Proton Drive carries the changes on to the other hosts, so only
 # one host runs Syncthing: two sync tools writing the same files make
@@ -9,7 +9,7 @@
 # shared folders: the rest of the home (Proton Drive's login, secrets/) is an
 # empty read-only tmpfs inside the service.
 [Unit]
-Description=Syncthing (RetroArch saves, states and content with the phones)
+Description=Syncthing (RetroArch saves and content with the phones)
 Documentation=man:syncthing(1)
 After=network-online.target x86-64-setup-proton-drive-ready.service
 # Its sandbox binds the folders at its start: a mount made later stays unseen.

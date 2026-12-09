@@ -9,23 +9,24 @@ retroarch = [
 
 # RetroArch's cores, by their file name (<name>_libretro.so), downloaded from
 # libretro's buildbot (step/hd_retroarch_cores.py): the Android devices get
-# theirs from there too, so the save states made on either load on the other.
+# theirs from there too, so a game plays the same on either.
 # Ordered by the weakest host that gets enough headroom for full-speed play;
 # hosts select a prefix with retroarch_level.
 cores = [
-    # MacBook-safe: 2D systems and PS1.
-    "gambatte", # Gambatte (GB/GBC)
+    # MacBook-safe: 2D systems, PS1 and the 2D arcade boards. Each system has one core, the
+    # same on the Android devices, which runs at full speed on all of them.
     "sameboy", # SameBoy (GB/GBC)
     "mgba", # mGBA (GBA)
-    "mesen", # Mesen (NES)
-    "gearsystem", # Gearsystem (SMS/SG-1000)
+    "mesen", # Mesen (NES, Famicom Disk System)
+    "gearsystem", # Gearsystem (SMS/Game Gear)
     "genesis_plus_gx", # Genesis Plus GX (Mega Drive)
-    "blastem", # BlastEm (Mega Drive)
-    "bsnes", # bsnes (SNES)
-    "mednafen_psx_hw", # Beetle PSX HW (PS1): GPU or software renderer, the Android devices' PS1 core
+    "snes9x", # Snes9x (SNES)
+    "mednafen_pce_fast", # Beetle PCE Fast (PC Engine, CD-ROM²)
+    "swanstation", # SwanStation (PS1)
+    "fbneo", # FinalBurn Neo (arcade: every game it emulates)
     # Deck-safe additions at its native 1280x800 resolution.
-    "mame", # MAME (arcade)
-    "melonds", # melonDS (Nintendo DS)
+    "mame", # MAME (arcade: the games FinalBurn Neo does not emulate)
+    "melondsds", # melonDS DS (Nintendo DS)
     "mupen64plus_next", # Mupen64Plus-Next (N64)
     "flycast", # Flycast (Dreamcast)
     "ppsspp", # PPSSPP (PSP)

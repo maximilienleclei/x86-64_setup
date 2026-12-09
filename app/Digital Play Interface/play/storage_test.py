@@ -263,8 +263,8 @@ def test_platform_folder_and_rom_files(tmp_path):
     windows_drive.mkdir()
     (windows_drive / f"consume#play#digital#content#{scan.WINDOWS}").touch()
     assert storage._platform_folder(windows_drive, ps) is None
-    assert storage.game_platform("Beetle PSX HW", [], [scan.WINDOWS, ps]) == ps
-    assert storage.game_platform("Beetle PSX HW", [("19941203 PlayStation", "x")]) == ps
+    assert storage.game_platform("SwanStation", [], [scan.WINDOWS, ps]) == ps
+    assert storage.game_platform("SwanStation", [("19941203 PlayStation", "x")]) == ps
     assert storage.game_platform("Windows", []) == scan.WINDOWS
     assert storage.game_platform("Web Browser", [], [ps]) is None
 

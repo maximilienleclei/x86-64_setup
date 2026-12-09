@@ -21,20 +21,21 @@ WEB_BROWSER = "Web Browser"
 
 # games.tsv System -> libretro core (x86-64_setup: config/emulator.toml)
 RETROARCH_CORES = {
-    "MAME": "mame_libretro.so",
+    "FBNeo": "fbneo_libretro.so",  # Arcade: every game FinalBurn Neo emulates
+    "MAME": "mame_libretro.so",  # Arcade: the others
     "Mesen": "mesen_libretro.so",
     "Gearsystem": "gearsystem_libretro.so",
     "Genesis Plus GX": "genesis_plus_gx_libretro.so",
-    "Gambatte": "gambatte_libretro.so",
     "SameBoy": "sameboy_libretro.so",
-    "bsnes": "bsnes_libretro.so",
-    "Beetle PSX HW": "mednafen_psx_hw_libretro.so",
+    "Snes9x": "snes9x_libretro.so",
+    "Beetle PCE Fast": "mednafen_pce_fast_libretro.so",
+    "SwanStation": "swanstation_libretro.so",
     "Mupen64Plus-Next": "mupen64plus_next_libretro.so",
-    "Flycast": "flycast_libretro.so",
+    "Flycast": "flycast_libretro.so",  # Dreamcast, and the arcade's NAOMI games
     "PCSX2": "pcsx2_libretro.so",  # LRPS2
     "mGBA": "mgba_libretro.so",
     "Dolphin": "dolphin_libretro.so",
-    "melonDS": "melonds_libretro.so",
+    "melonDS DS": "melondsds_libretro.so",
     "PPSSPP": "ppsspp_libretro.so",
     "Azahar": "azahar_libretro.so",
     "Cemu": "cemu_libretro.so",  # Wii U

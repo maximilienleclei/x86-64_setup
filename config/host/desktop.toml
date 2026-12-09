@@ -85,7 +85,7 @@ extra = [
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "oversteer", # The G29 racing wheel's settings (package/oversteer)
     "osu-lazer", # osu! (package/osu-lazer, app/osu.sh)
-    "syncthing", # RetroArch saves, states and content with the Android phones
+    "syncthing", # RetroArch saves and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
     "python-pyfuse3", # Syncthing's view of the folders, ":" as Android stores it (colon_view.py)
     "vulkan-icd-loader",

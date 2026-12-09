@@ -140,7 +140,7 @@ class AppSetupPathTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     app_data.setup_retroarch("max")
 
-    def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
+    def test_retroarch_links_saves_without_touching_the_mount(self) -> None:
         for old in (
             None,
             "/home/max/consume/play/digital/app/RetroArch",
@@ -152,7 +152,7 @@ class AppSetupPathTests(unittest.TestCase):
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
                 if old:
-                    for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu"):
+                    for name in ("saves", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu"):
                         (local / name).parent.mkdir(parents=True, exist_ok=True)
                         (local / name).symlink_to(f"{old}/{name}")
 
@@ -160,7 +160,7 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path("/home/max/consume/play/digital/app/RetroArch")
-                for name in ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu",
+                for name in ("saves", "system/pcsx2/memcards", "system/pcsx2/bios", "system/Cemu",
                              "system/rpcs3", "system/xemu", "system/Xenia-Edge"):
                     self.assertEqual((local / name).readlink(), target / name)
                 # A file below the mount point would keep it from mounting.

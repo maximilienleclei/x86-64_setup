@@ -43,7 +43,7 @@ def create_app_directories(username: str) -> None:
 # system/rpcs3, system/xemu, system/Xenia-Edge: all the PS3, Xbox and Xbox 360 cores keep (game
 # data, saves, firmware, the Xbox's hard disk image)
 _RETROARCH_CORE_SYSTEM_DIRS = ("system/Cemu", "system/rpcs3", "system/xemu", "system/Xenia-Edge")
-_RETROARCH_SHARED_DIRS = ("saves", "states", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
+_RETROARCH_SHARED_DIRS = ("saves", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
 # move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
@@ -132,7 +132,7 @@ def _link_into_proton_drive(
 
 
 def setup_retroarch(username: str) -> None:
-    """Keep RetroArch config local; link only saves, states and the PS2 memory cards and BIOS
+    """Keep RetroArch config local; link only saves and the PS2 memory cards and BIOS
     into Proton Drive.
 
     Also gives the PPSSPP core its files (``_PPSSPP_ASSETS``) unless system/PPSSPP

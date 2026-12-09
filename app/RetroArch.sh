@@ -17,17 +17,14 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Only saves, states, the PS2 memory cards and BIOS, and the Wii U, PS3, Xbox and
+# Only saves, the PS2 memory cards and BIOS, and the Wii U, PS3, Xbox and
 # Xbox 360 cores' system folders are shared through Proton Drive; the rest of the RetroArch config
 # stays in the local app home.
-data_binds=()
-for shared_dir in saves states; do
-  if [ ! -d "$retroarch_data/$shared_dir" ]; then
-    echo "RetroArch shared data is unavailable: $retroarch_data/$shared_dir" >&2
-    exit 1
-  fi
-  data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")
-done
+if [ ! -d "$retroarch_data/saves" ]; then
+  echo "RetroArch shared data is unavailable: $retroarch_data/saves" >&2
+  exit 1
+fi
+data_binds=(--bind "$retroarch_data/saves" "$retroarch_data/saves")
 # The PS2 cores' memory cards (every game on one card): made on first use, as
 # the core would make it, once RetroArch's folder is here (its saves are)
 memcards="$retroarch_data/system/pcsx2/memcards"

@@ -324,7 +324,7 @@ def test_a_game_whose_platform_is_only_in_proton(app, setup, monkeypatch):
     """No PlayStation folder anywhere here: the panel is there for a game of it in Proton Drive."""
     from play import proton_sync
     panel, service, a, b = setup
-    game = Game(id=2, title="Ape Escape", normalized_title="ape escape", system="Beetle PSX HW", source="Proton Drive")
+    game = Game(id=2, title="Ape Escape", normalized_title="ape escape", system="SwanStation", source="Proton Drive")
     monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
     panel.reload_locations()
     panel.set_game(game)

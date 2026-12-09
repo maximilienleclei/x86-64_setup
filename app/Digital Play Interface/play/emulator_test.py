@@ -23,7 +23,7 @@ def test_folder_prefers_cue_and_skips_tracks(tmp_path):
     game.mkdir()
     for name in ("Rayman (Track 01).bin", "Rayman (Track 02).bin", "Rayman.cue"):
         (game / name).write_bytes(b"")
-    assert content_path("Beetle PSX HW", str(game)) == str(game / "Rayman.cue")
+    assert content_path("SwanStation", str(game)) == str(game / "Rayman.cue")
 
 
 def test_multi_disc_gets_an_m3u(tmp_path):
@@ -32,7 +32,7 @@ def test_multi_disc_gets_an_m3u(tmp_path):
     for name in ("Xenogears (Disc 2).cue", "Xenogears (Disc 1).cue",
                  "Xenogears (Disc 1).bin", "Xenogears (Disc 2).bin"):
         (game / name).write_bytes(b"")
-    m3u = Path(content_path("Beetle PSX HW", str(game)))
+    m3u = Path(content_path("SwanStation", str(game)))
     assert m3u == game / "Xenogears.m3u"
     assert m3u.read_text().splitlines() == ["Xenogears (Disc 1).cue", "Xenogears (Disc 2).cue"]
 
@@ -110,7 +110,7 @@ def test_wrappers_from_before_the_rename_still_found(monkeypatch):
 
 
 def test_unavailable(installed):
-    assert command("bsnes", [("x", "/a.sfc")]) == (None, "The bsnes RetroArch core is not installed")
+    assert command("Snes9x", [("x", "/a.sfc")]) == (None, "The Snes9x RetroArch core is not installed")
     assert command("Xbox One", [("x", "/a.iso")]) == (None, "No emulator for Xbox One")
 
 

@@ -1,4 +1,4 @@
-"""Per-ROM RetroArch save and state discovery (no Qt), and which machine wrote each.
+"""Per-ROM RetroArch save discovery (no Qt), and which machine wrote each.
 
 Every machine plays from the same files (RetroArch's folder in Proton Drive),
 and Proton Drive doesn't keep a file's modification time on the machines it
@@ -9,7 +9,6 @@ machine's, from then (who_wrote()).
 """
 
 import json
-import re
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -31,7 +30,6 @@ class SaveFile:
     machine: str = ""  # The machine that wrote it ("" : not recorded)
 
 
-_STATE = re.compile(r"^(.*)\.state(\d*|\.auto)$", re.IGNORECASE)
 _SAVE_EXTENSIONS = {".srm", ".sav", ".rtc", ".eep", ".fla", ".sra", ".mcr", ".ps2"}
 
 
@@ -50,28 +48,20 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
     """
     names = {_key(name) for name in names}
     found = []
-    for kind in ("saves", "states"):
-        core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "LRPS2"}.get(system, system)
-        folder = root / kind / core_folder
-        if not folder.exists():
+    core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "LRPS2", "FBNeo": "FinalBurn Neo"}.get(system, system)
+    folder = root / "saves" / core_folder
+    for path in folder.rglob("*") if folder.exists() else ():
+        if not path.is_file():
             continue
-        for path in folder.rglob("*"):
-            if not path.is_file():
-                continue
-            label = None
-            if kind == "states":
-                match = _STATE.fullmatch(path.name)
-                if match and _key(match[1]) in names:
-                    slot = match[2]
-                    label = "Auto state" if slot == ".auto" else f"State {slot or '0'}"
-            elif path.suffix.lower() in _SAVE_EXTENSIONS and _key(path.stem) in names:
-                label = "Save" if path.suffix.lower() != ".rtc" else "Save clock"
-            elif system == "MAME":
-                parts = path.relative_to(folder).parts
-                if len(parts) >= 4 and parts[:2] == ("mame", "nvram") and _key(parts[2]) in names:
-                    label = "Save (NVRAM)"
-            if label:
-                found.append(SaveFile(path, path.stat().st_mtime, label))
+        label = None
+        if path.suffix.lower() in _SAVE_EXTENSIONS and _key(path.stem) in names:
+            label = "Save" if path.suffix.lower() != ".rtc" else "Save clock"
+        elif system == "MAME":
+            parts = path.relative_to(folder).parts
+            if len(parts) >= 4 and parts[:2] == ("mame", "nvram") and _key(parts[2]) in names:
+                label = "Save (NVRAM)"
+        if label:
+            found.append(SaveFile(path, path.stat().st_mtime, label))
     if system == "PCSX2":
         for path in sorted((root / PS2_CARDS).glob("*.ps2")):
             if path.is_file():
