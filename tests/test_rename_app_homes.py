@@ -101,23 +101,39 @@ class RenameAppHomesTests(unittest.TestCase):
                 chroot.return_value.output = "/home/max/app/llama.cpp/build-vulkan-1/bin\n"
                 app_homes.rename_app_homes("max")
 
-            local_ai = build.home() / "app/Local AI"
+            local_ai = build.home() / "app/local_ai_inference"
             self.assertTrue((local_ai / "models").is_dir())
             # Its download receipts follow llama.cpp, which moved after it.
             self.assertEqual(
                 (local_ai / "verified/a.json").read_text(),
-                '{"path": "/home/max/app/Local AI/llama.cpp/m.gguf"}',
+                '{"path": "/home/max/app/local_ai_inference/llama.cpp/m.gguf"}',
             )
             self.assertTrue((local_ai / "llama.cpp/build-vulkan-1/bin/llama-server").is_file())
-            self.assertEqual(os.readlink(build.home() / "app/llama.cpp"), "Local AI/llama.cpp")
-            binary = "'/home/max/app/Local AI/llama.cpp/build-vulkan-1/bin/llama-server'"
+            self.assertEqual(os.readlink(build.home() / "app/llama.cpp"), "local_ai_inference/llama.cpp")
+            binary = "/home/max/app/local_ai_inference/llama.cpp/build-vulkan-1/bin/llama-server"
             commands = [c.args[0] for c in chroot.call_args_list]
             self.assertIn(f"patchelf --print-rpath {binary}", commands)
             self.assertIn(
-                f"patchelf --set-rpath '/home/max/app/Local AI/llama.cpp/build-vulkan-1/bin' {binary}",
+                f"patchelf --set-rpath /home/max/app/local_ai_inference/llama.cpp/build-vulkan-1/bin {binary}",
                 commands,
             )
             self.assertFalse(any("llama.o" in c for c in commands))  # Object files: no
+
+    def test_local_ai_becomes_local_ai_inference_with_its_engine(self) -> None:
+        with fake_build() as build:
+            (build.home() / "app/Local AI/models").mkdir(parents=True)
+            (build.home() / "app/Local AI/llama.cpp").mkdir()
+            (build.home() / "app/Local AI/state.json").write_text('{"model": "/home/max/app/Local AI/models/m"}')
+
+            with patch.object(app_homes, "chroot") as chroot:
+                chroot.return_value.output = ""
+                app_homes.rename_app_homes("max")
+
+            new = build.home() / "app/local_ai_inference"
+            self.assertTrue((new / "models").is_dir())
+            self.assertTrue((new / "llama.cpp").is_dir())
+            self.assertEqual((new / "state.json").read_text(), '{"model": "/home/max/app/local_ai_inference/models/m"}')
+            self.assertEqual(os.readlink(build.home() / "app/Local AI"), "local_ai_inference")
 
     def test_two_real_folders_stop_the_build(self) -> None:
         with fake_build() as build:

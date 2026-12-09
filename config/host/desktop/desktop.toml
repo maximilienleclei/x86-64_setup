@@ -59,7 +59,7 @@ machine_state = [
     "~/app/Jellyfin/.local/share/jellyfin/data/jellyfin.db", # Its login and each device's sign-in
 ]
 
-# The cable to the legion, for the local LLM split across both (app/Local AI)
+# The cable to the legion, for the local LLM split across both (app/local_ai_inference)
 llm_direct_link = { interface = "enp16s0", address = "10.42.0.1/24" }
 
 persisting_dirs = [

@@ -1,4 +1,4 @@
-# The Ethernet cable between the desktop and the legion (app/Local AI): written
+# The Ethernet cable between the desktop and the legion (app/local_ai_inference): written
 # by step/j_configure_system.py with the host's llm_direct_link.
 [connection]
 id=llm-direct

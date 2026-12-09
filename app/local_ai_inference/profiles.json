@@ -156,7 +156,7 @@
             },
             "validation": {
               "report": "v-desktop-strata-128k",
-              "report_path": "/home/max/app/Local AI/qualify/v-desktop-strata-128k.json",
+              "report_path": "/home/max/app/local_ai_inference/qualify/v-desktop-strata-128k.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "engine": "Strata 0.2.26 (engine 0.1.74-linux-x86_64-hip-rx7900)",
@@ -212,7 +212,7 @@
             },
             "validation": {
               "report": "v-legion-basalt-768k",
-              "report_path": "/home/max/app/Local AI/qualify/v-legion-basalt-768k.json",
+              "report_path": "/home/max/app/local_ai_inference/qualify/v-legion-basalt-768k.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "engine": "Basalt 22d2323 (main before 0.7.0), built with CUDA 13.5 for sm_120",
@@ -255,7 +255,7 @@
             "settings": {},
             "validation": {
               "report": "q-deck-3.5_9b-128k-mtp6",
-              "report_path": "/home/max/app/Local AI/qualify/q-deck-3.5_9b-128k-mtp6.json",
+              "report_path": "/home/max/app/local_ai_inference/qualify/q-deck-3.5_9b-128k-mtp6.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "coding_tps": [
@@ -295,7 +295,7 @@
             "settings": {},
             "validation": {
               "report": "mac-vk-4b-64k-default",
-              "report_path": "/home/max/app/Local AI/qualify/mac-vk-4b-64k-default.json",
+              "report_path": "/home/max/app/local_ai_inference/qualify/mac-vk-4b-64k-default.json",
               "benchmark_version": 5,
               "occupied_tokens": 4096,
               "coding_tps": [

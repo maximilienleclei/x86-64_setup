@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE=Path(__file__).resolve().parents[1]/'app/Local AI/llm.py'
+SOURCE=Path(__file__).resolve().parents[1]/'app/local_ai_inference/llm.py'
 spec=importlib.util.spec_from_file_location('llm_idle_fixture',SOURCE)
 llm=importlib.util.module_from_spec(spec);spec.loader.exec_module(llm)
 

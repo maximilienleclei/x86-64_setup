@@ -9,7 +9,7 @@ Programs record their home's absolute path in links (Claude's and Codex's
 binaries, steamcmd's ``.steam/root``) and files (venv scripts, install
 records, steamcmd's library list, the library path of llama.cpp's binaries):
 those inside the moved folder are rewritten. Logs and session transcripts
-keep the old path. A new name may be a path ("Local AI/llama.cpp").
+keep the old path. A new name may be a path ("local_ai_inference/llama.cpp").
 """
 
 import logging
@@ -37,7 +37,7 @@ _MAX_REWRITTEN_SIZE = 4 * 1024 * 1024
 def rename_app_homes(username: str) -> None:
     """Rename each old ``~/app`` home of this machine (see the module docstring)."""
     app_dir = build_path(f"/home/{username}/app")
-    # Every folder follows every rename: Local AI's records name llama.cpp.
+    # Every folder follows every rename: local_ai_inference's records name llama.cpp.
     home_app = f"/home/{username}/app"  # ~/app as its programs see it
     paths = {f"{home_app}/{old}": f"{home_app}/{new}" for old, new in RENAMED_APP_HOMES.items()}
     for old, new in RENAMED_APP_HOMES.items():
