@@ -270,7 +270,7 @@ class HomeLayoutTests(unittest.TestCase):
 
 
 class GitCheckoutsAfterApplyTests(unittest.TestCase):
-    """What the selection brings here gets its .git back now (config/Git checkouts/)."""
+    """What the selection brings here gets its .git back now (config/git_checkouts/)."""
 
     def run_apply(self, changes):
         import tempfile

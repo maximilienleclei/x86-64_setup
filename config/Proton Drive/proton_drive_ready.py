@@ -527,7 +527,7 @@ def everywhere() -> list[str]:
 
 def restore_git_checkouts() -> None:
     """Something came to this computer: a git checkout among it gets its .git back now
-    (config/Git checkouts/), not at the next login."""
+    (config/git_checkouts/), not at the next login."""
     subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
                    capture_output=True)
 

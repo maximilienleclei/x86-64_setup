@@ -372,7 +372,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_SERVICE}.d/10-x86-64-setup.conf"),
     )
     copy_project_file(
-        "config/Git hooks/pre-push",
+        "config/git_hooks/pre-push",
         build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
         mode=0o755,
     )
@@ -422,9 +422,9 @@ GIT_REMOTES = MAIN_CHECKOUT / "secrets/git_remotes"
 def setup_git_checkouts() -> None:
     """Git checkouts in Proton Drive get their .git back (Proton Drive never syncs
     it): every machine records its checkouts' remotes in secrets/git_remotes/ and
-    restores those some machine recorded (config/Git checkouts/git_checkouts.py)."""
+    restores those some machine recorded (config/git_checkouts/git_checkouts.py)."""
     copy_project_file(
-        "config/Git checkouts/git_checkouts.py",
+        "config/git_checkouts/git_checkouts.py",
         build_path("/usr/local/bin/x86-64-setup-git-checkouts"),
         mode=0o755,
     )
@@ -433,7 +433,7 @@ def setup_git_checkouts() -> None:
         json.dumps({"records": str(GIT_REMOTES)}, indent=1) + "\n",
     )
     unit = "x86-64-setup-git-checkouts.service"
-    copy_project_file(f"config/Git checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 

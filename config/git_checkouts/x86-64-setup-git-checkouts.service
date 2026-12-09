@@ -1,5 +1,5 @@
 # Brings back the .git of the git checkouts in Proton Drive and records this
-# machine's (config/Git checkouts/git_checkouts.py). Started once Proton Drive
+# machine's (config/git_checkouts/git_checkouts.py). Started once Proton Drive
 # is ready (at login), and when Choose files or the selection brings something here; only while it is ready. No schedule.
 [Unit]
 Description=Git checkouts in Proton Drive: restore their .git, record their remotes

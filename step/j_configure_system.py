@@ -68,7 +68,7 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
         return
     # The same UUID at every build: NetworkManager sees one connection, changed
     connection_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"llm-direct.{hostname}")
-    template = read_project_file("config/LLM direct link/llm-direct.nmconnection")
+    template = read_project_file("config/llm_direct_link/llm-direct.nmconnection")
     write_file(
         path,
         template.format(uuid=connection_uuid, interface=link["interface"], address=link["address"]),
