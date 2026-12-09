@@ -9386,4 +9386,63 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         for (const rel of files) expect(stateDb.getItemByPath(rel)).toBeNull();
         expect(drive.warnings.filter((w) => w.includes('waiting'))).toEqual([]);
     });
+
+    // A synced file replaced here by a folder of the same name (git does that when a script moves into a folder named as
+    // it was): the file is deleted here, so it goes to the Proton Drive trash, and the folder and what it holds upload,
+    // whether Proton Drive still has the file then or not. Before, the record of the file stayed and the folder waited for
+    // ever, as a local folder where a synced file is
+    describe('a synced file replaced here by a folder of its name', () => {
+        const setup = async () => {
+            const drive = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            drive.add('setup/install', 'the old script');
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.start();
+            const syncDir = stateDb.getSettings().syncDir;
+            expect(await readFile(path.join(syncDir, 'setup/install'), 'utf8')).toBe('the old script');
+            expect(stateDb.getItemByPath('setup/install')?.type).toBe('file');
+            // What git does: the file goes, a folder of its name comes, with the script inside
+            await rm(path.join(syncDir, 'setup/install'));
+            await mkdir(path.join(syncDir, 'setup/install'));
+            await writeFile(path.join(syncDir, 'setup/install/install'), 'the new script');
+            return { ...drive, engine, syncDir };
+        };
+        const uploaded = (drive: ReturnType<typeof makeMockDrive>, rel: string) =>
+            [...drive.nodes.values()].find((n) => drive.nameOf(n) === path.posix.basename(rel) && n.content !== undefined && n.uid !== drive.uid(rel) && n.content === 'the new script');
+
+        test('while Proton Drive still has the file: it goes to the trash, the folder uploads', async () => {
+            const drive = await setup();
+            await drive.engine.reconcileNow();
+            await drive.engine.reconcileNow();
+            expect(drive.calls.trashed.flat()).toContain(drive.uid('setup/install'));
+            expect(uploaded(drive, 'setup/install/install')).toBeDefined();
+            expect(stateDb.getItemByPath('setup/install')?.type).toBe('folder');
+            expect(stateDb.getItemByPath('setup/install/install')?.syncStatus).toBe('synced');
+            expect(await readFile(path.join(drive.syncDir, 'setup/install/install'), 'utf8')).toBe('the new script');
+        });
+
+        test('once the file is gone from Proton Drive: its record goes, the folder uploads', async () => {
+            const drive = await setup();
+            drive.nodes.delete(drive.uid('setup/install')); // trashed elsewhere, its event not seen here
+            await drive.engine.reconcileNow();
+            await drive.engine.reconcileNow();
+            expect(uploaded(drive, 'setup/install/install')).toBeDefined();
+            expect(stateDb.getItemByPath('setup/install')?.type).toBe('folder');
+            expect(stateDb.getItemByPath('setup/install/install')?.syncStatus).toBe('synced');
+        });
+
+        test('a file changed in Proton Drive since is never trashed: it is kept beside the folder', async () => {
+            const drive = await setup();
+            const node = drive.nodes.get(drive.uid('setup/install'))!;
+            Object.assign(node, { content: 'changed elsewhere', activeRevision: { ...node.activeRevision!, claimedDigests: { sha1: 'f'.repeat(40) } } });
+            await drive.engine.reconcileNow();
+            await drive.engine.reconcileNow();
+            expect(drive.calls.trashed.flat()).not.toContain(drive.uid('setup/install'));
+            // Kept in Proton Drive under the conflict name, beside the folder
+            const kept = drive.nodes.get(drive.uid('setup/install'))!;
+            expect(drive.nameOf(kept)).toContain('install (conflict ');
+            expect(kept.content).toBe('changed elsewhere');
+            expect(uploaded(drive, 'setup/install/install')).toBeDefined();
+        });
+    });
 });

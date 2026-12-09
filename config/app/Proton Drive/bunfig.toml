@@ -1,0 +1,3 @@
+[test]
+# The tests never see the daemon's settings from the environment
+preload = ["./tests/helpers/cleanEnvironment.ts"]
