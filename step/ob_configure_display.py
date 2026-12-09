@@ -7,7 +7,7 @@ def setup_aoc_brightness(hostname: HostName) -> None:
         return
 
     copy_project_file(
-        "config/Host/desktop/x86-64-setup-aoc-brightness.sh",
+        "config/host/desktop/x86-64-setup-aoc-brightness.sh",
         build_path("/usr/local/bin/x86-64-setup-aoc-brightness"),
         mode=0o755,
     )

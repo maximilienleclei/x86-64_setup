@@ -214,7 +214,7 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
     )
     write_file(
         build_path("/usr/local/share/x86-64-setup/syncthing/content.stignore"),
-        "// The game library's platforms the Android devices emulate (config/Host/desktop/desktop.toml\n"
+        "// The game library's platforms the Android devices emulate (config/host/desktop/desktop.toml\n"
         "// android_platforms, and android_platforms_chosen as far as kept here); nothing else of it\n"
         "// is sent, nor Proton Drive's downloads in progress\n"
         ".proton-drive-tmp-*\n"
@@ -329,13 +329,13 @@ def setup_proton_pass_tray() -> None:
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(
-        "config/Forwarded port/forwarded_port.py",
+        "config/forwarded port/forwarded_port.py",
         build_path("/usr/local/bin/x86-64-setup-forwarded-port"),
         mode=0o755,
     )
     unit = "x86-64-setup-forwarded-port.service"
     copy_project_file(
-        f"config/Forwarded port/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        f"config/forwarded port/{unit}", build_path(f"/etc/systemd/user/{unit}")
     )
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
@@ -447,29 +447,29 @@ def setup_backup(username: str) -> None:
     Proton Drive is ready).
     """
     copy_project_file(
-        "config/Backup/x86-64-setup-backup-pack",
+        "config/backup/x86-64-setup-backup-pack",
         build_path("/usr/local/bin/x86-64-setup-backup-pack"),
         mode=0o755,
     )
     copy_project_file(
-        "config/Backup/backup_upload.py",
+        "config/backup/backup_upload.py",
         build_path("/usr/local/bin/x86-64-setup-backup-upload"),
         mode=0o755,
     )
     copy_project_file(
-        "config/Backup/backup_restore.py",
+        "config/backup/backup_restore.py",
         build_path("/usr/local/bin/x86-64-setup-backup-restore"),
         mode=0o755,
     )
     copy_project_file(
-        "config/Backup/exclude", build_path("/usr/local/share/x86-64-setup/backup-exclude")
+        "config/backup/exclude", build_path("/usr/local/share/x86-64-setup/backup-exclude")
     )
     write_file(build_path("/etc/x86-64-setup/backup-user"), f"{username}\n")
     for unit in ("x86-64-setup-backup-pack.service", "x86-64-setup-backup-pack.timer"):
-        copy_project_file(f"config/Backup/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+        copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot("systemctl enable x86-64-setup-backup-pack.timer")
     unit = "x86-64-setup-backup-upload.service"
-    copy_project_file(f"config/Backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
@@ -483,12 +483,12 @@ def setup_clipboard_sync(username: str) -> None:
     the Pixel's profiles, whose app is in AArch64_setup/Clipboard Sync.
     """
     copy_project_file(
-        "config/Clipboard sync/clipboard_sync_hub.py",
+        "config/clipboard sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync.service"
-    copy_project_file(f"config/Clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     # Whose certificates the hub accepts: ~/app/Clipboard Sync/devices, kept by
     # clipboard_sync_device_cert.sh (deleting a line revokes the device).
@@ -507,7 +507,7 @@ def setup_clipboard_sync(username: str) -> None:
     # "pin"): `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
     # -out secrets/clipboard_sync_tls.crt`.
-    # The authority of the devices' certificates (config/Clipboard sync/
+    # The authority of the devices' certificates (config/clipboard sync/
     # clipboard_sync_device_cert.sh); its key stays in secrets/:
     # `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj "/CN=Clip Send devices" -addext basicConstraints=critical,CA:TRUE
@@ -547,15 +547,15 @@ def setup_clipboard_sync_client(username: str, hostname: HostName) -> None:
     """Clipboard Sync on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
     after the host, comes from
-    `"config/Clipboard sync/clipboard_sync_device_cert.sh" <host> secrets/clipboard_sync_devices`.
+    `"config/clipboard sync/clipboard_sync_device_cert.sh" <host> secrets/clipboard_sync_devices`.
     """
     copy_project_file(
-        "config/Clipboard sync/clipboard_sync_hub.py",
+        "config/clipboard sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync-client.service"
-    copy_project_file(f"config/Clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     files = {
         "clipboard_push.key": (CLIPBOARD_PUSH_KEY, 0o640),
@@ -578,13 +578,13 @@ def setup_media_ranking_export() -> None:
     Brave sync gives every machine the same bookmarks: one publisher is enough.
     """
     copy_project_file(
-        "config/Media ranking/media_ranking_export.py",
+        "config/media ranking/media_ranking_export.py",
         build_path("/usr/local/bin/x86-64-setup-media-ranking"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-media-ranking.service", "x86-64-setup-media-ranking.path"):
         copy_project_file(
-            f"config/Media ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
+            f"config/media ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
@@ -634,7 +634,7 @@ PORKBUN_KEY = PROJECT_ROOT / "secrets/porkbun_api.json"
 def setup_headscale() -> None:
     """This tailnet's own coordination server, reached from the internet (desktop only).
 
-    The packages (headscale, lego, miniupnpc) are in config/Host/desktop/desktop.toml;
+    The packages (headscale, lego, miniupnpc) are in config/host/desktop/desktop.toml;
     config/Headscale/config.yaml says how it is reached. Its state (keys,
     devices) is persisted as /var/lib/private/headscale, its certificate as
     /var/lib/x86-64-setup-headscale-cert.
@@ -661,7 +661,7 @@ def setup_headscale() -> None:
         build_path("/etc/sysctl.d/90-tailscale-exit-node.conf"),
     )
     copy_project_file(
-        "config/Host/desktop/NetworkManager/dispatcher.d/90-headscale-return-route",
+        "config/host/desktop/NetworkManager/dispatcher.d/90-headscale-return-route",
         build_path("/etc/NetworkManager/dispatcher.d/90-headscale-return-route"),
         mode=0o755,
     )

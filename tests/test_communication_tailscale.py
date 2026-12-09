@@ -43,7 +43,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
         self.assertIn("/var/lib/tailscale", base_config["persisting_dirs"])
 
         for hostname in ("desktop", "deck", "legion", "macbook"):
-            with (self.project_root / f"config/Host/{hostname}/{hostname}.toml").open("rb") as stream:
+            with (self.project_root / f"config/host/{hostname}/{hostname}.toml").open("rb") as stream:
                 host_config = tomllib.load(stream)
 
             self.assertNotIn(

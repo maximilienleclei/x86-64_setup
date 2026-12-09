@@ -18,7 +18,7 @@ def _load(name: str, path: Path):
     return module
 
 
-upload = _load("backup_upload", ROOT / "config/Backup/backup_upload.py")
+upload = _load("backup_upload", ROOT / "config/backup/backup_upload.py")
 ready = _load("proton_drive_ready", ROOT / "config/Proton Drive/proton_drive_ready.py")
 
 
@@ -48,14 +48,14 @@ class BackupSetupTests(unittest.TestCase):
         # Where /persist keeps them (persisting_moved), not where the home shows them: each is its service's
         with fake_build():
             config = load_config("desktop")
-        patterns = [line for line in (ROOT / "config/Backup/exclude").read_text().splitlines()
+        patterns = [line for line in (ROOT / "config/backup/exclude").read_text().splitlines()
                     if line.startswith("./")]
         for shown, kept in config.persisting_moved.items():
             path = "./home/max/" + kept.removeprefix("~/")
             self.assertTrue(any(path == p or path.startswith(p + "/") for p in patterns), (shown, path))
 
     def test_exclude_patterns_are_anchored_at_persist(self) -> None:
-        for line in (ROOT / "config/Backup/exclude").read_text().splitlines():
+        for line in (ROOT / "config/backup/exclude").read_text().splitlines():
             if line.strip() and not line.startswith("#"):
                 self.assertTrue(line.startswith(("./", "*")), line)
 

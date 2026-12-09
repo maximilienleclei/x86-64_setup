@@ -159,7 +159,7 @@ def locations(platform: str = scan.WINDOWS) -> list[Location]:
     its folder of that platform, or (holds False) the root itself, listed for its
     disk space only, when it can't hold that platform (e.g. a Windows-only drive
     for an emulated game). Unplugged drives included (greyed out), but only this host's:
-    x86-64_setup makes a mount point in ~/mnt for each drive of the host (config/Host/<host>/<host>.toml),
+    x86-64_setup makes a mount point in ~/mnt for each drive of the host (config/host/<host>/<host>.toml),
     so another machine's (the desktop's internal ones on legion) has none and isn't listed."""
     result = []
     for root in scan.ROOTS:

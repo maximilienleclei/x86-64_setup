@@ -38,7 +38,7 @@ also use the tailnet address. So anyone can try the port, and every other app
 of a profile can reach it too. Hence:
 
 - HTTPS with the hub's own certificate, which the app pins.
-- Each device has its own client certificate (config/Clipboard sync/
+- Each device has its own client certificate (config/clipboard sync/
   clipboard_sync_device_cert.sh), named after the device, and a connection
   without one is refused in the TLS handshake, before this code sees it. A
   certificate is accepted only while its name is in DEVICES, one per line,

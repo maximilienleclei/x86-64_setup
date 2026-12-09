@@ -1,4 +1,4 @@
-"""config/Post-install check/post_install_check.py: x86-64-setup-check, what is missing or broken."""
+"""config/post-install check/post_install_check.py: x86-64-setup-check, what is missing or broken."""
 
 import contextlib
 import importlib.util
@@ -16,7 +16,7 @@ from tests.test_build_smoke import _built_host
 
 _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "post_install_check", _ROOT / "config/Post-install check/post_install_check.py"
+    "post_install_check", _ROOT / "config/post-install check/post_install_check.py"
 )
 check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check)

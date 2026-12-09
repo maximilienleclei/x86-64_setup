@@ -118,7 +118,7 @@ preset in the sandbox, Claude on the host) and relays the conversation; its docs
 - Listens on the tailnet address only (port 1766, as KRDP): nothing open to the internet or the home network,
   so the phone uses it from its profile on the tailnet. Clipboard Sync's certificates on top (the hub's, pinned by the app, and a client certificate per device). A device is accepted only while its
   name is in `/home/max/app/Pi/remote-devices`, a list of its own: such a device can run anything Pi can.
-  Issue one with `DEVICES=/home/max/app/Pi/remote-devices "config/Clipboard sync/clipboard_sync_device_cert.sh" <name>`;
+  Issue one with `DEVICES=/home/max/app/Pi/remote-devices "config/clipboard sync/clipboard_sync_device_cert.sh" <name>`;
   delete its line to revoke it.
 - *Resume…* reopens a saved conversation (Pi's sessions, terminal ones included) with its earlier messages,
   on the model picked; the same conversation can't be open twice.

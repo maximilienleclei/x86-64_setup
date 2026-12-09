@@ -87,7 +87,7 @@ def setup_oddor_handbrake() -> None:
     name = "65-x86-64-setup-oddor-handbrake.rules"
     write_file(
         build_path(f"/etc/udev/rules.d/{name}"),
-        (PROJECT_ROOT / "config/Host/desktop/udev" / name).read_text(),
+        (PROJECT_ROOT / "config/host/desktop/udev" / name).read_text(),
     )
 
 
@@ -117,7 +117,7 @@ def setup_wifi_powersave_off() -> None:
     """
     source_path = (
         PROJECT_ROOT
-        / "config/Host/desktop/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+        / "config/host/desktop/NetworkManager/conf.d/90-wifi-powersave-off.conf"
     )
     target_path = build_path(
         "/etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"

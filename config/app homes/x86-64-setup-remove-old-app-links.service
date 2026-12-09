@@ -1,4 +1,4 @@
-# The old names of renamed ~/app homes (config/App homes/remove_old_app_links.sh),
+# The old names of renamed ~/app homes (config/app homes/remove_old_app_links.sh),
 # once ~/app is mounted and before anything of the user's starts.
 [Unit]
 Description=Remove the links at the old names of renamed ~/app homes

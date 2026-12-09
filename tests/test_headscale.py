@@ -51,7 +51,7 @@ class HeadscaleTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("headscale_ddns", root / "config/Headscale/headscale_ddns.py")
         ddns = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(ddns)
-        hook = (root / "config/Host/desktop/NetworkManager/dispatcher.d/90-headscale-return-route").read_text()
+        hook = (root / "config/host/desktop/NetworkManager/dispatcher.d/90-headscale-return-route").read_text()
         marked = re.search(r"tcp dport \{ ([0-9, ]+) \}", hook).group(1)
         # Syncthing too: the devices on Proton VPN reach the desktop only through the internet
         self.assertEqual({p.strip() for p in marked.split(",")}, set(ddns.PORTS))

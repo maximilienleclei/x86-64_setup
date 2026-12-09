@@ -5,7 +5,7 @@ Run at login by x86-64-setup-syncthing-configure.service. Only adds what is
 missing and corrects the devices' names and the folders' paths: nothing is removed but the
 folders of RETIRED_FOLDERS, so a device or folder added by hand stays. On a fresh install this restores the desktop's
 side; its device ID comes back with its key (machine_state in
-config/Host/desktop/desktop.toml), so the devices know it still.
+config/host/desktop/desktop.toml), so the devices know it still.
 
 The devices (name -> device ID) are in secrets/syncthing_devices.json of the
 checkout: git-ignored (the repository is public), synced by Proton Drive.
@@ -62,7 +62,7 @@ FOLDERS = {
         "sendreceive",
     ),
     # The game library's platforms the devices emulate (LIBRARY_IGNORES, built from
-    # config/Host/desktop/desktop.toml's android_platforms, and of android_platforms_chosen the games
+    # config/host/desktop/desktop.toml's android_platforms, and of android_platforms_chosen the games
     # kept here): sent to them, nothing taken back.
     # The ID is from when they were a folder of their own: the devices know it.
     "consume#play#digital#content": (LIBRARY, "sendonly"),

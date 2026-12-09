@@ -94,7 +94,7 @@ running home and into `@clean`, without a rebuild.
 ## 3. Configuration
 
 - `config/base.toml`: settings and packages for every host.
-- `config/Host/<host>/<host>.toml`: merged over the base file
+- `config/host/<host>/<host>.toml`: merged over the base file
   (`config/loader.py:deep_merge`). **Lists are concatenated**, so a host file
   adds packages to the base lists; scalars are replaced. A host removes a base
   package with `packages.exclude`. Unknown or missing keys are rejected with
@@ -219,7 +219,7 @@ hand over a change that depends on those.
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted`); `acl.hujson` lets an
   untagged device reach nothing.
-- `config/Media ranking/` (desktop only, `setup_media_ranking_export()` in
+- `config/media ranking/` (desktop only, `setup_media_ranking_export()` in
   step n): a path unit watches Brave's `Bookmarks` file and publishes the
   `consume` folder to the public `media_ranking` repository (its checkout is
   Proton Drive's `produce/media_ranking`) as an importable bookmarks HTML
@@ -227,7 +227,7 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
-- `config/Post-install check/` (every host, `ng_install_post_install_check`):
+- `config/post-install check/` (every host, `ng_install_post_install_check`):
   `x86-64-setup-check` lists what is still missing or broken on the machine
   after an install or a rebuild, read-only, with what to do for each problem
   (docs/RECIPES.md, "Check a machine after an install or a rebuild"); what the
@@ -239,7 +239,7 @@ hand over a change that depends on those.
   `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
   without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
   checkout's .git back").
-- `config/Clipboard sync/`: Clipboard Sync, one clipboard (text, images, files) for
+- `config/clipboard sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
   `Clipboard Sync/`). The desktop runs the hub (`setup_clipboard_sync()` in step n),
   reachable from the internet on port 1765 behind per-device client

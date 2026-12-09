@@ -17,7 +17,7 @@ from typing import Literal, get_args
 
 HostName = Literal["desktop", "macbook", "deck", "legion"]
 
-#: Every supported hostname; each has a ``config/Host/<name>/<name>.toml``.
+#: Every supported hostname; each has a ``config/host/<name>/<name>.toml``.
 HOSTS: tuple[str, ...] = get_args(HostName)
 
 

@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # Where the system finds the main checkout (Proton Drive's folder is the home)
 MAIN_CHECKOUT = Path("/home/max/produce/x86-64_setup")
 # Where it was while Proton Drive's folder was ~/cloud/Proton Drive: a machine keeps it
-# there until it boots an image of today (config/Home layout/home_layout.py moves it)
+# there until it boots an image of today (config/home layout/home_layout.py moves it)
 FORMER_MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
 
 

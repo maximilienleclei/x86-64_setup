@@ -9,7 +9,7 @@ def setup_deck_gpu_memory() -> None:
     step f built it before this file existed. The boot entries are unchanged.
     """
     copy_project_file(
-        "config/Host/deck/ttm-gpu-memory.conf",
+        "config/host/deck/ttm-gpu-memory.conf",
         build_path("/etc/modprobe.d/ttm-gpu-memory.conf"),
         mode=0o644,
     )

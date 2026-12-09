@@ -77,7 +77,7 @@ Deck, unsloth's MTP build (`unsloth/Qwen3.5-9B-MTP-GGUF`) at MTP depth 6, unslot
 (27.2; 22.7 tok/s) was dropped: the 9B is the better coder at a usable speed. The MacBook runs on its
 Iris Plus 640 (Vulkan, Mesa's ANV): prefill about 15 tok/s, so a fresh Pi session's first
 message takes minutes; follow-ups reuse the cache. The Deck's GPU may borrow up to 12 GiB of
-RAM (`config/Host/deck/ttm-gpu-memory.conf`). Measurements and rejected models (Qwen4 IQ2_XXS,
+RAM (`config/host/deck/ttm-gpu-memory.conf`). Measurements and rejected models (Qwen4 IQ2_XXS,
 Inkling 2 Mini, Gemma 4 E4B, ...): [the small-machine report](../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md)
 and [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
 

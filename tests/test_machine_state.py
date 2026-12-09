@@ -1,4 +1,4 @@
-"""config/Machine state/machine_state.py: a machine's state kept in secrets/, put back after a reinstall."""
+"""config/machine state/machine_state.py: a machine's state kept in secrets/, put back after a reinstall."""
 
 import importlib
 import importlib.util
@@ -12,7 +12,7 @@ from pathlib import Path
 from util.testing import fake_build
 
 _ROOT = Path(__file__).parents[1]
-_spec = importlib.util.spec_from_file_location("machine_state", _ROOT / "config/Machine state/machine_state.py")
+_spec = importlib.util.spec_from_file_location("machine_state", _ROOT / "config/machine state/machine_state.py")
 machine_state = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(machine_state)
 j_configure_system = importlib.import_module("step.j_configure_system")

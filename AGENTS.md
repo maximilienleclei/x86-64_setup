@@ -39,7 +39,7 @@ Read these two files before changing anything non-trivial:
 
 | Path | What it holds |
 | --- | --- |
-| `config/base.toml`, `config/Host/<host>/<host>.toml` | Packages, persistent directories, disks. Host files are merged over the base file. |
+| `config/base.toml`, `config/host/<host>/<host>.toml` | Packages, persistent directories, disks. Host files are merged over the base file. |
 | `config/apps.py` | The app registry: launcher commands, app homes, replaced `.desktop` files. |
 | `config/hosts.py` | Host names and host groups used by several steps. |
 | `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
@@ -47,8 +47,8 @@ Read these two files before changing anything non-trivial:
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
-| `config/<topic>/` | Scripts and configuration files that steps install (`config/Plasma/`, `config/Battery/`, ...). A topic named after a product is spelled as the product spells it (`Proton Drive`, `qBittorrent`, `mkinitcpio`); any other is plain words (`Home layout`). |
-| `config/Host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
+| `config/<topic>/` | Scripts and configuration files that steps install (`config/Plasma/`, `config/battery/`, ...). A topic named after a product is spelled as the product spells it (`Proton Drive`, `qBittorrent`, `mkinitcpio`); any other is plain lowercase words (`home layout`). |
+| `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
@@ -80,7 +80,7 @@ Read these two files before changing anything non-trivial:
    system use `chroot("...")` and take normal absolute paths (`/etc/...`,
    never `/mnt/build/etc/...`).
 5. **A change for one host must not affect the others.** Put host-only
-   packages in `config/Host/<host>/<host>.toml`, host-only files in
+   packages in `config/host/<host>/<host>.toml`, host-only files in
    `home_file/<host>/`, and host-only code behind a host check in the
    orchestrator (`step/l_configure_hardware.py`, `step/n_setup_apps.py`,
    `step/o_configure_session.py`).
