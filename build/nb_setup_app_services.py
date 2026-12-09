@@ -449,6 +449,23 @@ def setup_git_checkouts() -> None:
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
+def setup_retroarch_settings() -> None:
+    """The per-platform RetroArch settings chosen in the repository (config/app/RetroArch/shared/),
+    written into the shared folder as the user once Proton Drive is ready: the hub's only."""
+    copy_project_file(
+        "config/app/RetroArch/shared_settings.py",
+        build_path("/usr/local/bin/x86-64-setup-retroarch-settings"),
+        mode=0o755,
+    )
+    shared = PROJECT_ROOT / "config/app/RetroArch/shared"
+    for file in sorted(path for path in shared.rglob("*") if path.is_file()):
+        relative = file.relative_to(PROJECT_ROOT).as_posix()
+        copy_project_file(relative, build_path(f"/usr/local/share/x86-64-setup/retroarch/shared/{file.relative_to(shared).as_posix()}"))
+    unit = "x86-64-setup-retroarch-settings.service"
+    copy_project_file(f"config/app/RetroArch/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
+
+
 def setup_backup(username: str) -> None:
     """Back up /persist to Proton Drive every night, a week kept (doc/RECIPES.md,
     "Back up and restore /persist").

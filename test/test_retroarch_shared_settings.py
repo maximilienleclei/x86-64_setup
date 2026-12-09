@@ -1,14 +1,22 @@
-"""build/nh_retroarch_shared_settings.py: the per-platform RetroArch settings chosen in the repository
-(config/app/RetroArch/shared/), written into the shared folder."""
+"""config/app/RetroArch/shared_settings.py: the per-platform RetroArch settings chosen in the
+repository (config/app/RetroArch/shared/), written into the shared folder by the desktop's
+x86-64-setup-retroarch-settings service."""
 
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
-import build.nh_retroarch_shared_settings as shared
+import importlib.util
+
+from util.testing import fake_build
 
 ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("shared_settings", ROOT / "config/app/RetroArch/shared_settings.py")
+shared = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(shared)
+SOURCE = ROOT / "config/app/RetroArch/shared"  # The repository's, not the installed copy
+NO_SAVE_STATES = ROOT / "config/app/RetroArch/no-save-states.cfg"
 # The shaders the presets use: the shared folder's (newer than the libretro-shaders-slang package)
 SHADERS = Path("/home/max/consume/play/digital/app/RetroArch/shaders/shaders_slang")
 
@@ -20,15 +28,15 @@ class SharedSettingsTests(unittest.TestCase):
         for name, text in (files or {}).items():
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
             (folder / name).write_text(text)
-        return folder, shared.write_shared_settings("max", folder)
+        return folder, shared.write_shared_settings(SOURCE, folder, NO_SAVE_STATES)
 
     def test_an_empty_folder_gets_every_file(self) -> None:
         folder, changed = self.write()
-        expected = sorted(str(p.relative_to(shared.SOURCE)) for p in shared.SOURCE.rglob("*") if p.is_file())
+        expected = sorted(str(p.relative_to(SOURCE)) for p in SOURCE.rglob("*") if p.is_file())
         self.assertEqual(sorted(changed), expected)
-        self.assertEqual((folder / "global.slangp").read_text(), (shared.SOURCE / "global.slangp").read_text())
-        # A second build changes nothing
-        self.assertEqual(shared.write_shared_settings("max", folder), [])
+        self.assertEqual((folder / "global.slangp").read_text(), (SOURCE / "global.slangp").read_text())
+        # A second run changes nothing
+        self.assertEqual(shared.write_shared_settings(SOURCE, folder, NO_SAVE_STATES), [])
 
     def test_options_the_repository_names_are_set_the_others_kept(self) -> None:
         folder, _ = self.write({"SameBoy/SameBoy.opt": 'sameboy_rtc = "accurate"\nsameboy_mono_palette = "greyscale"\n'})
@@ -42,25 +50,37 @@ class SharedSettingsTests(unittest.TestCase):
         self.assertEqual(override["savestate_auto_load"], "false")
         self.assertEqual(override["input_libretro_device_p1"], "261")
         self.assertEqual(override["video_scale"], "3")
-        for cfg in shared.SOURCE.glob("*/*.cfg"):
+        for cfg in SOURCE.glob("*/*.cfg"):
             with self.subTest(core=cfg.parent.name):
-                written = shared.settings((folder / cfg.relative_to(shared.SOURCE)).read_text())
+                written = shared.settings((folder / cfg.relative_to(SOURCE)).read_text())
                 self.assertEqual(written["savestate_auto_save"], "false")
                 self.assertEqual(written["rewind_enable"], "false")
 
     def test_a_missing_folder_is_skipped(self) -> None:
-        self.assertEqual(shared.write_shared_settings("max", Path("/nonexistent/RetroArch/config")), [])
+        self.assertEqual(shared.write_shared_settings(SOURCE, Path("/nonexistent/RetroArch/config"), NO_SAVE_STATES), [])
 
-    def test_only_the_desktop_writes_them(self) -> None:
+    def test_the_build_installs_them_and_only_the_desktop_runs_the_service(self) -> None:
+        import build.nb_setup_app_services as services
+        with fake_build() as build:
+            services.setup_retroarch_settings()
+            self.assertTrue(build.path("/usr/local/bin/x86-64-setup-retroarch-settings").is_file())
+            self.assertEqual(
+                build.path("/usr/local/share/x86-64-setup/retroarch/shared/SameBoy/SameBoy.opt").read_text(),
+                (SOURCE / "SameBoy/SameBoy.opt").read_text(),
+            )
+            self.assertTrue(build.path(
+                "/etc/systemd/user/x86-64-setup-proton-drive-ready.service.wants/x86-64-setup-retroarch-settings.service"
+            ).is_symlink())
         apps = (ROOT / "build/n_setup_apps.py").read_text()
         desktop = apps[apps.index('if hostname == "desktop":'):apps.index("    else:", apps.index('if hostname == "desktop":'))]
-        self.assertIn("retroarch_shared.write_shared_settings(username)", desktop)
+        self.assertIn("services.setup_retroarch_settings()", desktop)
+        self.assertEqual(apps.count("setup_retroarch_settings"), 1)
 
     def test_every_preset_points_at_a_shader_that_exists(self) -> None:
         if not SHADERS.is_dir():
             self.skipTest(f"{SHADERS} isn't installed here")
-        for preset in shared.SOURCE.rglob("*.slangp"):
-            with self.subTest(preset=str(preset.relative_to(shared.SOURCE))):
+        for preset in SOURCE.rglob("*.slangp"):
+            with self.subTest(preset=str(preset.relative_to(SOURCE))):
                 references = re.findall(r'^#reference "([^"]+)"', preset.read_text(), re.M)
                 self.assertTrue(references)
                 for reference in references:

@@ -1,3 +1,4 @@
+#!/usr/bin/python
 """The per-platform RetroArch settings chosen for every device, written into the shared folder.
 
 config/app/RetroArch/shared/ holds what was decided, as RetroArch's config/ folder lays it out:
@@ -9,23 +10,22 @@ config/app/RetroArch/shared/ holds what was decided, as RetroArch's config/ fold
 
 The shared folder (Proton Drive's consume/play/digital/app/RetroArch/config) is what the PCs'
 RetroArch reads and what Syncthing gives the Android devices. Only the desktop writes it (the hub,
-whose Syncthing serves the devices; the other PCs get it through Proton Drive), and only a file
-that differs: a setting changed in RetroArch's menu that the repository names comes back at the
-next build. A machine without the folder (a fresh install, Proton Drive not synced yet) skips it.
+whose Syncthing serves the devices; the other PCs get it through Proton Drive): as the user, once
+Proton Drive is ready at login (x86-64-setup-retroarch-settings.service), never in the build (root's
+files would be uploaded), and only a file that differs. A setting changed in RetroArch's menu that
+the repository names comes back at the next login. The build installs this script and what it
+writes (build/ne_setup_app_data.py).
 """
 
-import logging
-import os
 import re
+import sys
 from pathlib import Path
 
-from util.shell import PROJECT_ROOT
-
-logger = logging.getLogger(__name__)
-
-SOURCE = PROJECT_ROOT / "config/app/RetroArch/shared"
-NO_SAVE_STATES = PROJECT_ROOT / "config/app/RetroArch/no-save-states.cfg"
-SHARED = "consume/play/digital/app/RetroArch/config"  # In the home
+# Where the build installs what config/app/RetroArch/shared/ and no-save-states.cfg hold
+INSTALLED = Path("/usr/local/share/x86-64-setup/retroarch")
+SOURCE = INSTALLED / "shared"
+NO_SAVE_STATES = INSTALLED / "no-save-states.cfg"
+SHARED = Path.home() / "consume/play/digital/app/RetroArch/config"
 _SETTING = re.compile(r'^\s*([A-Za-z0-9_.+-]+)\s*=\s*"(.*)"\s*$')
 
 
@@ -58,7 +58,7 @@ def merged(existing: str, wanted: dict[str, str], header: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
-def wanted_text(source: Path, existing: str) -> str:
+def wanted_text(source: Path, existing: str, no_save_states: Path = NO_SAVE_STATES) -> str:
     """What the shared folder's copy of `source` should hold, given what it holds now."""
     text = source.read_text()
     if source.suffix not in (".opt", ".cfg"):
@@ -66,33 +66,32 @@ def wanted_text(source: Path, existing: str) -> str:
     header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
     wanted = settings(text)
     if source.suffix == ".cfg":
-        wanted = {**settings(NO_SAVE_STATES.read_text()), **wanted}
-        header = "".join(line + "\n" for line in NO_SAVE_STATES.read_text().splitlines() if line.startswith("#")) + header
+        wanted = {**settings(no_save_states.read_text()), **wanted}
+        header = "".join(line + "\n" for line in no_save_states.read_text().splitlines() if line.startswith("#")) + header
     return merged(existing, wanted, header)
 
 
-def write_shared_settings(username: str, target: Path | None = None) -> list[str]:
+def write_shared_settings(source: Path = SOURCE, target: Path = SHARED, no_save_states: Path = NO_SAVE_STATES) -> list[str]:
     """Write the chosen settings into the shared folder; return the files changed."""
-    target = target or Path(f"/home/{username}") / SHARED
     if not target.is_dir():
-        logger.warning("%s isn't here (Proton Drive not synced yet?): RetroArch's shared settings not written", target)
+        print(f"{target} isn't here (Proton Drive not synced yet?): nothing written", flush=True)
         return []
-    owner = target.stat()
     changed = []
-    for source in sorted(path for path in SOURCE.rglob("*") if path.is_file()):
-        relative = source.relative_to(SOURCE)
+    for file in sorted(path for path in source.rglob("*") if path.is_file()):
+        relative = file.relative_to(source)
         destination = target / relative
         existing = destination.read_text() if destination.is_file() else ""
-        text = wanted_text(source, existing)
+        text = wanted_text(file, existing, no_save_states)
         if text == existing:
             continue
-        for folder in reversed(relative.parents[:-1]):
-            if not (target / folder).is_dir():
-                (target / folder).mkdir()
-                os.chown(target / folder, owner.st_uid, owner.st_gid)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(text)
-        os.chown(destination, owner.st_uid, owner.st_gid)
         changed.append(str(relative))
     if changed:
-        logger.info("RetroArch's shared settings written: %s", ", ".join(changed))
+        print(f"Written: {', '.join(changed)}", flush=True)
     return changed
+
+
+if __name__ == "__main__":
+    write_shared_settings()
+    sys.exit(0)

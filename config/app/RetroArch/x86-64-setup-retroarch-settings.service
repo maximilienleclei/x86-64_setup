@@ -1,0 +1,14 @@
+# Writes the per-platform RetroArch settings chosen in the repository into the
+# shared folder (config/app/RetroArch/shared_settings.py): the desktop's only,
+# once Proton Drive is ready (at login).
+[Unit]
+Description=RetroArch's chosen per-platform settings into the shared folder
+Requisite=x86-64-setup-proton-drive-ready.service
+After=x86-64-setup-proton-drive-ready.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-retroarch-settings
+
+[Install]
+WantedBy=x86-64-setup-proton-drive-ready.service
