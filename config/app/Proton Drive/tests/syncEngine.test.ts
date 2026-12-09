@@ -32,6 +32,7 @@ import {
     type AvailabilityResult,
     FILES_HOLD,
     filesMissingMessage,
+    FULL_PASS_EVERY_MS,
     LOCAL_MOVE_IN_PROGRESS,
     LOCAL_RESERVE_BYTES,
     missingPlace,
@@ -9507,6 +9508,36 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(kept).toHaveLength(1);
             expect(await readFile(path.join(drive.syncDir, 'setup', kept[0]!), 'utf8')).toBe('edited here');
             expect([...drive.nodes.values()].some((n) => drive.nameOf(n) === kept[0] && n.content === 'edited here')).toBe(true);
+        });
+    });
+
+    // The daemon's timer comes every reconcileIntervalSec (30 min). Proton Drive's events keep everything in sync
+    // between passes, so the timer walks everything only when they may not have: something failed or waits, the
+    // subscriptions are down, or the last full pass is older than FULL_PASS_EVERY_MS. A full walk of a big drive takes
+    // an hour or more, and the cloud's changes wait behind it all that time
+    describe('the timer walks everything only when the events may not have kept up', () => {
+        test('right after a full pass it walks nothing; once that pass is old, everything', async () => {
+            const drive = makeMockDrive();
+            drive.add('Docs/a.txt', 'a');
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.start();
+            const listings = spyOn(drive.sdk, 'iterateFolderChildren');
+            await engine.reconcileOnTimer();
+            expect(listings).not.toHaveBeenCalled();
+            await engine.reconcileOnTimer(Date.now() + FULL_PASS_EVERY_MS + 1000);
+            expect(listings).toHaveBeenCalled();
+        });
+
+        test('something waiting to upload still gets a full pass at once', async () => {
+            const drive = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.start();
+            (engine as any).markPendingUpload('a.txt');
+            const listings = spyOn(drive.sdk, 'iterateFolderChildren');
+            await engine.reconcileOnTimer();
+            expect(listings).toHaveBeenCalled();
         });
     });
 });

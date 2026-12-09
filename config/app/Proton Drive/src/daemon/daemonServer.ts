@@ -345,7 +345,9 @@ export async function startSyncDaemon(options: {
         if (runtime.auth.isLoggedIn()) {
             void refreshAccountInfo();
             if (!s.paused) {
-                void engine.reconcileNow({ mayCatchUp: true }); // After a start Proton Drive didn't answer, catches up
+                // A full pass only when the events may not have kept up (see reconcileOnTimer); after a start Proton
+                // Drive didn't answer, it catches up
+                void engine.reconcileOnTimer();
             }
         }
     }, Math.max(30, settings.reconcileIntervalSec) * 1000);
