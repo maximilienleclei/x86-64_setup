@@ -51,7 +51,7 @@ Read these two files before changing anything non-trivial:
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `config/app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `config/app/<App>/` | Everything of one app: its sandbox launcher (`<App>.sh`, copied to `/usr/local/bin`) and what the build installs for it, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. `config/app/lib/` holds what several launchers share (`sandbox.sh`). |
-| `config/service/<name>/` | Background services of this setup's own that belong to no app (`LLM Serve`, `media_ranking`). |
+| `config/service/<name>/` | Background jobs of this setup's own, nameless, with no home of their own (`media_ranking`, `git_checkouts`). A product-named one with its own `~/app` home is an app (`config/app/LLM Serve/`). |
 | `config/system/<topic>/` | The operating system's: boot, packages, hardware, network, the desktop (`mkinitcpio`, `battery`, `Plasma`). |
 | `config/setup/<topic>/` | How this setup keeps itself: persistence, renamed homes, backups, checks (`home_layout`, `backup`). |
 | | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |

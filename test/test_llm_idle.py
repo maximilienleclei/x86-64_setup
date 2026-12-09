@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE=Path(__file__).resolve().parents[1]/'config/service/LLM Serve/llm.py'
+SOURCE=Path(__file__).resolve().parents[1]/'config/app/LLM Serve/llm.py'
 # Never the real ~/app/LLM Serve (see test_llm.py)
 _HOME=tempfile.TemporaryDirectory()
 os.environ['LLM_HOME']=str(Path(_HOME.name)/'home')

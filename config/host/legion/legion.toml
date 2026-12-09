@@ -14,7 +14,7 @@ proton_drive_include = [
     "exist",
 ]
 
-# The cable to the desktop, for the local LLM split across both (config/service/LLM Serve)
+# The cable to the desktop, for the local LLM split across both (config/app/LLM Serve)
 llm_direct_link = { interface = "enp6s0", address = "10.42.0.2/24" }
 
 [packages]
@@ -34,7 +34,7 @@ extra = [
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU
     "nvidia-prime", # prime-run for explicit dGPU offload
-    "cuda", # Build Basalt, the local model's engine, for the RTX laptop GPU (config/service/LLM Serve)
+    "cuda", # Build Basalt, the local model's engine, for the RTX laptop GPU (config/app/LLM Serve)
     "nvidia-settings",
     "vulkan-radeon", # Radeon 610M iGPU Vulkan driver
 ]

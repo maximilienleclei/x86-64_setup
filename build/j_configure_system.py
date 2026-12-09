@@ -60,7 +60,7 @@ def _install_machine_state(hostname: HostName, username: str, paths: list[str]) 
 
 
 def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) -> None:
-    """The Ethernet cable between the desktop and the legion (config/service/LLM Serve), as
+    """The Ethernet cable between the desktop and the legion (config/app/LLM Serve), as
     a NetworkManager connection: written into its persisted folder, so it was
     lost with /persist on 2026-12-01 when it was made by hand."""
     path = build_path("/etc/NetworkManager/system-connections/llm-direct.nmconnection")

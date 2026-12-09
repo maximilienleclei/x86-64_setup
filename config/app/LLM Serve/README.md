@@ -28,7 +28,7 @@ presets is used.
 ## The controller
 
 `llm.py` is the engine behind Pi. There is no `llm` shell command; for diagnostics run it
-directly (or `python3 "config/service/LLM Serve/llm.py"` from the checkout):
+directly (or `python3 "config/app/LLM Serve/llm.py"` from the checkout):
 
 ```sh
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
