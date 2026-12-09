@@ -6,9 +6,9 @@ from util.shell import (
     run_cmd, chroot, chroot_user, copy_project_file, write_file,
     build_path, BUILD_ROOT, PROJECT_ROOT,
 )
-from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
-from step.hd_retroarch_cores import install_retroarch_cores
-from step.he_upstream_packages import install_upstream_package, upstream_packages
+from build.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
+from build.hd_retroarch_cores import install_retroarch_cores
+from build.he_upstream_packages import install_upstream_package, upstream_packages
 from util.local_package import fingerprint, install_local_package, recipe
 
 
@@ -62,7 +62,7 @@ _PATCHED_PACKAGES = (
     # usage; the patch keeps the normal state-dependent palette. The helper
     # restarts the KDE desktop portal so file choosers do not keep an old
     # KIO library mapped in memory.
-    # KRDP's tray icon (the remote screens' server, step/nb_setup_app_services.py)
+    # KRDP's tray icon (the remote screens' server, build/nb_setup_app_services.py)
     # only says the server runs and offers Quit; it does nothing when clicked,
     # and Plasma can only move it into the tray's overflow, not hide it. The
     # patch leaves it out; System Settings' Remote Desktop page stops the server.
@@ -118,7 +118,7 @@ def h_install_packages(
 
     Nothing comes from the AUR: a package is taken from the repositories,
     built from its recipe (a ``package/<name>/`` folder) or built from its project's newest
-    release (``step/he_upstream_packages.py``).
+    release (``build/he_upstream_packages.py``).
     """
     _install_makepkg_download_retry()
     _mount_cache_dirs(username)

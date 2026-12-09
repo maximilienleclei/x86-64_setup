@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-prune = importlib.import_module("step.r_prune_caches")
+prune = importlib.import_module("build.r_prune_caches")
 
 
 def _output(text: str) -> SimpleNamespace:

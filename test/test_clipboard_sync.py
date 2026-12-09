@@ -10,7 +10,7 @@ from unittest.mock import patch
 from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 
 def _load_hub():

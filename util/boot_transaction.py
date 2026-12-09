@@ -10,7 +10,7 @@ The ESP holds two boot menu entries after an update:
   It is first in the menu and the default.
 * ``loader/entries/arch-previous.conf``: "Arch (previous build)", the kernel,
   initramfs and options of the entry it replaces, copied to ``/arch-previous``
-  and pointed at the ``@clean.previous`` image. step/z_cleanup.py decides
+  and pointed at the ``@clean.previous`` image. build/z_cleanup.py decides
   whether the old image becomes the previous build (``rotate_previous``).
 """
 import logging

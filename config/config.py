@@ -46,7 +46,7 @@ LIBRARY = "consume/play/digital/content"  # The game library in Proton Drive: on
 
 @dataclass(frozen=True)
 class ProtonDriveSetup:
-    """config/base.toml's proton_drive_* (step/nb_setup_app_services.py setup_proton_drive)."""
+    """config/base.toml's proton_drive_* (build/nb_setup_app_services.py setup_proton_drive)."""
 
     include: list[str]
     listed: list[str]
@@ -67,11 +67,11 @@ class Config:
     default_session: str
     main_partition_name: str | None = None
     # Persisted folders shown in the home elsewhere than they are kept: path -> its folder in
-    # /persist ("~" spelling; step/c_mount_persisting_dirs.py)
+    # /persist ("~" spelling; build/c_mount_persisting_dirs.py)
     persisting_moved: dict[str, str] = field(default_factory=dict)
     dolphin_show_nextcloud: bool = True
     # What this machine has of Proton Drive (config/base.toml and the host's file, which the
-    # loader concatenates; step/nb_setup_app_services.py)
+    # loader concatenates; build/nb_setup_app_services.py)
     proton_drive_include: list[str] = field(default_factory=list)
     proton_drive_listed: list[str] = field(default_factory=list)
     # Included at every run, not only the first (a host's role needs them; "folder/*": each entry)
@@ -81,7 +81,7 @@ class Config:
     # Folders whose entries sync only if the cloud has them: one made on a machine stays on it
     proton_drive_frozen: list[str] = field(default_factory=list)
     # The game library's platform folders the Android devices emulate: this machine keeps them
-    # whole and Syncthing sends them to the devices (the desktop's; step/nb_setup_app_services.py)
+    # whole and Syncthing sends them to the devices (the desktop's; build/nb_setup_app_services.py)
     android_platforms: list[str] = field(default_factory=list)
     # Platforms Syncthing sends too, but only the games this machine keeps (chosen in the Digital
     # Play Interface: installed on its Home): too big to keep whole. A device that doesn't want
@@ -89,12 +89,12 @@ class Config:
     android_platforms_chosen: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     # Files kept in private/secrets/state/<host>/ and put back after a reinstall (base and host
-    # lists together; step/j_configure_system.py)
+    # lists together; build/j_configure_system.py)
     machine_state: list[str] = field(default_factory=list)
     # {interface, address}: the Ethernet cable between the desktop and the legion
     llm_direct_link: dict[str, str] | None = None
     # RetroArch cores to download (config/emulator.toml's ``cores``, the first
-    # retroarch_level of them; step/hd_retroarch_cores.py). Set by the loader.
+    # retroarch_level of them; build/hd_retroarch_cores.py). Set by the loader.
     retroarch_cores: list[str] = field(default_factory=list)
     legacy_username: str | None = None
     hostname: str = field(init=False)

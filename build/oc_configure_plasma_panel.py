@@ -7,9 +7,9 @@
 The installed scripts are in ``config/system/Plasma/``.
 """
 
-from step.oca_configure_plasma_display import setup_plasma_display_order
-from step.occ_install_plasma_panel_repair import install_plasma_panel_repair
-from step.ocd_install_plasma_panel_service import install_plasma_panel_service
+from build.oca_configure_plasma_display import setup_plasma_display_order
+from build.occ_install_plasma_panel_repair import install_plasma_panel_repair
+from build.ocd_install_plasma_panel_service import install_plasma_panel_service
 from util.shell import HostName
 
 

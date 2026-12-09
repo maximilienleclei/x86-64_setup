@@ -15,7 +15,7 @@ class BoseStereoTests(unittest.TestCase):
             [
                 "lua",
                 str(ROOT / "test/fixtures/bose_stereo.lua"),
-                str(ROOT / "config/home/all/.local/share/wireplumber/scripts/bose-stereo.lua"),
+                str(ROOT / "config/home/.local/share/wireplumber/scripts/bose-stereo.lua"),
             ],
             check=True,
             capture_output=True,

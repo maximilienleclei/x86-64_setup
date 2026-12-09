@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-cores = importlib.import_module("step.hd_retroarch_cores")
-install_packages = importlib.import_module("step.h_install_packages")
+cores = importlib.import_module("build.hd_retroarch_cores")
+install_packages = importlib.import_module("build.h_install_packages")
 
 _CACHE = "/home/max/.cache/paru/clone/x86-64-setup-libretro-cores"
 

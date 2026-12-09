@@ -7,7 +7,7 @@ import unittest
 
 
 loader = importlib.machinery.SourceFileLoader(
-    "sony_tv_profile", str(Path(__file__).parents[1] / "config/home/all/.local/bin/sony-tv-profile")
+    "sony_tv_profile", str(Path(__file__).parents[1] / "config/home/.local/bin/sony-tv-profile")
 )
 spec = importlib.util.spec_from_loader(loader.name, loader)
 profile = importlib.util.module_from_spec(spec)

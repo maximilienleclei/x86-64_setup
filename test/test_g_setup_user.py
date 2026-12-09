@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
-setup_user = importlib.import_module("step.g_setup_user")
+setup_user = importlib.import_module("build.g_setup_user")
 
 
 class SetupUserTests(unittest.TestCase):

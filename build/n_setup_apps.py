@@ -7,12 +7,12 @@ This function is the table of contents for application setup. Per-app data
 
 from typing import TYPE_CHECKING
 
-import step.na_setup_app_wrappers as wrappers
-import step.nb_setup_app_services as services
-import step.nc_setup_brave as brave
-import step.ne_setup_app_data as app_data
-import step.nf_cleanup_app_files as cleanup
-import step.ng_install_post_install_check as post_install_check
+import build.na_setup_app_wrappers as wrappers
+import build.nb_setup_app_services as services
+import build.nc_setup_brave as brave
+import build.ne_setup_app_data as app_data
+import build.nf_cleanup_app_files as cleanup
+import build.ng_install_post_install_check as post_install_check
 from config.config import ProtonDriveSetup
 from util.shell import HostName
 

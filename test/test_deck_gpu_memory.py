@@ -2,11 +2,11 @@ import importlib
 import unittest
 from unittest.mock import patch
 
-import step.lf_configure_deck_gpu_memory as deck_gpu_memory
+import build.lf_configure_deck_gpu_memory as deck_gpu_memory
 from util.testing import fake_build
 
-# step/__init__ re-exports the step functions under their module names.
-hardware = importlib.import_module("step.l_configure_hardware")
+# build/__init__ re-exports the step functions under their module names.
+hardware = importlib.import_module("build.l_configure_hardware")
 
 
 class DeckGpuMemoryTests(unittest.TestCase):

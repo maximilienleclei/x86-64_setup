@@ -1,5 +1,5 @@
-from step.da_bootstrap_cachyos import bootstrap_cachyos_packages
-from step.dc_generate_pacman_conf import generate_pacman_conf
+from build.da_bootstrap_cachyos import bootstrap_cachyos_packages
+from build.dc_generate_pacman_conf import generate_pacman_conf
 from util.shell import build_path, run_cmd, write_file, HostName
 
 

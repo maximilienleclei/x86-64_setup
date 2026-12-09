@@ -7,7 +7,7 @@ from unittest.mock import patch
 from config.loader import load_config
 
 
-persistence = importlib.import_module("step.c_mount_persisting_dirs")
+persistence = importlib.import_module("build.c_mount_persisting_dirs")
 
 
 class PersistencePathTests(unittest.TestCase):

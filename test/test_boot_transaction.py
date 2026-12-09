@@ -8,10 +8,10 @@ from unittest.mock import patch
 from util import boot_transaction as transaction
 from util.shell import CommandError
 
-mounts = importlib.import_module("step.b_create_mount_subvolumes")
-core = importlib.import_module("step.d_setup_os_core")
-cleanup = importlib.import_module("step.z_cleanup")
-bootloader = importlib.import_module("step.f_setup_bootloader")
+mounts = importlib.import_module("build.b_create_mount_subvolumes")
+core = importlib.import_module("build.d_setup_os_core")
+cleanup = importlib.import_module("build.z_cleanup")
+bootloader = importlib.import_module("build.f_setup_bootloader")
 
 
 class BootTransactionTests(unittest.TestCase):
@@ -419,7 +419,7 @@ class FakeBtrfs:
 
 
 class PromotionTests(unittest.TestCase):
-    """step/z_cleanup.py: @build -> @clean; the replaced image afterwards."""
+    """build/z_cleanup.py: @build -> @clean; the replaced image afterwards."""
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

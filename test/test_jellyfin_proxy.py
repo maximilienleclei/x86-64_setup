@@ -20,7 +20,7 @@ from config.loader import load_config
 from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 UNIT = "x86-64-setup-jellyfin-proxy.service"
 CADDYFILE = PROJECT_ROOT / "config/app/Jellyfin/jellyfin_proxy.Caddyfile"
@@ -121,7 +121,7 @@ class InstallTests(unittest.TestCase):
             self.assertNotIn("caddy", load_config(host).packages.extra)
 
     def test_the_build_installs_it_on_the_desktop(self) -> None:
-        source = (PROJECT_ROOT / "step/n_setup_apps.py").read_text()
+        source = (PROJECT_ROOT / "build/n_setup_apps.py").read_text()
         desktop = source.split('if hostname == "desktop":', 1)[1].split("else:", 1)[0]
         self.assertIn("services.setup_jellyfin_proxy()", desktop)
 

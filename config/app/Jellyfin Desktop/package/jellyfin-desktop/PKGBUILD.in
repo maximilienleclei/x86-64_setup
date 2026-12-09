@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from Jellyfin Desktop's newest pre-release.
+# Built by build/he_upstream_packages.py from Jellyfin Desktop's newest pre-release.
 pkgname=jellyfin-desktop
 pkgver=@PKGVER@
 pkgrel=1

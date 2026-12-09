@@ -1,5 +1,5 @@
 #!/bin/bash
-# At boot, before the session: remove the links that step/ma_rename_app_homes.py
+# At boot, before the session: remove the links that build/ma_rename_app_homes.py
 # left at the old names of renamed ~/app homes, for the programs of the
 # system that was still running during the build. Only links: a real folder
 # with an old name is left alone.

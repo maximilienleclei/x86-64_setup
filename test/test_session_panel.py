@@ -6,7 +6,7 @@ import unittest
 from util.testing import fake_build
 
 
-plasma_panel = importlib.import_module("step.oc_configure_plasma_panel")
+plasma_panel = importlib.import_module("build.oc_configure_plasma_panel")
 
 
 class PlasmaPanelRepairTests(unittest.TestCase):

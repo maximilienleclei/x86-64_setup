@@ -8,7 +8,7 @@ from util.shell import CommandInfo, write_file
 
 logger = logging.getLogger(__name__)
 
-# Maps our launcher stems (config/home/*/.local/share/applications/<stem>.desktop)
+# Maps our launcher stems (config/home/ or config/host/<host>/home/, .local/share/applications/<stem>.desktop)
 # to the package each one needs. Derived from ``launcher``/``package`` in
 # config/apps.py; edit the registry, not this value.
 DESKTOP_PACKAGE_MAP: dict[str, str] = launcher_packages()

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from util.testing import fake_build
 
 
-setup_apps = importlib.import_module("step.nb_setup_app_services")
+setup_apps = importlib.import_module("build.nb_setup_app_services")
 
 
 class CommunicationAppTests(unittest.TestCase):

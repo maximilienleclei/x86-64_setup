@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
-import step
+import build
 from config.apps import launcher_packages
 from config.hosts import HOSTS
 from config.loader import load_config
@@ -27,8 +27,8 @@ from util.testing import FakeBuild, fake_build
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-brave = importlib.import_module("step.nc_setup_brave")
-dolphin_places = importlib.import_module("step.of_configure_dolphin_places")
+brave = importlib.import_module("build.nc_setup_brave")
+dolphin_places = importlib.import_module("build.of_configure_dolphin_places")
 
 
 def _seed_build_root(build: FakeBuild, config) -> None:
@@ -37,8 +37,8 @@ def _seed_build_root(build: FakeBuild, config) -> None:
     home.mkdir(parents=True)
 
     # Step m copies config/home/ with `cp`, which the fake build only records.
-    shutil.copytree(PROJECT_ROOT / "config/home/all", home, dirs_exist_ok=True)
-    host_files = PROJECT_ROOT / "config/home" / config.hostname
+    shutil.copytree(PROJECT_ROOT / "config/home", home, dirs_exist_ok=True)
+    host_files = PROJECT_ROOT / "config/host" / config.hostname / "home"
     if host_files.exists():
         shutil.copytree(host_files, home, dirs_exist_ok=True)
 
@@ -75,19 +75,19 @@ def _seed_build_root(build: FakeBuild, config) -> None:
 def _run_configuration_steps(config) -> None:
     """Call the same steps as build.py, minus disk, pacstrap and packages."""
     host = config.hostname
-    step.e_enable_persistence_service()
-    step.g_setup_user(
+    build.e_enable_persistence_service()
+    build.g_setup_user(
         config.username,
         "password-hash",
         generate_ssh_key=False,
         ssh_key_comment="smoke",
     )
-    step.i_enable_services(config.username, host)
-    step.j_configure_system(host, config.username, config.machine_state, config.llm_direct_link)
-    step.k_configure_gpu(config.gpu_env_vars)
-    step.l_configure_hardware(host, config.kernel)
-    step.m_copy_home_files(config.username, host)
-    step.n_setup_apps(
+    build.i_enable_services(config.username, host)
+    build.j_configure_system(host, config.username, config.machine_state, config.llm_direct_link)
+    build.k_configure_gpu(config.gpu_env_vars)
+    build.l_configure_hardware(host, config.kernel)
+    build.m_copy_home_files(config.username, host)
+    build.n_setup_apps(
         config.username,
         host,
         config.volume_storage,
@@ -95,7 +95,7 @@ def _run_configuration_steps(config) -> None:
         config.proton_drive,
         config.llm_direct_link,
     )
-    step.o_configure_session(
+    build.o_configure_session(
         config.username,
         host,
         config.main_disk,
@@ -103,8 +103,8 @@ def _run_configuration_steps(config) -> None:
         config.dolphin_show_nextcloud,
         config.default_session,
     )
-    step.p_setup_storage(config.volume_storage, config.main_disk_name, config.username)
-    step.q_setup_drivers(host)
+    build.p_setup_storage(config.volume_storage, config.main_disk_name, config.username)
+    build.q_setup_drivers(host)
 
 
 def _offline(*args, **kwargs):

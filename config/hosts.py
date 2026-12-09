@@ -8,8 +8,8 @@ Adding a host: see "Add a host" in doc/RECIPES.md.
 Host groups listed here exist because *several* steps need the same answer
 (for example, one step enables a service and another installs its wrapper).
 A condition used by a single step stays next to that step; the orchestrators
-``step/l_configure_hardware.py``, ``step/n_setup_apps.py`` and
-``step/o_configure_session.py`` are the readable "what runs on which host"
+``build/l_configure_hardware.py``, ``build/n_setup_apps.py`` and
+``build/o_configure_session.py`` are the readable "what runs on which host"
 tables.
 """
 

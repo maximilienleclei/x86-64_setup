@@ -8,7 +8,7 @@ from unittest import mock
 
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 
 _PATH = Path(__file__).parents[1] / "config/app/SCRCPY/SCRCPY device.py"
@@ -121,7 +121,7 @@ class AndroidScreenTests(unittest.TestCase):
         self.assertIsNone(best("tv", FakeAdb()))
 
     def test_every_device_has_a_menu_entry(self):
-        apps = Path(__file__).parents[1] / "config/home/all/.local/share/applications"
+        apps = Path(__file__).parents[1] / "config/home/.local/share/applications"
         for key in screen.DEVICES:
             entry = (apps / f"android-screen-{key}.desktop").read_text()
             self.assertIn(

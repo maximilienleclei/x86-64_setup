@@ -1,11 +1,11 @@
 """Step o: login manager and KDE Plasma session."""
 
-import step.oa_configure_sddm as sddm
-import step.ob_configure_display as display
-import step.oc_configure_plasma_panel as plasma_panel
-import step.od_configure_plasma_weather as plasma_weather
-import step.oe_configure_plasma_settings as plasma_settings
-import step.of_configure_dolphin_places as dolphin
+import build.oa_configure_sddm as sddm
+import build.ob_configure_display as display
+import build.oc_configure_plasma_panel as plasma_panel
+import build.od_configure_plasma_weather as plasma_weather
+import build.oe_configure_plasma_settings as plasma_settings
+import build.of_configure_dolphin_places as dolphin
 from util.shell import HostName
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from util.shell import PROJECT_ROOT, build_path, run_cmd, chroot, user_home, HostName
 from util.dot_desktop import install_hidden_menu, remove_uninstalled_desktop_files
 
-import step.ma_rename_app_homes as app_homes
+import build.ma_rename_app_homes as app_homes
 
 logger = logging.getLogger(__name__)
 
@@ -18,17 +18,17 @@ _OBSOLETE_HOME_DESKTOP_FILES = (
 
 def m_copy_home_files(username: str, hostname: HostName) -> None:
     """Copy pre-configured home files to user's home directory."""
-    home_file_dir = PROJECT_ROOT / "config/home"
+    home_file_dir = PROJECT_ROOT / "config/home"  # Every machine's
     home = user_home(username)
 
-    # Before anything is written into ~/app (config/home/all/app/ is).
+    # Before anything is written into ~/app (config/home/app/ is).
     app_homes.rename_app_homes(username)
 
     # Copy home files for all machines
-    run_cmd(f"cp -r {shlex.quote(str(home_file_dir))}/all/. {home}/")
+    run_cmd(f"cp -r {shlex.quote(str(home_file_dir))}/. {home}/")
 
     # Copy hostname-specific home files (overwrites if exists)
-    host_home_file = home_file_dir / hostname
+    host_home_file = PROJECT_ROOT / "config/host" / hostname / "home"
     if host_home_file.exists():
         run_cmd(f"cp -r {shlex.quote(str(host_home_file))}/. {home}/")
 
@@ -57,7 +57,7 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
     # run as the user next could not write there (~/app/Claude Code/.claude,
     # 2026-12-02). Give the user exactly those entries, not what else the
     # persisted directories hold.
-    _own_home_files(username, [home_file_dir / "all", host_home_file])
+    _own_home_files(username, [home_file_dir, host_home_file])
 
 
 def _create_configured_xdg_directories(home: Path) -> None:

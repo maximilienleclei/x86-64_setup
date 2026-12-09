@@ -88,10 +88,10 @@ if __name__ == "__main__":
     home_file_dir = PROJECT_ROOT / "config/home"
 
     def rsync_to_home(home_path: str):
-        # Sync config/home/all/ to home
-        run_cmd(f"rsync -av {shlex.quote(str(home_file_dir))}/all/ {home_path}/")
+        # Sync config/home/ to home
+        run_cmd(f"rsync -av {shlex.quote(str(home_file_dir))}/ {home_path}/")
         # Sync hostname-specific home files (overwrites if exists)
-        host_home_file = home_file_dir / hostname
+        host_home_file = PROJECT_ROOT / "config/host" / hostname / "home"
         if host_home_file.exists():
             run_cmd(f"rsync -av {shlex.quote(str(host_home_file))}/ {home_path}/")
 

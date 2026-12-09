@@ -4,10 +4,10 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-bootstrap = importlib.import_module("step.da_bootstrap_cachyos")
-detection = importlib.import_module("step.db_detect_cachyos")
-pacman = importlib.import_module("step.dc_generate_pacman_conf")
-package_configs = importlib.import_module("step.dd_copy_package_configs")
+bootstrap = importlib.import_module("build.da_bootstrap_cachyos")
+detection = importlib.import_module("build.db_detect_cachyos")
+pacman = importlib.import_module("build.dc_generate_pacman_conf")
+package_configs = importlib.import_module("build.dd_copy_package_configs")
 
 
 class OsCoreTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from Ludusavi's newest release.
+# Built by build/he_upstream_packages.py from Ludusavi's newest release.
 pkgname=ludusavi
 pkgver=@PKGVER@
 pkgrel=1

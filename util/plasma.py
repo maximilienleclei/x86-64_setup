@@ -1,4 +1,4 @@
-"""Helpers shared by the Plasma configuration steps (``step/o*``)."""
+"""Helpers shared by the Plasma configuration steps (``build/o*``)."""
 
 from pathlib import Path
 

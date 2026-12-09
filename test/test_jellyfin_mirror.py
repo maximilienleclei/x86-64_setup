@@ -10,7 +10,7 @@ from unittest import mock
 from util.testing import fake_build
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-app_services = importlib.import_module("step.nb_setup_app_services")
+app_services = importlib.import_module("build.nb_setup_app_services")
 
 _spec = importlib.util.spec_from_file_location("jellyfin_mirror", PROJECT_ROOT / "config/app/Jellyfin/jellyfin_mirror.py")
 mirror = importlib.util.module_from_spec(_spec)

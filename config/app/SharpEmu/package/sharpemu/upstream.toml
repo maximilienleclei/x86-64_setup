@@ -1,4 +1,4 @@
-# SharpEmu's newest release (step/he_upstream_packages.py): its Linux build, a
+# SharpEmu's newest release (build/he_upstream_packages.py): its Linux build, a
 # single .NET executable with its plugins, under /opt/sharpemu. A PlayStation 5
 # emulator, which also plays PS4 games that are only a fake .pkg (shadPS4 plays
 # the unpacked ones).

@@ -200,7 +200,7 @@ class BuildLogManager:
 
 
 def initialize_build_logging(mode: str) -> None:
-    """Enable automatic logging for one install/update invocation."""
+    """Enable automatic logging for one build (install or update) invocation."""
     global _manager
     if _manager is not None:
         _manager.close()

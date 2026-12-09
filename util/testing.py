@@ -81,7 +81,7 @@ def fake_build() -> Iterator[FakeBuild]:
             copies = [
                 module
                 for name, module in list(sys.modules.items())
-                if name.split(".")[0] in {"step", "util", "build"}
+                if name.split(".")[0] in {"build", "util"}
                 and module is not util.shell
                 and hasattr(module, "BUILD_ROOT")
             ]

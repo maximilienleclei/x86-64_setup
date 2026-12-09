@@ -15,7 +15,7 @@ def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -
     btrfs_root = "/mnt/btrfs_root"
 
     # Mounts left by an earlier build would be under the new one, and its
-    # cleanup would reach them (step/z_cleanup.py).
+    # cleanup would reach them (build/z_cleanup.py).
     remaining = mounts_under(BUILD_ROOT)
     if remaining:
         raise RuntimeError(
@@ -60,7 +60,7 @@ def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
         run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@build")
     # The last update committed but was interrupted while it was turning the
     # replaced image (@clean.old) into the previous build: finish that
-    # (step/z_cleanup.py:_retire_replaced_image).
+    # (build/z_cleanup.py:_retire_replaced_image).
     if (
         (Path(btrfs_root) / "@clean.previous.old").exists()
         and (Path(btrfs_root) / "@clean.old").exists()

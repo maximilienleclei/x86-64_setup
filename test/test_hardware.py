@@ -7,13 +7,13 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-hardware = importlib.import_module("step.la_configure_battery")
-apple_metadata = importlib.import_module("step.lac_read_apple_metadata")
-apple_battery = importlib.import_module("step.lad_setup_apple_battery")
-apple_btf = importlib.import_module("step.lae_patch_apple_btf")
-desktop_io = importlib.import_module("step.lb_configure_desktop_io")
-legion_gpu = importlib.import_module("step.le_configure_legion_gpu")
-logind = importlib.import_module("step.ld_configure_logind")
+hardware = importlib.import_module("build.la_configure_battery")
+apple_metadata = importlib.import_module("build.lac_read_apple_metadata")
+apple_battery = importlib.import_module("build.lad_setup_apple_battery")
+apple_btf = importlib.import_module("build.lae_patch_apple_btf")
+desktop_io = importlib.import_module("build.lb_configure_desktop_io")
+legion_gpu = importlib.import_module("build.le_configure_legion_gpu")
+logind = importlib.import_module("build.ld_configure_logind")
 
 
 class HardwareTests(unittest.TestCase):

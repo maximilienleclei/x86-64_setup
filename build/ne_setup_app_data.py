@@ -53,7 +53,7 @@ PROTON_DRIVE_LINKS = (
     *(f"app/RetroArch/.config/retroarch/{name}" for name in _RETROARCH_SHARED_DIRS),
     "app/qBittorrent/.local/share/qBittorrent/BT_backup",
 )
-# The buildbot's PPSSPP core (step/hd_retroarch_cores.py) reads its fonts and
+# The buildbot's PPSSPP core (build/hd_retroarch_cores.py) reads its fonts and
 # firmware files from RetroArch's system/PPSSPP: those of ppsspp-assets.
 _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 # RetroArch's settings the build sets only where its config has none of its own: Vulkan, which the

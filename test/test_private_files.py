@@ -1,7 +1,7 @@
 """Nothing private may be tracked: this repository is public.
 
 ``.gitignore`` keeps such files out of ``git add``; this test also catches a
-``git add -f`` (``python run_tests.py`` runs before every commit). What is
+``git add -f`` (``python test.py`` runs before every commit). What is
 private: anything in ``private/``, the interface's personal data, Windows
 binaries, and the paths listed in ``private/leak_guard/paths`` (one regular
 expression per line, kept there so that the list itself stays private). Where

@@ -1,4 +1,4 @@
-# osu!'s newest stable release (step/he_upstream_packages.py): its Linux
+# osu!'s newest stable release (build/he_upstream_packages.py): its Linux
 # AppImage, unpacked under /opt/osu-lazer. The version is the release's tag
 # ("2026.1117.0-lazer" becomes 2026.1117.0.lazer); the AppImage's name has none.
 github = "ppy/osu"

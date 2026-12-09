@@ -60,7 +60,7 @@ PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # The process ID of the game running now (play/launch.py start()), for the
-# Sony TV's display profile (x86-64_setup's config/home/all/.local/bin/sony-tv-profile,
+# Sony TV's display profile (x86-64_setup's config/home/.local/bin/sony-tv-profile,
 # which names the same file): a lower SDR brightness while a game runs. A game
 # that ended leaves its file behind, with the ID of a process gone.
 RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"

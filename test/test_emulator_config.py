@@ -22,7 +22,7 @@ class EmulatorConfigTests(unittest.TestCase):
                 self.assertIn("libretro-core-info", packages)
 
     def test_no_core_comes_from_a_package(self) -> None:
-        # Every core is the buildbot's, as on the Android devices (step/hd_retroarch_cores.py).
+        # Every core is the buildbot's, as on the Android devices (build/hd_retroarch_cores.py).
         for hostname in ("desktop", "macbook", "deck", "legion"):
             with self.subTest(hostname=hostname):
                 packages = _config(hostname).packages.extra

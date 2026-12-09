@@ -4,7 +4,7 @@ import unittest
 from util.testing import fake_build
 
 
-plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
+plasma_settings = importlib.import_module("build.oe_configure_plasma_settings")
 
 
 class PlasmaSessionConfigurationTests(unittest.TestCase):

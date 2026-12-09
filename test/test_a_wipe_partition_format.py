@@ -1,11 +1,11 @@
-"""step/a_wipe_partition_format.py: LUKS gets the password build.py asked for."""
+"""build/a_wipe_partition_format.py: LUKS gets the password build.py asked for."""
 
 import importlib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-wipe = importlib.import_module("step.a_wipe_partition_format")
+wipe = importlib.import_module("build.a_wipe_partition_format")
 
 
 class SetupLuksTests(unittest.TestCase):

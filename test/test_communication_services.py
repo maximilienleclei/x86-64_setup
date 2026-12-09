@@ -11,8 +11,8 @@ from config.hosts import HOSTS
 from config.loader import load_config
 
 
-enable_services = importlib.import_module("step.i_enable_services")
-app_data = importlib.import_module("step.ne_setup_app_data")
+enable_services = importlib.import_module("build.i_enable_services")
+app_data = importlib.import_module("build.ne_setup_app_data")
 
 
 class CommunicationServiceTests(unittest.TestCase):
@@ -143,7 +143,7 @@ class CommunicationServiceTests(unittest.TestCase):
                 self.assertIn("pam_kwallet5.so", pam_config)
 
     def test_ksecretd_starts_before_autologin_apps(self) -> None:
-        autostart = self.project_root / "config/home/all/.config/autostart/ksecretd.desktop"
+        autostart = self.project_root / "config/home/.config/autostart/ksecretd.desktop"
         content = autostart.read_text()
 
         self.assertIn("Exec=/usr/bin/ksecretd", content)
@@ -151,7 +151,7 @@ class CommunicationServiceTests(unittest.TestCase):
         self.assertIn("X-KDE-autostart-phase=0", content)
 
     def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
-        desktop_root = self.project_root / "config/home/all/.local/share/applications"
+        desktop_root = self.project_root / "config/home/.local/share/applications"
         expected = {
             "Signal.desktop": ("x86-64-setup-signal", "signal-desktop"),
             "WeChat.desktop": ("x86-64-setup-wechat", "wechat"),

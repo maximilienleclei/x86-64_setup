@@ -1,8 +1,8 @@
 """Run the unit test quietly.
 
-    python run_tests.py                 # everything (about 20 seconds)
-    python run_tests.py registry        # only test/test_*registry*.py
-    python run_tests.py -v smoke        # verbose
+    python test.py                 # everything (about 20 seconds)
+    python test.py registry        # only test/test_*registry*.py
+    python test.py -v smoke        # verbose
 
 The test never touch the real system: no root, no network, no disks.
 Equivalent without this helper: ``python -m unittest discover -s test``.

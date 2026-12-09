@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-app_services = importlib.import_module("step.nb_setup_app_services")
+app_services = importlib.import_module("build.nb_setup_app_services")
 PROJECT_ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
     "forwarded_port", PROJECT_ROOT / "config/service/forwarded_port/forwarded_port.py"
@@ -89,8 +89,10 @@ class ForwardedPortTests(unittest.TestCase):
 
     def test_only_the_desktop_starts_them_at_login(self) -> None:
         for name in ("qBittorrent", "Nicotine+"):
-            files = sorted(PROJECT_ROOT.glob(f"config/home/*/.config/autostart/{name}.desktop"))
-            self.assertEqual([f.parts[-4] for f in files], ["desktop"])
+            entry = f".config/autostart/{name}.desktop"
+            self.assertFalse((PROJECT_ROOT / "config/home" / entry).exists())  # Every machine's
+            files = sorted(PROJECT_ROOT.glob(f"config/host/*/home/{entry}"))
+            self.assertEqual([f.relative_to(PROJECT_ROOT / "config/host").parts[0] for f in files], ["desktop"])
 
     def _qbittorrent(self, nicotine: bool) -> tuple[str, int, str, int]:
         with TemporaryDirectory() as directory:

@@ -10,16 +10,16 @@ One ``App`` entry is the single place that tells the build:
   (``launcher`` + ``package``),
 * whether the app's private home needs the dark Qt theme (``qt_dark_theme``).
 
-The steps in ``step/n*`` read this table; they contain no per-app lists.
+The steps in ``build/n*`` read this table; they contain no per-app lists.
 ``test/test_registry.py`` checks every entry against the files in the repo.
 
 How to add or remove an app: doc/RECIPES.md, "Add a sandboxed app".
 
 Not listed here (handled by dedicated code, because they are host-specific or
 installed together with a service): Tailscale's launchers and
-services (``step/nb_setup_app_services.py``), the battery charge switch
-(``step/lab_install_battery_launcher.py``), Pi and the local LLM controller
-(``step/na_setup_app_wrappers.py``), and Brave web apps
+services (``build/nb_setup_app_services.py``), the battery charge switch
+(``build/lab_install_battery_launcher.py``), Pi and the local LLM controller
+(``build/na_setup_app_wrappers.py``), and Brave web apps
 (``util/brave_web_apps.py``).
 """
 
@@ -40,7 +40,7 @@ class App:
     #: ``/usr/local/bin/<command>`` (mode 0755) on every host.
     wrappers: dict[str, str] = field(default_factory=dict)
 
-    #: Stem of our launcher in ``config/home/*/.local/share/applications``
+    #: Stem of our launcher in ``config/home/.local/share/applications`` (or a machine's ``config/host/<host>/home/...``)
     #: (``"Steam"`` for ``Steam.desktop``). Set it only for apps that are not
     #: installed on every host: the launcher is deleted wherever ``package``
     #: is missing. Requires ``package``.
@@ -71,7 +71,7 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("brave-browser.desktop",),
     ),
     # Claude Code and Codex are installed by their upstream installers into
-    # ~/app/Claude Code and ~/app/Codex CLI (step/ne_setup_app_data.py).
+    # ~/app/Claude Code and ~/app/Codex CLI (build/ne_setup_app_data.py).
     # Sign-in links open in the user's normal Brave profile: Claude's private
     # XDG directories hide the default-browser setting from xdg-open.
     App(
@@ -109,7 +109,7 @@ APPS: tuple[App, ...] = (
         qt_dark_theme=True,
     ),
     # Runs in a podman container; the service exists on the desktop only
-    # (step/nb_setup_app_services.py).
+    # (build/nb_setup_app_services.py).
     App(
         "Jellyfin",
         wrappers={"x86-64-setup-jellyfin": "config/app/Jellyfin/Jellyfin.sh"},
@@ -126,7 +126,7 @@ APPS: tuple[App, ...] = (
     App(
         "Lichii",
         package="lichii",
-        wrappers={"x86-64-setup-lichii": "config/app/Emulator/Emulator.sh"},
+        wrappers={"x86-64-setup-lichii": "config/app/lib/standalone_emulator.sh"},
         launcher="Lichii",
         vendor_desktop_files=("io.github.zortos293.lichii.desktop",),
     ),
@@ -154,8 +154,8 @@ APPS: tuple[App, ...] = (
             "nextcloud": "config/app/Nextcloud/Nextcloud.sh",
             # Portal URL/file opener: xdg-open inside the sandboxes
             # (sandbox_url_opener_binds).
-            "nextcloud-open-url": "config/app/lib/OpenURL.sh",
-            "x86-64-setup-open-url": "config/app/lib/OpenURL.sh",
+            "nextcloud-open-url": "config/app/lib/open_url.sh",
+            "x86-64-setup-open-url": "config/app/lib/open_url.sh",
         },
         launcher="Nextcloud",
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
@@ -196,7 +196,7 @@ APPS: tuple[App, ...] = (
         wrappers={"protonvpn": "config/app/Proton VPN/Proton VPN.sh"},
         vendor_desktop_files=("proton.vpn.app.gtk.desktop",),
     ),
-    # ~/app/qBittorrent is created by setup_qbittorrent (step/ne_setup_app_data.py).
+    # ~/app/qBittorrent is created by setup_qbittorrent (build/ne_setup_app_data.py).
     App(
         "qBittorrent",
         package="qbittorrent",
@@ -217,7 +217,7 @@ APPS: tuple[App, ...] = (
     App(
         "Ryujinx",
         package="ryujinx",
-        wrappers={"x86-64-setup-ryujinx": "config/app/Emulator/Emulator.sh"},
+        wrappers={"x86-64-setup-ryujinx": "config/app/lib/standalone_emulator.sh"},
         launcher="Ryujinx",
         vendor_desktop_files=("ryujinx.desktop",),
     ),
@@ -234,14 +234,14 @@ APPS: tuple[App, ...] = (
     App(
         "ShadPS4",
         package="shadps4-qtlauncher",
-        wrappers={"x86-64-setup-shadps4": "config/app/Emulator/Emulator.sh"},
+        wrappers={"x86-64-setup-shadps4": "config/app/lib/standalone_emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
     ),
     App(
         "SharpEmu",
         package="sharpemu",
-        wrappers={"x86-64-setup-sharpemu": "config/app/Emulator/Emulator.sh"},
+        wrappers={"x86-64-setup-sharpemu": "config/app/lib/standalone_emulator.sh"},
         launcher="SharpEmu",
     ),
     App(
@@ -298,7 +298,7 @@ def app_wrappers() -> dict[str, str]:
 
 
 #: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29; osu! and local_ai_inference on 2026-12-09).
-#: step/ma_rename_app_homes.py moves each machine's folder at its next build
+#: build/ma_rename_app_homes.py moves each machine's folder at its next build
 #: and leaves a link at the old name for the programs of the system still
 #: running; the next boot removes the links (config/setup/app_homes/). Two of them
 #: are merges: the tray's settings join Syncthing's home, and ``steamcmd``

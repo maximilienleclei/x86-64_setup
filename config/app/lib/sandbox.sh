@@ -442,7 +442,7 @@ sandbox_private_runtime_dir() {
 }
 
 # Sets url_opener_binds: inside the sandbox, xdg-open and kde-open become the
-# portal opener (config/app/lib/OpenURL.sh), so links and files open in the user's
+# portal opener (config/app/lib/open_url.sh), so links and files open in the user's
 # default application outside the sandbox. Needs /usr/bin/gdbus and a shell
 # inside the sandbox, and --talk=org.freedesktop.portal.Desktop (part of
 # sandbox_bus_desktop_rules).

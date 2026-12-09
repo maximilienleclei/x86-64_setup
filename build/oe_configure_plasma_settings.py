@@ -7,11 +7,11 @@
 See doc/RECIPES.md, "Change a KDE Plasma setting".
 """
 
-from step.oea_configure_plasma_basics import (
+from build.oea_configure_plasma_basics import (
     _disable_idle_screen_lock,
     _setup_plasma_basics,
 )
-from step.oeb_install_plasma_updates import install_plasma_update_scripts
+from build.oeb_install_plasma_updates import install_plasma_update_scripts
 from util.shell import HostName, chroot
 
 __all__ = ["_disable_idle_screen_lock", "setup_kde_settings"]

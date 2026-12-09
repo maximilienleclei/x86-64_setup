@@ -88,7 +88,7 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
     copy_project_file("config/app/Tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
     service_src = PROJECT_ROOT / (
-        "config/home/desktop/.config/systemd/user/tailscale-systray.service"
+        "config/host/desktop/home/.config/systemd/user/tailscale-systray.service"
     )
     write_file(service_path, service_src.read_text())
 
@@ -395,7 +395,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
     # proton_drive command typed in a terminal, which must agree with it)
     write_file(
         build_path("/etc/environment.d/60-x86-64-setup-proton-drive.conf"),
-        "# Proton Drive's folder and what of it syncs (step/nb_setup_app_services.py)\n"
+        "# Proton Drive's folder and what of it syncs (build/nb_setup_app_services.py)\n"
         f"PROTON_DRIVE_SYNC_DIR=/home/{username}\n"
         f"PROTONDRIVE_SYNC_ONLY={','.join(setup.sync_only)}\n"
         f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n",

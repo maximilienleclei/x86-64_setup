@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from Lichii's newest build.
+# Built by build/he_upstream_packages.py from Lichii's newest build.
 pkgname=lichii
 pkgver=@PKGVER@
 pkgrel=1

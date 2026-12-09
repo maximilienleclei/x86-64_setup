@@ -7,7 +7,7 @@ class ProtonVPNTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
     settings_path = (
         project_root
-        / "config/home/all/app/Proton VPN/.config/Proton/VPN/settings.json"
+        / "config/home/app/Proton VPN/.config/Proton/VPN/settings.json"
     )
 
     def test_default_settings_enable_standard_kill_switch_without_split_tunneling(self) -> None:

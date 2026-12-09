@@ -7,7 +7,7 @@ from unittest.mock import patch
 from config.hosts import HOSTS
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 _UNIT = "app-org.kde.krdpserver.service"
 _ENTRY = "/usr/local/share/applications/x86-64-setup-remote-screen-{}.desktop"

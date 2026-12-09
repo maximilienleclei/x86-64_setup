@@ -1,11 +1,11 @@
 """Step l: hardware. This function shows which hardware setup runs on which host."""
 
-import step.la_configure_battery as battery
-import step.lb_configure_desktop_io as desktop_io
-import step.lc_configure_keyboard as keyboard
-import step.ld_configure_logind as logind
-import step.le_configure_legion_gpu as legion_gpu
-import step.lf_configure_deck_gpu_memory as deck_gpu_memory
+import build.la_configure_battery as battery
+import build.lb_configure_desktop_io as desktop_io
+import build.lc_configure_keyboard as keyboard
+import build.ld_configure_logind as logind
+import build.le_configure_legion_gpu as legion_gpu
+import build.lf_configure_deck_gpu_memory as deck_gpu_memory
 from util.shell import HostName
 
 

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd -- "$script_dir/.." && pwd)"
+repo_root="$(cd -- "$script_dir/../.." && pwd)"
 
-# shellcheck source=install/output_dir.sh
+# shellcheck source=build/install/output_dir.sh
 source "$script_dir/output_dir.sh"
 output_dir="$(iso_output_dir)"
 image_name="${X86_64_SETUP_ISO_BUILDER_IMAGE:-x86-64-setup-iso-builder:local}"

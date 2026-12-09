@@ -6,8 +6,8 @@ if [[ "$EUID" -ne 0 ]]; then
 fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd -- "$script_dir/.." && pwd)"
-# shellcheck source=install/output_dir.sh
+repo_root="$(cd -- "$script_dir/../.." && pwd)"
+# shellcheck source=build/install/output_dir.sh
 source "$script_dir/output_dir.sh"
 output_dir="$(iso_output_dir)"
 
@@ -188,7 +188,7 @@ fi
 # of a commit, both kept. The ISO's .flashed file notes the commits it was
 # flashed with; the previous ISO (build_iso.sh keeps two) and its commit give
 # the previous USB back:
-#   sudo bash install/flash_iso.sh --commit <commit> <previous ISO>
+#   sudo bash build/install/flash_iso.sh --commit <commit> <previous ISO>
 dd if="$iso_path" of="$usb_device" bs=4M status=progress conv=fsync
 sync
 

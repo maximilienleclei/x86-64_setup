@@ -26,7 +26,7 @@ case "$(basename "$0")" in
   x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)
-    echo "Emulator.sh must be started through one of its installed names," >&2
+    echo "standalone_emulator.sh must be started through one of its installed names," >&2
     echo "for example /usr/local/bin/x86-64-setup-ryujinx." >&2
     exit 1
     ;;

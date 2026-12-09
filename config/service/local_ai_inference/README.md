@@ -197,7 +197,7 @@ Before loading on Legion, the controller gives its GPU up to 60 s to reach runti
 ## Installation and test
 
 Machine setup installs the controller under `/usr/local/lib/x86-64-setup-llm`
-(`step/na_setup_app_wrappers.py`).
+(`build/na_setup_app_wrappers.py`).
 
 ```sh
 python3 -m unittest tests.test_llm tests.test_llm_engine tests.test_llm_idle

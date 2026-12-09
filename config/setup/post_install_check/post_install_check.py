@@ -16,7 +16,7 @@ time limit, so one that hangs (a network that doesn't answer) is reported as
 such and the others still run.
 
 What this machine should have comes from the build: /etc/x86-64-setup/
-post-install-check (step/ng_install_post_install_check.py: the host, its
+post-install-check (build/ng_install_post_install_check.py: the host, its
 cable link, the private/secrets/ files its build reads, whether it is the hub that
 runs Headscale, Jellyfin, Syncthing, Clipboard Sync's and Pi Remote's hubs),
 /etc/x86-64-setup/machine-state (the state kept through a reinstall),
@@ -180,7 +180,7 @@ def age(seconds: float) -> str:
 
 
 def load_config(path: Path = CONFIG) -> dict:
-    """The build's description of this machine (step/ng_install_post_install_check.py)."""
+    """The build's description of this machine (build/ng_install_post_install_check.py)."""
     try:
         return json.loads(path.read_text())
     except (OSError, ValueError):
@@ -303,7 +303,8 @@ def build_warnings(text: str) -> list[str]:
     """A step's warnings that something it needs is missing (private/secrets/ files, mostly)."""
     found = []
     for line in text.splitlines():
-        match = re.search(r" WARNING step\.\w+: (.*missing.*)", line)
+        # build.<step> since 2026-12-09, step.<step> in the logs of builds before
+        match = re.search(r" WARNING (?:build|step)\.\w+: (.*missing.*)", line)
         if match and match.group(1) not in found:
             found.append(match.group(1)[:160])
     return found

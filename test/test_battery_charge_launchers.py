@@ -5,7 +5,7 @@ from pathlib import Path
 from util.testing import fake_build
 
 
-hardware = importlib.import_module("step.la_configure_battery")
+hardware = importlib.import_module("build.la_configure_battery")
 
 
 class BatteryChargeLauncherTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class BatteryChargeLauncherTests(unittest.TestCase):
         for hostname in ("deck", "legion", "macbook"):
             applications_dir = (
                 self.project_root
-                / f"config/home/{hostname}/.local/share/applications"
+                / f"config/host/{hostname}/home/.local/share/applications"
             )
             for limit in (80, 100):
                 desktop = (
@@ -29,7 +29,7 @@ class BatteryChargeLauncherTests(unittest.TestCase):
                 self.assertIn("Terminal=false", desktop)
 
     def test_desktop_does_not_get_battery_menu_entries(self) -> None:
-        applications_dir = self.project_root / "config/home/desktop/.local/share/applications"
+        applications_dir = self.project_root / "config/host/desktop/home/.local/share/applications"
         self.assertFalse((applications_dir / "80-percent-charge.desktop").exists())
         self.assertFalse((applications_dir / "100-percent-charge.desktop").exists())
 

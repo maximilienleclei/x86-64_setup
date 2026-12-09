@@ -1,6 +1,6 @@
 import logging
 
-from step.db_detect_cachyos import (
+from build.db_detect_cachyos import (
     CachyosRepoTier,
     _detect_cachyos_repo_tier,
 )

@@ -4,7 +4,7 @@
 #   version/<build>/                 the Proton build (GE-Proton), pinned below
 #   .local/share/umu/                umu's Steam Linux Runtime (umu fetches and updates it)
 #   prefix/                          one Wine prefix per game (the games make them)
-# Run as the user during the build (step/ne_setup_app_data.py, setup_proton).
+# Run as the user during the build (build/ne_setup_app_data.py, setup_proton).
 # What's already there is kept: only a missing build is downloaded, and checked
 # against the checksum pinned here. To update it, change its version and
 # checksum; the interface uses the newest build present.

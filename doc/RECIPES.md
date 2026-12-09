@@ -6,7 +6,7 @@ to touch. Background: [ARCHITECTURE.md](ARCHITECTURE.md).
 After any recipe:
 
 ```
-python run_tests.py        # must pass
+python test.py        # must pass
 git add -A && git commit   # one commit per feature or fix
 ```
 
@@ -164,7 +164,7 @@ next update replaces both with the synced password. Without `private/secrets/`,
      are installed; `@PKGVER@` and `@SOURCES@` are filled in). Step h builds
      it from the newest release at every update, checked against the
      checksums GitHub publishes; nobody changes a version by hand. The
-     format is in `step/he_upstream_packages.py`'s docstring (examples:
+     format is in `build/he_upstream_packages.py`'s docstring (examples:
      `config/app/Ludusavi/package/ludusavi/`, `config/app/Steam/package/steamcmd/`).
    - **Otherwise** (a kernel module, say): copy an AUR recipe's files into
      `package/<name>/` after reading them and its sources (no `SKIP`
@@ -194,7 +194,7 @@ where their hardware requirement fits; inserting in the middle shifts what
 weaker hosts install.
 
 RetroArch's cores are not packages: `cores` lists their file names
-(`<name>_libretro.so`), and `step/hd_retroarch_cores.py` downloads them from
+(`<name>_libretro.so`), and `build/hd_retroarch_cores.py` downloads them from
 libretro's buildbot at every build, as the Android devices do, so a game plays
 the same on both. A core is added by its name on the buildbot
 (`https://buildbot.libretro.com/nightly/linux/x86_64/latest/`); the Digital
@@ -203,7 +203,7 @@ Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
 Proton Drive is this repository's own client, in `config/app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
 rules and checks). `config/app/Proton Drive/package/proton_drive/PKGBUILD` builds it from that folder
-(`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
+(`build/hc_proton_drive.py`), again whenever the code or the recipe changes. It
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
 window (no Dolphin right-click menu). Its folder is the home, of which only `~/consume`,
 `~/exist` and `~/produce` sync (`proton_drive_sync_only`; kept in `/persist/home/max/cloud/Proton Drive`,
@@ -234,7 +234,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
 2. **Launcher script** `config/app/Foo/Foo.sh`. Copy the closest existing script and
    change the app name and binary:
    - offline app that needs only display, GPU, audio and input:
-     `config/app/Emulator/Emulator.sh` (the simplest script; for another standalone emulator
+     `config/app/lib/standalone_emulator.sh` (the simplest script; for another standalone emulator
      just add a line to its `case` block, with the folders of its saves (and keys...)
      in its home as `synced`: kept in Proton Drive, and the emulator's
      `app` in the Digital Play Interface's `play/emulator.py` `STANDALONE`);
@@ -258,7 +258,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
      notifications, the tray, portals and nothing else. See
      [Give a sandboxed app access to a D-Bus service](#give-a-sandboxed-app-access-to-a-d-bus-service).
    - A launcher that starts from `--ro-bind / /` must call
-     `sandbox_private_runtime_dir` (as `config/app/Emulator/Emulator.sh` does); otherwise the
+     `sandbox_private_runtime_dir` (as `config/app/lib/standalone_emulator.sh` does); otherwise the
      whole runtime directory, including the real bus socket, is visible.
 
    `test/test_sandbox_library.py` enforces both.
@@ -281,18 +281,18 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    `vendor_desktop_files` are the menu entries shipped by the package; find
    them with `pacman -Fl foo-bin | grep applications/` (or `pacman -Ql` if it
    is installed). They are deleted so that only our launcher shows up.
-4. **Menu entry** `config/home/all/.local/share/applications/Foo.desktop`.
+4. **Menu entry** `config/home/.local/share/applications/Foo.desktop`.
    Copy an existing one (for example `Ryujinx.desktop`) and set `Name`, `Icon`
-   and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `config/home/<host>/...`
+   and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `config/host/<host>/home/...`
    instead of `all` if only one host should show it.
 5. Optional:
-   - start at login: `config/home/all/.config/autostart/foo.desktop`
+   - start at login: `config/home/.config/autostart/foo.desktop`
      (copy `protonpass.desktop`);
    - dark theme for a Qt app: `qt_dark_theme=True` in the registry entry;
    - extra setup (config files, migrations): a function
-     `setup_foo(username)` in `step/ne_setup_app_data.py`, called from
-     `step/n_setup_apps.py`.
-6. `python run_tests.py`. `test/test_registry.py` and
+     `setup_foo(username)` in `build/ne_setup_app_data.py`, called from
+     `build/n_setup_apps.py`.
+6. `python test.py`. `test/test_registry.py` and
    `test/test_build_smoke.py` verify that the script exists, the package is
    listed, and the menu entry points at an installed command.
 
@@ -342,7 +342,7 @@ saved login, a button without effect) is often a refused bus name.
    `org.kde.kded6` or `org.freedesktop.Flatpak`; the test reject them.
 
 Links and files that an app opens go through the desktop portal:
-`sandbox_url_opener_binds` puts `config/app/lib/OpenURL.sh` in place of `xdg-open` and
+`sandbox_url_opener_binds` puts `config/app/lib/open_url.sh` in place of `xdg-open` and
 `kde-open` inside the sandbox.
 
 Not filtered, on purpose: VSCodium (it has the real home directory and a
@@ -415,11 +415,11 @@ unique.
    uses it).
 3. Delete its files under `config/home/` (`rg -n -i '<name>' home_file`):
    menu entry, autostart entry, D-Bus service, MIME associations in
-   `config/home/all/.config/mimeapps.list`.
+   `config/home/.config/mimeapps.list`.
 4. Remove the package from the TOML files.
 5. Remove dedicated code: `rg -n -i '<name>' step util config test`.
    Delete its setup function, the call in the orchestrator, and its tests.
-6. `python run_tests.py`.
+6. `python test.py`.
 
 The app's data in `~/app/<Name>` is persistent and is **not** deleted by a
 rebuild. Mention this to the user instead of deleting it for them.
@@ -454,7 +454,7 @@ yet (existing examples: `config/app/Dolphin/package/kio/`, `config/system/Plasma
    pattern.
 2. Add a `PatchedPackage("<name>", "<file>.patch", (<build dependencies>))`
    entry, with a comment explaining the patch, to `_PATCHED_PACKAGES` in
-   `step/h_install_packages.py`.
+   `build/h_install_packages.py`.
 
 The helper rebuilds the package during the build and again after every
 upgrade of that package. Remove the entry and the directory once upstream
@@ -462,9 +462,9 @@ contains the fix.
 
 ## Add or change a file in the home directory
 
-Put the file under `config/home/all/` at the same relative path it should have
-in the home directory (`config/home/all/.config/foo/foo.conf` becomes
-`~/.config/foo/foo.conf`). A file under `config/home/<host>/` is used on that
+Put the file under `config/home/` at the same relative path it should have
+in the home directory (`config/home/.config/foo/foo.conf` becomes
+`~/.config/foo/foo.conf`). A file under `config/host/<host>/home/` is used on that
 host only and overrides the `all` version.
 
 Files are copied as they are: no templating. Executable scripts belong in
@@ -485,9 +485,9 @@ Find the file name with `ls /usr/share/applications | grep -i <name>`.
 
 ## Add a system configuration file
 
-1. Pick the step by topic: hardware → a `step/l?_*.py` module; desktop
-   session → `step/o?_*.py`; applications → `step/n?_*.py`; general system →
-   `step/j_configure_system.py`.
+1. Pick the step by topic: hardware → a `build/l?_*.py` module; desktop
+   session → `build/o?_*.py`; applications → `build/n?_*.py`; general system →
+   `build/j_configure_system.py`.
 2. Add a function and call it from that step's orchestrator
    (`l_configure_hardware.py`, `n_setup_apps.py`, `o_configure_session.py`):
 
@@ -534,17 +534,17 @@ enable_unit(
 `enable_unit`. Use `graphical-session.target` for anything that needs the
 display; `default.target` starts before the desktop is ready.
 
-Working examples: `step/laa_setup_battery_limits.py` (system),
-`setup_proton_drive` in `step/nb_setup_app_services.py` (user).
+Working examples: `build/laa_setup_battery_limits.py` (system),
+`setup_proton_drive` in `build/nb_setup_app_services.py` (user).
 
 ## Make something host-specific
 
 | What | Where |
 | --- | --- |
 | Package | `config/host/<host>/<host>.toml` |
-| Home file | `config/home/<host>/...` |
-| A whole setup function | Guard the call in the orchestrator: `if hostname == "legion": ...` in `step/l_configure_hardware.py`, `step/n_setup_apps.py` or `step/o_configure_session.py` |
-| A value inside a function | Pass `hostname` in and branch there, or use a small dict like `_CRITICAL_BATTERY_ACTIONS` in `step/oea_configure_plasma_basics.py` |
+| Home file | `config/host/<host>/home/...` |
+| A whole setup function | Guard the call in the orchestrator: `if hostname == "legion": ...` in `build/l_configure_hardware.py`, `build/n_setup_apps.py` or `build/o_configure_session.py` |
+| A value inside a function | Pass `hostname` in and branch there, or use a small dict like `_CRITICAL_BATTERY_ACTIONS` in `build/oea_configure_plasma_basics.py` |
 | The same host group in two or more steps | A named set in `config/hosts.py` |
 | A setting that is data, not behaviour (a disk, a display name) | [Add a configuration option](#add-a-configuration-option) |
 
@@ -554,16 +554,16 @@ crashes on a host you did not think about.
 ## Change a KDE Plasma setting
 
 - Plain setting stored in a KDE config file: add a `kwriteconfig6` call to
-  `_setup_plasma_basics` in `step/oea_configure_plasma_basics.py`, next to
+  `_setup_plasma_basics` in `build/oea_configure_plasma_basics.py`, next to
   the similar ones. Find the file/group/key by changing the setting in
   System Settings and looking at which file under `~/.config` changed.
 - Panel, tray or widget layout: these need a Plasma script. Create
   `config/system/Plasma/updates/<name>.js` (copy a similar one) and add
   `install_plasma_update("<name>.js")` with a comment to
-  `step/oeb_install_plasma_updates.py`. Each script runs once per user; to
+  `build/oeb_install_plasma_updates.py`. Each script runs once per user; to
   change behaviour later, use a new file name rather than editing a script
   that has already run.
-- A whole static config file: `config/home/all/.config/<file>` (only if Plasma
+- A whole static config file: `config/home/.config/<file>` (only if Plasma
   does not rewrite it).
 
 ## Persist a directory across reboots
@@ -632,7 +632,7 @@ Clipboard Sync and Pi Remote, and the media ranking's last publish.
 
 What this machine should have comes from its build:
 `/etc/x86-64-setup/post-install-check`, written by
-`step/ng_install_post_install_check.py` from the configuration. A new
+`build/ng_install_post_install_check.py` from the configuration. A new
 feature that can go missing after an install gets a small check in
 `config/setup/post_install_check/post_install_check.py` (a function returning
 `Result`s, listed in `CHECKS`) and a test in `test/test_post_install_check.py`.
@@ -747,10 +747,10 @@ order, up to the day asked for.
    kernel, microcode, firmware and GPU packages.
 3. `config/util.py:detect_hostname`: add a hardware check that identifies the
    machine (before the final fallback).
-4. `config/home/<name>/`: display configuration and other host-only files.
+4. `config/host/<name>/home/`: display configuration and other host-only files.
 5. Search for host checks and decide each one:
    `rg -n 'hostname (==|!=|in|not in)' step`.
-6. `python run_tests.py`; the registry and smoke test pick up the new host
+6. `python test.py`; the registry and smoke test pick up the new host
    automatically.
 
 ## Write a test
@@ -790,7 +790,7 @@ are recorded in `build.commands` / `build.chroot_commands` instead of being
 run. If the function reads a file that a package would have installed,
 create it first with `build.path("/usr/share/...").write_text(...)`.
 
-Run one file with `python run_tests.py foo`.
+Run one file with `python test.py foo`.
 
 Test what matters for the feature (the setting is present, the service is
 enabled, the wrong host is unaffected). Do not assert on the source code of a

@@ -5,9 +5,9 @@ from pathlib import Path
 from config.apps import app_wrappers as registered_wrappers
 
 
-app_data = importlib.import_module("step.ne_setup_app_data")
-app_services = importlib.import_module("step.nb_setup_app_services")
-app_wrappers = importlib.import_module("step.na_setup_app_wrappers")
+app_data = importlib.import_module("build.ne_setup_app_data")
+app_services = importlib.import_module("build.nb_setup_app_services")
+app_wrappers = importlib.import_module("build.na_setup_app_wrappers")
 
 
 class AppSetupWrapperTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_emulators_get_both_wayland_and_x11(self) -> None:
         # Ryujinx's interface (Avalonia) only speaks X11: given Wayland alone, it fails with "XOpenDisplay failed"
-        wrapper = (self.project_root / "config/app/Emulator/Emulator.sh").read_text()
+        wrapper = (self.project_root / "config/app/lib/standalone_emulator.sh").read_text()
         self.assertNotIn('elif [ -n "${DISPLAY:-}" ]', wrapper)
         self.assertIn('if [ -n "${DISPLAY:-}" ]; then', wrapper)
         self.assertIn('display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)', wrapper)
@@ -38,14 +38,14 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
-            # Ryujinx, ShadPS4, Lichii and SharpEmu share config/app/Emulator/Emulator.sh.
-            "Emulator": 'app_home="/home/max/app/$app_name"',
-            "RetroArch": 'app_home="/home/max/app/RetroArch"',
+            # Ryujinx, ShadPS4, Lichii and SharpEmu share config/app/lib/standalone_emulator.sh.
+            "config/app/lib/standalone_emulator.sh": 'app_home="/home/max/app/$app_name"',
+            "config/app/RetroArch/RetroArch.sh": 'app_home="/home/max/app/RetroArch"',
         }
 
         for name, home_declaration in wrappers.items():
             with self.subTest(name=name):
-                wrapper = (self.project_root / f"config/app/{name}/{name}.sh").read_text()
+                wrapper = (self.project_root / name).read_text()
                 self.assertIn(home_declaration, wrapper)
                 self.assertIn("--ro-bind / /", wrapper)
                 self.assertIn("--tmpfs /home", wrapper)
@@ -199,8 +199,8 @@ class AppSetupWrapperTests(unittest.TestCase):
     def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
         source = "\n".join(
             (
-                (self.project_root / "step/ne_setup_app_data.py").read_text(),
-                (self.project_root / "step/na_setup_app_wrappers.py").read_text(),
+                (self.project_root / "build/ne_setup_app_data.py").read_text(),
+                (self.project_root / "build/na_setup_app_wrappers.py").read_text(),
             )
         )
         base_config = (self.project_root / "config/base.toml").read_text()
@@ -255,7 +255,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--property=OOMPolicy=stop", wrapper)
         restart_dropin = (
             self.project_root
-            / "config/home/all/.config/systemd/user/"
+            / "config/home/.config/systemd/user/"
             "app-qBittorrent@autostart.service.d/override.conf"
         ).read_text()
         self.assertIn("Restart=on-failure", restart_dropin)
@@ -359,7 +359,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn('HOST_XDG_DATA_HOME', wrapper)
 
     def test_generated_services_use_installed_wrappers(self) -> None:
-        source = (self.project_root / "step/nb_setup_app_services.py").read_text()
+        source = (self.project_root / "build/nb_setup_app_services.py").read_text()
         self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 

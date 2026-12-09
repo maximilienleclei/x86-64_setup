@@ -6,7 +6,7 @@
 * ``dd`` copies package-manager configuration into the build root
 """
 
-from step.dd_copy_package_configs import copy_package_configs
+from build.dd_copy_package_configs import copy_package_configs
 from util.shell import BUILD_ROOT, run_cmd, HostName
 
 

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from step import ne_setup_app_data as data
+from build import ne_setup_app_data as data
 from util.testing import fake_build
 
 SCRIPT = Path(__file__).resolve().parents[1] / "config/app/Proton/setup.sh"

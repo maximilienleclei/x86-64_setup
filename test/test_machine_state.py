@@ -15,7 +15,7 @@ _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location("machine_state", _ROOT / "config/setup/machine_state/machine_state.py")
 machine_state = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(machine_state)
-j_configure_system = importlib.import_module("step.j_configure_system")
+j_configure_system = importlib.import_module("build.j_configure_system")
 
 
 class MachineStateTests(unittest.TestCase):

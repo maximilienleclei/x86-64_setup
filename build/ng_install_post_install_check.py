@@ -10,7 +10,7 @@ from pathlib import Path
 
 import util.disk_password as disk_password
 from config.hosts import HOSTS
-from step.nb_setup_app_services import (
+from build.nb_setup_app_services import (
     CLIPBOARD_PUSH_KEY,
     CLIPBOARD_SYNC_CA,
     CLIPBOARD_SYNC_DEVICES,
@@ -19,7 +19,7 @@ from step.nb_setup_app_services import (
     KRDP_PASSWORD,
     PORKBUN_KEY,
 )
-from step.oea_configure_plasma_basics import LOCATION
+from build.oea_configure_plasma_basics import LOCATION
 from util.login_password import MAIN_CHECKOUT, SYNCED_HASH_PATH
 from util.shell import PROJECT_ROOT, HostName, build_path, copy_project_file, write_file
 
@@ -60,7 +60,7 @@ def install_post_install_check(
     """Install x86-64-setup-check and what it should find on this host.
 
     `hub`: this host runs Headscale, Jellyfin, Syncthing and the hubs of
-    Clipboard Sync and Pi Remote (step/n_setup_apps.py says which one).
+    Clipboard Sync and Pi Remote (build/n_setup_apps.py says which one).
     """
     copy_project_file(
         "config/setup/post_install_check/post_install_check.py",

@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-mounts = importlib.import_module("step.b_create_mount_subvolumes")
-persistence = importlib.import_module("step.c_mount_persisting_dirs")
+mounts = importlib.import_module("build.b_create_mount_subvolumes")
+persistence = importlib.import_module("build.c_mount_persisting_dirs")
 
 
 class MachineIdentityTests(unittest.TestCase):

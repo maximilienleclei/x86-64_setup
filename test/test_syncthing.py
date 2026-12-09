@@ -11,9 +11,9 @@ from config.hosts import HOSTS
 from test.test_build_smoke import _built_host
 from util.testing import fake_build
 
-# Always import step modules this way: `from step import x` can return the
+# Always import step modules this way: `from build import x` can return the
 # step *function* of the same name instead of the module.
-app_services = importlib.import_module("step.nb_setup_app_services")
+app_services = importlib.import_module("build.nb_setup_app_services")
 
 _UNIT = "/etc/systemd/user/x86-64-setup-syncthing.service"
 _TRAY_UNIT = "/etc/systemd/user/x86-64-setup-syncthingtray.service"

@@ -10,7 +10,7 @@ class PythonRuntimeTests(unittest.TestCase):
     synced_root = Path("/home/max/produce")  # One of Proton Drive's folders (the home is its folder)
 
     def test_bashrc_sets_runtime_paths_before_noninteractive_return(self) -> None:
-        bashrc = (self.project_root / "config/home/all/.bashrc").read_text()
+        bashrc = (self.project_root / "config/home/.bashrc").read_text()
         noninteractive_guard = bashrc.index(
             "# If not running interactively, don't do anything else"
         )
@@ -42,7 +42,9 @@ class PythonRuntimeTests(unittest.TestCase):
                 sys.executable,
                 "-c",
                 (
-                    "import build, os, sys; "
+                    "import importlib.util, os, sys; "
+                    "spec = importlib.util.spec_from_file_location('build_entry', 'build.py'); "
+                    "spec.loader.exec_module(importlib.util.module_from_spec(spec)); "
                     "print(sys.pycache_prefix); "
                     "print(os.environ['XDG_CACHE_HOME']); "
                     "print(os.environ['TMPDIR'])"
@@ -96,7 +98,7 @@ class PythonRuntimeTests(unittest.TestCase):
 
     def test_live_installer_uses_external_runtime_locations(self) -> None:
         live_installer = (
-            self.project_root / "install/live_install.sh"
+            self.project_root / "build/install/live_install.sh"
         ).read_text()
 
         self.assertIn(

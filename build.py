@@ -50,7 +50,7 @@ def _configure_python_runtime() -> None:
 _configure_python_runtime()
 
 
-from step import (
+from build import (
     a_wipe_partition_format,
     b_create_mount_subvolumes,
     c_mount_persisting_dirs,
@@ -73,7 +73,7 @@ from step import (
     resolve_main_partition_name,
     z_cleanup,
 )
-from step.m_copy_home_files import fix_home_ownership
+from build.m_copy_home_files import fix_home_ownership
 from config.loader import load_config
 from config.util import detect_hostname
 from util.disk_password import apply_disk_password, update_password

@@ -912,7 +912,7 @@ class ControllerTests(unittest.TestCase):
                     self.assertEqual(llm.idle(), expected)
 
     def test_installer_places_all_runtime_files(self):
-        import step.na_setup_app_wrappers as wrappers
+        import build.na_setup_app_wrappers as wrappers
         writes = []
         with patch.object(wrappers, 'build_path', side_effect=lambda x: x), \
              patch.object(wrappers, 'write_file', side_effect=lambda p, t, mode: writes.append((p, t, mode))):

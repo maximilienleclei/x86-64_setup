@@ -13,7 +13,7 @@ from unittest.mock import patch
 from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 spec = importlib.util.spec_from_file_location("pi_remote", PROJECT_ROOT / "config/app/Pi/remote.py")
 remote = importlib.util.module_from_spec(spec)

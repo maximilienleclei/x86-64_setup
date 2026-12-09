@@ -9,7 +9,7 @@ from util.local_package import RECIPES
 from util.testing import fake_build
 
 
-h_install_packages = importlib.import_module("step.h_install_packages")
+h_install_packages = importlib.import_module("build.h_install_packages")
 
 
 def _patched_package(name: str):

@@ -46,8 +46,8 @@ Read these two files before changing anything non-trivial:
 | `config/base.toml`, `config/host/<host>/<host>.toml` | Packages, persistent directories, disks. Host files are merged over the base file. |
 | `config/apps.py` | The app registry: launcher commands, app homes, replaced `.desktop` files. |
 | `config/hosts.py` | Host names and host groups used by several steps. |
-| `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
-| `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
+| `build.py` | Entry point. Calls the steps in `build/` in alphabetical order. |
+| `build/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `config/app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `config/app/<App>/` | Everything of one app: its sandbox launcher (`<App>.sh`, copied to `/usr/local/bin`) and what the build installs for it, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. `config/app/lib/` holds what several launchers share (`sandbox.sh`). |
@@ -55,12 +55,12 @@ Read these two files before changing anything non-trivial:
 | `config/system/<topic>/` | The operating system's: boot, packages, hardware, network, the desktop (`mkinitcpio`, `battery`, `Plasma`). |
 | `config/setup/<topic>/` | How this setup keeps itself: persistence, renamed homes, backups, checks (`home_layout`, `backup`). |
 | | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
-| `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
-| `config/home/all/`, `config/home/<host>/` | Files copied verbatim into the user's home (host directory wins). |
+| `config/host/<host>/` | One machine's own: its `<host>.toml`, the files only its hardware needs (legion's NVIDIA power rules, ...), its `home/` files and its `package/` recipes. |
+| `config/home/`, `config/host/<host>/home/` | Files copied verbatim into the user's home (host directory wins). |
 | `config/<group>/<owner>/package/<name>/` | A package's recipe, next to the app, part of the system or machine it is for (`config/app/osu!/package/osu-lazer/`, `config/host/legion/package/...`): a locally patched package, or one the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). The build finds a recipe by its name. |
-| `install/` | The live USB used for a fresh installation (`install/install`: its one command). |
+| `build/install/` | The live USB used for a fresh installation (`build/install/install`: its one command). |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
-| `test/` | Unit tests. `python run_tests.py` runs them. |
+| `test/` | Unit tests. `python test.py` runs them. |
 | `private/secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 
 ## Rules
@@ -76,7 +76,7 @@ Read these two files before changing anything non-trivial:
    The lock can't protect a build's checkout: never remove, reset or
    recreate a worktree while a build runs from it (check
    `pgrep -f "[b]uild.py update"` first), or the build fails halfway.
-2. **Run `python run_tests.py` before every commit.** It needs no root and
+2. **Run `python test.py` before every commit.** It needs no root and
    changes nothing on the machine. All test must pass. The run includes
    `ruff` and `shellcheck` (`test/test_lint.py`).
 3. **Do not edit files outside this repository to change the system** (for
@@ -88,9 +88,9 @@ Read these two files before changing anything non-trivial:
    never `/mnt/build/etc/...`).
 5. **A change for one host must not affect the others.** Put host-only
    packages in `config/host/<host>/<host>.toml`, host-only files in
-   `config/home/<host>/`, and host-only code behind a host check in the
-   orchestrator (`step/l_configure_hardware.py`, `step/n_setup_apps.py`,
-   `step/o_configure_session.py`).
+   `config/host/<host>/home/`, and host-only code behind a host check in the
+   orchestrator (`build/l_configure_hardware.py`, `build/n_setup_apps.py`,
+   `build/o_configure_session.py`).
 6. **Keep one source of truth.** App lists live in `config/apps.py`, host
    groups in `config/hosts.py`, packages in the TOML files. Do not copy such a
    list into a step or a test.
@@ -104,7 +104,7 @@ Read these two files before changing anything non-trivial:
    and several `config/home/` entries. That is intentional; do not parameterize
    them as part of another change.
 10. `doc/BOOT_SAFETY.md` describes the boot-file transaction
-   (`util/boot_transaction.py`, `step/z_cleanup.py`), the two boot menu
+   (`util/boot_transaction.py`, `build/z_cleanup.py`), the two boot menu
    entries and how to recover from a build that does not work. Changes to
    steps `a`-`f` and `z`, to `util/boot_transaction.py` and to
    `config/system/mkinitcpio/` can make a machine unbootable: keep them minimal and

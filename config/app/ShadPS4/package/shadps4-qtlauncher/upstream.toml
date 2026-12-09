@@ -1,4 +1,4 @@
-# shadPS4's launcher, newest pre-release (step/he_upstream_packages.py): its
+# shadPS4's launcher, newest pre-release (build/he_upstream_packages.py): its
 # Linux AppImage, unpacked under /opt/shadPS4QtLauncher like the AUR's
 # shadps4-qtlauncher-pre-release-bin. The launcher downloads the emulator.
 github = "shadps4-emu/shadps4-qtlauncher"

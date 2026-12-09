@@ -1,4 +1,4 @@
-# Ludusavi's newest release (step/he_upstream_packages.py): the same files as
+# Ludusavi's newest release (build/he_upstream_packages.py): the same files as
 # the AUR's ludusavi-bin.
 github = "mtkennerly/ludusavi"
 

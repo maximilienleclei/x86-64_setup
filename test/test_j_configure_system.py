@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 
-j_configure_system = importlib.import_module("step.j_configure_system")
+j_configure_system = importlib.import_module("build.j_configure_system")
 
 
 class SystemConfigurationTests(unittest.TestCase):

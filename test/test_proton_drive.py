@@ -17,9 +17,9 @@ from config.hosts import HOSTS
 from config.loader import load_config
 from util.testing import fake_build
 
-app_services = importlib.import_module("step.nb_setup_app_services")
-install_packages = importlib.import_module("step.h_install_packages")
-proton_drive = importlib.import_module("step.hc_proton_drive")
+app_services = importlib.import_module("build.nb_setup_app_services")
+install_packages = importlib.import_module("build.h_install_packages")
+proton_drive = importlib.import_module("build.hc_proton_drive")
 
 _ROOT = Path(__file__).parents[1]
 _READY = "x86-64-setup-proton-drive-ready.service"
@@ -73,7 +73,7 @@ class ProtonDriveTests(unittest.TestCase):
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
         recipe = (_ROOT / "config/app/Proton Drive/package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
-        # The code next to the recipe (step/hc_proton_drive.py puts it there), nothing downloaded
+        # The code next to the recipe (build/hc_proton_drive.py puts it there), nothing downloaded
         self.assertIn('cp -a "$startdir/proton_drive" "$srcdir/proton_drive"', recipe)
         self.assertNotIn("source=", recipe)
         self.assertIn("makedepends=('bun')", recipe)
@@ -199,7 +199,7 @@ class ProtonDriveTests(unittest.TestCase):
         install.assert_called_once_with("max")
 
     def test_secret_service_requests_start_kwallet(self) -> None:
-        home = _ROOT / "config/home/all"
+        home = _ROOT / "config/home"
         service = ConfigParser()
         service.optionxform = str
         service.read(home / ".local/share/dbus-1/services/org.freedesktop.secrets.service")

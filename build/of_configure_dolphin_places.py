@@ -57,7 +57,7 @@ def _render_dolphin_places(
             False,
         )
 
-    # The Nextcloud icon is in config/home/all/.local/share/icons. Proton Drive has no
+    # The Nextcloud icon is in config/home/.local/share/icons. Proton Drive has no
     # entry: its folders (consume, exist, produce) are the home's own, under Home.
     bookmarks += _xbel_bookmark(
         "Trash",

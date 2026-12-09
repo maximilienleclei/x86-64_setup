@@ -78,7 +78,7 @@ sandbox_etc_binds
 sandbox_namespace_args
 
 # OSU_EXTERNAL_UPDATE_PROVIDER: the package is updated by the build
-# (step/he_upstream_packages.py), so osu! doesn't try to update itself.
+# (build/he_upstream_packages.py), so osu! doesn't try to update itself.
 exec bwrap \
     "${environment_args[@]}" \
     --setenv OSU_EXTERNAL_UPDATE_PROVIDER 1 \

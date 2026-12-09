@@ -1,4 +1,4 @@
-# Lichii's newest build (step/he_upstream_packages.py): its Linux build with
+# Lichii's newest build (build/he_upstream_packages.py): its Linux build with
 # profile-guided optimization (faster than its plain one), unpacked under
 # /opt/lichii. A Switch and Switch 2 emulator (Eden / yuzu lineage).
 github = "zortos293/Lichii"

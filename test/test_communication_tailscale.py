@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 
-enable_services = importlib.import_module("step.i_enable_services")
-setup_apps = importlib.import_module("step.nb_setup_app_services")
+enable_services = importlib.import_module("build.i_enable_services")
+setup_apps = importlib.import_module("build.nb_setup_app_services")
 
 
 class CommunicationTailscaleTests(unittest.TestCase):

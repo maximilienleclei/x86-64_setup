@@ -51,7 +51,7 @@ class Standalone:
     binary: str         # Fallback without x86-64_setup
     args: str           # {content} is replaced by the quoted content path
     app: str = ""       # Its folder in Proton Drive's digital/app: its saves (x86-64_setup's
-                        # wrapper binds them there: config/app/Emulator/Emulator.sh, config/app/RetroArch/RetroArch.sh)
+                        # wrapper binds them there: config/app/lib/standalone_emulator.sh, config/app/RetroArch/RetroArch.sh)
 
 
 SHADPS4 = Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4")

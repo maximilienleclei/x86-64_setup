@@ -104,7 +104,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertIn(flag,launch.call_args.args[1])  # not consumed by the wrapper
 
     def test_installer_copies_every_runtime_asset(self):
-        from step import na_setup_app_wrappers as wrappers
+        from build import na_setup_app_wrappers as wrappers
         writes = {}
         with patch.object(wrappers, 'build_path', side_effect=lambda p:p), patch.object(wrappers, 'write_file', side_effect=lambda p,t,mode:writes.update({p:(t,mode)})):
             wrappers.install_pi_wrapper()
@@ -278,7 +278,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertTrue(kwargs['start_new_session'])
 
     def test_machine_setup_installs_pi_alongside_other_clis(self):
-        from step import ne_setup_app_data as data
+        from build import ne_setup_app_data as data
         with patch.object(data,'chroot_user') as chroot, patch.object(data,'_remove_codex_installer_path'):
             data.install_native_cli_tools('max')
         chroot.assert_any_call('python3 /usr/local/lib/x86-64-setup-pi/pi.py --install-runtime','max')

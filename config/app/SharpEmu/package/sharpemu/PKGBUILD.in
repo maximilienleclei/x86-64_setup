@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from SharpEmu's newest release.
+# Built by build/he_upstream_packages.py from SharpEmu's newest release.
 pkgname=sharpemu
 pkgver=@PKGVER@
 pkgrel=1

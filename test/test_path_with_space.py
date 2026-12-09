@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from util.testing import fake_build
 
-bootloader = importlib.import_module("step.f_setup_bootloader")
-home_files = importlib.import_module("step.m_copy_home_files")
+bootloader = importlib.import_module("build.f_setup_bootloader")
+home_files = importlib.import_module("build.m_copy_home_files")
 
 
 class PathWithSpaceTests(unittest.TestCase):

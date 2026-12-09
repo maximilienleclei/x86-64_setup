@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from Tencent's WeChat package.
+# Built by build/he_upstream_packages.py from Tencent's WeChat package.
 pkgname=wechat
 pkgver=@PKGVER@
 pkgrel=1

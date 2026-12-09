@@ -149,8 +149,8 @@ class ParsingTests(unittest.TestCase):
         )
         self.assertIsNone(check.build_outcome("INFO step h\n"))
         log = (
-            "2026-12-02 16:54:55,685 WARNING step.nb_setup_app_services: /x/secrets/krdp_password missing: no remote screens\n"
-            "2026-12-02 16:54:56,000 WARNING step.h_install_packages: paru failed; retrying\n"
+            "2026-12-02 16:54:55,685 WARNING build.nb_setup_app_services: /x/secrets/krdp_password missing: no remote screens\n"
+            "2026-12-02 16:54:56,000 WARNING build.h_install_packages: paru failed; retrying\n"
         )
         self.assertEqual(check.build_warnings(log), ["/x/secrets/krdp_password missing: no remote screens"])
 

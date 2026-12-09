@@ -15,7 +15,7 @@ Connecting runs the two other commands of the app:
   2. sudo -n x86-64-setup-fortivpn-connect <gateway> (app/FortiGate VPN
      connect.sh), which reads the cookie on its input and runs openfortivpn
      as root until it gets SIGTERM (sudo relays it). The wheel group's sudo
-     asks no password (step/g_setup_user.py).
+     asks no password (build/g_setup_user.py).
 
 Starting the command again (the menu entry) asks the running tray to connect.
 """

@@ -13,8 +13,8 @@ from unittest.mock import patch
 
 class LegionDisplayTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
-    script = project_root / "config/home/legion/.local/bin/display-tv"
-    autostart = project_root / "config/home/legion/.config/autostart/legion-display-tv.desktop"
+    script = project_root / "config/host/legion/home/.local/bin/display-tv"
+    autostart = project_root / "config/host/legion/home/.config/autostart/legion-display-tv.desktop"
 
     def _load_script_module(self):
         loader = importlib.machinery.SourceFileLoader(

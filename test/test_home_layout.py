@@ -18,7 +18,7 @@ _SCRIPT = Path(__file__).resolve().parent.parent / "config/setup/home_layout/hom
 _spec = importlib.util.spec_from_file_location("home_layout", _SCRIPT)
 home_layout = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(home_layout)
-persistence = importlib.import_module("step.c_mount_persisting_dirs")
+persistence = importlib.import_module("build.c_mount_persisting_dirs")
 
 
 def _index(home: Path, paths: list[str]) -> None:
@@ -114,7 +114,7 @@ class HomeLayoutTests(unittest.TestCase):
         self.assertEqual(str(states.readlink()), "/home/max/consume/play/digital/app/RetroArch/states")
 
     def test_its_links_are_the_builds(self) -> None:
-        app_data = importlib.import_module("step.ne_setup_app_data")
+        app_data = importlib.import_module("build.ne_setup_app_data")
         self.assertEqual(set(home_layout.LINKS), set(app_data.PROTON_DRIVE_LINKS))
 
     def test_games_wait_in_the_leftovers_when_the_cloud_is_unknown(self) -> None:

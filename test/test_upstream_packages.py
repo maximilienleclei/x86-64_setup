@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from config.hosts import HOSTS
 from config.loader import load_config
-from step import he_upstream_packages as upstream
+from build import he_upstream_packages as upstream
 from util.local_package import RECIPES, recipe
 from util.testing import fake_build
 

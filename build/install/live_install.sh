@@ -56,8 +56,8 @@ fi
 # Keep the live-session command short while retaining the safety flag used by
 # the installer workflow. The target system gets its own app-local wrapper
 # later in build.py and is intentionally unaffected by this live-only wrapper.
-/usr/bin/install -Dm755 "$payload_dir/install/live_codex.sh" /usr/local/bin/codex
-/usr/bin/install -Dm755 "$payload_dir/install/install" /usr/local/bin/install
+/usr/bin/install -Dm755 "$payload_dir/build/install/live_codex.sh" /usr/local/bin/codex
+/usr/bin/install -Dm755 "$payload_dir/build/install/install" /usr/local/bin/install
 export PATH="/usr/local/bin:/root/.local/bin:${HOME:-/root}/.local/bin:$PATH"
 hash -r
 

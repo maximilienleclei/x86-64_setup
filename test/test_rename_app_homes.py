@@ -6,7 +6,7 @@ from unittest.mock import patch
 from config.apps import RENAMED_APP_HOMES, app_home_names
 from util.testing import fake_build
 
-app_homes = importlib.import_module("step.ma_rename_app_homes")
+app_homes = importlib.import_module("build.ma_rename_app_homes")
 
 
 class RenameAppHomesTests(unittest.TestCase):

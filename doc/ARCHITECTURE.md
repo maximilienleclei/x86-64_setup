@@ -83,8 +83,8 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
 
 Naming: a module with a longer prefix is part of the step with the shorter
-prefix. `step/l_configure_hardware.py` calls functions from `la_`, `lb_`, ...;
-`step/la_configure_battery.py` gathers `laa_` ... `laf_`. The files were split
+prefix. `build/l_configure_hardware.py` calls functions from `la_`, `lb_`, ...;
+`build/la_configure_battery.py` gathers `laa_` ... `laf_`. The files were split
 to keep each one small; the *orchestrators* (`l_`, `n_`, `o_`) are the place
 to see what runs on which host and in which order.
 
@@ -100,7 +100,7 @@ running home and into `@clean`, without a rebuild.
   package with `packages.exclude`. Unknown or missing keys are rejected with
   a `ConfigError`.
 - `config/emulator.toml`: RetroArch's packages, and ordered lists of its cores
-  (downloaded from libretro's buildbot, `step/hd_retroarch_cores.py`) and of
+  (downloaded from libretro's buildbot, `build/hd_retroarch_cores.py`) and of
   the standalone emulator packages. A host installs a prefix of each ordered
   list, chosen by `retroarch_level` / `emulator_level`.
 - `config/config.py`: the `Config` dataclass. A new top-level TOML key needs a
@@ -117,7 +117,7 @@ Packages are split in two lists: `packages.core` is installed by `pacstrap`
 A name in `packages.extra` that has a recipe is built from it instead
 (`util/local_package.py`, which finds `package/<name>/` next to what the package is
 for): `PKGBUILD` as it is, or `PKGBUILD.in` with `upstream.toml`, filled in from the
-project's newest release (`step/he_upstream_packages.py`). Nothing comes from
+project's newest release (`build/he_upstream_packages.py`). Nothing comes from
 the AUR.
 
 ## 4. Writing step code
@@ -168,7 +168,7 @@ Other conventions:
 
 ## 5. Tests
 
-`python run_tests.py` (or `python -m unittest discover -s test`) runs
+`python test.py` (or `python -m unittest discover -s test`) runs
 everything in about 20 seconds without root, network or side effects.
 
 - `util/testing.py:fake_build()` gives a test a temporary build root and
@@ -201,8 +201,8 @@ hand over a change that depends on those.
 - `config/<group>/<owner>/package/<name>/`: a package's recipe, next to what it is for: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
   (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
-- `install/`: builds and flashes the live USB (`install/README.md`).
-- `config/home/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
+- `build/install/`: builds and flashes the live USB (`build/install/README.md`).
+- `config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
 - `config/app/Headscale/` (desktop only, `setup_headscale()` in step n): the
   tailnet's own coordination server, at

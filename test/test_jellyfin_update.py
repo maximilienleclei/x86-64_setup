@@ -8,7 +8,7 @@ from pathlib import Path
 from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 SCRIPT = PROJECT_ROOT / "config/app/Jellyfin/jellyfin_update.sh"
 TIMER = "x86-64-setup-jellyfin-update.timer"

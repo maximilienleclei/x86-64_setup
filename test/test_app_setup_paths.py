@@ -7,9 +7,9 @@ from unittest.mock import patch
 from config.apps import app_home_names, app_wrappers
 from util.testing import fake_build
 
-wrapper_step = importlib.import_module("step.na_setup_app_wrappers")
-app_data = importlib.import_module("step.ne_setup_app_data")
-cleanup = importlib.import_module("step.nf_cleanup_app_files")
+wrapper_step = importlib.import_module("build.na_setup_app_wrappers")
+app_data = importlib.import_module("build.ne_setup_app_data")
+cleanup = importlib.import_module("build.nf_cleanup_app_files")
 dot_desktop = importlib.import_module("util.dot_desktop")
 
 
@@ -27,8 +27,8 @@ class AppSetupPathTests(unittest.TestCase):
             "wechat": "config/app/WeChat/WeChat.sh",
             "x86-64-setup-steam": "config/app/Steam/Steam.sh",
             "x86-64-setup-retroarch": "config/app/RetroArch/RetroArch.sh",
-            "x86-64-setup-ryujinx": "config/app/Emulator/Emulator.sh",
-            "x86-64-setup-shadps4": "config/app/Emulator/Emulator.sh",
+            "x86-64-setup-ryujinx": "config/app/lib/standalone_emulator.sh",
+            "x86-64-setup-shadps4": "config/app/lib/standalone_emulator.sh",
             "x86-64-setup-qbittorrent": "config/app/qBittorrent/qBittorrent.sh",
             "x86-64-setup-jellyfin": "config/app/Jellyfin/Jellyfin.sh",
             "x86-64-setup-ludusavi": "config/app/Ludusavi/Ludusavi.sh",
@@ -48,7 +48,7 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper_step.install_app_wrappers()
 
             expected = (
-                self.project_root / "config/app/lib/OpenURL.sh"
+                self.project_root / "config/app/lib/open_url.sh"
             ).read_text()
             for command in ("nextcloud-open-url", "x86-64-setup-open-url"):
                 wrapper = (root / f"usr/local/bin/{command}").read_text()
@@ -72,7 +72,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Ludusavi.desktop": "/usr/local/bin/x86-64-setup-ludusavi",
         }
 
-        desktop_root = self.project_root / "config/home/all/.local/share/applications"
+        desktop_root = self.project_root / "config/home/.local/share/applications"
         for filename, command in expected.items():
             desktop = (desktop_root / filename).read_text()
             self.assertIn(f"Exec={command}", desktop)
@@ -103,10 +103,10 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_emulator_homes_do_not_use_the_old_game_tree(self) -> None:
         files = [
-            self.project_root / "config/app/Emulator/Emulator.sh",
+            self.project_root / "config/app/lib/standalone_emulator.sh",
             self.project_root / "config/app/RetroArch/RetroArch.sh",
-            self.project_root / "step/n_setup_apps.py",
-            self.project_root / "step/o_configure_session.py",
+            self.project_root / "build/n_setup_apps.py",
+            self.project_root / "build/o_configure_session.py",
         ]
 
         for path in files:
@@ -114,8 +114,8 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertNotIn("video_game", content)
 
     def test_emulators_see_the_rom_folders_read_only(self) -> None:
-        for name in ("Emulator", "RetroArch"):
-            content = (self.project_root / f"config/app/{name}/{name}.sh").read_text()
+        for launcher in ("config/app/lib/standalone_emulator.sh", "config/app/RetroArch/RetroArch.sh"):
+            content = (self.project_root / launcher).read_text()
             self.assertIn('"/home/max/mnt/SD_512GB"', content)
             self.assertIn('"/home/max/consume/play/digital/content"', content)
             self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
@@ -125,8 +125,8 @@ class AppSetupPathTests(unittest.TestCase):
         for emulator in ("Lichii", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
-        for name in ("Emulator.sh", "RetroArch.sh"):
-            wrapper = (self.project_root / "config/app" / name.removesuffix(".sh") / name).read_text()
+        for launcher in ("config/app/lib/standalone_emulator.sh", "config/app/RetroArch/RetroArch.sh"):
+            wrapper = (self.project_root / launcher).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
     def test_retroarch_rejects_unexpected_config_symlink(self) -> None:

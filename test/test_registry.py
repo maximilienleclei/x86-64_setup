@@ -75,15 +75,15 @@ class AppRegistryTests(unittest.TestCase):
                     app.package,
                     f"config/apps.py: {app.name} sets launcher but no package",
                 )
-                matches = list(
-                    PROJECT_ROOT.glob(
-                        f"config/home/*/.local/share/applications/{app.launcher}.desktop"
-                    )
-                )
+                entry = f".local/share/applications/{app.launcher}.desktop"
+                matches = [
+                    *PROJECT_ROOT.glob(f"config/home/{entry}"),
+                    *PROJECT_ROOT.glob(f"config/host/*/home/{entry}"),
+                ]
                 self.assertTrue(
                     matches,
                     f"config/apps.py: {app.name} sets launcher={app.launcher!r} "
-                    f"but config/home/*/.local/share/applications/"
+                    f"but neither config/home/ nor config/host/*/home/ has .local/share/applications/"
                     f"{app.launcher}.desktop does not exist",
                 )
 

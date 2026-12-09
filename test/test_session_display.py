@@ -6,9 +6,9 @@ import unittest
 from util.testing import fake_build
 
 
-display = importlib.import_module("step.ob_configure_display")
-plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
-plasma_weather = importlib.import_module("step.od_configure_plasma_weather")
+display = importlib.import_module("build.ob_configure_display")
+plasma_settings = importlib.import_module("build.oe_configure_plasma_settings")
+plasma_weather = importlib.import_module("build.od_configure_plasma_weather")
 
 
 class SessionDisplayConfigurationTests(unittest.TestCase):

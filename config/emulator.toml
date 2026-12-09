@@ -8,7 +8,7 @@ retroarch = [
 ]
 
 # RetroArch's cores, by their file name (<name>_libretro.so), downloaded from
-# libretro's buildbot (step/hd_retroarch_cores.py): the Android devices get
+# libretro's buildbot (build/hd_retroarch_cores.py): the Android devices get
 # theirs from there too, so a game plays the same on either.
 # Ordered by the weakest host that gets enough headroom for full-speed play;
 # hosts select a prefix with retroarch_level.

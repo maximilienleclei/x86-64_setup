@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from Valve's SteamCMD download.
+# Built by build/he_upstream_packages.py from Valve's SteamCMD download.
 pkgname=steamcmd
 pkgver=@PKGVER@
 pkgrel=1

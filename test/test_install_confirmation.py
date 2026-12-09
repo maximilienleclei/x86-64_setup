@@ -1,3 +1,4 @@
+import importlib.util
 import io
 import runpy
 import unittest
@@ -6,8 +7,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import build
-import step
+import build as build_steps
+
+# build.py, the entry point: `import build` is the build/ package of steps beside it, so it is loaded by its path
+_ENTRY = Path(__file__).resolve().parents[1] / "build.py"
+_spec = importlib.util.spec_from_file_location("build_entry", _ENTRY)
+build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build)
 
 
 class InstallConfirmationTests(unittest.TestCase):
@@ -39,9 +45,9 @@ class InstallConfirmationTests(unittest.TestCase):
                 shell = stack.enter_context(patch("util.shell.run_cmd"))
                 stack.enter_context(patch("util.shell.acquire_build_lock", return_value=object()))
                 steps = [
-                    stack.enter_context(patch.object(step, name))
-                    for name in vars(step)
-                    if callable(getattr(step, name)) and not name.startswith("_")
+                    stack.enter_context(patch.object(build_steps, name))
+                    for name in vars(build_steps)
+                    if callable(getattr(build_steps, name)) and not name.startswith("_")
                 ]
                 stack.enter_context(patch(
                     "builtins.input",

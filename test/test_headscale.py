@@ -6,7 +6,7 @@ from unittest.mock import patch
 from config.loader import load_config
 from util.testing import fake_build
 
-services = importlib.import_module("step.nb_setup_app_services")
+services = importlib.import_module("build.nb_setup_app_services")
 
 
 class HeadscaleTests(unittest.TestCase):

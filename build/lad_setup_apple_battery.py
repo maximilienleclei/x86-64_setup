@@ -1,10 +1,10 @@
 import shlex
 
-from step.lac_read_apple_metadata import (
+from build.lac_read_apple_metadata import (
     _installed_kernel_releases,
     _verify_kernel_package_pair,
 )
-from step.lae_patch_apple_btf import strip_apple_dkms_btf
+from build.lae_patch_apple_btf import strip_apple_dkms_btf
 from util.shell import build_path, chroot, write_file
 
 

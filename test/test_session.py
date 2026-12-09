@@ -8,9 +8,9 @@ from unittest.mock import patch
 from util.testing import fake_build
 
 
-plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
-plasma_basics = importlib.import_module("step.oea_configure_plasma_basics")
-sddm = importlib.import_module("step.oa_configure_sddm")
+plasma_settings = importlib.import_module("build.oe_configure_plasma_settings")
+plasma_basics = importlib.import_module("build.oea_configure_plasma_basics")
+sddm = importlib.import_module("build.oa_configure_sddm")
 
 
 class SessionSystemConfigurationTests(unittest.TestCase):

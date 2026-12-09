@@ -1,7 +1,7 @@
 #!/usr/bin/python
 """Move what a persisted home holds of an older layout to today's, at boot.
 
-Run by mount-persisting-dirs.sh (step/c_mount_persisting_dirs.py) on
+Run by mount-persisting-dirs.sh (build/c_mount_persisting_dirs.py) on
 /persist/home/<user>, before the persisted folders are mounted and before its
 cleanup, which deletes what is no longer configured: what this leaves where it
 was would be deleted. So nothing is ever left there. What can't go where it
@@ -49,7 +49,7 @@ PROTON_DRIVE_INDEX = "app/Proton Drive/data/sync-state.sqlite"
 NEXTCLOUD_SETTINGS = "app/Nextcloud/.config/Nextcloud/nextcloud.cfg"
 LUDUSAVI_SETTINGS = "app/Ludusavi/.config/ludusavi/config.yaml"
 QBITTORRENT_MOVES = "app/qBittorrent/moves"  # config/app/qBittorrent/follow_moves.py
-# step/ne_setup_app_data.py PROTON_DRIVE_LINKS: links in the apps' homes into Proton Drive's folder
+# build/ne_setup_app_data.py PROTON_DRIVE_LINKS: links in the apps' homes into Proton Drive's folder
 LINKS = (
     "app/RetroArch/.config/retroarch/saves",
     "app/RetroArch/.config/retroarch/config",

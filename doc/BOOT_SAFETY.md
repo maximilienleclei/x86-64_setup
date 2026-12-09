@@ -39,7 +39,7 @@ possible sudden loss of power or storage failure.
 The previous build is the image, kernel, initramfs and kernel command line
 that the machine was running when the update was made. An update turns the
 image it replaces into the previous build only if the running system was
-booted from that image (`step/z_cleanup.py:_clean_is_the_running_image`), so
+booted from that image (`build/z_cleanup.py:_clean_is_the_running_image`), so
 the entry always points at something that has booted on this machine:
 
 - normal update: the old `@clean` becomes `@clean.previous`; the older

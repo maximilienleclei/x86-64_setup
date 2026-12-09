@@ -1,6 +1,6 @@
 # Digital Play Interface
 
-Part of x86-64_setup (`config/app/Digital Play Interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's test as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
+Part of x86-64_setup (`config/app/Digital Play Interface/`): its rules apply too (`../../AGENTS.md`; `python test.py` at its root runs this folder's test as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.

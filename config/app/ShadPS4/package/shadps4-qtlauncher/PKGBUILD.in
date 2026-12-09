@@ -1,4 +1,4 @@
-# Built by step/he_upstream_packages.py from shadPS4's newest launcher.
+# Built by build/he_upstream_packages.py from shadPS4's newest launcher.
 pkgname=shadps4-qtlauncher
 pkgver=@PKGVER@
 pkgrel=1
