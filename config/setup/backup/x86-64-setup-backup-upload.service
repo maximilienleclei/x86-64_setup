@@ -1,4 +1,4 @@
-# Sends the backup archives to Proton Drive (config/backup/backup_upload.py).
+# Sends the backup archives to Proton Drive (config/setup/backup/backup_upload.py).
 # Started by the nightly pack when the session runs, and once Proton Drive is
 # ready (at login) for what a night without a session left. Only while Proton
 # Drive is ready; never starts it. No timer of its own.

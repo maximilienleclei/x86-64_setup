@@ -10,7 +10,7 @@ _SSH_HOST_KEYS = {
     "mldsa44-ed25519": "/var/lib/x86-64-setup-ssh/ssh_host_mldsa44_ed25519_key",
     "ed25519": "/var/lib/x86-64-setup-ssh/ssh_host_ed25519_key",
 }
-_KWALLET_INITIALIZER_SOURCE = PROJECT_ROOT / "config/KWallet/initialize.py"
+_KWALLET_INITIALIZER_SOURCE = PROJECT_ROOT / "config/app/KWallet/initialize.py"
 _KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/x86-64-setup-kwallet"
 _KWALLET_CONFIG = """[Wallet]
 First Use=false
@@ -35,7 +35,7 @@ apiEnabled=true
 """
 
 
-#: Headscale's tailnet (100.64.0.0/10 in config/Headscale/config.yaml): only
+#: Headscale's tailnet (100.64.0.0/10 in config/app/Headscale/config.yaml): only
 #: this setup's own devices have addresses there.
 _TAILNET_PATTERN = "100.64.*"
 

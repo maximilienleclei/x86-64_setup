@@ -184,7 +184,7 @@ def remove_path(*paths: Path) -> None:
 
 
 def read_project_file(source: str) -> str:
-    """Return the text of a repository file, e.g. "config/Plasma/x.sh".
+    """Return the text of a repository file, e.g. "config/system/Plasma/x.sh".
 
     Use this for the few payloads that need a value filled in before they
     are written: placeholders look like ``@TARGET_OUTPUT@`` and are replaced

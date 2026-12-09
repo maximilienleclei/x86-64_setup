@@ -6,7 +6,7 @@ from unittest.mock import patch
 from step import ne_setup_app_data as data
 from util.testing import fake_build
 
-SCRIPT = Path(__file__).resolve().parents[1] / "config/Proton/setup.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "config/app/Proton/setup.sh"
 
 
 class ProtonSetupTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ProtonSetupTests(unittest.TestCase):
                 patch.object(data, "build_path", side_effect=lambda path: Path("/mnt/build") / path.lstrip("/")):
             data.setup_proton("max")
         copy.assert_called_once_with(
-            "config/Proton/setup.sh", Path("/mnt/build/usr/local/lib/x86-64-setup-proton/setup.sh"), mode=0o755)
+            "config/app/Proton/setup.sh", Path("/mnt/build/usr/local/lib/x86-64-setup-proton/setup.sh"), mode=0o755)
         chroot.assert_called_once_with("/usr/local/lib/x86-64-setup-proton/setup.sh", "max")
 
     def test_app_home_belongs_to_the_user_on_a_new_machine(self) -> None:

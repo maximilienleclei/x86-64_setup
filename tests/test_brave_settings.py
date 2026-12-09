@@ -14,7 +14,7 @@ class BraveSettingsTests(unittest.TestCase):
 
     def test_profile_defaults_match_requested_brave_ui(self) -> None:
         defaults = json.loads(
-            (self.project_root / "config/brave_preferences.json").read_text()
+            (self.project_root / "config/app/Brave/brave_preferences.json").read_text()
         )
 
         self.assertEqual(defaults["brave.sidebar.sidebar_show_option"], 3)

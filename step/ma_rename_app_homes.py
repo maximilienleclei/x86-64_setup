@@ -44,12 +44,12 @@ def rename_app_homes(username: str) -> None:
         _rename(app_dir, old, new, paths, home_app)
     write_file(build_path(OLD_NAMES_FILE), "".join(f"{old}\n" for old in RENAMED_APP_HOMES))
     copy_project_file(
-        "config/app_homes/remove_old_app_links.sh",
+        "config/setup/app_homes/remove_old_app_links.sh",
         build_path("/usr/local/bin/x86-64-setup-remove-old-app-links"),
         mode=0o755,
     )
     unit = "x86-64-setup-remove-old-app-links.service"
-    copy_project_file(f"config/app_homes/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    copy_project_file(f"config/setup/app_homes/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot(f"systemctl enable {unit}")
 
 

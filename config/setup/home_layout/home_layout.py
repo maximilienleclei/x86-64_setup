@@ -48,7 +48,7 @@ LEFTOVERS = "app/home-layout-leftovers"
 PROTON_DRIVE_INDEX = "app/Proton Drive/data/sync-state.sqlite"
 NEXTCLOUD_SETTINGS = "app/Nextcloud/.config/Nextcloud/nextcloud.cfg"
 LUDUSAVI_SETTINGS = "app/Ludusavi/.config/ludusavi/config.yaml"
-QBITTORRENT_MOVES = "app/qBittorrent/moves"  # config/qBittorrent/follow_moves.py
+QBITTORRENT_MOVES = "app/qBittorrent/moves"  # config/app/qBittorrent/follow_moves.py
 # step/ne_setup_app_data.py PROTON_DRIVE_LINKS: links in the apps' homes into Proton Drive's folder
 LINKS = (
     "app/RetroArch/.config/retroarch/saves",

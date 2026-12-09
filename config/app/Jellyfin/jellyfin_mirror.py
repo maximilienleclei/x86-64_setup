@@ -270,7 +270,7 @@ def split_image_name(file_name: str) -> tuple[str, int]:
 
 def server_url() -> str:
     """Jellyfin's address with its Base URL (network.xml), the secret path of
-    its proxy (config/Jellyfin/jellyfin_proxy.Caddyfile): without it, Jellyfin
+    its proxy (config/app/Jellyfin/jellyfin_proxy.Caddyfile): without it, Jellyfin
     redirects, and a redirected POST arrives as a GET."""
     try:
         base = ElementTree.parse(CONFIG_DIR / "network.xml").findtext("BaseUrl") or ""

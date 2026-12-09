@@ -47,7 +47,11 @@ Read these two files before changing anything non-trivial:
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
-| `config/<topic>/` | Scripts and configuration files that steps install (`config/Plasma/`, `config/battery/`, ...). A topic named after a product or project is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
+| `config/app/<App>/` | What the build installs for one app, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. |
+| `config/service/<name>/` | Background services of this setup's own that belong to no app (`local_ai_inference`, `media_ranking`). |
+| `config/system/<topic>/` | The operating system's: boot, packages, hardware, network, the desktop (`mkinitcpio`, `battery`, `Plasma`). |
+| `config/setup/<topic>/` | How this setup keeps itself: persistence, renamed homes, backups, checks (`home_layout`, `backup`). |
+| | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
 | `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
@@ -88,7 +92,7 @@ Read these two files before changing anything non-trivial:
    groups in `config/hosts.py`, packages in the TOML files. Do not copy such a
    list into a step or a test.
 7. **Scripts are files.** Do not write shell or JavaScript inside Python
-   strings; put the script under `config/<topic>/` and install it with
+   strings; put the script under `config/<group>/<topic>/` and install it with
    `copy_project_file`.
 8. **Tests use `fake_build()`** from `util/testing.py` (example in
    `docs/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
@@ -100,7 +104,7 @@ Read these two files before changing anything non-trivial:
    (`util/boot_transaction.py`, `step/z_cleanup.py`), the two boot menu
    entries and how to recover from a build that does not work. Changes to
    steps `a`-`f` and `z`, to `util/boot_transaction.py` and to
-   `config/mkinitcpio/` can make a machine unbootable: keep them minimal and
+   `config/system/mkinitcpio/` can make a machine unbootable: keep them minimal and
    say so explicitly when you make one.
 11. **A sandbox never gets the session D-Bus socket.** Launchers use
    `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app

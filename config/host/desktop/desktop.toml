@@ -48,7 +48,7 @@ android_platforms_chosen = [
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
 # key, which every device knows), who may use Clipboard Sync and Pi Remote, and
 # Syncthing's identity (the device ID the phones and the TV know), and
-# Jellyfin's database (config/Jellyfin/jellyfin_mirror.py keeps the rest)
+# Jellyfin's database (config/app/Jellyfin/jellyfin_mirror.py keeps the rest)
 machine_state = [
     "/var/lib/private/headscale/db.sqlite",
     "/var/lib/private/headscale/noise_private.key",
@@ -59,7 +59,7 @@ machine_state = [
     "~/app/Jellyfin/.local/share/jellyfin/data/jellyfin.db", # Its login and each device's sign-in
 ]
 
-# The cable to the legion, for the local LLM split across both (app/local_ai_inference)
+# The cable to the legion, for the local LLM split across both (config/service/local_ai_inference)
 llm_direct_link = { interface = "enp16s0", address = "10.42.0.1/24" }
 
 persisting_dirs = [
@@ -77,11 +77,11 @@ core = [
 extra = [
     "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
     "python-pyqt6-webengine", # FortiGate VPN's SAML login window
-    "headscale", # The tailnet's own coordination server (config/Headscale)
+    "headscale", # The tailnet's own coordination server (config/app/Headscale)
     "lego", # Headscale's certificate, through Porkbun's DNS
-    "jq", # Reads Porkbun's API key for lego (config/Headscale/headscale_cert.sh)
+    "jq", # Reads Porkbun's API key for lego (config/app/Headscale/headscale_cert.sh)
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
-    "caddy", # Jellyfin from the internet, under its secret path (config/Jellyfin)
+    "caddy", # Jellyfin from the internet, under its secret path (config/app/Jellyfin)
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "oversteer", # The G29 racing wheel's settings (package/oversteer)
     "osu-lazer", # osu! (package/osu-lazer, app/osu!.sh)

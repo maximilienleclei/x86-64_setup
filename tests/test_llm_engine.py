@@ -5,7 +5,7 @@ from unittest.mock import patch
 import tempfile
 import unittest
 
-spec=importlib.util.spec_from_file_location('engine_setup',Path(__file__).parents[1]/'app/local_ai_inference/engine_setup.py')
+spec=importlib.util.spec_from_file_location('engine_setup',Path(__file__).parents[1]/'config/service/local_ai_inference/engine_setup.py')
 engine=importlib.util.module_from_spec(spec);spec.loader.exec_module(engine)
 
 class EnginePinTests(unittest.TestCase):

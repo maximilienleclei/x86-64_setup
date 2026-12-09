@@ -1,4 +1,4 @@
-"""config/Proton Drive/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
+"""config/app/Proton Drive/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
 
 import importlib.util
 import tempfile
@@ -7,7 +7,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "proton_drive_ready", _ROOT / "config/Proton Drive/proton_drive_ready.py")
+    "proton_drive_ready", _ROOT / "config/app/Proton Drive/proton_drive_ready.py")
 ready = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ready)
 
@@ -270,7 +270,7 @@ class HomeLayoutTests(unittest.TestCase):
 
 
 class GitCheckoutsAfterApplyTests(unittest.TestCase):
-    """What the selection brings here gets its .git back now (config/git_checkouts/)."""
+    """What the selection brings here gets its .git back now (config/service/git_checkouts/)."""
 
     def run_apply(self, changes):
         import tempfile

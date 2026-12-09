@@ -11,7 +11,7 @@ from util.shell import (
 def setup_weather_widget_repair(hostname: HostName) -> None:
     """Configure the weather applet after Plasma has created its tray child."""
     copy_project_file(
-        "config/Plasma/x86-64-setup-weather-widget.sh",
+        "config/system/Plasma/x86-64-setup-weather-widget.sh",
         build_path("/usr/local/bin/x86-64-setup-weather-widget"),
         mode=0o755,
     )

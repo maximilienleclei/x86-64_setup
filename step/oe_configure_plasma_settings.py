@@ -2,7 +2,7 @@
 
 * ``oea`` settings written with kwriteconfig6 (theme, power, night colour)
 * ``oeb`` first-login scripts for panel, tray, widgets and wallpaper
-  (the scripts themselves are in ``config/Plasma/updates/``)
+  (the scripts themselves are in ``config/system/Plasma/updates/``)
 
 See docs/RECIPES.md, "Change a KDE Plasma setting".
 """

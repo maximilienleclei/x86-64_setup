@@ -6,7 +6,7 @@ def setup_plasma_display_order(hostname: HostName) -> None:
     """Install the display-readiness gate used before Plasma starts."""
     target_output = PLASMA_PANEL_OUTPUT.get(hostname, "")
     display_ready_script = read_project_file(
-        "config/Plasma/x86-64-setup-plasma-display-ready.sh"
+        "config/system/Plasma/x86-64-setup-plasma-display-ready.sh"
     ).replace("@TARGET_OUTPUT@", target_output)
     write_file(
         build_path("/usr/local/bin/x86-64-setup-plasma-display-ready"),

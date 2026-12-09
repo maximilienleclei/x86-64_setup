@@ -13,7 +13,7 @@ from unittest.mock import patch
 from config.hosts import HOSTS
 from tests.test_build_smoke import _built_host
 
-_SCRIPT = Path(__file__).parents[1] / "config/git_checkouts/git_checkouts.py"
+_SCRIPT = Path(__file__).parents[1] / "config/service/git_checkouts/git_checkouts.py"
 _spec = importlib.util.spec_from_file_location("git_checkouts", _SCRIPT)
 checkouts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(checkouts)

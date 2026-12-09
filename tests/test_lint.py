@@ -72,7 +72,7 @@ class LintTests(unittest.TestCase):
         for expected in (
             "app/Signal.sh",
             "app/lib/sandbox.sh",
-            "config/mkinitcpio/impermanence/hook",
+            "config/system/mkinitcpio/impermanence/hook",
         ):
             self.assertIn(expected, names)
 

@@ -1,4 +1,4 @@
-"""config/home_layout/home_layout.py: what a persisted home holds of an older layout, moved at boot."""
+"""config/setup/home_layout/home_layout.py: what a persisted home holds of an older layout, moved at boot."""
 
 import importlib
 import importlib.util
@@ -14,7 +14,7 @@ from unittest.mock import patch
 from config.loader import load_config
 from util.testing import fake_build
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "config/home_layout/home_layout.py"
+_SCRIPT = Path(__file__).resolve().parent.parent / "config/setup/home_layout/home_layout.py"
 _spec = importlib.util.spec_from_file_location("home_layout", _SCRIPT)
 home_layout = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(home_layout)

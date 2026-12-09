@@ -16,7 +16,7 @@ from util.testing import fake_build
 app_services = importlib.import_module("step.nb_setup_app_services")
 PROJECT_ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "forwarded_port", PROJECT_ROOT / "config/forwarded_port/forwarded_port.py"
+    "forwarded_port", PROJECT_ROOT / "config/service/forwarded_port/forwarded_port.py"
 )
 ports = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ports)

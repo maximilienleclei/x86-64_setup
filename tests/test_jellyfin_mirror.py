@@ -12,7 +12,7 @@ from util.testing import fake_build
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 app_services = importlib.import_module("step.nb_setup_app_services")
 
-_spec = importlib.util.spec_from_file_location("jellyfin_mirror", PROJECT_ROOT / "config/Jellyfin/jellyfin_mirror.py")
+_spec = importlib.util.spec_from_file_location("jellyfin_mirror", PROJECT_ROOT / "config/app/Jellyfin/jellyfin_mirror.py")
 mirror = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mirror)
 
@@ -232,7 +232,7 @@ class JellyfinMirrorSetupTests(unittest.TestCase):
             app_services.setup_jellyfin("max")
 
             script = build.path("/usr/local/bin/x86-64-setup-jellyfin-mirror")
-            self.assertEqual(script.read_text(), (PROJECT_ROOT / "config/Jellyfin/jellyfin_mirror.py").read_text())
+            self.assertEqual(script.read_text(), (PROJECT_ROOT / "config/app/Jellyfin/jellyfin_mirror.py").read_text())
             self.assertTrue(script.stat().st_mode & 0o111)
             unit = build.home() / ".config/systemd/user/jellyfin-mirror.service"
             self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin-mirror run", unit.read_text())

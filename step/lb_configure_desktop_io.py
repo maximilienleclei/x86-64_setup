@@ -37,7 +37,7 @@ def setup_ananicy_qbittorrent() -> None:
     """
     source_path = (
         PROJECT_ROOT
-        / "config/Ananicy/99-x86-64-setup-qbittorrent.rules"
+        / "config/system/Ananicy/99-x86-64-setup-qbittorrent.rules"
     )
     target_path = build_path(
         "/etc/ananicy.d/99-x86-64-setup-qbittorrent.rules"
@@ -100,7 +100,7 @@ def setup_tailscale_proton_route() -> None:
     """
     source_path = (
         PROJECT_ROOT
-        / "config/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+        / "config/system/NetworkManager/dispatcher.d/90-tailscale-proton-route"
     )
     target_path = build_path(
         "/etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"

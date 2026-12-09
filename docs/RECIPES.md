@@ -356,7 +356,7 @@ running app.
 
 - The sandbox (`app/qBittorrent.sh`) shares the host network, so the API is
   at `http://127.0.0.1:8085` from outside it.
-- `config/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
+- `config/service/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
   web interface on before each start, with user `admin` and a new random
   password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password
   from that file; never print it. If qBittorrent is not running, start it
@@ -498,7 +498,7 @@ Find the file name with `ls /usr/share/applications | grep -i <name>`.
    ```
 
    Anything longer than a few lines, and every script, is stored as a real
-   file under `config/<topic>/` and copied:
+   file under `config/<group>/<topic>/` and copied:
    `copy_project_file("config/foo/10-x86-64-setup.conf", build_path("/etc/foo.d/10-x86-64-setup.conf"))`
    (add `mode=0o755` for scripts).
 3. Prefer a drop-in file (`/etc/foo.d/…`, `/etc/systemd/system/x.service.d/…`)
@@ -556,7 +556,7 @@ crashes on a host you did not think about.
   the similar ones. Find the file/group/key by changing the setting in
   System Settings and looking at which file under `~/.config` changed.
 - Panel, tray or widget layout: these need a Plasma script. Create
-  `config/Plasma/updates/<name>.js` (copy a similar one) and add
+  `config/system/Plasma/updates/<name>.js` (copy a similar one) and add
   `install_plasma_update("<name>.js")` with a comment to
   `step/oeb_install_plasma_updates.py`. Each script runs once per user; to
   change behaviour later, use a new file name rather than editing a script
@@ -577,7 +577,7 @@ moving it: an image from before (the boot menu's previous build) still finds it
 where it was, and the boot's cleanup never deletes what a moved directory is
 kept in. Proton Drive's folders and Nextcloud's are shown this way
 (`~/consume`, `~/exist`, `~/produce`, kept in `~/cloud`). What else of an older
-layout has to move at boot goes in `config/home_layout/home_layout.py`, which
+layout has to move at boot goes in `config/setup/home_layout/home_layout.py`, which
 runs before the cleanup and never leaves anything to it.
 
 ## Restore files from a snapshot of /persist
@@ -632,7 +632,7 @@ What this machine should have comes from its build:
 `/etc/x86-64-setup/post-install-check`, written by
 `step/ng_install_post_install_check.py` from the configuration. A new
 feature that can go missing after an install gets a small check in
-`config/post_install_check/post_install_check.py` (a function returning
+`config/setup/post_install_check/post_install_check.py` (a function returning
 `Result`s, listed in `CHECKS`) and a test in `tests/test_post_install_check.py`.
 
 ## Keep a machine's state through a reinstall
@@ -690,7 +690,7 @@ tracks no file in it. Submodules (a `.git` file) are not recorded. What it did:
 Every night each machine sends what `/persist` holds that cannot be downloaded
 again to Proton Drive, in `produce/x86-64_setup/backup/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
-kept. What is left out is listed in `config/backup/exclude` (Proton Drive's folders,
+kept. What is left out is listed in `config/setup/backup/exclude` (Proton Drive's folders,
 `~/Downloads`, models, caches, games, ...).
 
 - Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only
@@ -703,7 +703,7 @@ kept. What is left out is listed in `config/backup/exclude` (Proton Drive's fold
 - When `/persist` suddenly has less than half the files of the last backup,
   nothing is packed or deleted and a notification says so. If that is
   expected, `sudo rm /var/lib/x86-64-setup-backup/count`. The first backup
-  after a change of `config/backup/exclude` is not compared.
+  after a change of `config/setup/backup/exclude` is not compared.
 - After deleting a machine's backups in Proton Drive, start its chain again:
   `sudo rm /var/lib/x86-64-setup-backup/last-full` makes the next archive a
   full one. Without that, the next ones are daily archives with no full one

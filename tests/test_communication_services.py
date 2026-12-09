@@ -112,7 +112,7 @@ class CommunicationServiceTests(unittest.TestCase):
         self.assertEqual(initializer_write.kwargs["mode"], 0o755)
 
     def test_kwallet_initializer_is_installed_as_a_python_script(self) -> None:
-        initializer = self.project_root / "config/KWallet/initialize.py"
+        initializer = self.project_root / "config/app/KWallet/initialize.py"
         content = initializer.read_text()
 
         self.assertIn("--pam-login", content)

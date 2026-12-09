@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from config.hosts import HOSTS
 from tests.test_build_smoke import _built_host
 
-_SCRIPT = Path(__file__).parents[1] / "config/media_ranking/media_ranking_export.py"
+_SCRIPT = Path(__file__).parents[1] / "config/service/media_ranking/media_ranking_export.py"
 _spec = importlib.util.spec_from_file_location("media_ranking_export", _SCRIPT)
 export = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(export)

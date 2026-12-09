@@ -18,7 +18,7 @@ class PathWithSpaceTests(unittest.TestCase):
         commands: list[str] = []
         with (
             fake_build(),
-            patch.object(bootloader, "INITCPIO_DIR", root / "config/mkinitcpio"),
+            patch.object(bootloader, "INITCPIO_DIR", root / "config/system/mkinitcpio"),
             patch.object(bootloader, "run_cmd", side_effect=commands.append),
         ):
             bootloader._install_impermanence_hooks()

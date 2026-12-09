@@ -13,7 +13,7 @@ Every machine has one LUKS-encrypted Btrfs partition with these subvolumes:
 | `@clean` | The system image produced by `build.py`. Never booted directly. |
 | `@clean.previous` | The image before the last update, behind the boot menu entry "Arch (previous build)" ([BOOT_SAFETY.md](../BOOT_SAFETY.md)). |
 | `@failed` | Root left by a boot that failed, kept when the previous build is started instead. |
-| `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/mkinitcpio/impermanence/hook`). |
+| `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/system/mkinitcpio/impermanence/hook`). |
 | `@persist` | Data that survives reboots. Mounted at `/persist`. |
 | `@persist.snapshots/` | Read-only snapshots of `@persist`, one an hour, kept 48 hours (`x86-64-setup-persist-snapshot.timer`). Mounted nowhere, so nothing that deletes through `/persist` reaches them. |
 | `@storage` | Bulk storage, mounted at `~/mnt/<main disk name>`. |
@@ -155,7 +155,7 @@ Other conventions:
   plain name: `setup_tlp`. A helper used only inside its own module starts
   with `_`.
 - **Scripts and long configuration files are real files, not Python
-  strings.** Shell, JavaScript and Python payloads live under `config/<topic>/`
+  strings.** Shell, JavaScript and Python payloads live under `config/<group>/<topic>/`
   (or `app/` for launchers) and are installed with `copy_project_file`. A
   payload that needs one value filled in uses an `@NAME@` placeholder and
   `read_project_file(...).replace("@NAME@", value)`. Only short systemd units
@@ -195,8 +195,8 @@ hand over a change that depends on those.
 
 - `app/Pi/`, `app/Pi.sh`: the Pi coding-agent sandbox and its gateway
   (`app/Pi/README.md`).
-- `app/local_ai_inference/`: local LLM controller, profiles and tuning records
-  (`app/local_ai_inference/README.md`). Trial reports and raw measurement results are in
+- `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
+  (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
   `docs/llm-trials/`; they are records, not code.
 - `package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
@@ -204,7 +204,7 @@ hand over a change that depends on those.
 - `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
 - `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
-- `config/Headscale/` (desktop only, `setup_headscale()` in step n): the
+- `config/app/Headscale/` (desktop only, `setup_headscale()` in step n): the
   tailnet's own coordination server, at
   `https://headscale.maximilien.leclei.net:8443`. A 5-minute timer
   (`headscale_ddns.py`) keeps the router's port 8443 forwarded over UPnP and
@@ -219,7 +219,7 @@ hand over a change that depends on those.
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted`); `acl.hujson` lets an
   untagged device reach nothing.
-- `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
+- `config/service/media_ranking/` (desktop only, `setup_media_ranking_export()` in
   step n): a path unit watches Brave's `Bookmarks` file and publishes the
   `consume` folder to the public `media_ranking` repository (its checkout is
   Proton Drive's `produce/media_ranking`) as an importable bookmarks HTML
@@ -227,19 +227,19 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
-- `config/post_install_check/` (every host, `ng_install_post_install_check`):
+- `config/setup/post_install_check/` (every host, `ng_install_post_install_check`):
   `x86-64-setup-check` lists what is still missing or broken on the machine
   after an install or a rebuild, read-only, with what to do for each problem
   (docs/RECIPES.md, "Check a machine after an install or a rebuild"); what the
   host should have is in `/etc/x86-64-setup/post-install-check`, written by the
   build.
-- `config/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
+- `config/service/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
   Proton Drive never syncs `.git`, so as soon as Choose files or the selection brings a folder here, and once Proton Drive
   is ready (at login), each machine records its checkouts' remotes in
   `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
   without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
   checkout's .git back").
-- `config/clipboard_sync/`: Clipboard Sync, one clipboard (text, images, files) for
+- `config/app/Clipboard Sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
   `Clipboard Sync/`). The desktop runs the hub (`setup_clipboard_sync()` in step n),
   reachable from the internet on port 1765 behind per-device client
@@ -253,7 +253,7 @@ hand over a change that depends on those.
   on the tailnet address only (port 1766), behind Clipboard Sync's certificates and its own device list,
   `~/app/Pi/remote-devices` (`setup_pi_remote()` in step n). `app/Pi/README.md`
   has the rest.
-- `config/Jellyfin/` (desktop only): Jellyfin runs in rootless podman
+- `config/app/Jellyfin/` (desktop only): Jellyfin runs in rootless podman
   (`app/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
   capability, `no-new-privileges` and the media mounted read-only (it keeps
   its metadata, art and subtitles in its own folders). For the devices on

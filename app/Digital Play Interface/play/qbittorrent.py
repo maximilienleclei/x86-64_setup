@@ -2,7 +2,7 @@
 
 One JSON file per move ({"src": ..., "dest": ...}) in ~/app/qBittorrent/moves/:
 this machine's qBittorrent (each machine has its own torrents) is pointed at the
-new place as soon as it runs (x86-64_setup's config/qBittorrent/follow_moves.py),
+new place as soon as it runs (x86-64_setup's config/app/qBittorrent/follow_moves.py),
 and the note deleted. Every move gets a note: only qBittorrent knows whether a
 torrent had files there.
 """

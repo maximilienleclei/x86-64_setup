@@ -15,7 +15,7 @@ services = importlib.import_module("step.nb_setup_app_services")
 
 def _load_hub():
     spec = importlib.util.spec_from_file_location(
-        "clipboard_sync_hub", PROJECT_ROOT / "config/clipboard_sync/clipboard_sync_hub.py"
+        "clipboard_sync_hub", PROJECT_ROOT / "config/app/Clipboard Sync/clipboard_sync_hub.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

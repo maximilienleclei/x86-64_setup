@@ -37,7 +37,7 @@ Listens on the tailnet address only (port 1766), as KRDP does: nothing is
 open to the internet or the home network, and the phone reaches it from its
 profile on the tailnet. Behind Clipboard Sync's certificates: HTTPS with the hub's certificate, which the app
 pins, and a client certificate from Clipboard Sync's authority
-(config/clipboard_sync/clipboard_sync_device_cert.sh), accepted only while its
+(config/app/Clipboard Sync/clipboard_sync_device_cert.sh), accepted only while its
 name is listed in ~/app/Pi/remote-devices. A device there can run anything Pi
 can, so that list is separate from Clipboard Sync's and empty by default.
 """

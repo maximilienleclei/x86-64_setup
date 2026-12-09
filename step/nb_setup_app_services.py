@@ -86,7 +86,7 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
 
     wrapper_src = PROJECT_ROOT / "app/TailscaleSystray.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
-    copy_project_file("config/Tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
+    copy_project_file("config/app/Tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
     service_src = PROJECT_ROOT / (
         "home_file/desktop/.config/systemd/user/tailscale-systray.service"
     )
@@ -132,9 +132,9 @@ WantedBy=default.target
     enable_unit(home / ".config/systemd/user", "default.target", "jellyfin.service")
 
     # Its watch history, collections, art and settings as plain files in Proton Drive
-    # (config/Jellyfin/jellyfin_mirror.py; the launcher runs its `prepare` first)
+    # (config/app/Jellyfin/jellyfin_mirror.py; the launcher runs its `prepare` first)
     copy_project_file(
-        "config/Jellyfin/jellyfin_mirror.py",
+        "config/app/Jellyfin/jellyfin_mirror.py",
         build_path("/usr/local/bin/x86-64-setup-jellyfin-mirror"),
         mode=0o755,
     )
@@ -160,14 +160,14 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
     for target in ("jellyfin.service", _PROTON_DRIVE_READY):
         enable_unit(home / ".config/systemd/user", target, "jellyfin-mirror.service")
     # Its updates: a daily pull of the image, and a restart when it changed
-    # (config/Jellyfin/jellyfin_update.sh)
+    # (config/app/Jellyfin/jellyfin_update.sh)
     copy_project_file(
-        "config/Jellyfin/jellyfin_update.sh",
+        "config/app/Jellyfin/jellyfin_update.sh",
         build_path("/usr/local/bin/x86-64-setup-jellyfin-update"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-jellyfin-update.service", "x86-64-setup-jellyfin-update.timer"):
-        copy_project_file(f"config/Jellyfin/{unit}", home / ".config/systemd/user" / unit)
+        copy_project_file(f"config/app/Jellyfin/{unit}", home / ".config/systemd/user" / unit)
     enable_unit(
         home / ".config/systemd/user", "timers.target", "x86-64-setup-jellyfin-update.timer"
     )
@@ -190,26 +190,26 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
     }
     for unit, target in units.items():
         copy_project_file(
-            f"config/Syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}")
+            f"config/app/Syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), target, unit)
     copy_project_file(
-        "config/Syncthing/syncthing_configure.py",
+        "config/app/Syncthing/syncthing_configure.py",
         build_path("/usr/local/bin/x86-64-setup-syncthing-configure"),
         mode=0o755,
     )
     # What it shares, as the devices store names (":" as "∶"): Syncthing binds to its instances
     copy_project_file(
-        "config/Syncthing/colon_view.py",
+        "config/app/Syncthing/colon_view.py",
         build_path("/usr/local/bin/x86-64-setup-syncthing-view"),
         mode=0o755,
     )
     copy_project_file(
-        "config/Syncthing/x86-64-setup-syncthing-view@.service",
+        "config/app/Syncthing/x86-64-setup-syncthing-view@.service",
         build_path("/etc/systemd/user/x86-64-setup-syncthing-view@.service"),
     )
     copy_project_file(
-        "config/Syncthing/RetroArch.stignore",
+        "config/app/Syncthing/RetroArch.stignore",
         build_path("/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"),
     )
     write_file(
@@ -234,7 +234,7 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
 def setup_adb_server() -> None:
     """The sandboxed adb server, which alone holds the devices' key (scrcpy)."""
     unit = "x86-64-setup-adb-server.service"
-    copy_project_file(f"config/ADB/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/app/Android Debug Bridge/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
 
 
@@ -244,13 +244,13 @@ KRDP_PASSWORD = PROJECT_ROOT / "secrets/krdp_password"
 
 def setup_krdp_server(username: str, hostname: HostName) -> None:
     """KRDP, Plasma's RDP server: each machine views and controls the others'
-    screens at 720p (FreeRDP's client, config/KRdp/remote_screen.sh), over the
+    screens at 720p (FreeRDP's client, config/app/KRdp/remote_screen.sh), over the
     tailnet only.
 
     The server starts with the desktop session and accepts the user with a
     password the machines share (secrets/krdp_password, git-ignored, synced by
     Proton Drive). The "Remote control <host>" menu entries send it, so there
-    is no login to type. config/KRdp/krdp_server.sh has the rest.
+    is no login to type. config/app/KRdp/krdp_server.sh has the rest.
     """
     if not KRDP_PASSWORD.is_file():
         logger.warning("%s missing: no remote screens", KRDP_PASSWORD)
@@ -266,10 +266,10 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
         ("remote_screen.sh", "x86-64-setup-remote-screen"),
     ):
         copy_project_file(
-            f"config/KRdp/{script}", build_path(f"/usr/local/bin/{command}"), mode=0o755
+            f"config/app/KRdp/{script}", build_path(f"/usr/local/bin/{command}"), mode=0o755
         )
     copy_project_file(
-        "config/KRdp/10-x86-64-setup.conf",
+        "config/app/KRdp/10-x86-64-setup.conf",
         build_path(f"/etc/systemd/user/{_KRDP_SERVICE}.d/10-x86-64-setup.conf"),
     )
     # The unit is the package's (its preset disables it), so the link that
@@ -315,27 +315,27 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
 def setup_proton_pass_tray() -> None:
     """Proton Pass starts at login once Proton VPN is connected, and in its tray
     rather than with its window open (home_file's autostart entry runs
-    config/Proton Pass/start_in_tray.sh)."""
+    config/app/Proton Pass/start_in_tray.sh)."""
     copy_project_file(
-        "config/Proton Pass/start_in_tray.sh",
+        "config/app/Proton Pass/start_in_tray.sh",
         build_path("/usr/local/bin/x86-64-setup-proton-pass-tray"),
         mode=0o755,
     )
     copy_project_file(
-        "config/Proton Pass/to_tray.js",
+        "config/app/Proton Pass/to_tray.js",
         build_path("/usr/local/lib/x86-64-setup/proton_pass_to_tray.js"),
     )
 
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(
-        "config/forwarded_port/forwarded_port.py",
+        "config/service/forwarded_port/forwarded_port.py",
         build_path("/usr/local/bin/x86-64-setup-forwarded-port"),
         mode=0o755,
     )
     unit = "x86-64-setup-forwarded-port.service"
     copy_project_file(
-        f"config/forwarded_port/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        f"config/service/forwarded_port/{unit}", build_path(f"/etc/systemd/user/{unit}")
     )
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
@@ -344,13 +344,13 @@ def setup_qbittorrent_moves() -> None:
     """Point qBittorrent at the games the Digital Play Interface moved: each machine its own
     qBittorrent (each has its own torrents), from the notes left in ~/app/qBittorrent/moves."""
     copy_project_file(
-        "config/qBittorrent/follow_moves.py",
+        "config/app/qBittorrent/follow_moves.py",
         build_path("/usr/local/bin/x86-64-setup-qbittorrent-moves"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-qbittorrent-moves.service", "x86-64-setup-qbittorrent-moves.path"):
         copy_project_file(
-            f"config/qBittorrent/{unit}", build_path(f"/etc/systemd/user/{unit}")
+            f"config/app/qBittorrent/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
     enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-qbittorrent-moves.path")
 
@@ -365,14 +365,14 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
     `setup.include` names (Proton Drive paths, with everything in them, the
     first time; `setup.always` at every run) and the `setup.listed` catalogues'
     entries that something includes: the rest is never downloaded, not even by
-    the first sync (config/Proton Drive/proton_drive_ready.py).
+    the first sync (config/app/Proton Drive/proton_drive_ready.py).
     """
     copy_project_file(
-        "config/Proton Drive/10-x86-64-setup.conf",
+        "config/app/Proton Drive/10-x86-64-setup.conf",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_SERVICE}.d/10-x86-64-setup.conf"),
     )
     copy_project_file(
-        "config/git_hooks/pre-push",
+        "config/setup/git_hooks/pre-push",
         build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
         mode=0o755,
     )
@@ -382,7 +382,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         ("proton_drive_ready.py", "x86-64-setup-proton-drive-ready"),
     ):
         copy_project_file(
-            f"config/Proton Drive/{script}",
+            f"config/app/Proton Drive/{script}",
             build_path(f"/usr/local/bin/{command}"),
             mode=0o755,
         )
@@ -401,7 +401,7 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n",
     )
     copy_project_file(
-        f"config/Proton Drive/{_PROTON_DRIVE_READY}",
+        f"config/app/Proton Drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
     # The unit is the package's own, hence no enable_unit (its link would
@@ -422,9 +422,9 @@ GIT_REMOTES = MAIN_CHECKOUT / "secrets/git_remotes"
 def setup_git_checkouts() -> None:
     """Git checkouts in Proton Drive get their .git back (Proton Drive never syncs
     it): every machine records its checkouts' remotes in secrets/git_remotes/ and
-    restores those some machine recorded (config/git_checkouts/git_checkouts.py)."""
+    restores those some machine recorded (config/service/git_checkouts/git_checkouts.py)."""
     copy_project_file(
-        "config/git_checkouts/git_checkouts.py",
+        "config/service/git_checkouts/git_checkouts.py",
         build_path("/usr/local/bin/x86-64-setup-git-checkouts"),
         mode=0o755,
     )
@@ -433,7 +433,7 @@ def setup_git_checkouts() -> None:
         json.dumps({"records": str(GIT_REMOTES)}, indent=1) + "\n",
     )
     unit = "x86-64-setup-git-checkouts.service"
-    copy_project_file(f"config/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/service/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
@@ -447,29 +447,29 @@ def setup_backup(username: str) -> None:
     Proton Drive is ready).
     """
     copy_project_file(
-        "config/backup/x86-64-setup-backup-pack",
+        "config/setup/backup/x86-64-setup-backup-pack",
         build_path("/usr/local/bin/x86-64-setup-backup-pack"),
         mode=0o755,
     )
     copy_project_file(
-        "config/backup/backup_upload.py",
+        "config/setup/backup/backup_upload.py",
         build_path("/usr/local/bin/x86-64-setup-backup-upload"),
         mode=0o755,
     )
     copy_project_file(
-        "config/backup/backup_restore.py",
+        "config/setup/backup/backup_restore.py",
         build_path("/usr/local/bin/x86-64-setup-backup-restore"),
         mode=0o755,
     )
     copy_project_file(
-        "config/backup/exclude", build_path("/usr/local/share/x86-64-setup/backup-exclude")
+        "config/setup/backup/exclude", build_path("/usr/local/share/x86-64-setup/backup-exclude")
     )
     write_file(build_path("/etc/x86-64-setup/backup-user"), f"{username}\n")
     for unit in ("x86-64-setup-backup-pack.service", "x86-64-setup-backup-pack.timer"):
-        copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+        copy_project_file(f"config/setup/backup/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot("systemctl enable x86-64-setup-backup-pack.timer")
     unit = "x86-64-setup-backup-upload.service"
-    copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/setup/backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
@@ -483,12 +483,12 @@ def setup_clipboard_sync(username: str) -> None:
     the Pixel's profiles, whose app is in AArch64_setup/Clipboard Sync.
     """
     copy_project_file(
-        "config/clipboard_sync/clipboard_sync_hub.py",
+        "config/app/Clipboard Sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync.service"
-    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/app/Clipboard Sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     # Whose certificates the hub accepts: ~/app/Clipboard Sync/devices, kept by
     # clipboard_sync_device_cert.sh (deleting a line revokes the device).
@@ -507,7 +507,7 @@ def setup_clipboard_sync(username: str) -> None:
     # "pin"): `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
     # -out secrets/clipboard_sync_tls.crt`.
-    # The authority of the devices' certificates (config/clipboard_sync/
+    # The authority of the devices' certificates (config/app/Clipboard Sync/
     # clipboard_sync_device_cert.sh); its key stays in secrets/:
     # `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj "/CN=Clip Send devices" -addext basicConstraints=critical,CA:TRUE
@@ -547,15 +547,15 @@ def setup_clipboard_sync_client(username: str, hostname: HostName) -> None:
     """Clipboard Sync on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
     after the host, comes from
-    `config/clipboard_sync/clipboard_sync_device_cert.sh <host> secrets/clipboard_sync_devices`.
+    `"config/app/Clipboard Sync/clipboard_sync_device_cert.sh" <host> secrets/clipboard_sync_devices`.
     """
     copy_project_file(
-        "config/clipboard_sync/clipboard_sync_hub.py",
+        "config/app/Clipboard Sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync-client.service"
-    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/app/Clipboard Sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     files = {
         "clipboard_push.key": (CLIPBOARD_PUSH_KEY, 0o640),
@@ -578,13 +578,13 @@ def setup_media_ranking_export() -> None:
     Brave sync gives every machine the same bookmarks: one publisher is enough.
     """
     copy_project_file(
-        "config/media_ranking/media_ranking_export.py",
+        "config/service/media_ranking/media_ranking_export.py",
         build_path("/usr/local/bin/x86-64-setup-media-ranking"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-media-ranking.service", "x86-64-setup-media-ranking.path"):
         copy_project_file(
-            f"config/media_ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
+            f"config/service/media_ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
@@ -597,7 +597,7 @@ _JELLYFIN_PATH_FORMAT = re.compile(r"[A-Za-z0-9_-]{32,}")
 def setup_jellyfin_proxy() -> None:
     """Jellyfin from the internet, for the devices on Proton VPN (desktop only).
 
-    Caddy (config/Jellyfin/jellyfin_proxy.Caddyfile) answers on port 8920 with
+    Caddy (config/app/Jellyfin/jellyfin_proxy.Caddyfile) answers on port 8920 with
     Headscale's certificate, and passes on only what is under the secret path
     (secrets/jellyfin_path, git-ignored, synced by Proton Drive; Jellyfin's Base
     URL is the same path), never the administration API. Without the secret
@@ -606,10 +606,10 @@ def setup_jellyfin_proxy() -> None:
     """
     unit = "x86-64-setup-jellyfin-proxy.service"
     copy_project_file(
-        "config/Jellyfin/jellyfin_proxy.Caddyfile",
+        "config/app/Jellyfin/jellyfin_proxy.Caddyfile",
         build_path("/etc/x86-64-setup/jellyfin_proxy.Caddyfile"),
     )
-    copy_project_file(f"config/Jellyfin/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    copy_project_file(f"config/app/Jellyfin/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     enable_unit(build_path("/etc/systemd/system"), "multi-user.target", unit)
     if not JELLYFIN_PATH.is_file():
         logger.warning("%s missing: Jellyfin is not reachable from the internet", JELLYFIN_PATH)
@@ -635,29 +635,29 @@ def setup_headscale() -> None:
     """This tailnet's own coordination server, reached from the internet (desktop only).
 
     The packages (headscale, lego, miniupnpc) are in config/host/desktop/desktop.toml;
-    config/Headscale/config.yaml says how it is reached. Its state (keys,
+    config/app/Headscale/config.yaml says how it is reached. Its state (keys,
     devices) is persisted as /var/lib/private/headscale, its certificate as
     /var/lib/x86-64-setup-headscale-cert.
     """
     copy_project_file(
-        "config/Headscale/config.yaml", build_path("/etc/headscale/config.yaml")
+        "config/app/Headscale/config.yaml", build_path("/etc/headscale/config.yaml")
     )
     copy_project_file(
-        "config/Headscale/acl.hujson", build_path("/etc/headscale/acl.hujson")
+        "config/app/Headscale/acl.hujson", build_path("/etc/headscale/acl.hujson")
     )
     for script, name in (
         ("headscale_ddns.py", "x86-64-setup-headscale-ddns"),
         ("headscale_cert.sh", "x86-64-setup-headscale-cert"),
     ):
         copy_project_file(
-            f"config/Headscale/{script}", build_path(f"/usr/local/bin/{name}"), mode=0o755
+            f"config/app/Headscale/{script}", build_path(f"/usr/local/bin/{name}"), mode=0o755
         )
     # Exit node for the Pixel's Headscale profile (20): forwarding on. The
     # advertisement itself (tailscale set --advertise-exit-node) and its
     # approval (headscale nodes approve-routes -i <desktop> -r 0.0.0.0/0,::/0)
     # live in the persisted Tailscale and Headscale state.
     copy_project_file(
-        "config/Headscale/90-tailscale-exit-node.conf",
+        "config/app/Headscale/90-tailscale-exit-node.conf",
         build_path("/etc/sysctl.d/90-tailscale-exit-node.conf"),
     )
     copy_project_file(
@@ -674,7 +674,7 @@ def setup_headscale() -> None:
     }
     for unit, target in units.items():
         copy_project_file(
-            f"config/Headscale/{unit}", build_path(f"/etc/systemd/system/{unit}")
+            f"config/app/Headscale/{unit}", build_path(f"/etc/systemd/system/{unit}")
         )
         if target:
             enable_unit(build_path("/etc/systemd/system"), target, unit)

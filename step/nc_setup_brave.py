@@ -36,7 +36,7 @@ def install_brave_policies() -> None:
     bookmarks bar on every page. Policies, not profile settings: a profile
     lost with /persist on 2026-12-01 took the ones set by hand with it.
     """
-    policy_src = PROJECT_ROOT / "config/brave_policies.json"
+    policy_src = PROJECT_ROOT / "config/app/Brave/brave_policies.json"
     policies = json.loads(policy_src.read_text())
     policy_content = json.dumps(policies, indent=2) + "\n"
     policy_path = build_path("/etc/brave/policies/managed/20-personal-defaults.json")
@@ -45,7 +45,7 @@ def install_brave_policies() -> None:
 
 def install_brave_profile_preferences(username: str) -> None:
     """Seed the user's Brave profile with the requested UI defaults."""
-    defaults_src = PROJECT_ROOT / "config/brave_preferences.json"
+    defaults_src = PROJECT_ROOT / "config/app/Brave/brave_preferences.json"
     defaults = json.loads(defaults_src.read_text())
     if not isinstance(defaults, dict):
         raise ValueError(f"Brave preferences must be a JSON object: {defaults_src}")

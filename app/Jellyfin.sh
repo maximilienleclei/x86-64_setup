@@ -30,7 +30,7 @@ if [ ! -e "$jellyfin_home/.config/jellyfin/system.xml" ] \
 fi
 
 # Before Jellyfin starts: its mirror's API key, and on a fresh machine its
-# settings from Proton Drive (config/Jellyfin/jellyfin_mirror.py). Never blocks it.
+# settings from Proton Drive (config/app/Jellyfin/jellyfin_mirror.py). Never blocks it.
 /usr/local/bin/x86-64-setup-jellyfin-mirror prepare ||
   printf 'Jellyfin mirror: prepare failed, starting Jellyfin anyway\n' >&2
 

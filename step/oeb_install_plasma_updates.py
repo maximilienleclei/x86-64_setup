@@ -1,4 +1,4 @@
-"""Install the Plasma first-login scripts from ``config/Plasma/updates/``.
+"""Install the Plasma first-login scripts from ``config/system/Plasma/updates/``.
 
 Plasma runs each installed ``*.js`` once per user and remembers it by file
 name. To change what a script does on machines where it already ran, install

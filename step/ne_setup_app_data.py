@@ -48,7 +48,7 @@ _RETROARCH_CORE_SYSTEM_DIRS = ("system/Cemu", "system/rpcs3", "system/xemu", "sy
 # refers to its shaders by ../shaders/..., which works on either)
 _RETROARCH_SHARED_DIRS = ("saves", "config", "shaders", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
-# move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
+# move of the layout before repoints them too (config/setup/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
     *(f"app/RetroArch/.config/retroarch/{name}" for name in _RETROARCH_SHARED_DIRS),
     "app/qBittorrent/.local/share/qBittorrent/BT_backup",
@@ -59,7 +59,7 @@ _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 # RetroArch's settings the build sets only where its config has none of its own: Vulkan, which the
 # Xbox 360 core needs (Xenia Edge's notes) and the PS3 and Wii U cores use, as on the Android devices
 _RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
-# RetroArch's settings that keep save states off (config/RetroArch/no-save-states.cfg)
+# RetroArch's settings that keep save states off (config/app/RetroArch/no-save-states.cfg)
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 
 
@@ -99,7 +99,7 @@ def _link_into_proton_drive(
         if not _layout_here(target):
             # ~/app is the running system's too: this machine is still on the layout before (Proton
             # Drive's folder in ~/cloud), so the link stays where its files are until the boot moves it
-            # (config/home_layout/home_layout.py), or the app would lose them until then
+            # (config/setup/home_layout/home_layout.py), or the app would lose them until then
             return
         local.unlink()
     elif local.exists():
@@ -139,7 +139,7 @@ def setup_retroarch(username: str) -> None:
         )
     _set_missing_settings(app_data / "retroarch.cfg", _RETROARCH_DEFAULTS)
     # No save states: app/RetroArch.sh appends it at every launch
-    copy_project_file("config/RetroArch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
+    copy_project_file("config/app/RetroArch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
         ppsspp.parent.mkdir(parents=True, exist_ok=True)
@@ -173,7 +173,7 @@ def setup_ludusavi(username: str) -> None:
     backup = Path(f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
     if not _layout_here(backup):
         # The running system's settings too: on the layout before, its folder stays where it is until
-        # the boot moves the layout (config/home_layout/home_layout.py names it where it is then)
+        # the boot moves the layout (config/setup/home_layout/home_layout.py names it where it is then)
         backup = Path(f"/home/{username}/{_FORMER_PROTON_DRIVE}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
     _set_ludusavi_backup_paths(app_config / "config.yaml", str(backup))
 
@@ -248,8 +248,8 @@ _PROTON_SETUP = "/usr/local/lib/x86-64-setup-proton/setup.sh"
 
 def setup_proton(username: str) -> None:
     """Fill ~/app/Proton (the Proton sandbox's home, app/Proton.sh) with the pinned
-    Proton build and umu's runtime: config/Proton/setup.sh."""
-    copy_project_file("config/Proton/setup.sh", build_path(_PROTON_SETUP), mode=0o755)
+    Proton build and umu's runtime: config/app/Proton/setup.sh."""
+    copy_project_file("config/app/Proton/setup.sh", build_path(_PROTON_SETUP), mode=0o755)
     chroot_user(_PROTON_SETUP, username)
 
 
@@ -365,7 +365,7 @@ def setup_qbittorrent(
 
     conf_path = config_dir / "qBittorrent.conf"
     existing = conf_path.read_text(encoding="utf-8") if conf_path.is_file() else ""
-    layout = read_project_file("config/qBittorrent/qBittorrent.layout.conf")
+    layout = read_project_file("config/app/qBittorrent/qBittorrent.layout.conf")
     # What qBittorrent saved stays (its window, the forwarded port), except what the
     # build sets: its settings and the torrent list's layout (columns, sorting).
     conf = _merge_qt_ini(_merge_qt_ini(existing, layout), _generate_qbittorrent_conf(username))

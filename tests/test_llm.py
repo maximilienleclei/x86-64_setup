@@ -14,7 +14,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
-MODULE = Path(__file__).parents[1] / 'app/local_ai_inference/llm.py'
+MODULE = Path(__file__).parents[1] / 'config/service/local_ai_inference/llm.py'
 spec = importlib.util.spec_from_file_location('llm', MODULE)
 llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)

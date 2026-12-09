@@ -8,7 +8,7 @@ set -euo pipefail
 # certificate at start.
 
 # One certificate for both names: Headscale's, and Jellyfin's proxy (its own
-# name, the same home address; config/Jellyfin/jellyfin_proxy.Caddyfile)
+# name, the same home address; config/app/Jellyfin/jellyfin_proxy.Caddyfile)
 readonly domain=headscale.maximilien.leclei.net
 readonly also=jellyfin.maximilien.leclei.net
 readonly dir=/var/lib/x86-64-setup-headscale-cert

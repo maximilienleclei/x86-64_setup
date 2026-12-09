@@ -1,5 +1,5 @@
 // Syncthing's ignore file of consume#play#digital#app#RetroArch, the same on every
-// device (from x86-64_setup's config/Syncthing/RetroArch.stignore): Syncthing
+// device (from x86-64_setup's config/app/Syncthing/RetroArch.stignore): Syncthing
 // doesn't sync it, so each device has its own copy.
 // Not synced: what each device has of its own (playlists name its cores),
 // what RetroArch makes again, Syncthing's files below the folder's top, and

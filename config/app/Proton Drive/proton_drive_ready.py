@@ -89,7 +89,7 @@ OLD_MARKER = STATE / "x86-64-setup-excluded"
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 # The client's default: .git stays on each machine (see above), node_modules is rebuilt,
 # backups (*~) stay here, and the machines' backups are only in Proton Drive: sent
-# one way by config/backup/backup_upload.py, never synced either way (a path in the
+# one way by config/setup/backup/backup_upload.py, never synced either way (a path in the
 # drive: the client matches a pattern with a / against the whole path).
 BACKUP_FOLDER = "produce/x86-64_setup/backup"
 # Nextcloud's folder: in ~/produce with the rest of the work, synced by Nextcloud, never by Proton Drive
@@ -527,7 +527,7 @@ def everywhere() -> list[str]:
 
 def restore_git_checkouts() -> None:
     """Something came to this computer: a git checkout among it gets its .git back now
-    (config/git_checkouts/), not at the next login."""
+    (config/service/git_checkouts/), not at the next login."""
     subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
                    capture_output=True)
 

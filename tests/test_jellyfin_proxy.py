@@ -23,7 +23,7 @@ from util.testing import fake_build
 services = importlib.import_module("step.nb_setup_app_services")
 
 UNIT = "x86-64-setup-jellyfin-proxy.service"
-CADDYFILE = PROJECT_ROOT / "config/Jellyfin/jellyfin_proxy.Caddyfile"
+CADDYFILE = PROJECT_ROOT / "config/app/Jellyfin/jellyfin_proxy.Caddyfile"
 SECRET = "Abc0123456789_-Abc0123456789_-xyz"
 CREDENTIALS = f"/run/credentials/{UNIT}/"
 
@@ -111,7 +111,7 @@ class InstallTests(unittest.TestCase):
         self.assertFalse([line for line in unit if line.startswith("AmbientCapabilities=CAP")])
 
     def test_a_renewed_certificate_restarts_the_proxy(self) -> None:
-        script = (PROJECT_ROOT / "config/Headscale/headscale_cert.sh").read_text()
+        script = (PROJECT_ROOT / "config/app/Headscale/headscale_cert.sh").read_text()
         hook = re.search(r'--deploy-hook "([^"]+)"', script).group(1)
         self.assertIn(UNIT, hook.split())
 

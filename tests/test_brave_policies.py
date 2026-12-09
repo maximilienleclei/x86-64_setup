@@ -1,10 +1,10 @@
-"""config/brave_policies.json: what every machine's Brave is held to."""
+"""config/app/Brave/brave_policies.json: what every machine's Brave is held to."""
 
 import json
 import unittest
 from pathlib import Path
 
-POLICIES = json.loads((Path(__file__).parents[1] / "config/brave_policies.json").read_text())
+POLICIES = json.loads((Path(__file__).parents[1] / "config/app/Brave/brave_policies.json").read_text())
 
 
 class BravePolicyTests(unittest.TestCase):

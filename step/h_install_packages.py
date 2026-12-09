@@ -171,7 +171,7 @@ def _recipe_packages(packages: list[str]) -> list[str]:
 def _install_makepkg_download_retry() -> None:
     """Make every makepkg build (recipes, patched packages) retry failed downloads."""
     copy_project_file(
-        "config/makepkg/x86-64-setup-download-retry.conf",
+        "config/system/makepkg/x86-64-setup-download-retry.conf",
         build_path("/etc/makepkg.conf.d/x86-64-setup-download-retry.conf"),
     )
 

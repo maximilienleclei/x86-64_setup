@@ -1,4 +1,4 @@
-"""config/post_install_check/post_install_check.py: x86-64-setup-check, what is missing or broken."""
+"""config/setup/post_install_check/post_install_check.py: x86-64-setup-check, what is missing or broken."""
 
 import contextlib
 import importlib.util
@@ -16,7 +16,7 @@ from tests.test_build_smoke import _built_host
 
 _ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "post_install_check", _ROOT / "config/post_install_check/post_install_check.py"
+    "post_install_check", _ROOT / "config/setup/post_install_check/post_install_check.py"
 )
 check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check)
@@ -235,7 +235,7 @@ class ParsingTests(unittest.TestCase):
             self.assertEqual([c.args[1].rsplit(":", 2)[1] for c in soap.call_args_list], ["WANIPConnection", "WANPPPConnection"])
 
     def test_headscale_ddns_names_and_ports_come_from_its_script(self) -> None:
-        with patch.object(check, "DDNS_SCRIPT", _ROOT / "config/Headscale/headscale_ddns.py"):
+        with patch.object(check, "DDNS_SCRIPT", _ROOT / "config/app/Headscale/headscale_ddns.py"):
             ddns = check.ddns_module()
         self.assertIn("8443", ddns.PORTS)
         self.assertEqual(f"{ddns.SUBDOMAINS[0]}.{ddns.DOMAIN}", "headscale.maximilien.leclei.net")

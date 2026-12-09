@@ -712,7 +712,7 @@ def check_cable_link(config: dict) -> list[Result]:
 # The hub (desktop): Headscale, Jellyfin, Syncthing, Clipboard Sync, Pi Remote, media ranking
 
 def ddns_module():
-    """config/Headscale/headscale_ddns.py as installed: its names, ports and helpers."""
+    """config/app/Headscale/headscale_ddns.py as installed: its names, ports and helpers."""
     loader = importlib.machinery.SourceFileLoader("headscale_ddns", str(DDNS_SCRIPT))
     spec = importlib.util.spec_from_loader("headscale_ddns", loader)
     module = importlib.util.module_from_spec(spec)
@@ -932,7 +932,7 @@ def syncthing_devices(expected: dict, configured: set, connections: dict, stats:
 
 def check_device_lists(config: dict) -> list[Result]:
     results = [unit_state("x86-64-setup-clipboard-sync.service", user=True)]
-    results.append(device_list("Clipboard Sync devices", CLIPBOARD_DEVICES, "config/clipboard_sync/clipboard_sync_device_cert.sh"))
+    results.append(device_list("Clipboard Sync devices", CLIPBOARD_DEVICES, '"config/app/Clipboard Sync/clipboard_sync_device_cert.sh"'))
     results.append(unit_state("x86-64-setup-pi-remote.service", user=True))
     results.append(device_list("Pi Remote devices", PI_REMOTE_DEVICES, "app/Pi/README.md"))
     return results

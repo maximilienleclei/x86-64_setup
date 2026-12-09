@@ -24,7 +24,7 @@ from util.shell import mounts_under, run_cmd
 
 # The initramfs hook of an image must understand this kernel parameter for
 # the image to be usable as the previous build
-# (config/mkinitcpio/impermanence/hook).
+# (config/system/mkinitcpio/impermanence/hook).
 _SOURCE_PARAMETER = "impermanence_source"
 
 

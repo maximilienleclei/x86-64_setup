@@ -52,7 +52,7 @@ log:
   level: info
   format: text
 
-# Who may reach what: config/Headscale/acl.hujson (computers everything; the
+# Who may reach what: config/app/Headscale/acl.hujson (computers everything; the
 # phones, tablet and TV only the desktop's Syncthing, Jellyfin, Clipboard Sync and
 # the exit node).
 policy:
