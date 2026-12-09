@@ -11,7 +11,7 @@ __pycache__/
 .tox/
 .nox/
 *.egg-info/
-logs/
+log/
 live_wifi.conf
 data/
 trash/

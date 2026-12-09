@@ -66,7 +66,7 @@ if ! command -v codex >/dev/null 2>&1; then
     exit 1
 fi
 
-log_dir="$payload_dir/logs"
+log_dir="$payload_dir/log"
 if mkdir -p "$log_dir"; then
     export X86_64_SETUP_LOG_DIR="$log_dir"
     echo "Install transcript will be saved to $log_dir"

@@ -105,7 +105,7 @@ class PythonRuntimeTests(unittest.TestCase):
             'export PYTHONPYCACHEPREFIX="$live_runtime_root/python"',
             live_installer,
         )
-        self.assertIn('log_dir="$payload_dir/logs"', live_installer)
+        self.assertIn('log_dir="$payload_dir/log"', live_installer)
 
 
 if __name__ == "__main__":

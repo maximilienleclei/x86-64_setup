@@ -13,7 +13,7 @@ used by `x86-64_setup`.
   and initializes its writable `X86_64_SETUP` partition.
 - `output_dir.sh` chooses where the ISOs go.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
-- `logs/` stores live-install transcripts on the writable USB copy and is
+- `log/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
 
 The ISO contains the live environment and a small bootstrap launcher, but no
@@ -71,7 +71,7 @@ The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
 an 8 GB allocation at boot.
 
-Live installs write their transcript to `x86-64_setup/logs/` on the USB when
+Live installs write their transcript to `x86-64_setup/log/` on the USB when
 that folder is writable. The same transcript is also copied to the installed
 system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
 
