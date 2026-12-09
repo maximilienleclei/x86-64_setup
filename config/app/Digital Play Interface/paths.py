@@ -23,7 +23,6 @@ QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a not
 
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"
-GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
 RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves, synced by Proton Drive
 SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
 CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
@@ -68,6 +67,7 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
 INTERFACE_DATA = CLOUD_ROOT / "produce/x86-64_setup/config/app/Digital Play Interface/data"
+GAMES_FILE = INTERFACE_DATA / "games.tsv"                  # THE game list (library/registry.py)
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
@@ -82,4 +82,5 @@ STEAM_SIZES = INTERFACE_DATA / "steam_sizes.json"
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
 STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)
 # SteamGridDB API key (art/util.py), the key alone
-STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
+# The SteamGridDB API key, with the setup's other keys (gitignored, synced by Proton Drive)
+STEAMGRIDDB_KEY_FILE = CLOUD_ROOT / "produce/x86-64_setup/private/secrets/steamgriddb_key"

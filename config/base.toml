@@ -13,11 +13,10 @@ proton_drive_include = [
     "produce/x86-64_setup",
     "consume/play/digital/app/RetroArch",
     "consume/play/digital/app/Ludusavi",
-    "consume/play/digital/games.tsv",
 ]
 # Included at every run, not only the first ("folder/*": each of its entries). A
 # host's own: proton_drive_always in config/host/<host>/<host>.toml. (The games every
-# machine keeps are listed in Proton Drive itself, next to games.tsv:
+# machine keeps are listed in Proton Drive itself:
 # consume/play/digital/kept-everywhere.txt.)
 proton_drive_always = [
     # Each machine's games and space, which its Digital Play Interface publishes

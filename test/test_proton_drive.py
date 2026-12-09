@@ -61,14 +61,14 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertFalse([p for p in included if p.startswith("consume/play/digital/content")])
                 # The shows are more than a machine needs
                 self.assertFalse([p for p in included if p.startswith("consume/watch/content") or p == "consume/watch"])
-        every = ["produce/x86-64_setup", "consume/play/digital/app/RetroArch", "consume/play/digital/app/Ludusavi",
-                 "consume/play/digital/games.tsv"]
+        # games.tsv is in the checkout now (the Digital Play Interface's data/)
+        every = ["produce/x86-64_setup", "consume/play/digital/app/RetroArch", "consume/play/digital/app/Ludusavi"]
         with fake_build():
             selection = {host: load_config(host).proton_drive.include for host in HOSTS}
         self.assertEqual(selection["deck"], every)
         self.assertEqual(selection["macbook"], [*every, "exist"])
         self.assertEqual(selection["legion"], [*every, "exist"])
-        self.assertEqual(selection["desktop"][:5], [*every, "exist"])
+        self.assertEqual(selection["desktop"][:len(every) + 1], [*every, "exist"])
         self.assertIn("consume/app/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:

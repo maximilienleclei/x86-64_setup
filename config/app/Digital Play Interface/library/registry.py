@@ -118,8 +118,8 @@ class Game:
         return None
 
 
-# GAMES_FILE lives outside the repo, next to it (same Proton Drive path on every host,
-# so a git worktree elsewhere finds it too)
+# GAMES_FILE is in the interface's data/ (gitignored: personal), by the main checkout's absolute
+# path, so that a git worktree elsewhere finds it too
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None
