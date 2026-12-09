@@ -1,10 +1,15 @@
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 SOURCE=Path(__file__).resolve().parents[1]/'config/service/local_ai_inference/llm.py'
+# Never the real ~/app/local_ai_inference (see test_llm.py)
+_HOME=tempfile.TemporaryDirectory()
+os.environ['LLM_HOME']=str(Path(_HOME.name)/'home')
+os.environ['LLM_ENGINE_HOME']=str(Path(_HOME.name)/'engine')
 spec=importlib.util.spec_from_file_location('llm_idle_fixture',SOURCE)
 llm=importlib.util.module_from_spec(spec);spec.loader.exec_module(llm)
 
