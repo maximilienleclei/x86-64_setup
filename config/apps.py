@@ -163,9 +163,9 @@ APPS: tuple[App, ...] = (
     ),
     # The menu entry is ours: the package installs none (package/osu-lazer).
     App(
-        "osu",
+        "osu!",
         package="osu-lazer",
-        wrappers={"x86-64-setup-osu": "app/osu.sh"},
+        wrappers={"x86-64-setup-osu": "app/osu!.sh"},
         launcher="osu",
     ),
     # Windows games through Proton without the Steam client (umu-launcher),
@@ -297,7 +297,7 @@ def app_wrappers() -> dict[str, str]:
     }
 
 
-#: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29).
+#: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29; osu! on 2026-12-09).
 #: step/ma_rename_app_homes.py moves each machine's folder at its next build
 #: and leaves a link at the old name for the programs of the system still
 #: running; the next boot removes the links (config/app_homes/). Two of them
@@ -319,6 +319,7 @@ RENAMED_APP_HOMES: dict[str, str] = {
     "Scrcpy": "SCRCPY",
     "steamcmd": "SteamCMD",
     "SyncthingTray": "Syncthing",
+    "osu": "osu!",
 }
 
 def app_home_names() -> list[str]:

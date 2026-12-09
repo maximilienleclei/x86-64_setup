@@ -6,9 +6,9 @@ set -euo pipefail
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-# osu! (package/osu-lazer). It sees ~/app/osu as its home directory: its
-# beatmaps, skins, scores and settings are in ~/app/osu/.local/share/osu.
-osu_home="/home/max/app/osu"
+# osu! (package/osu-lazer). It sees ~/app/osu! as its home directory: its
+# beatmaps, skins, scores and settings are in ~/app/osu!/.local/share/osu.
+osu_home="/home/max/app/osu!"
 sandbox_home="/home/max"
 
 sandbox_require_session "osu!"
