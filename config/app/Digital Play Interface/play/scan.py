@@ -67,7 +67,6 @@ _UPDATE_RE = re.compile(r"^(.+)\.update$")
 # games.tsv System (emulator) -> platform folder names (without date) it plays
 SYSTEM_PLATFORMS = {
     "Windows": {"Windows"},
-    "FBNeo": {"Arcade"},
     "MAME": {"Arcade"},
     "Mesen": {"Family Computer"},
     "Gearsystem": {"Sega Mark III", "Sega Game Gear"},

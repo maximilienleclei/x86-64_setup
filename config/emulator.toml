@@ -23,9 +23,8 @@ cores = [
     "snes9x", # Snes9x (SNES)
     "mednafen_pce_fast", # Beetle PCE Fast (PC Engine, CD-ROM²)
     "swanstation", # SwanStation (PS1)
-    "fbneo", # FinalBurn Neo (arcade: every game it emulates)
+    "mame", # MAME (arcade)
     # Deck-safe additions at its native 1280x800 resolution.
-    "mame", # MAME (arcade: the games FinalBurn Neo does not emulate)
     "melondsds", # melonDS DS (Nintendo DS)
     "mupen64plus_next", # Mupen64Plus-Next (N64)
     "flycast", # Flycast (Dreamcast)

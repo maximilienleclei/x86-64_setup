@@ -48,7 +48,7 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
     """
     names = {_key(name) for name in names}
     found = []
-    core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "ParaLLEl PS2", "FBNeo": "FinalBurn Neo"}.get(system, system)
+    core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "ParaLLEl PS2"}.get(system, system)
     folder = root / "saves" / core_folder
     for path in folder.rglob("*") if folder.exists() else ():
         if not path.is_file():

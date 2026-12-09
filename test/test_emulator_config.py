@@ -41,8 +41,8 @@ class EmulatorConfigTests(unittest.TestCase):
         self.assertNotIn("azahar", deck)
         macbook = _config("macbook").retroarch_cores
         self.assertIn("swanstation", macbook)
-        self.assertIn("fbneo", macbook)
-        self.assertNotIn("mame", macbook)
+        self.assertIn("mame", macbook)  # Arcade: MAME, the one arcade core
+        self.assertNotIn("fbneo", macbook)
 
     def test_digital_play_interface_finds_every_core(self) -> None:
         emulator = (Path(__file__).parents[1] / "config/app/Digital Play Interface/play/emulator.py").read_text()

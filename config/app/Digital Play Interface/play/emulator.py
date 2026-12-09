@@ -21,8 +21,7 @@ WEB_BROWSER = "Web Browser"
 
 # games.tsv System -> libretro core (x86-64_setup: config/emulator.toml)
 RETROARCH_CORES = {
-    "FBNeo": "fbneo_libretro.so",  # Arcade: every game FinalBurn Neo emulates
-    "MAME": "mame_libretro.so",  # Arcade: the others
+    "MAME": "mame_libretro.so",  # Arcade
     "Mesen": "mesen_libretro.so",
     "Gearsystem": "gearsystem_libretro.so",
     "Genesis Plus GX": "genesis_plus_gx_libretro.so",

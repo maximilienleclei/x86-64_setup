@@ -41,8 +41,8 @@ def test_ps2_games_save_on_the_shared_cards(tmp_path):
 def test_core_folder_names(tmp_path):
     expected = put(tmp_path, 'saves/dolphin-emu/Animal Crossing.srm')
     assert [f.path for f in find_saves('Dolphin', {'Animal Crossing'}, tmp_path)] == [expected]
-    expected = put(tmp_path, 'saves/FinalBurn Neo/sf2.srm')
-    assert [f.path for f in find_saves('FBNeo', {'sf2'}, tmp_path)] == [expected]
+    expected = put(tmp_path, 'saves/ParaLLEl PS2/Okami.srm')
+    assert [f.path for f in find_saves('PCSX2', {'Okami'}, tmp_path)] == [expected]
 
 
 def test_windows_safe_colon_and_unicode_composition(tmp_path):
