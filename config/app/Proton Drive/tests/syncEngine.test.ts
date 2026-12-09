@@ -9468,4 +9468,45 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(engine.pendingDetails(1).total).toBe(2);
         });
     });
+
+    // The other way round: Proton Drive's file replaced there by a folder of its name (another computer's git), this
+    // computer still holding the file. Unchanged since it was synced, the file goes here too and the folder comes down;
+    // changed here since, it is kept under the conflict name, uploaded, and the folder comes down beside it. Before,
+    // the record of the file kept the folder from ever coming down, a local file being where a cloud folder is
+    describe('a synced file replaced in Proton Drive by a folder of its name', () => {
+        const setup = async () => {
+            const drive = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            drive.add('setup/install', 'the old script');
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.start();
+            const syncDir = stateDb.getSettings().syncDir;
+            expect(await readFile(path.join(syncDir, 'setup/install'), 'utf8')).toBe('the old script');
+            // What the other computer's sync did: the file to the trash, a folder of its name, the script inside
+            drive.nodes.delete(drive.uid('setup/install'));
+            drive.add('setup/install/install', 'the new script');
+            return { ...drive, engine, syncDir };
+        };
+
+        test('a file unchanged here goes, and the folder comes down', async () => {
+            const drive = await setup();
+            await drive.engine.reconcileNow();
+            await drive.engine.reconcileNow();
+            expect(await readFile(path.join(drive.syncDir, 'setup/install/install'), 'utf8')).toBe('the new script');
+            expect(stateDb.getItemByPath('setup/install')?.type).toBe('folder');
+            expect(drive.calls.trashed.flat()).toEqual([]); // Nothing of Proton Drive's is touched
+        });
+
+        test('a file changed here is kept under the conflict name, and the folder comes down beside it', async () => {
+            const drive = await setup();
+            await writeFile(path.join(drive.syncDir, 'setup/install'), 'edited here');
+            await drive.engine.reconcileNow();
+            await drive.engine.reconcileNow();
+            expect(await readFile(path.join(drive.syncDir, 'setup/install/install'), 'utf8')).toBe('the new script');
+            const kept = (await readdir(path.join(drive.syncDir, 'setup'))).filter((n) => n.startsWith('install (conflict '));
+            expect(kept).toHaveLength(1);
+            expect(await readFile(path.join(drive.syncDir, 'setup', kept[0]!), 'utf8')).toBe('edited here');
+            expect([...drive.nodes.values()].some((n) => drive.nameOf(n) === kept[0] && n.content === 'edited here')).toBe(true);
+        });
+    });
 });

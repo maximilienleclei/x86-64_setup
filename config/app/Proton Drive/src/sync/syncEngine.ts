@@ -2349,6 +2349,18 @@ export class ProtonDriveSyncEngine {
                 return;
             }
 
+            // The other way round: Proton Drive's file replaced there by a folder of its name (another computer's git, say),
+            // this computer still holding the file. Without this, the record of the file kept the folder from ever coming
+            // down, a local file being where a cloud folder is
+            if (
+                !localInfo.isDirectory &&
+                remoteNode.type === NodeType.Folder &&
+                dbRecord?.type === 'file' // A file's record: never this folder's, whatever its node
+            ) {
+                await this.replaceLocalFileByCloudFolder(relPath, localFullPath, remoteNode, dbRecord, remoteMap, settings, since);
+                return;
+            }
+
             // A synced file replaced here by a folder of its name (git does that when a script moves into a folder named
             // as it was): the file was deleted here, and the folder is new. Without this, the record of the file kept the
             // folder from ever uploading, a local folder being where a synced file is
@@ -2537,6 +2549,44 @@ export class ProtonDriveSyncEngine {
         }
         remoteMap.delete(relPath);
         await this.reconcileSinglePath(relPath, undefined, localInfo, undefined, remoteMap, settings, since);
+    }
+
+    // A synced file whose path holds a folder in Proton Drive now, its file gone from there (see reconcileSinglePath). The
+    // file was deleted in Proton Drive: unchanged here since it was synced, it goes here too (Proton Drive's trash has
+    // it); changed here since, it is kept under the usual conflict name, a new file to upload. Either way its record goes
+    // (before the file, so that no record is ever left without its file), and the folder comes down.
+    private async replaceLocalFileByCloudFolder(
+        relPath: string,
+        localFullPath: string,
+        remoteNode: NodeEntity,
+        dbRecord: SyncedItemRecord,
+        remoteMap: Map<string, NodeEntity>,
+        settings: SyncSettings,
+        since: number,
+    ): Promise<void> {
+        const localSha1 = await computeLocalFileSha1(localFullPath).catch(() => null);
+        if (localSha1 === null) {
+            return; // Gone or unreadable since it was listed: the next pass looks again
+        }
+        let kept: string | null = null;
+        if (localSha1 !== dbRecord.localSha1) {
+            kept = path.relative(this.localRoot(), await createLocalConflictCopy(localFullPath)).split(path.sep).join('/');
+        }
+        this.watcher.suppressPath(relPath);
+        this.stateDb.removeItemByPath(relPath);
+        await unlink(localFullPath);
+        this.stateDb.logActivity({
+            action: kept === null ? 'delete-local' : 'conflict',
+            localRelPath: relPath,
+            details:
+                kept === null
+                    ? 'Removed local file: a folder of its name took its place in Proton Drive'
+                    : `A folder of its name took its place in Proton Drive while it changed here: kept as ${kept}`,
+        });
+        if (kept !== null) {
+            this.markPendingUpload(kept);
+        }
+        await this.reconcileSinglePath(relPath, remoteNode, undefined, undefined, remoteMap, settings, since);
     }
 
     private async handleFileConflict(
