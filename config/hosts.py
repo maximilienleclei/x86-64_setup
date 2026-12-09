@@ -3,7 +3,7 @@
 This module must stay import-free (other than typing) so that anything can
 import it.
 
-Adding a host: see "Add a host" in docs/RECIPES.md.
+Adding a host: see "Add a host" in doc/RECIPES.md.
 
 Host groups listed here exist because *several* steps need the same answer
 (for example, one step enables a service and another installs its wrapper).

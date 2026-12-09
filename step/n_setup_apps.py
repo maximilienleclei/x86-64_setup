@@ -2,7 +2,7 @@
 
 This function is the table of contents for application setup. Per-app data
 (launcher commands, app homes, replaced menu entries) lives in
-``config/apps.py``; see docs/RECIPES.md, "Add a sandboxed app".
+``config/apps.py``; see doc/RECIPES.md, "Add a sandboxed app".
 """
 
 from typing import TYPE_CHECKING

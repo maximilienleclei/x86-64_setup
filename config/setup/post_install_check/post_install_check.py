@@ -76,7 +76,7 @@ DEFAULT_TIMEOUT_S = 20
 
 OK, PROBLEM, UNKNOWN = "ok", "problem", "unknown"
 SYMBOLS = {OK: "✓", PROBLEM: "✗", UNKNOWN: "–"}
-RECIPES = "docs/RECIPES.md"
+RECIPES = "doc/RECIPES.md"
 
 
 @dataclass
@@ -320,7 +320,7 @@ def check_booted_image(built: bool, finished: float) -> Result:
     if "impermanence_source=@clean.previous" in CMDLINE.read_text():
         return problem(
             "running image", "the previous build (boot menu's \"Arch (previous build)\")",
-            "sudo x86-64-setup-failed-boot shows why the new one failed (BOOT_SAFETY.md)",
+            "sudo x86-64-setup-failed-boot shows why the new one failed (doc/BOOT_SAFETY.md)",
         )
     if built and finished > boot_time():
         return problem("running image", "a newer image was built after this boot", "reboot to use it")
@@ -380,7 +380,7 @@ def check_checkout_git(config: dict) -> Result:
     if not (folder / ".git").is_dir():
         return problem(
             "checkout .git", f"{folder} has no .git",
-            "systemctl --user start x86-64-setup-git-checkouts (docs/RECIPES.md, \"Get a git checkout's .git back\")",
+            "systemctl --user start x86-64-setup-git-checkouts (doc/RECIPES.md, \"Get a git checkout's .git back\")",
         )
     head = run("git", "-C", str(folder), "log", "-1", "--format=%h %cr", timeout=10)
     return ok("checkout .git", head.stdout.strip() or "present")
@@ -421,7 +421,7 @@ def check_machine_state(config: dict) -> list[Result]:
                 kept = store / item.strip("/")
                 fix = (
                     f"sudo rm '{mark}' and reboot: it is put back from {kept}" if exists(kept)
-                    else "nothing kept in secrets/state/ either: make it again (its feature's docs)"
+                    else "nothing kept in secrets/state/ either: make it again (its feature's doc)"
                 )
                 results.append(problem(item, f"{how}, but the file is gone", fix))
             else:
@@ -595,7 +595,7 @@ def check_git_checkouts(config: dict) -> list[Result]:
     if not records.is_dir():
         return [problem(
             "records", f"{records} missing: no machine recorded its checkouts yet",
-            "systemctl --user start x86-64-setup-git-checkouts (docs/RECIPES.md, \"Get a git checkout's .git back\")",
+            "systemctl --user start x86-64-setup-git-checkouts (doc/RECIPES.md, \"Get a git checkout's .git back\")",
         )]
     recorded = set()
     for file in sorted(records.glob("*.json")):
@@ -880,7 +880,7 @@ def jellyfin_users(database: Path) -> Result:
         return unknown("users", f"can't read {database}: {error}")
     missing = [name for name in JELLYFIN_USERS if name not in names]
     if missing:
-        return problem("users", f"missing: {', '.join(missing)}", "docs/ARCHITECTURE.md, Jellyfin: its users")
+        return problem("users", f"missing: {', '.join(missing)}", "doc/ARCHITECTURE.md, Jellyfin: its users")
     return ok("users", ", ".join(JELLYFIN_USERS))
 
 

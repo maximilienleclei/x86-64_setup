@@ -88,7 +88,7 @@ sudo lsinitcpio /boot/initramfs-*.img | grep hooks/
 
 Choose **Arch (previous build)** in the boot menu, then run
 `sudo x86-64-setup-failed-boot`. The full procedure, and what each log covers,
-is in [BOOT_SAFETY.md](../BOOT_SAFETY.md), "When a new build does not work".
+is in [doc/BOOT_SAFETY.md](BOOT_SAFETY.md), "When a new build does not work".
 
 To try something on the running system first, the user (or you, when asked)
 may edit the live file with sudo, for example
@@ -142,7 +142,7 @@ build.py update` to give the disk the synced password.
 Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
 next update replaces both with the synced password. Without `secrets/`,
 `update` keeps the running system's login hash and leaves the disk alone. If the disk refuses a password, see
-`BOOT_SAFETY.md`.
+`doc/BOOT_SAFETY.md`.
 
 ## Add or remove a package
 

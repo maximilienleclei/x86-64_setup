@@ -11,7 +11,7 @@ Every machine has one LUKS-encrypted Btrfs partition with these subvolumes:
 | Subvolume | Role |
 | --- | --- |
 | `@clean` | The system image produced by `build.py`. Never booted directly. |
-| `@clean.previous` | The image before the last update, behind the boot menu entry "Arch (previous build)" ([BOOT_SAFETY.md](../BOOT_SAFETY.md)). |
+| `@clean.previous` | The image before the last update, behind the boot menu entry "Arch (previous build)" ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)). |
 | `@failed` | Root left by a boot that failed, kept when the previous build is started instead. |
 | `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/system/mkinitcpio/impermanence/hook`). |
 | `@persist` | Data that survives reboots. Mounted at `/persist`. |
@@ -55,7 +55,7 @@ running system is unchanged until the next reboot. If any step fails, `@clean`
 and the boot files stay as they were. If the build succeeds but the new
 system does not work, the boot menu entry "Arch (previous build)" starts the
 image from before the update, and `sudo x86-64-setup-failed-boot` shows the
-logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
+logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 
 `build.py` detects the host (`config/util.py`), loads its configuration
 (`config/loader.py`) and calls the steps in order:
@@ -197,7 +197,7 @@ hand over a change that depends on those.
   (`app/Pi/README.md`).
 - `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
   (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
-  `docs/llm-trials/`; they are records, not code.
+  `doc/llm-trials/`; they are records, not code.
 - `package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
   (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
@@ -230,14 +230,14 @@ hand over a change that depends on those.
 - `config/setup/post_install_check/` (every host, `ng_install_post_install_check`):
   `x86-64-setup-check` lists what is still missing or broken on the machine
   after an install or a rebuild, read-only, with what to do for each problem
-  (docs/RECIPES.md, "Check a machine after an install or a rebuild"); what the
+  (doc/RECIPES.md, "Check a machine after an install or a rebuild"); what the
   host should have is in `/etc/x86-64-setup/post-install-check`, written by the
   build.
 - `config/service/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
   Proton Drive never syncs `.git`, so as soon as Choose files or the selection brings a folder here, and once Proton Drive
   is ready (at login), each machine records its checkouts' remotes in
   `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
-  without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
+  without `.git` its `.git` back from the remote (doc/RECIPES.md, "Get a git
   checkout's .git back").
 - `config/app/Clipboard Sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's

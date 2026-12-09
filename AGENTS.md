@@ -30,10 +30,10 @@ from the next boot.
 
 Read these two files before changing anything non-trivial:
 
-- `docs/RECIPES.md`: step-by-step instructions for the common changes (add a
+- `doc/RECIPES.md`: step-by-step instructions for the common changes (add a
   package, add an app, add a service, host-specific settings, ...). **Start
   here; most tasks are a recipe.**
-- `docs/ARCHITECTURE.md`: how the build and the installed system work.
+- `doc/ARCHITECTURE.md`: how the build and the installed system work.
 
 ## Where things are
 
@@ -56,7 +56,7 @@ Read these two files before changing anything non-trivial:
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
-| `docs/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
+| `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `tests/` | Unit tests. `python run_tests.py` runs them. |
 | `secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 
@@ -66,7 +66,7 @@ Read these two files before changing anything non-trivial:
    update` may be run to validate a change: it builds a new system image
    without touching the running system. Do not reboot and do not ask the user
    to; inspect the new image instead ("Check a rebuild without rebooting" in
-   `docs/RECIPES.md`). Run it from a committed, clean worktree and never run
+   `doc/RECIPES.md`). Run it from a committed, clean worktree and never run
    two builds at once on the same machine (`build.py` takes
    `/run/x86-64-setup-build.lock` and refuses a second one). Builds on
    different machines may run in parallel: each one uses only its own disk.
@@ -95,12 +95,12 @@ Read these two files before changing anything non-trivial:
    strings; put the script under `config/<group>/<topic>/` and install it with
    `copy_project_file`.
 8. **Tests use `fake_build()`** from `util/testing.py` (example in
-   `docs/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
+   `doc/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
    functions to make them testable.
 9. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
    and several `home_file/` entries. That is intentional; do not parameterize
    them as part of another change.
-10. `BOOT_SAFETY.md` describes the boot-file transaction
+10. `doc/BOOT_SAFETY.md` describes the boot-file transaction
    (`util/boot_transaction.py`, `step/z_cleanup.py`), the two boot menu
    entries and how to recover from a build that does not work. Changes to
    steps `a`-`f` and `z`, to `util/boot_transaction.py` and to
@@ -108,7 +108,7 @@ Read these two files before changing anything non-trivial:
    say so explicitly when you make one.
 11. **A sandbox never gets the session D-Bus socket.** Launchers use
    `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app
-   needs one more service is in `docs/RECIPES.md`, "Give a sandboxed app
+   needs one more service is in `doc/RECIPES.md`, "Give a sandboxed app
    access to a D-Bus service".
 12. **This repository is public.** `private/` (gitignored, synced by Proton Drive,
    left off the install USB) is for private use: read its `README.md` before

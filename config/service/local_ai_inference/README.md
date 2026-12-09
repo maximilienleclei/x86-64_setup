@@ -69,7 +69,7 @@ past the newest 20K (`kv_resident`). Qwen4's sparse attention reads only 2,048 e
 for each new one, so a long context costs little speed. On the desktop, 256K and 512K left
 too little VRAM and RAM (512K ran at 61; 48 tok/s). On Legion, Basalt kept its speed up to
 896K (152 tok/s with 876K in context) and lost a third of it at 928K; 768K leaves margin
-([the Basalt report](../../../docs/llm-trials/BASALT_2026_12_04.md)). Pi's thinking levels are
+([the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md)). Pi's thinking levels are
 translated to Qwen4's (medium → high, minimal → low, none → off), which both engines take.
 
 `3.5_9b` (the Deck) and `3.5_4b` (the MacBook) are Qwen3.5 9B and 4B (dense, Q4_K_M); on the
@@ -78,8 +78,8 @@ Deck, unsloth's MTP build (`unsloth/Qwen3.5-9B-MTP-GGUF`) at MTP depth 6, unslot
 Iris Plus 640 (Vulkan, Mesa's ANV): prefill about 15 tok/s, so a fresh Pi session's first
 message takes minutes; follow-ups reuse the cache. The Deck's GPU may borrow up to 12 GiB of
 RAM (`config/host/deck/ttm-gpu-memory.conf`). Measurements and rejected models (Qwen4 IQ2_XXS,
-Inkling 2 Mini, Gemma 4 E4B, ...): [the small-machine report](../../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md)
-and [the December 4 report](../../../docs/llm-trials/QWEN4_2026_12_04.md).
+Inkling 2 Mini, Gemma 4 E4B, ...): [the small-machine report](../../../doc/llm-trials/SMALL_HOSTS_2026_11_29.md)
+and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md).
 
 ## Memory headroom
 
@@ -191,7 +191,7 @@ machine clears it. A switch waits for a running generation, stops the previous s
 refuses an unmanaged process on port 8080 (never killed). A failed start stops the server
 and leaves Pi's configuration unchanged. While Legion serves a model on mains power it
 switches to max-power and back: with `nvidia-powerd` (Dynamic Boost) its GPU may draw up
-to 140 W instead of 70 W ([the December 1 report](../../../docs/llm-trials/LEGION_POWER_2026_12_01.md)).
+to 140 W instead of 70 W ([the December 1 report](../../../doc/llm-trials/LEGION_POWER_2026_12_01.md)).
 Before loading on Legion, the controller gives its GPU up to 60 s to reach runtime idle.
 
 ## Installation and tests
@@ -203,7 +203,7 @@ Machine setup installs the controller under `/usr/local/lib/x86-64-setup-llm`
 python3 -m unittest tests.test_llm tests.test_llm_engine tests.test_llm_idle
 ```
 
-Measurement reports are in [`docs/llm-trials/`](../../../docs/llm-trials/); the newest are
-[the Basalt report](../../../docs/llm-trials/BASALT_2026_12_04.md) (Basalt against Strata on
-Legion, and how far its context goes) and [the December 4 report](../../../docs/llm-trials/QWEN4_2026_12_04.md)
+Measurement reports are in [`doc/llm-trials/`](../../../doc/llm-trials/); the newest are
+[the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md) (Basalt against Strata on
+Legion, and how far its context goes) and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md)
 (Qwen4, Strata, and the end of legtop, Flash-Next and the 27B presets).

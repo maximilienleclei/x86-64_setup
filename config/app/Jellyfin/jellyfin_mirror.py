@@ -59,7 +59,7 @@ SERVICE = "jellyfin.service"
 
 INTERVAL = 60  # Seconds between passes
 # Whose watched state, resume positions and favourites are mirrored: the user the
-# devices log in with (not an administrator; docs/ARCHITECTURE.md, Jellyfin)
+# devices log in with (not an administrator; doc/ARCHITECTURE.md, Jellyfin)
 USER = "max"
 ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Proton Drive
 RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour

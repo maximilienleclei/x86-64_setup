@@ -233,7 +233,7 @@
               },
               "validation_scope": "The suite of benchmark 5 (code, edit, shell, tool, tool follow-up, twice) through the controller, empty and with 8K and 120K in context; this run does not check prompt-cache hits.",
               "measured_at": "2026-12-04",
-              "conditions": "HDMI connected, on mains (max-power). Empty: 206 / 346 tok/s; with 120K: 207 / 263, prompts read at 4,500-5,400 tok/s. In the trial (docs/llm-trials/BASALT_2026_12_04.md) contexts up to 876K kept at least 1.9 GB of RAM free; 928K and above lose speed."
+              "conditions": "HDMI connected, on mains (max-power). Empty: 206 / 346 tok/s; with 120K: 207 / 263, prompts read at 4,500-5,400 tok/s. In the trial (doc/llm-trials/BASALT_2026_12_04.md) contexts up to 876K kept at least 1.9 GB of RAM free; 928K and above lose speed."
             }
           }
         }

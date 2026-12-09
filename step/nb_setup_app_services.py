@@ -438,7 +438,7 @@ def setup_git_checkouts() -> None:
 
 
 def setup_backup(username: str) -> None:
-    """Back up /persist to Proton Drive every night, a week kept (docs/RECIPES.md,
+    """Back up /persist to Proton Drive every night, a week kept (doc/RECIPES.md,
     "Back up and restore /persist").
 
     Root packs the archive (x86-64-setup-backup-pack.timer, the only schedule); the

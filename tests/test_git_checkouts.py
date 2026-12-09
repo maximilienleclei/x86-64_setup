@@ -202,8 +202,8 @@ class RestoreTests(GitCheckoutsTestCase):
         super().setUp()
         self.url = self.remote(
             "site",
-            {"README": "site\n", "build.sh": "#!/bin/sh\n", "docs/notes": "notes\n", "edited": "old\n"},
-            links={"latest": "README", "docs/up": "../README", "docs/chain": "up", "outside": "/nonexistent/x86-64-setup-target"},
+            {"README": "site\n", "build.sh": "#!/bin/sh\n", "doc/notes": "notes\n", "edited": "old\n"},
+            links={"latest": "README", "doc/up": "../README", "doc/chain": "up", "outside": "/nonexistent/x86-64-setup-target"},
             executable=("build.sh",),
         )
         self.write_record("legion", {"produce/site": {"url": self.url, "remote": "origin", "branch": "main"}})
@@ -218,7 +218,7 @@ class RestoreTests(GitCheckoutsTestCase):
         self.assertEqual(_git(checkout, "rev-parse", "HEAD"), _git(self.root / "work/site", "rev-parse", "HEAD"))
         self.assertEqual(_git(checkout, "symbolic-ref", "--short", "HEAD").strip(), "main")
         self.assertTrue(_executable(checkout / "build.sh"))
-        for link, target in (("latest", "README"), ("docs/up", "../README"), ("docs/chain", "up")):
+        for link, target in (("latest", "README"), ("doc/up", "../README"), ("doc/chain", "up")):
             self.assertEqual(os.readlink(checkout / link), target)
         # Its own changes stay
         self.assertEqual((checkout / "edited").read_text(), "new, not pushed\n")
@@ -358,7 +358,7 @@ class RestoreTests(GitCheckoutsTestCase):
         self.restore()
 
         self.assertTrue((checkout / ".git").is_dir())
-        self.assertFalse((checkout / "docs/.git").exists())
+        self.assertFalse((checkout / "doc/.git").exists())
 
 
 class MainTests(GitCheckoutsTestCase):

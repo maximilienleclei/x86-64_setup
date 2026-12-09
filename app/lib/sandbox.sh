@@ -281,7 +281,7 @@ sandbox_namespace_args() {
 # To see what an app is being refused, start it from a terminal with
 #   X86_64_SETUP_BUS_LOG=/tmp/bus.log <launcher command>
 # and search that file for "HIDDEN" and "Filtering"
-# (docs/RECIPES.md, "Give a sandboxed app access to a D-Bus service").
+# (doc/RECIPES.md, "Give a sandboxed app access to a D-Bus service").
 
 # sandbox_bus_object_rules <name> <object path>...
 # Prints the proxy rules that allow calls to, and signals from, only the

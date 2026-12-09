@@ -4,7 +4,7 @@
 * ``oeb`` first-login scripts for panel, tray, widgets and wallpaper
   (the scripts themselves are in ``config/system/Plasma/updates/``)
 
-See docs/RECIPES.md, "Change a KDE Plasma setting".
+See doc/RECIPES.md, "Change a KDE Plasma setting".
 """
 
 from step.oea_configure_plasma_basics import (

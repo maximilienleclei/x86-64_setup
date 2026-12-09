@@ -4,7 +4,7 @@
 # The snapshots are in @persist.snapshots/ at the Btrfs top level, which is
 # mounted nowhere: nothing that deletes through /persist or its bind mounts
 # can reach them (on 2026-12-01 a build's cleanup erased /persist that way).
-# How to get files back: docs/RECIPES.md, "Restore files from a snapshot of
+# How to get files back: doc/RECIPES.md, "Restore files from a snapshot of
 # /persist".
 set -euo pipefail
 

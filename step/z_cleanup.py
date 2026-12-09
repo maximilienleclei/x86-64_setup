@@ -7,7 +7,7 @@ Subvolumes at the Btrfs top level that this step deals with:
 * ``@clean.previous``  the image behind the boot menu entry "Arch (previous
   build)": the last image this machine is known to have booted.
 * ``@failed``          the root of a boot that failed, kept by the initramfs
-  hook when the previous build is booted instead (BOOT_SAFETY.md).
+  hook when the previous build is booted instead (doc/BOOT_SAFETY.md).
 * ``@clean.next``, ``@clean.old``  exist only while this step replaces
   ``@clean``: until the boot files are committed, ``@clean.old`` is the image
   to return to.

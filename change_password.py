@@ -8,7 +8,7 @@ for the login, and the password itself encrypted for each set-up machine for
 the disk. The login password changes here right away; ``sudo python build.py
 update`` then gives the disk and the new image the new password together, on
 this machine and (after you confirm it) on the others. See "Change the password" in
-docs/RECIPES.md.
+doc/RECIPES.md.
 """
 
 import getpass

@@ -704,7 +704,7 @@ def on_mains():
 
 def legion_max_power():
     """Legion serves a model: max-power while on mains. With nvidia-powerd (Dynamic Boost) that lets
-    the GPU draw up to 140 W instead of 70 W (docs/llm-trials/LEGION_POWER_2026_12_01.md). Never blocks a start."""
+    the GPU draw up to 140 W instead of 70 W (doc/llm-trials/LEGION_POWER_2026_12_01.md). Never blocks a start."""
     if local_host() != 'legion' or not on_mains():
         return False
     restore_legion_power()

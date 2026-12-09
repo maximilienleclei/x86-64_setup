@@ -102,7 +102,7 @@ def _set_timezone() -> None:
 def _install_failed_boot_command() -> None:
     """Install the command that gathers the evidence of a failed boot.
 
-    It is used from the "Arch (previous build)" boot entry (BOOT_SAFETY.md).
+    It is used from the "Arch (previous build)" boot entry (doc/BOOT_SAFETY.md).
     """
     copy_project_file(
         "config/system/boot/x86-64-setup-failed-boot",

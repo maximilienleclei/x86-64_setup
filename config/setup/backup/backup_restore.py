@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put /persist back from the nightly backups in Proton Drive (docs/RECIPES.md,
+"""Put /persist back from the nightly backups in Proton Drive (doc/RECIPES.md,
 "Back up and restore /persist"), in one command:
 
     x86-64-setup-backup-restore              # this machine, the latest state

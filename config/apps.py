@@ -13,7 +13,7 @@ One ``App`` entry is the single place that tells the build:
 The steps in ``step/n*`` read this table; they contain no per-app lists.
 ``tests/test_registry.py`` checks every entry against the files in the repo.
 
-How to add or remove an app: docs/RECIPES.md, "Add a sandboxed app".
+How to add or remove an app: doc/RECIPES.md, "Add a sandboxed app".
 
 Not listed here (handled by dedicated code, because they are host-specific or
 installed together with a service): Tailscale's launchers and

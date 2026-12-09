@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pack the persisted directories (@persist) into an archive that
-# x86-64-setup-backup-upload sends to Proton Drive (docs/RECIPES.md, "Back up
+# x86-64-setup-backup-upload sends to Proton Drive (doc/RECIPES.md, "Back up
 # and restore /persist"). Run nightly by x86-64-setup-backup-pack.timer, the
 # backup's only schedule: whatever happens, it then starts the upload in the
 # user's session if one is running, and otherwise the upload runs at the next
