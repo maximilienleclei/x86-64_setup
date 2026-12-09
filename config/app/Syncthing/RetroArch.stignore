@@ -19,6 +19,10 @@
 // devices' GPUs differ (the S9 needs crt-guest-advanced's fastest version to hold
 // 60 fps, with the same Philips settings)
 /config/global.slangp
+// The Game Boy and Game Boy Color presets: each device's own too (the S9 holds 60
+// fps only with zfast-lcd and authentic_gbc_fast)
+/config/SameBoy/19890421 Game Boy.slangp
+/config/SameBoy/19981021 Game Boy Color.slangp
 // The Wii U core's (desktop and legion only): installed game updates and DLC,
 // what waits to be installed, shader dumps and caches. Its saves still go.
 /saves/Cemu/mlc01/usr/title
