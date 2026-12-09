@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 
 PROJECT_ROOT = Path(__file__).parents[1]
-MODULE_PATH = PROJECT_ROOT / "config/kwallet/initialize.py"
+MODULE_PATH = PROJECT_ROOT / "config/KWallet/initialize.py"
 SPEC = importlib.util.spec_from_file_location("kwallet_initializer", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
 initializer = importlib.util.module_from_spec(SPEC)

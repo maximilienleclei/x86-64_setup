@@ -5,7 +5,7 @@
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 # Its folder: in ~/produce with the rest of the work, which Proton Drive syncs
-# but this one (config/proton_drive/proton_drive_ready.py NEXTCLOUD_FOLDER)
+# but this one (config/Proton Drive/proton_drive_ready.py NEXTCLOUD_FOLDER)
 nextcloud_folder=~/produce/artificial_sapience_research
 mkdir -p ~/app/Nextcloud/.socket "$nextcloud_folder"
 

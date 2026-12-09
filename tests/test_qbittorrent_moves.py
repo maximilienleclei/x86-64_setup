@@ -8,7 +8,7 @@ from unittest.mock import patch
 from config.hosts import HOSTS
 from tests.test_build_smoke import _built_host
 
-_SCRIPT = Path(__file__).parents[1] / "config/qbittorrent/follow_moves.py"
+_SCRIPT = Path(__file__).parents[1] / "config/qBittorrent/follow_moves.py"
 _spec = importlib.util.spec_from_file_location("follow_moves", _SCRIPT)
 follow_moves = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(follow_moves)

@@ -1,0 +1,81 @@
+# Headscale: this tailnet's own coordination server (desktop only), in place of
+# Tailscale's. Schema of Headscale v0.29 (upstream config-example.yaml).
+#
+# Reached from the internet at https://headscale.maximilien.leclei.net:8443:
+# x86-64-setup-headscale-ddns keeps Porkbun's DNS record on the home IP and the
+# router's port 8443 forwarded here over UPnP (the router refuses UPnP for
+# 443), and replies leave through the router instead of Proton VPN
+# (NetworkManager dispatcher 90-headscale-return-route).
+server_url: https://headscale.maximilien.leclei.net:8443
+listen_addr: 0.0.0.0:8443
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+grpc_allow_insecure: false
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# Tailscale's public relays. They only ever see WireGuard-encrypted traffic.
+derp:
+  server:
+    enabled: false
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+  paths: []
+  auto_update_enabled: true
+  update_frequency: 3h
+
+disable_check_updates: true
+
+node:
+  expiry: 0
+
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+
+# Let's Encrypt certificate obtained by x86-64-setup-headscale-cert (lego,
+# DNS challenge through Porkbun: no port 80/443 needed), handed over by systemd
+# credentials.
+tls_letsencrypt_hostname: ""
+tls_cert_path: /run/credentials/x86-64-setup-headscale.service/cert
+tls_key_path: /run/credentials/x86-64-setup-headscale.service/key
+
+log:
+  level: info
+  format: text
+
+# Who may reach what: config/Headscale/acl.hujson (computers everything; the
+# phones, tablet and TV only the desktop's Syncthing, Jellyfin, Clipboard Sync and
+# the exit node).
+policy:
+  mode: file
+  path: /etc/headscale/acl.hujson
+
+# MagicDNS names (desktop.tailnet.leclei.net); devices keep their own DNS
+# (Proton VPN's) for everything else.
+dns:
+  magic_dns: true
+  base_domain: tailnet.leclei.net
+  override_local_dns: false
+  nameservers:
+    global: []
+    split: {}
+  search_domains: []
+  extra_records: []
+
+unix_socket: /run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+logtail:
+  enabled: false
+
+taildrop:
+  enabled: true

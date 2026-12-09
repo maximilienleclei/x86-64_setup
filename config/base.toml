@@ -4,7 +4,7 @@ default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Proton Drive is a plain folder, and a machine downloads of it what it includes,
-# nothing else (config/proton_drive/proton_drive_ready.py makes the client keep
+# nothing else (config/Proton Drive/proton_drive_ready.py makes the client keep
 # that and nothing else, when it starts). Proton Drive paths, each kept with
 # everything in it; the rest stays online-only, and what a machine makes stays on it.
 # Every machine: this repository (with its secrets/), and RetroArch, the PC games'
@@ -16,7 +16,7 @@ proton_drive_include = [
     "consume/play/digital/games.tsv",
 ]
 # Included at every run, not only the first ("folder/*": each of its entries). A
-# host's own: proton_drive_always in config/host/<host>.toml. (The games every
+# host's own: proton_drive_always in config/Host/<host>/<host>.toml. (The games every
 # machine keeps are listed in Proton Drive itself, next to games.tsv:
 # consume/play/digital/kept-everywhere.txt.)
 proton_drive_always = [
@@ -34,12 +34,12 @@ proton_drive_frozen = ["consume/play/digital/content", "consume/play/digital/con
 # entries listed, an entry kept only when included. The game library: each
 # platform folder lists its games, and Digital Play Interface includes those it
 # keeps on a machine (its own list there). A host's own: proton_drive_include
-# in config/host/<host>.toml.
+# in config/Host/<host>/<host>.toml.
 proton_drive_listed = ["consume/play/digital/content/*"]
 
 # A machine's state that nothing in the build makes again, kept in secrets/state/<host>/
-# and put back after a wipe or a reinstall (config/machine_state/machine_state.py).
-# Small files only, each a whole file. A host's own: machine_state in config/host/<host>.toml.
+# and put back after a wipe or a reinstall (config/Machine state/machine_state.py).
+# Small files only, each a whole file. A host's own: machine_state in config/Host/<host>/<host>.toml.
 machine_state = [
     "~/.ssh/id_ed25519", # Its SSH key: every other machine and Codeberg know it
     "~/.ssh/id_ed25519.pub",
@@ -56,7 +56,7 @@ persisting_dirs = [
     "/var/lib/containers",
     "/var/lib/NetworkManager",
     "/var/lib/x86-64-setup-ssh", # SSH host key: the same one at every boot
-    "/var/lib/x86-64-setup-backup", # Backup state: what was sent (config/backup/)
+    "/var/lib/x86-64-setup-backup", # Backup state: what was sent (config/Backup/)
     "/var/lib/tailscale", # Tailscale node identity and Tailnet Lock state
     # When each timer last ran: without it Persistent=true never catches up a missed run
     # (the backup of a machine off or asleep at 02:30 never happened)
@@ -106,7 +106,7 @@ core = [
 ]
 
 extra = [
-    "ffmpeg", # Clipboard Sync: images pasted on the computers as PNG (config/clipboard_sync)
+    "ffmpeg", # Clipboard Sync: images pasted on the computers as PNG (config/Clipboard sync)
     "bluez", # Bluetooth
     "brave-bin",
     "bubblewrap", # Required by the isolated third-party app launchers

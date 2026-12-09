@@ -24,7 +24,7 @@ class LegionTests(unittest.TestCase):
             self.assertEqual(config_util.detect_hostname(), "macbook")
 
     def test_profile_has_kernel_and_graphics_stack(self) -> None:
-        config_path = Path(__file__).parents[1] / "config/host/legion.toml"
+        config_path = Path(__file__).parents[1] / "config/Host/legion/legion.toml"
         with config_path.open("rb") as stream:
             profile = tomllib.load(stream)
 

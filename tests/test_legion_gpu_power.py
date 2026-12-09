@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 
-source = Path(__file__).parents[1] / 'config/legion/nvidia-ac-power.py'
+source = Path(__file__).parents[1] / 'config/Host/legion/nvidia-ac-power.py'
 spec = importlib.util.spec_from_file_location('legion_gpu_power', source)
 power = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(power)

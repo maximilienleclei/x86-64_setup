@@ -37,7 +37,7 @@ STATES = (HIDDEN, PARTLY, ONLINE, SOME, HERE)
 # How far a folder's children are known
 NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
 
-# This computer's selection, one Proton Drive path a line (x86-64_setup's config/proton_drive/proton_drive_ready.py
+# This computer's selection, one Proton Drive path a line (x86-64_setup's config/Proton Drive/proton_drive_ready.py
 # keeps the computer to it)
 CHOSEN_LIST = os.path.expanduser("~/app/Proton Drive/selection")
 GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
@@ -871,7 +871,7 @@ def notify(title, body):
 
 def restore_git_checkouts():
     """What came to this computer gets its .git back now if it is a git checkout (x86-64_setup's
-    config/git_checkouts/), not at the next login. Nothing happens where that service isn't."""
+    config/Git checkouts/), not at the next login. Nothing happens where that service isn't."""
     subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
                    capture_output=True)
 

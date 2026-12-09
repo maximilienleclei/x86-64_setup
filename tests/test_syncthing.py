@@ -18,7 +18,7 @@ app_services = importlib.import_module("step.nb_setup_app_services")
 _UNIT = "/etc/systemd/user/x86-64-setup-syncthing.service"
 _TRAY_UNIT = "/etc/systemd/user/x86-64-setup-syncthingtray.service"
 
-_SCRIPT = Path(__file__).parents[1] / "config/syncthing/syncthing_configure.py"
+_SCRIPT = Path(__file__).parents[1] / "config/Syncthing/syncthing_configure.py"
 _spec = importlib.util.spec_from_file_location("syncthing_configure", _SCRIPT)
 configure = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(configure)

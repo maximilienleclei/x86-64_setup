@@ -133,7 +133,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
         project_root = Path(__file__).parents[1]
         with (project_root / "config/base.toml").open("rb") as stream:
             base_config = tomllib.load(stream)
-        with (project_root / "config/host/deck.toml").open("rb") as stream:
+        with (project_root / "config/Host/deck/deck.toml").open("rb") as stream:
             deck_config = tomllib.load(stream)
 
         self.assertEqual(
@@ -143,7 +143,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
 
     def test_deck_uses_the_repository_plasma_keyboard(self) -> None:
         project_root = Path(__file__).parents[1]
-        with (project_root / "config/host/deck.toml").open("rb") as stream:
+        with (project_root / "config/Host/deck/deck.toml").open("rb") as stream:
             deck_config = tomllib.load(stream)
 
         self.assertIn("plasma-keyboard", deck_config["packages"]["extra"])

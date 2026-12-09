@@ -3,8 +3,8 @@ from util.shell import HostName, build_path, chroot, copy_project_file, write_fi
 _BATTERY_LIMIT_SERVICE = "x86-64-setup-battery-limit.service"
 
 # Each host's script tries its native kernel interfaces in order of preference.
-_DECK_BATTERY_LIMIT_SCRIPT = "config/battery/deck-battery-limit.sh"
-_LEGION_BATTERY_LIMIT_SCRIPT = "config/battery/legion-battery-limit.sh"
+_DECK_BATTERY_LIMIT_SCRIPT = "config/Battery/deck-battery-limit.sh"
+_LEGION_BATTERY_LIMIT_SCRIPT = "config/Battery/legion-battery-limit.sh"
 
 
 def setup_battery_charge_limit(hostname: HostName) -> None:

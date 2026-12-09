@@ -11,7 +11,7 @@ from util.shell import build_path, copy_project_file
 PLASMA_UPDATES_DIR = "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
 
 # Where the scripts live in this repository.
-PLASMA_UPDATE_SOURCES = "config/plasma/updates"
+PLASMA_UPDATE_SOURCES = "config/Plasma/updates"
 
 
 def plasma_updates_dir() -> Path:
@@ -22,12 +22,12 @@ def plasma_updates_dir() -> Path:
 
 
 def install_plasma_update(name: str, source: str | None = None) -> None:
-    """Install a first-login script from ``config/plasma/updates/``.
+    """Install a first-login script from ``config/Plasma/updates/``.
 
     Args:
         name: File name the script is installed under. Plasma runs each name
             once per user.
-        source: File name in ``config/plasma/updates/`` when it differs from
+        source: File name in ``config/Plasma/updates/`` when it differs from
             ``name`` (to re-run an existing script under a new name).
     """
     copy_project_file(

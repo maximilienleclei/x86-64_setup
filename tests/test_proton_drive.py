@@ -28,7 +28,7 @@ _DROPIN = "/etc/systemd/user/proton_drive.service.d/10-x86-64-setup.conf"
 
 def _load_ready_script():
     spec = importlib.util.spec_from_file_location(
-        "proton_drive_ready", _ROOT / "config/proton_drive/proton_drive_ready.py"
+        "proton_drive_ready", _ROOT / "config/Proton Drive/proton_drive_ready.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

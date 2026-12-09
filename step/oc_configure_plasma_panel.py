@@ -4,7 +4,7 @@
 * ``occ`` the runtime repair command ``x86-64-setup-plasma-panel``
 * ``ocd`` the user service that runs the repair at login
 
-The installed scripts are in ``config/plasma/``.
+The installed scripts are in ``config/Plasma/``.
 """
 
 from step.oca_configure_plasma_display import setup_plasma_display_order

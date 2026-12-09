@@ -10,7 +10,7 @@ from util.testing import fake_build
 
 services = importlib.import_module("step.nb_setup_app_services")
 
-SCRIPT = PROJECT_ROOT / "config/jellyfin/jellyfin_update.sh"
+SCRIPT = PROJECT_ROOT / "config/Jellyfin/jellyfin_update.sh"
 TIMER = "x86-64-setup-jellyfin-update.timer"
 
 # Stand-ins for podman and systemctl: they log their arguments and answer what

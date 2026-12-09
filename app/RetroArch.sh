@@ -86,7 +86,7 @@ if [ -e /dev/nvidia0 ] && [ -f /usr/share/vulkan/icd.d/nvidia_icd.json ]; then
   vulkan_env+=(--setenv VK_ICD_FILENAMES /usr/share/vulkan/icd.d/nvidia_icd.json)
 fi
 
-# No save states (x86-64_setup's config/retroarch/no-save-states.cfg): appended last, so that
+# No save states (x86-64_setup's config/RetroArch/no-save-states.cfg): appended last, so that
 # nothing turns them back on
 no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 appended="$no_save_states"

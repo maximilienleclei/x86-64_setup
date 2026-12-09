@@ -148,7 +148,7 @@ next update replaces both with the synced password. Without `secrets/`,
 
 1. Decide where it belongs:
    - every host: `packages.extra` in `config/base.toml`;
-   - one host: `packages.extra` in `config/host/<host>.toml`;
+   - one host: `packages.extra` in `config/Host/<host>/<host>.toml`;
    - needed to boot or to build packages (kernel, firmware, microcode):
      `packages.core` instead of `extra`.
 2. Add the line, with a short comment saying why:
@@ -211,7 +211,7 @@ ways. A machine has of it what it includes, nothing else: its selection,
 everything in it; a folder's path ending in `/` is the folder alone, here and
 empty: in Choose files, a folder with all it holds unticked, or right-clicked). A new machine's selection is made from its configuration:
 `proton_drive_include` in `config/base.toml` (every machine) plus the one in its
-`config/host/<host>.toml`. From then on the configuration is no longer read: Choose
+`config/Host/<host>/<host>.toml`. From then on the configuration is no longer read: Choose
 files and Digital Play Interface (the games it keeps) add and remove what they
 choose in it. In the game library (`proton_drive_listed`), each platform folder
 lists its games, and a game is downloaded only when it is in the selection. When
@@ -356,7 +356,7 @@ running app.
 
 - The sandbox (`app/qBittorrent.sh`) shares the host network, so the API is
   at `http://127.0.0.1:8085` from outside it.
-- `config/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
+- `config/Forwarded port/forwarded_port.py` (`prepare_qbittorrent`) turns the
   web interface on before each start, with user `admin` and a new random
   password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password
   from that file; never print it. If qBittorrent is not running, start it
@@ -539,7 +539,7 @@ Working examples: `step/laa_setup_battery_limits.py` (system),
 
 | What | Where |
 | --- | --- |
-| Package | `config/host/<host>.toml` |
+| Package | `config/Host/<host>/<host>.toml` |
 | Home file | `home_file/<host>/...` |
 | A whole setup function | Guard the call in the orchestrator: `if hostname == "legion": ...` in `step/l_configure_hardware.py`, `step/n_setup_apps.py` or `step/o_configure_session.py` |
 | A value inside a function | Pass `hostname` in and branch there, or use a small dict like `_CRITICAL_BATTERY_ACTIONS` in `step/oea_configure_plasma_basics.py` |
@@ -556,7 +556,7 @@ crashes on a host you did not think about.
   the similar ones. Find the file/group/key by changing the setting in
   System Settings and looking at which file under `~/.config` changed.
 - Panel, tray or widget layout: these need a Plasma script. Create
-  `config/plasma/updates/<name>.js` (copy a similar one) and add
+  `config/Plasma/updates/<name>.js` (copy a similar one) and add
   `install_plasma_update("<name>.js")` with a comment to
   `step/oeb_install_plasma_updates.py`. Each script runs once per user; to
   change behaviour later, use a new file name rather than editing a script
@@ -577,7 +577,7 @@ moving it: an image from before (the boot menu's previous build) still finds it
 where it was, and the boot's cleanup never deletes what a moved directory is
 kept in. Proton Drive's folders and Nextcloud's are shown this way
 (`~/consume`, `~/exist`, `~/produce`, kept in `~/cloud`). What else of an older
-layout has to move at boot goes in `config/home_layout/home_layout.py`, which
+layout has to move at boot goes in `config/Home layout/home_layout.py`, which
 runs before the cleanup and never leaves anything to it.
 
 ## Restore files from a snapshot of /persist
@@ -632,14 +632,14 @@ What this machine should have comes from its build:
 `/etc/x86-64-setup/post-install-check`, written by
 `step/ng_install_post_install_check.py` from the configuration. A new
 feature that can go missing after an install gets a small check in
-`config/post_install_check/post_install_check.py` (a function returning
+`config/Post-install check/post_install_check.py` (a function returning
 `Result`s, listed in `CHECKS`) and a test in `tests/test_post_install_check.py`.
 
 ## Keep a machine's state through a reinstall
 
 Small files that are a machine's identity or memory, which no build makes
 again, are listed in `machine_state` (`config/base.toml`, and a host's own in
-`config/host/<host>.toml`): the SSH key, the Tailscale node, the desktop's
+`config/Host/<host>/<host>.toml`): the SSH key, the Tailscale node, the desktop's
 Headscale database and key, the device lists of Clipboard Sync and Pi Remote.
 When one of them changes, `x86-64-setup-machine-state-save.path` starts a save
 that waits 5 minutes for the rest of the changes, then copies each one that
@@ -690,7 +690,7 @@ tracks no file in it. Submodules (a `.git` file) are not recorded. What it did:
 Every night each machine sends what `/persist` holds that cannot be downloaded
 again to Proton Drive, in `produce/x86-64_setup/backup/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
-kept. What is left out is listed in `config/backup/exclude` (Proton Drive's folders,
+kept. What is left out is listed in `config/Backup/exclude` (Proton Drive's folders,
 `~/Downloads`, models, caches, games, ...).
 
 - Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only
@@ -703,7 +703,7 @@ kept. What is left out is listed in `config/backup/exclude` (Proton Drive's fold
 - When `/persist` suddenly has less than half the files of the last backup,
   nothing is packed or deleted and a notification says so. If that is
   expected, `sudo rm /var/lib/x86-64-setup-backup/count`. The first backup
-  after a change of `config/backup/exclude` is not compared.
+  after a change of `config/Backup/exclude` is not compared.
 - After deleting a machine's backups in Proton Drive, start its chain again:
   `sudo rm /var/lib/x86-64-setup-backup/last-full` makes the next archive a
   full one. Without that, the next ones are daily archives with no full one
@@ -728,7 +728,7 @@ order, up to the day asked for.
 ## Add a configuration option
 
 1. Add the key to `config/base.toml` (default for all hosts) and/or
-   `config/host/<host>.toml`. Top-level keys must appear **before** the first
+   `config/Host/<host>/<host>.toml`. Top-level keys must appear **before** the first
    `[section]` in a TOML file.
 2. Add a field with the same name to `Config` in `config/config.py`. Give it
    a default if not every host sets it. A key without a field (for example
@@ -741,7 +741,7 @@ order, up to the day asked for.
 
 1. `config/hosts.py`: add the name to `HostName`; add it to the host groups
    it belongs to.
-2. `config/host/<name>.toml`: copy the most similar host; set `main_disk`,
+2. `config/Host/<name>/<name>.toml`: copy the most similar host; set `main_disk`,
    kernel, microcode, firmware and GPU packages.
 3. `config/util.py:detect_hostname`: add a hardware check that identifies the
    machine (before the final fallback).

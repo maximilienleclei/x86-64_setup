@@ -1,4 +1,4 @@
-"""Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
+"""Proton Drive through its client (x86-64_setup, config/Proton Drive/): a plain folder,
 paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
 online-only (not on disk), and what is hidden is left out altogether, as a selective sync leaves a
 folder out. x86-64_setup's selection is by inclusion: the game library's platform folders list

@@ -27,9 +27,9 @@ class LoaderTests(unittest.TestCase):
     def load(self, host_extra: str = "", base: str = BASE):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "host").mkdir()
+            (root / "Host/test").mkdir(parents=True)
             (root / "base.toml").write_text(base)
-            (root / "host/test.toml").write_text(HOST + host_extra)
+            (root / "Host/test/test.toml").write_text(HOST + host_extra)
             (root / "emulator.toml").write_text(
                 'retroarch = ["retroarch"]\npackages = ["cemu-bin"]\n'
             )
@@ -49,9 +49,9 @@ class LoaderTests(unittest.TestCase):
         emulators = 'retroarch = ["retroarch"]\ncores = ["a", "b", "c"]\npackages = []\n'
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "host").mkdir()
+            (root / "Host/test").mkdir(parents=True)
             (root / "base.toml").write_text(BASE)
-            (root / "host/test.toml").write_text("retroarch_level = 2\n" + HOST)
+            (root / "Host/test/test.toml").write_text("retroarch_level = 2\n" + HOST)
             (root / "emulator.toml").write_text(emulators)
             with patch.object(loader, "CONFIG_DIR", root):
                 config = loader.load_config("test")
@@ -64,7 +64,7 @@ class LoaderTests(unittest.TestCase):
         message = str(raised.exception)
         self.assertIn('unknown key "default_sesion"', message)
         self.assertIn('Did you mean "default_session"?', message)
-        self.assertIn("config/host/test.toml", message)
+        self.assertIn("config/Host/test/test.toml", message)
 
     def test_missing_required_key_is_named(self) -> None:
         with self.assertRaisesRegex(loader.ConfigError, "missing.*username"):

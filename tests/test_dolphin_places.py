@@ -107,8 +107,8 @@ class DolphinPlacesTests(unittest.TestCase):
     def test_host_profiles_keep_partition_name_and_nextcloud_host_specific(self) -> None:
         root = Path(__file__).parents[1]
         base = (root / "config/base.toml").read_text()
-        desktop = (root / "config/host/desktop.toml").read_text()
-        deck = (root / "config/host/deck.toml").read_text()
+        desktop = (root / "config/Host/desktop/desktop.toml").read_text()
+        deck = (root / "config/Host/deck/deck.toml").read_text()
 
         self.assertIn('main_partition_name = "NVMe_SSD_{size_gb}GB"', base)
         self.assertIn('main_partition_name = "NVMe_SSD_2000GB"', desktop)

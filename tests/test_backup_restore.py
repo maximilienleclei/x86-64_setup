@@ -1,11 +1,11 @@
-"""config/backup/backup_restore.py: which archives put /persist back."""
+"""config/Backup/backup_restore.py: which archives put /persist back."""
 
 import importlib.util
 import unittest
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
-    "backup_restore", Path(__file__).parents[1] / "config/backup/backup_restore.py")
+    "backup_restore", Path(__file__).parents[1] / "config/Backup/backup_restore.py")
 restore = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(restore)
 

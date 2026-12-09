@@ -58,7 +58,7 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(config, "[Login]\nHandlePowerKey=suspend\n")
 
     def test_macbook_installs_kernel_headers_with_core_packages(self) -> None:
-        config_path = Path(__file__).parents[1] / "config/host/macbook.toml"
+        config_path = Path(__file__).parents[1] / "config/Host/macbook/macbook.toml"
         with config_path.open("rb") as stream:
             packages = tomllib.load(stream)["packages"]
 

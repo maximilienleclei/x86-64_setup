@@ -61,7 +61,7 @@ class PrivateFilesTests(unittest.TestCase):
                      "app/Digital Play Interface/data/launch.json"):
             with self.subTest(path=path):
                 self.assertRegex(path, pattern)
-        for path in ("config/proton/setup.sh", "app/Proton.sh", "app/Digital Play Interface/play/exe_guess.py",
+        for path in ("config/Proton/setup.sh", "app/Proton.sh", "app/Digital Play Interface/play/exe_guess.py",
                      "docs/RECIPES.md", "app/Digital Play Interface/data_test.py"):
             with self.subTest(path=path):
                 self.assertNotRegex(path, pattern)

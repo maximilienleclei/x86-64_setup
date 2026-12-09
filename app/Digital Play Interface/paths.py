@@ -53,7 +53,7 @@ CACHE_DIR = HOME / ".cache/digital_play_interface"
 STEAM_ACCOUNT_NOTICES = CACHE_DIR / "steam_account_notices.json"  # play/online.py: a game's own-account notice on Steam's store
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
 STATE_DIR = HOME / ".local/state/digital_play_interface"
-# This machine's selection in Proton Drive, one path a line (x86-64_setup's config/proton_drive/
+# This machine's selection in Proton Drive, one path a line (x86-64_setup's config/Proton Drive/
 # proton_drive_ready.py, its CHOSEN): the games kept here are added and removed in it, as Proton Drive's
 # Choose files does with what it ticks. Each machine has its own (not synced).
 PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"

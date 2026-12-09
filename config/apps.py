@@ -61,7 +61,7 @@ class App:
 
 APPS: tuple[App, ...] = (
     # The adb server's home: the key the Android devices have authorised.
-    # The server runs as a sandboxed user service (config/adb/).
+    # The server runs as a sandboxed user service (config/ADB/).
     App("Android Debug Bridge", package="android-tools"),
     App(
         "Brave",
@@ -115,7 +115,7 @@ APPS: tuple[App, ...] = (
         wrappers={"x86-64-setup-jellyfin": "app/Jellyfin.sh"},
         app_home=False,
     ),
-    # legion only (config/host/legion.toml): Jellyfin with Atmos passthrough.
+    # legion only (config/Host/legion/legion.toml): Jellyfin with Atmos passthrough.
     # The menu entry is ours: the package installs none (package/jellyfin-desktop).
     App(
         "Jellyfin Desktop",
@@ -171,7 +171,7 @@ APPS: tuple[App, ...] = (
     # Windows games through Proton without the Steam client (umu-launcher),
     # started by the Digital Play Interface; no menu entry. ~/app/Proton
     # holds the Proton builds, the per-game prefixes and umu's runtime,
-    # filled during the build by config/proton/setup.sh.
+    # filled during the build by config/Proton/setup.sh.
     App(
         "Proton",
         package="umu-launcher",
@@ -300,7 +300,7 @@ def app_wrappers() -> dict[str, str]:
 #: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29).
 #: step/ma_rename_app_homes.py moves each machine's folder at its next build
 #: and leaves a link at the old name for the programs of the system still
-#: running; the next boot removes the links (config/app_homes/). Two of them
+#: running; the next boot removes the links (config/App homes/). Two of them
 #: are merges: the tray's settings join Syncthing's home, and ``steamcmd``
 #: (its home) replaces ``SteamCMD`` (an older install of the program itself).
 RENAMED_APP_HOMES: dict[str, str] = {

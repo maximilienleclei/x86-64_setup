@@ -1,4 +1,4 @@
-"""Read ``base.toml`` + ``host/<host>.toml`` + ``emulator.toml`` into a Config."""
+"""Read ``base.toml`` + ``Host/<host>/<host>.toml`` + ``emulator.toml`` into a Config."""
 
 import dataclasses
 import difflib
@@ -110,7 +110,7 @@ def load_config(hostname: str) -> Config:
     with open(CONFIG_DIR / "base.toml", "rb") as f:
         base_data = tomllib.load(f)
 
-    with open(CONFIG_DIR / f"host/{hostname}.toml", "rb") as f:
+    with open(CONFIG_DIR / f"Host/{hostname}/{hostname}.toml", "rb") as f:
         host_data = tomllib.load(f)
 
     with open(CONFIG_DIR / "emulator.toml", "rb") as f:
@@ -120,7 +120,7 @@ def load_config(hostname: str) -> Config:
         emulators = emulator_data["packages"]
 
     data = deep_merge(base_data, host_data)
-    where = f"config/base.toml + config/host/{hostname}.toml"
+    where = f"config/base.toml + config/Host/{hostname}/{hostname}.toml"
     _validate(data, where)
 
     retroarch_level = data.pop("retroarch_level", len(cores))

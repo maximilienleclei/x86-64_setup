@@ -8,7 +8,7 @@ def setup_nvidia_ac_power() -> None:
         ("99-nvidia-ac-power.rules", "/etc/udev/rules.d/99-nvidia-ac-power.rules", 0o644),
         ("legion-nvidia-ac-power.service", "/etc/systemd/system/legion-nvidia-ac-power.service", 0o644),
     ):
-        copy_project_file(f"config/legion/{name}", build_path(target), mode=mode)
+        copy_project_file(f"config/Host/legion/{name}", build_path(target), mode=mode)
     enable_unit(
         build_path("/etc/systemd/system"),
         "multi-user.target",
@@ -25,5 +25,5 @@ def setup_dynamic_boost() -> None:
 
 def let_user_set_power_mode() -> None:
     """Let max write the platform profile (llm.py's max-power while serving)."""
-    copy_project_file("config/legion/platform-profile.conf",
+    copy_project_file("config/Host/legion/platform-profile.conf",
                       build_path("/etc/tmpfiles.d/x86-64-setup-platform-profile.conf"), mode=0o644)

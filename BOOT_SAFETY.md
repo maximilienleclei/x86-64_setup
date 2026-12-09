@@ -58,7 +58,7 @@ sorts ascending: `arch-1-current`, `arch-2-previous`) and from
 `default arch.conf` in `loader/loader.conf`. The previous-build entry differs
 from the entry it was copied from in three lines: title, image paths, and the
 kernel parameter `impermanence_source=@clean.previous`, which the initramfs
-hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
+hook (`config/mkinitcpio/impermanence/hook`) reads. The hook accepts only
 `@clean` and `@clean.previous`.
 
 ## When a new build does not work

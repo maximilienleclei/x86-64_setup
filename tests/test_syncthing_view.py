@@ -1,4 +1,4 @@
-"""config/syncthing/colon_view.py: a folder as Android can store it, for Syncthing."""
+"""config/Syncthing/colon_view.py: a folder as Android can store it, for Syncthing."""
 
 import importlib.util
 import os
@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "config/syncthing/colon_view.py"
+_SCRIPT = Path(__file__).resolve().parent.parent / "config/Syncthing/colon_view.py"
 _spec = importlib.util.spec_from_file_location("colon_view", _SCRIPT)
 view = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(view)

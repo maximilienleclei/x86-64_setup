@@ -63,7 +63,7 @@ class AppRegistryTests(unittest.TestCase):
                     self.all_packages,
                     f"config/apps.py: {app.name} names package {app.package}, "
                     "which is in no package list (config/base.toml, "
-                    "config/host/*.toml, config/emulator.toml)",
+                    "config/Host/*/*.toml, config/emulator.toml)",
                 )
 
     def test_every_launcher_has_a_desktop_file_and_a_package(self) -> None:
@@ -108,7 +108,7 @@ class HostRegistryTests(unittest.TestCase):
 
     def test_every_host_has_a_config_file(self) -> None:
         configured = {
-            path.stem for path in (PROJECT_ROOT / "config/host").glob("*.toml")
+            path.stem for path in (PROJECT_ROOT / "config/Host").glob("*/*.toml")
         }
         self.assertEqual(configured, set(HOSTS))
 

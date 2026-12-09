@@ -18,7 +18,7 @@ The link is chosen in this order:
 
 Devices are recognised by the model adb reports, so no address or serial
 number is written here. The adb server is a separate sandboxed service
-(config/adb/): it alone holds the key the devices have authorised, in
+(config/ADB/): it alone holds the key the devices have authorised, in
 ~/app/Android Debug Bridge.
 """
 

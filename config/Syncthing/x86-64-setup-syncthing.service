@@ -1,0 +1,39 @@
+# Syncthing between this desktop and the Android devices: RetroArch's folder
+# (saves, settings, shaders, BIOS files) both ways, the game library's
+# platforms the devices emulate (config/Host/desktop/desktop.toml android_platforms) to
+# the devices. Proton Drive carries the changes on to the other hosts, so only
+# one host runs Syncthing: two sync tools writing the same files make
+# conflict copies.
+#
+# Syncthing listens on the network, so it sees only its own home and the
+# shared folders: the rest of the home (Proton Drive's login, secrets/) is an
+# empty read-only tmpfs inside the service.
+[Unit]
+Description=Syncthing (RetroArch saves and content with the phones)
+Documentation=man:syncthing(1)
+After=network-online.target x86-64-setup-proton-drive-ready.service
+# Its sandbox binds the folders at its start: a mount made later stays unseen.
+BindsTo=x86-64-setup-proton-drive-ready.service
+# It shares the folders' views (names as Android stores them: colon_view.py), never the
+# folders: without a view it would see an empty folder, and the devices would delete theirs
+After=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
+BindsTo=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
+
+[Service]
+# No ~/Sync default folder: syncthing_configure.py adds the shared folders.
+Environment=STNODEFAULTFOLDER=1
+ExecStart=/usr/bin/syncthing serve --no-browser --no-restart --home=%h/app/Syncthing
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=3 4
+RestartForceExitStatus=3 4
+
+TemporaryFileSystem=%h:ro
+# Its home, with the views mounted in it (app/Syncthing/view/...)
+BindPaths=%h/app/Syncthing
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=x86-64-setup-proton-drive-ready.service
