@@ -76,6 +76,9 @@ export class LocalFolderWatcher {
     private renamedPaths = new Set<string>();
     private reportablePaths = new Set<string>();
     private running = false;
+    // The first folder still here that couldn't be watched, or whose watch broke, since takeWatchLost last answered:
+    // its changes may go unseen until a full pass (see the engine's reconcileOnTimer). Null: none
+    watchLost: string | null = null;
 
     constructor(
         private readonly getRootDir: () => string,
@@ -84,6 +87,20 @@ export class LocalFolderWatcher {
         private readonly onLocalChange: (event: LocalFileChangeEvent) => void | Promise<void>,
         private readonly debounceMs = 450,
     ) {}
+
+    // A folder whose watch couldn't be made or broke, while it is still here (one that went away meanwhile is no loss)
+    private noteWatchLost(dirPath: string): void {
+        if (this.running && this.watchLost === null && existsSync(dirPath)) {
+            this.watchLost = dirPath;
+        }
+    }
+
+    // The folder whose changes may have gone unseen since the last answer (see watchLost), and none from now
+    takeWatchLost(): string | null {
+        const lost = this.watchLost;
+        this.watchLost = null;
+        return lost;
+    }
 
     suppressPath(relPath: string, durationMs = 3000): void {
         const normalized = relPath.split(path.sep).join('/');
@@ -173,10 +190,12 @@ export class LocalFolderWatcher {
                     // Its subtree goes too, so a path without a watcher never has watched folders under it
                     if (this.watchers.get(dirPath) === watcher) {
                         this.unwatchTree(dirPath);
+                        this.noteWatchLost(dirPath);
                     }
                 });
                 this.watchers.set(dirPath, watcher);
             } catch {
+                this.noteWatchLost(dirPath);
                 return;
             }
         }

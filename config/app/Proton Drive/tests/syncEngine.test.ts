@@ -9539,6 +9539,18 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(listings).toHaveBeenCalled();
         });
 
+        test('a folder whose changes could be missed (its watch lost) gets a full pass at once', async () => {
+            const drive = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.start();
+            (engine as any).watcher.watchLost = '/somewhere/Docs';
+            const listings = spyOn(drive.sdk, 'iterateFolderChildren');
+            await engine.reconcileOnTimer(Number(stateDb.getMeta('lastFullPass')) + 60_000);
+            expect(listings).toHaveBeenCalled();
+            expect(drive.warnings.some((w) => w.includes('/somewhere/Docs'))).toBe(true);
+        });
+
         test('something waiting to upload still gets a full pass at once', async () => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);

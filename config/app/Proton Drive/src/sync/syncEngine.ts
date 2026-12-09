@@ -1898,7 +1898,12 @@ export class ProtonDriveSyncEngine {
     // doing the work
     async reconcileOnTimer(now = Date.now()): Promise<void> {
         const lastFullPass = Number(this.stateDb.getMeta(LAST_FULL_PASS) ?? 0);
+        const watchLost = this.watcher?.takeWatchLost() ?? null;
+        if (watchLost !== null) {
+            this.logger.warn(`Changes in ${watchLost} could have gone unseen (it couldn't be watched): walking everything now`);
+        }
         const keptUp =
+            watchLost === null &&
             this.consistent &&
             !this.subscriptionsDown &&
             !this.catchUpPending &&

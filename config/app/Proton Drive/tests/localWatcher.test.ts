@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -48,6 +48,26 @@ describe('LocalFolderWatcher', () => {
     afterEach(async () => {
         watcher.stop();
         await rm(base, { recursive: true, force: true });
+    });
+
+    // A folder that couldn't be watched (no permission, no watches left) would see its changes missed until a full
+    // pass: it is told (takeWatchLost), so that the engine walks everything soon rather than at night. A folder that
+    // went away meanwhile is no loss
+    test('a folder that could not be watched is told, once', async () => {
+        await mkdir(path.join(root, 'Locked'));
+        await chmod(path.join(root, 'Locked'), 0o000);
+        try {
+            await start();
+            expect(watcher.takeWatchLost()).toBe(path.join(root, 'Locked'));
+            expect(watcher.takeWatchLost()).toBeNull();
+        } finally {
+            await chmod(path.join(root, 'Locked'), 0o755);
+        }
+    });
+
+    test('a folder gone before its watch is no loss', async () => {
+        await start();
+        expect(watcher.takeWatchLost()).toBeNull();
     });
 
     // #13: files saved into a new folder before its watcher attaches raised no event of their own
