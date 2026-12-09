@@ -1,4 +1,4 @@
-# The Ethernet cable between the desktop and the legion (config/service/local_ai_inference): written
+# The Ethernet cable between the desktop and the legion (config/service/LLM Serve): written
 # by build/j_configure_system.py with the host's llm_direct_link.
 [connection]
 id=llm-direct

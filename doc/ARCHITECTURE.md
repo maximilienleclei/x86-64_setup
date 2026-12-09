@@ -195,8 +195,8 @@ hand over a change that depends on those.
 
 - `config/app/Pi/`, `config/app/Pi/Pi.sh`: the Pi coding-agent sandbox and its gateway
   (`config/app/Pi/README.md`).
-- `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
-  (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
+- `config/service/LLM Serve/`: local LLM controller, profiles and tuning records
+  (`config/service/LLM Serve/README.md`). Trial reports and raw measurement results are in
   `doc/llm-trials/`; they are records, not code.
 - `config/<group>/<owner>/package/<name>/`: a package's recipe, next to what it is for: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own

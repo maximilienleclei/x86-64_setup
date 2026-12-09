@@ -15,10 +15,10 @@
 ./var/lib/containers
 ./var/lib/x86-64-setup-backup
 ./home/max/app/*/.cache
-./home/max/app/local_ai_inference/llama.cpp
-./home/max/app/local_ai_inference/flash-next
-./home/max/app/local_ai_inference/rpc-cache
-./home/max/app/local_ai_inference/models
+./home/max/app/LLM Serve/llama.cpp
+./home/max/app/LLM Serve/flash-next
+./home/max/app/LLM Serve/rpc-cache
+./home/max/app/LLM Serve/models
 ./home/max/app/Codex CLI/packages
 ./home/max/app/Claude Code/.local/share/claude
 ./home/max/app/Proton/version

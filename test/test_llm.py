@@ -14,8 +14,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
-MODULE = Path(__file__).parents[1] / 'config/service/local_ai_inference/llm.py'
-# The controller's folders default to the real ~/app/local_ai_inference: every test starts from a folder of its
+MODULE = Path(__file__).parents[1] / 'config/service/LLM Serve/llm.py'
+# The controller's folders default to the real ~/app/LLM Serve: every test starts from a folder of its
 # own, so that none ever writes there (one did: peer-desktop-presets.json, which then stopped a build's rename)
 _HOME = tempfile.TemporaryDirectory()
 os.environ['LLM_HOME'] = str(Path(_HOME.name) / 'home')

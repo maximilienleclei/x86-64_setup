@@ -297,24 +297,26 @@ def app_wrappers() -> dict[str, str]:
     }
 
 
-#: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29; osu! and local_ai_inference on 2026-12-09).
+#: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29; osu! and LLM Serve on 2026-12-09).
 #: build/ma_rename_app_homes.py moves each machine's folder at its next build
 #: and leaves a link at the old name for the programs of the system still
 #: running; the next boot removes the links (config/setup/app_homes/). Two of them
 #: are merges: the tray's settings join Syncthing's home, and ``steamcmd``
 #: (its home) replaces ``SteamCMD`` (an older install of the program itself).
 RENAMED_APP_HOMES: dict[str, str] = {
-    # First, so that llama.cpp (below) goes inside the new name (2026-12-09).
-    "Local AI": "local_ai_inference",
+    # First, so that llama.cpp (below) goes inside the new name (2026-12-09: Local AI, then
+    # local_ai_inference for a few hours, then LLM Serve).
+    "Local AI": "LLM Serve",
+    "local_ai_inference": "LLM Serve",
     "adb": "Android Debug Bridge",
     "claude": "Claude Code",
     "Clip Send": "Clipboard Sync",
     "codex": "Codex CLI",
     "FortiClientVPN": "FortiClient VPN",
     "digital_play_interface": "Digital Play Interface",
-    # local_ai_inference holds the engine too: llama.cpp goes inside once llm is renamed.
-    "llm": "local_ai_inference",
-    "llama.cpp": "local_ai_inference/llama.cpp",
+    # LLM Serve holds the engine too: llama.cpp goes inside once llm is renamed.
+    "llm": "LLM Serve",
+    "llama.cpp": "LLM Serve/llama.cpp",
     "pi": "Pi",
     "ProtonPass": "Proton Pass",
     "ProtonVPN": "Proton VPN",

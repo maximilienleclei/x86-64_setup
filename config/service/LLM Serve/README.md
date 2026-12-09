@@ -28,7 +28,7 @@ presets is used.
 ## The controller
 
 `llm.py` is the engine behind Pi. There is no `llm` shell command; for diagnostics run it
-directly (or `python3 "config/service/local_ai_inference/llm.py"` from the checkout):
+directly (or `python3 "config/service/LLM Serve/llm.py"` from the checkout):
 
 ```sh
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
@@ -152,7 +152,7 @@ Everything is pinned in `profiles.json`:
 - **Models**: every file pinned to its Hugging Face revision, size and SHA-256, downloaded
   with resume and checked before use.
 
-Files live under `/home/max/app/local_ai_inference`: `strata/` on the desktop (checkout, `gguf/` with
+Files live under `/home/max/app/LLM Serve`: `strata/` on the desktop (checkout, `gguf/` with
 Qwen4's files and what Strata derives from them, `data/`, `components/` with the engine),
 `basalt/` on Legion (`models/`, one folder per built commit, the run config and `build.log`),
 `llama.cpp/` on the Deck and the MacBook, the server log, `active.json` and the download receipts in

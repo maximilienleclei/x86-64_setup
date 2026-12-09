@@ -34,8 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import basalt_engine  # noqa: E402
 import strata_engine  # noqa: E402
 
-ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/local_ai_inference'))
-ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/local_ai_inference/llama.cpp'))
+ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/LLM Serve'))
+ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/LLM Serve/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
