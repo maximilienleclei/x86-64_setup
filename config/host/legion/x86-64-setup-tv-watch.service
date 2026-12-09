@@ -1,0 +1,15 @@
+# Logs the Sony TV's connection to legion (tv_watch.py): read it with
+# journalctl --user -t x86-64-setup-tv-watch
+[Unit]
+Description=Log the Sony TV's connection (journalctl --user -t x86-64-setup-tv-watch)
+PartOf=graphical-session.target
+After=plasma-workspace.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-tv-watch
+SyslogIdentifier=x86-64-setup-tv-watch
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target

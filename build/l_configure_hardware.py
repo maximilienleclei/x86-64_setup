@@ -5,6 +5,7 @@ import build.lb_configure_desktop_io as desktop_io
 import build.lc_configure_keyboard as keyboard
 import build.ld_configure_logind as logind
 import build.le_configure_legion_gpu as legion_gpu
+import build.lf_watch_legion_tv as legion_tv
 import build.lf_configure_deck_gpu_memory as deck_gpu_memory
 from util.shell import HostName
 
@@ -37,6 +38,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         legion_gpu.setup_nvidia_ac_power()
         legion_gpu.setup_dynamic_boost()
         legion_gpu.let_user_set_power_mode()
+        legion_tv.setup_tv_watch()
 
     if hostname == "deck":
         logind.setup_power_button_logind()

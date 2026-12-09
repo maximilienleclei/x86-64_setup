@@ -1,0 +1,58 @@
+"""config/host/legion/tv_watch.py: the log of the Sony TV's connection, and its install on legion only."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+from util.testing import fake_build
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("tv_watch", ROOT / "config/host/legion/tv_watch.py")
+tv_watch = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tv_watch)
+
+
+def edid(maker: str, product: int, name: str) -> bytes:
+    block = bytearray(128)
+    word = sum((ord(c) - 64) << shift for c, shift in zip(maker, (10, 5, 0)))
+    block[8:10] = word.to_bytes(2, "big")
+    block[10:12] = product.to_bytes(2, "little")
+    block[54:59] = b"\0\0\0\xfc\0"
+    block[59:59 + len(name) + 1] = name.encode() + b"\n"
+    return bytes(block)
+
+
+class TvWatchTests(unittest.TestCase):
+    def test_an_edid_names_its_maker_product_and_monitor(self) -> None:
+        self.assertEqual(tv_watch.edid_summary(edid("SNY", 0xD405, "SONY TV  *30")), "SNY d405 SONY TV  *30")
+        self.assertEqual(tv_watch.edid_summary(b""), "")
+
+    def test_the_tvs_report_is_read(self) -> None:
+        state = tv_watch.parse_tv([
+            "1200.5 4000.1", "38.30 37.31 26.75 3/389 9011", "MemAvailable:    1338284 kB",
+            "kernel_panic,oomdlockup:_hung_tasks", "kernel_panic,oomdlockup:_hung_tasks,1796843678",
+        ])
+        self.assertEqual(state["load"], 38.3)
+        self.assertEqual(state["memory_kb"], 1338284)
+        self.assertEqual(state["reason"], "kernel_panic,oomdlockup:_hung_tasks")
+        self.assertIn("1796843678", state["history"])
+
+    def test_a_restart_is_a_later_start_not_clock_jitter(self) -> None:
+        self.assertFalse(tv_watch.restarted(None, 1000.0))
+        self.assertFalse(tv_watch.restarted(1000.0, 1001.5))
+        self.assertTrue(tv_watch.restarted(1000.0, 5000.0))
+
+    def test_only_legion_runs_it_with_its_session(self) -> None:
+        import build.lf_watch_legion_tv as step
+        with fake_build() as build:
+            step.setup_tv_watch()
+            self.assertTrue(build.path("/usr/local/bin/x86-64-setup-tv-watch").is_file())
+            link = build.path("/etc/systemd/user/plasma-workspace.target.wants/x86-64-setup-tv-watch.service")
+            self.assertEqual(str(link.readlink()), "/etc/systemd/user/x86-64-setup-tv-watch.service")
+        hardware = (ROOT / "build/l_configure_hardware.py").read_text()
+        legion = hardware[hardware.index('if hostname == "legion":'):hardware.index('if hostname == "deck":')]
+        self.assertIn("legion_tv.setup_tv_watch()", legion)
+
+
+if __name__ == "__main__":
+    unittest.main()
