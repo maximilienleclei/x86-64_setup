@@ -32,7 +32,8 @@ import {
     type AvailabilityResult,
     FILES_HOLD,
     filesMissingMessage,
-    FULL_PASS_EVERY_MS,
+    FULL_PASS_HOUR,
+    lastFullPassHour,
     LOCAL_MOVE_IN_PROGRESS,
     LOCAL_RESERVE_BYTES,
     missingPlace,
@@ -9512,20 +9513,29 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     // The daemon's timer comes every reconcileIntervalSec (30 min). Proton Drive's events keep everything in sync
-    // between passes, so the timer walks everything only when they may not have: something failed or waits, the
-    // subscriptions are down, or the last full pass is older than FULL_PASS_EVERY_MS. A full walk of a big drive takes
-    // an hour or more, and the cloud's changes wait behind it all that time
-    describe('the timer walks everything only when the events may not have kept up', () => {
-        test('right after a full pass it walks nothing; once that pass is old, everything', async () => {
+    // between passes, so the timer walks everything only when they may not have (something failed or waits, the
+    // subscriptions are down) or once a night: at the first check after FULL_PASS_HOUR o'clock. A full walk of a big
+    // drive takes an hour or more, and the cloud's changes wait behind it all that time
+    describe('the timer walks everything only when the events may not have kept up, or once a night', () => {
+        const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 30).getTime();
+
+        test('the night is the last FULL_PASS_HOUR o\'clock', () => {
+            expect(lastFullPassHour(at(9, 15))).toBe(new Date(2026, 11, 9, FULL_PASS_HOUR).getTime());
+            expect(lastFullPassHour(at(9, FULL_PASS_HOUR - 1))).toBe(new Date(2026, 11, 8, FULL_PASS_HOUR).getTime());
+        });
+
+        test('after a full pass it walks nothing until the next night, a restart included', async () => {
             const drive = makeMockDrive();
             drive.add('Docs/a.txt', 'a');
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
             engine.availability.setPin(drive.root.uid, 'pinned', false);
             await engine.start();
+            const passedAt = Number(stateDb.getMeta('lastFullPass'));
+            expect(passedAt).toBeGreaterThan(0);
             const listings = spyOn(drive.sdk, 'iterateFolderChildren');
-            await engine.reconcileOnTimer();
+            await engine.reconcileOnTimer(passedAt + 60_000);
             expect(listings).not.toHaveBeenCalled();
-            await engine.reconcileOnTimer(Date.now() + FULL_PASS_EVERY_MS + 1000);
+            await engine.reconcileOnTimer(lastFullPassHour(passedAt) + 24 * 3600_000 + 60_000); // The next night
             expect(listings).toHaveBeenCalled();
         });
 
@@ -9536,7 +9546,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await engine.start();
             (engine as any).markPendingUpload('a.txt');
             const listings = spyOn(drive.sdk, 'iterateFolderChildren');
-            await engine.reconcileOnTimer();
+            await engine.reconcileOnTimer(Number(stateDb.getMeta('lastFullPass')) + 60_000);
             expect(listings).toHaveBeenCalled();
         });
     });

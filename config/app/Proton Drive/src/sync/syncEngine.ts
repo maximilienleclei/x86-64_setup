@@ -171,10 +171,23 @@ const START_ACCOUNT_CHECK_MS = 10_000;
 // again after this, then twice as long each time, up to the pass on the daemon's timer (reconcileIntervalSec): one
 // failed so isn't left to that pass alone, up to half an hour later
 const PASS_RETRY_FIRST_MS = 60_000;
-// How old the last full pass may be before the daemon's timer walks everything again (see reconcileOnTimer): Proton
-// Drive's events keep everything in sync in between, and a full walk of a big drive takes an hour or more, during which
-// the cloud's changes wait
-export const FULL_PASS_EVERY_MS = 6 * 3600_000;
+// The hour (local time) of the daemon's nightly full pass (see reconcileOnTimer): Proton Drive's events keep everything
+// in sync in between, and a full walk of a big drive takes an hour or more, during which the cloud's changes wait. A
+// machine off then walks once at its first timer check after it starts again
+export const FULL_PASS_HOUR = 4;
+// Meta key: when a full pass last got through everything with nothing failing (Date.now()), kept across restarts so that
+// a start doesn't walk everything again for it
+const LAST_FULL_PASS = 'lastFullPass';
+
+// The last FULL_PASS_HOUR o'clock (local time) at or before `now`: a full pass before it is due
+export function lastFullPassHour(now: number): number {
+    const at = new Date(now);
+    at.setHours(FULL_PASS_HOUR, 0, 0, 0);
+    if (at.getTime() > now) {
+        at.setDate(at.getDate() - 1);
+    }
+    return at.getTime();
+}
 // Whether a relative path is base itself or inside it
 function isSameOrUnder(relPath: string, base: string): boolean {
     return relPath === base || relPath.startsWith(`${base}/`);
@@ -537,8 +550,6 @@ export class ProtonDriveSyncEngine {
     // something since could have been missed by the events (see catchUpLater). Kept in memory only: the clean stop was
     // taken from the database at start, so a crash from then on still makes the next start walk everything
     private catchUpPending = false;
-    // When a full pass last got through everything with nothing failing (Date.now()); 0: none yet since the start
-    private lastFullPassAt = 0;
     // The move marker last found set (see holding), so that it is logged once
     private markerSeen: string | null = null;
     // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
@@ -1883,14 +1894,15 @@ export class ProtonDriveSyncEngine {
 
     // The daemon's timer (every reconcileIntervalSec): a full pass only when Proton Drive's events may not have kept
     // everything in sync since the last one (something failed or waits here, the subscriptions are down, a catch-up is
-    // due) or that one is older than FULL_PASS_EVERY_MS; otherwise nothing, the events doing the work
+    // due) or the last one is from before the last FULL_PASS_HOUR o'clock: once a night; otherwise nothing, the events
+    // doing the work
     async reconcileOnTimer(now = Date.now()): Promise<void> {
+        const lastFullPass = Number(this.stateDb.getMeta(LAST_FULL_PASS) ?? 0);
         const keptUp =
             this.consistent &&
             !this.subscriptionsDown &&
             !this.catchUpPending &&
-            this.lastFullPassAt > 0 &&
-            now - this.lastFullPassAt < FULL_PASS_EVERY_MS &&
+            lastFullPass >= lastFullPassHour(now) &&
             this.failingItems.size === 0 &&
             this.quickAfterPass.size === 0 &&
             this.localQueue.size === 0 &&
@@ -2039,7 +2051,7 @@ export class ProtonDriveSyncEngine {
             this.passGotThrough();
             this.consistent = failed.length === 0;
             if (failed.length === 0) {
-                this.lastFullPassAt = this.lastSyncAt;
+                this.stateDb.setMeta(LAST_FULL_PASS, String(this.lastSyncAt));
             }
             if (failed.length === 0) {
                 this.stateDb.deleteMeta(FAST_STARTS); // Walked everything: the count starts again
