@@ -74,3 +74,11 @@ fi
 
 apply_family -4
 apply_family -6
+
+# Behind the permanent kill switch, tailscaled started before the tunnel had no
+# route to its control server (Headscale): it tried once and stayed without a
+# state (no tailnet) instead of trying again. Once the tunnel is up, a tailscaled
+# that still has none starts again, and reaches Headscale through the tunnel.
+if [[ "${2:-}" == "up" ]] && ! timeout 10 tailscale status >/dev/null 2>&1; then
+    systemctl restart tailscaled.service
+fi

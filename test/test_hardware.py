@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
 hardware = importlib.import_module("build.la_configure_battery")
@@ -200,6 +201,22 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("LinuxBypassMark", script.read_text())
             self.assertIn("apply_family -4", script.read_text())
             self.assertIn("apply_family -6", script.read_text())
+
+    def test_a_tailscale_left_without_a_state_starts_again_once_the_vpn_is_up(self) -> None:
+        import subprocess
+        import tempfile
+        script = PROJECT_ROOT / "config/system/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+        for tailscale_exit, event, restarted in ((1, "up", True), (0, "up", False), (1, "down", False)):
+            with self.subTest(tailscale_exit=tailscale_exit, event=event), tempfile.TemporaryDirectory() as folder:
+                bin_dir, calls = Path(folder), Path(folder) / "calls"
+                for name, body in (("ip", "exit 0"), ("tailscale", f"exit {tailscale_exit}"),
+                                   ("systemctl", f'echo "$*" >> {calls}')):
+                    (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+                    (bin_dir / name).chmod(0o755)
+                subprocess.run(["bash", str(script), "proton0", event], check=True,
+                               env={"PATH": f"{bin_dir}:/usr/bin:/bin"})
+                said = calls.read_text() if calls.exists() else ""
+                self.assertEqual("restart tailscaled.service" in said, restarted)
 
     def test_bt_dongle_is_kept_out_of_usb_autosuspend(self) -> None:
         with fake_build() as build:
