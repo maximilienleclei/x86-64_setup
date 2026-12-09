@@ -5,6 +5,10 @@ Use a separate Git worktree for each concurrent agent; never share this working 
 Put worktrees outside `~/consume`, `~/exist` and `~/produce` (`/tmp`, say): Proton Drive syncs those to every machine.
 This checkout's files sync between the machines through Proton Drive, its `.git` doesn't:
 on a machine whose git is behind, `git fetch origin && git reset origin/main` (it keeps the files).
+Never write this checkout's files on any other machine (no `git checkout`, no copying): Proton Drive brings
+them. Two machines writing the same file at once each upload it, and a later change of one then meets the
+other's upload as a conflict, which keeps the older version in place. After a big change (many files moved),
+wait until `proton_drive status --pending` lists nothing here before another machine's checkout is touched.
 Make sure to merge your changes into main at the end, then finish the job:
 `git push origin main` (the remote is the only copy outside this machine),
 `git worktree remove <your worktree>` and `git branch -d <your branch>`.
