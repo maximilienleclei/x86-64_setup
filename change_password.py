@@ -3,7 +3,7 @@
     sudo python change_password.py          # set a new password
     sudo python change_password.py setup    # once per machine, after a reboot
 
-A new password goes to ``secrets/`` (git-ignored, synced by Proton Drive): its hash
+A new password goes to ``private/secrets/`` (git-ignored, synced by Proton Drive): its hash
 for the login, and the password itself encrypted for each set-up machine for
 the disk. The login password changes here right away; ``sudo python build.py
 update`` then gives the disk and the new image the new password together, on

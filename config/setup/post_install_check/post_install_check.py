@@ -17,7 +17,7 @@ such and the others still run.
 
 What this machine should have comes from the build: /etc/x86-64-setup/
 post-install-check (step/ng_install_post_install_check.py: the host, its
-cable link, the secrets/ files its build reads, whether it is the hub that
+cable link, the private/secrets/ files its build reads, whether it is the hub that
 runs Headscale, Jellyfin, Syncthing, Clipboard Sync's and Pi Remote's hubs),
 /etc/x86-64-setup/machine-state (the state kept through a reinstall),
 /usr/local/bin/mount-persisting-dirs.sh (the persisted folders), the unit
@@ -279,7 +279,7 @@ def check_build(config: dict) -> list[Result]:
     if missing:
         results.append(problem(
             "build warnings", "; ".join(missing[:3]) + (f" (+{len(missing) - 3})" if len(missing) > 3 else ""),
-            "put the file in secrets/ (synced by Proton Drive), then sudo python build.py update",
+            "put the file in private/secrets/ (synced by Proton Drive), then sudo python build.py update",
         ))
     results.append(check_booted_image(outcome == "complete", finished))
     return results
@@ -300,7 +300,7 @@ def build_outcome(text: str) -> str | None:
 
 
 def build_warnings(text: str) -> list[str]:
-    """A step's warnings that something it needs is missing (secrets/ files, mostly)."""
+    """A step's warnings that something it needs is missing (private/secrets/ files, mostly)."""
     found = []
     for line in text.splitlines():
         match = re.search(r" WARNING step\.\w+: (.*missing.*)", line)
@@ -387,19 +387,19 @@ def check_checkout_git(config: dict) -> Result:
 
 
 def check_secrets(config: dict) -> Result:
-    secrets = checkout(config) / "secrets"
+    secrets = checkout(config) / "private/secrets"
     if not secrets.is_dir():
-        return problem("secrets/", f"{secrets} is not here", "Proton Drive syncs it with the checkout; builds need it")
+        return problem("private/secrets/", f"{secrets} is not here", "Proton Drive syncs it with the checkout; builds need it")
     needed = config.get("secrets", [])
     if not needed:
-        return unknown("secrets/", f"present; which files this build needs is unknown ({CONFIG} missing: rebuild)")
+        return unknown("private/secrets/", f"present; which files this build needs is unknown ({CONFIG} missing: rebuild)")
     missing = [name for name in needed if not (checkout(config) / name).exists()]
     if missing:
         return problem(
-            "secrets/", f"missing: {', '.join(missing)}",
+            "private/secrets/", f"missing: {', '.join(missing)}",
             "copy them from another machine's checkout (they are synced by Proton Drive), then rebuild",
         )
-    return ok("secrets/", f"all {len(needed)} files the build reads")
+    return ok("private/secrets/", f"all {len(needed)} files the build reads")
 
 
 # Machine state
@@ -421,7 +421,7 @@ def check_machine_state(config: dict) -> list[Result]:
                 kept = store / item.strip("/")
                 fix = (
                     f"sudo rm '{mark}' and reboot: it is put back from {kept}" if exists(kept)
-                    else "nothing kept in secrets/state/ either: make it again (its feature's doc)"
+                    else "nothing kept in private/secrets/state/ either: make it again (its feature's doc)"
                 )
                 results.append(problem(item, f"{how}, but the file is gone", fix))
             else:
@@ -429,7 +429,7 @@ def check_machine_state(config: dict) -> list[Result]:
         else:
             unmarked.append(item)
             kept = exists(store / item.strip("/"))
-            detail = "not restored yet: secrets/ has it, the next boot puts it back" if kept else "not marked"
+            detail = "not restored yet: private/secrets/ has it, the next boot puts it back" if kept else "not marked"
             results.append(problem(item, detail, "reboot (x86-64-setup-machine-state-restore runs at boot)"))
     results.append(machine_state_persisted())
     # Saved when a file changes (a path unit), never on a schedule: an old save only means nothing changed
@@ -589,7 +589,7 @@ def host(config: dict) -> str:
 # Git checkouts in Proton Drive
 
 def check_git_checkouts(config: dict) -> list[Result]:
-    records = checkout(config) / "secrets/git_remotes"
+    records = checkout(config) / "private/secrets/git_remotes"
     if show("x86-64-setup-git-checkouts.service", "LoadState", user=True).get("LoadState") == "not-found":
         return [problem("x86-64-setup-git-checkouts", "not installed", f"rebuild ({RECIPES}, \"Apply a change\")")]
     if not records.is_dir():
@@ -667,7 +667,7 @@ def last_backup(uploaded: str, now: float) -> Result:
 
 def check_ssh(config: dict) -> list[Result]:
     if not SSH_KEY.is_file():
-        return [problem("key", f"{SSH_KEY} missing", "see Machine state: it is restored from secrets/state/ at boot")]
+        return [problem("key", f"{SSH_KEY} missing", "see Machine state: it is restored from private/secrets/state/ at boot")]
     results = [ok("key", str(SSH_KEY))]
     try:
         answer = run(
@@ -848,7 +848,7 @@ def check_jellyfin(config: dict) -> list[Result]:
         unit_state("jellyfin-mirror.service", user=True),
         unit_state("x86-64-setup-jellyfin-proxy.service"),
     ]
-    base = (readable_text(checkout(config) / "secrets/jellyfin_path") or "").strip()
+    base = (readable_text(checkout(config) / "private/secrets/jellyfin_path") or "").strip()
     try:
         with urllib.request.urlopen(f"{JELLYFIN}/{base}/System/Info/Public" if base else f"{JELLYFIN}/System/Info/Public", timeout=10) as response:
             info = json.load(response)
@@ -888,7 +888,7 @@ def check_syncthing(config: dict) -> list[Result]:
     results = [unit_state("x86-64-setup-syncthing.service", user=True)]
     try:
         key = ElementTree.parse(SYNCTHING_CONFIG).findtext("gui/apikey") or ""
-        expected = json.loads((checkout(config) / "secrets/syncthing_devices.json").read_text())
+        expected = json.loads((checkout(config) / "private/secrets/syncthing_devices.json").read_text())
     except (OSError, ValueError, ElementTree.ParseError) as error:
         return results + [problem("devices", f"can't read its key or devices: {error}", "systemctl --user start x86-64-setup-syncthing-configure")]
 
@@ -945,7 +945,7 @@ def device_list(name: str, path: Path, how: str) -> Result:
         return ok(name, f"{len(devices)}: {', '.join(devices)}")
     return problem(
         name, f"{path} {'empty' if text is not None else 'missing'}: every device is refused",
-        f"restored at boot from secrets/state/ (Machine state); otherwise add the devices ({how})",
+        f"restored at boot from private/secrets/state/ (Machine state); otherwise add the devices ({how})",
     )
 
 

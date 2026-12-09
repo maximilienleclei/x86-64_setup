@@ -31,8 +31,8 @@ class LoginPasswordTests(unittest.TestCase):
         root = Path(temporary.name)
         shadow = root / "shadow"
         shadow.write_text(SHADOW)
-        self.synced = root / "checkout/secrets/login_password_hash"
-        self.main = root / "main/secrets/login_password_hash"
+        self.synced = root / "checkout/private/secrets/login_password_hash"
+        self.main = root / "main/private/secrets/login_password_hash"
         for name, value in (
             ("SHADOW_PATH", shadow),
             ("SYNCED_HASH_PATH", self.synced),

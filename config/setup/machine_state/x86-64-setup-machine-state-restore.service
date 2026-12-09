@@ -1,6 +1,6 @@
 [Unit]
-Description=Put back this machine's state kept in secrets/ (SSH key, Tailscale node, ...)
-# The persisted folders (~/produce with secrets/, /var/lib/...) are mounted;
+Description=Put back this machine's state kept in private/secrets/ (SSH key, Tailscale node, ...)
+# The persisted folders (~/produce with private/secrets/, /var/lib/...) are mounted;
 # the services and the session that read these files are not started yet.
 After=local-fs.target
 Before=tailscaled.service x86-64-setup-headscale.service sshd.service display-manager.service systemd-user-sessions.service

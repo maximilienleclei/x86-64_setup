@@ -10,7 +10,7 @@ them after a restart, and refuses UPnP for port 443). Then it
 points headscale.maximilien.leclei.net and jellyfin.maximilien.leclei.net at the home's public IPv4: the
 desktop's own traffic leaves through Proton VPN, so the home IP is asked for
 through the router's interface, and the record is changed through Porkbun's
-API only when it differs. The API key (secrets/porkbun_api.json of the checkout)
+API only when it differs. The API key (private/secrets/porkbun_api.json of the checkout)
 is copied to /etc/x86-64-setup/porkbun_api.json at build time.
 """
 

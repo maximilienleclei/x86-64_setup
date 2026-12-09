@@ -1,4 +1,4 @@
-"""config/setup/machine_state/machine_state.py: a machine's state kept in secrets/, put back after a reinstall."""
+"""config/setup/machine_state/machine_state.py: a machine's state kept in private/secrets/, put back after a reinstall."""
 
 import importlib
 import importlib.util
@@ -22,7 +22,7 @@ class MachineStateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.work = tempfile.TemporaryDirectory()
         root = Path(self.work.name)
-        self.secrets = root / "checkout/secrets"
+        self.secrets = root / "checkout/private/secrets"
         self.marks = root / "marks"
         self.key = root / "home/.ssh/id_ed25519"
         self.node = root / "var/lib/tailscale/tailscaled.state"
@@ -61,13 +61,13 @@ class MachineStateTests(unittest.TestCase):
         self.node.write_text("the machine's node")
         self.state().save()
 
-        # A reinstall: no marks, new files made before Proton Drive brought secrets/
+        # A reinstall: no marks, new files made before Proton Drive brought private/secrets/
         for mark in self.marks.iterdir():
             mark.unlink()
         self.key.write_text("a new key")
         self.key.chmod(0o644)
         self.node.write_text("a new node")
-        self.state().save()  # The good copies in secrets/ are never replaced by these
+        self.state().save()  # The good copies in private/secrets/ are never replaced by these
         self.assertEqual(self.stored(self.key).read_text(), "the machine's key")
 
         self.state().restore()  # The next boot
@@ -120,7 +120,7 @@ class MachineStateTests(unittest.TestCase):
             listing = json.loads(build.read("/etc/x86-64-setup/machine-state"))
             self.assertEqual(listing["host"], "desktop")
             self.assertEqual(listing["items"], ["/home/max/.ssh/id_ed25519", "/var/lib/tailscale/tailscaled.state"])
-            self.assertTrue(listing["secrets"].endswith("x86-64_setup/secrets"))
+            self.assertTrue(listing["secrets"].endswith("x86-64_setup/private/secrets"))
             restore = build.read("/etc/systemd/system/x86-64-setup-machine-state-restore.service")
             for before in ("tailscaled.service", "x86-64-setup-headscale.service", "display-manager.service"):
                 self.assertIn(before, restore)

@@ -69,10 +69,10 @@ class SecretsTests(unittest.TestCase):
             worktree.mkdir()
             main.mkdir()
             self.assertFalse(build.link_secrets(worktree, main))
-            (main / "secrets").mkdir()
-            (main / "secrets" / "krdp_password").write_text("x")
+            (main / "private/secrets").mkdir(parents=True)
+            (main / "private/secrets" / "krdp_password").write_text("x")
             self.assertTrue(build.link_secrets(worktree, main))
-            self.assertEqual((worktree / "secrets" / "krdp_password").read_text(), "x")
+            self.assertEqual((worktree / "private/secrets" / "krdp_password").read_text(), "x")
             self.assertTrue(build.link_secrets(main, main))
 
     def test_a_second_build_does_not_get_the_lock(self):
@@ -96,9 +96,10 @@ class SecretsTests(unittest.TestCase):
             repository = Path(folder)
             subprocess.run(["git", "init", "-q", str(repository)], check=True)
             (repository / ".gitignore").write_text(ignore)
-            (repository / "secrets").symlink_to(folder)  # What link_secrets makes
+            (repository / "private").mkdir()
+            (repository / "private/secrets").symlink_to(folder)  # What link_secrets makes
             result = subprocess.run(
-                ["git", "-C", str(repository), "status", "--porcelain", "--", "secrets"],
+                ["git", "-C", str(repository), "status", "--porcelain", "--ignored=no", "--", "private"],
                 capture_output=True, text=True, check=True,
             )
             self.assertEqual(result.stdout, "")

@@ -57,7 +57,7 @@ Read these two files before changing anything non-trivial:
 | `install/` | The live USB used for a fresh installation (`install/install`: its one command). |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `test/` | Unit tests. `python run_tests.py` runs them. |
-| `secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
+| `private/secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 
 ## Rules
 

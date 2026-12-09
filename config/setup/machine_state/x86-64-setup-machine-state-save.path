@@ -3,7 +3,7 @@
 # (x86-64-setup-machine-state-save.path.d/items.conf, from machine_state in the
 # configuration); the save waits for the rest of a burst of changes.
 [Unit]
-Description=Keep this machine's state in secrets/ when it changes
+Description=Keep this machine's state in private/secrets/ when it changes
 
 [Path]
 Unit=x86-64-setup-machine-state-save.service

@@ -4,7 +4,7 @@ Wants=network-online.target
 After=network-online.target x86-64-setup-headscale-cert.service
 # No certificate yet (first boot): x86-64-setup-headscale-cert starts it.
 ConditionPathExists=/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.crt
-# No secret path (secrets/jellyfin_path missing at build time): nothing is exposed.
+# No secret path (private/secrets/jellyfin_path missing at build time): nothing is exposed.
 ConditionPathExists=/etc/x86-64-setup/jellyfin_proxy.env
 
 [Service]

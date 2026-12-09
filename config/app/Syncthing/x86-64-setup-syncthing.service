@@ -6,7 +6,7 @@
 # conflict copies.
 #
 # Syncthing listens on the network, so it sees only its own home and the
-# shared folders: the rest of the home (Proton Drive's login, secrets/) is an
+# shared folders: the rest of the home (Proton Drive's login, private/secrets/) is an
 # empty read-only tmpfs inside the service.
 [Unit]
 Description=Syncthing (RetroArch saves and content with the phones)

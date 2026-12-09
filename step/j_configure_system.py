@@ -31,14 +31,14 @@ def j_configure_system(
 
 
 def _install_machine_state(hostname: HostName, username: str, paths: list[str]) -> None:
-    """Keep the machine's own state in secrets/ and put it back after a reinstall.
+    """Keep the machine's own state in private/secrets/ and put it back after a reinstall.
 
     config/setup/machine_state/machine_state.py says how; on 2026-12-01 a wiped
     /persist lost it all, and it was set up again by hand.
     """
     home = f"/home/{username}"
     items = [home + path[1:] if path.startswith("~/") else path for path in paths]
-    listing = {"host": hostname, "secrets": str(MAIN_CHECKOUT / "secrets"), "items": items}
+    listing = {"host": hostname, "secrets": str(MAIN_CHECKOUT / "private/secrets"), "items": items}
     write_file(build_path("/etc/x86-64-setup/machine-state"), json.dumps(listing, indent=1) + "\n")
     copy_project_file(
         "config/setup/machine_state/machine_state.py",

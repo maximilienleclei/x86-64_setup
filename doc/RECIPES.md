@@ -99,15 +99,15 @@ so the repository must receive the same change.
 
 One password is both the login password and the disk (LUKS) password of every
 machine. Nothing of it is in git (the repository is public): it lives in the
-git-ignored `secrets/` of the checkout, synced by Proton Drive (never on the live
+git-ignored `private/secrets/` of the checkout, synced by Proton Drive (never on the live
 USB):
 
 | File | What it is |
 | --- | --- |
-| `secrets/login_password_hash` | yescrypt hash, used for the login password |
-| `secrets/disk_password/<host>.enc` | the password, encrypted for that machine only |
-| `secrets/machine_keys/<host>.pem` | each machine's public key |
-| `secrets/password_changed` | when and on which machine it was last changed |
+| `private/secrets/login_password_hash` | yescrypt hash, used for the login password |
+| `private/secrets/disk_password/<host>.enc` | the password, encrypted for that machine only |
+| `private/secrets/machine_keys/<host>.pem` | each machine's public key |
+| `private/secrets/password_changed` | when and on which machine it was last changed |
 
 Each machine also keeps, in the root-only persisted
 `/var/lib/arch-setup-disk-password`, its private key and a key file that lets
@@ -129,7 +129,7 @@ succeeded, completes a disk change that was interrupted, and a declined or
 failed change keeps the old password for both.
 
 `build.py install` asks for the password once, before erasing anything, and
-uses it for the disk and the login. With `secrets/` on the live USB it must
+uses it for the disk and the login. With `private/secrets/` on the live USB it must
 match the synced password (typos are caught); without it, it is asked twice.
 
 Once per machine, to let it change its disk password on its own: after a
@@ -140,7 +140,7 @@ synced password if the machine cannot read it yet. Then run `sudo python
 build.py update` to give the disk the synced password.
 
 Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
-next update replaces both with the synced password. Without `secrets/`,
+next update replaces both with the synced password. Without `private/secrets/`,
 `update` keeps the running system's login hash and leaves the disk alone. If the disk refuses a password, see
 `doc/BOOT_SAFETY.md`.
 
@@ -615,9 +615,9 @@ that is off, a file only root may read). The exit status is 1 when a line is
 ✗. It only looks: nothing is started, written or signed in to.
 
 It covers, on every machine: failed system and user units; the last build
-(stopped, or warnings that a `secrets/` file was missing) and whether this
+(stopped, or warnings that a `private/secrets/` file was missing) and whether this
 boot runs it; the persisted folders being mounted and the timers active; the
-checkout's `.git` and the `secrets/` files this machine's build reads; machine
+checkout's `.git` and the `private/secrets/` files this machine's build reads; machine
 state (each item restored or this machine's own, the save on change); Proton
 Drive (signed in, syncing, conflicts, the ready unit, the selection list);
 Tailscale (running, this machine's address of `~/.ssh/config`, the other
@@ -643,11 +643,11 @@ again, are listed in `machine_state` (`config/base.toml`, and a host's own in
 Headscale database and key, the device lists of Clipboard Sync and Pi Remote.
 When one of them changes, `x86-64-setup-machine-state-save.path` starts a save
 that waits 5 minutes for the rest of the changes, then copies each one that
-changed into `secrets/state/<host>/` (synced by Proton Drive, never in git).
+changed into `private/secrets/state/<host>/` (synced by Proton Drive, never in git).
 Nothing runs while nothing changes; a shutdown during the wait saves at once.
 
 After a reinstall, the machine makes new ones before Proton Drive has brought
-`secrets/`; those are never saved over the kept ones. At the next boot
+`private/secrets/`; those are never saved over the kept ones. At the next boot
 (after the first `build.py update`, say), `x86-64-setup-machine-state-restore`
 puts the kept ones back before the services start, and the new ones are left
 beside them as `<file>.before-restore`.
@@ -675,7 +675,7 @@ As soon as Choose files or the selection brings a folder here, and once Proton D
    log). A folder that has a `.git` is never touched; a remote that can't be
    reached is tried again next time.
 2. Records this machine's checkouts (a `.git` directory and a remote) in
-   `secrets/git_remotes/<host>.json`: `{path: {"url", "remote", "branch"}}`.
+   `private/secrets/git_remotes/<host>.json`: `{path: {"url", "remote", "branch"}}`.
    An entry stays when the folder leaves this machine (unticked), so ticking it
    again anywhere brings `.git` back; it goes when the path is no longer in
    Proton Drive (the client's `remote_nodes` table). Two machines recording

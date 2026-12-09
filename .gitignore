@@ -19,16 +19,16 @@ temp/
 .sync*
 .nextcloudsync*
 .claude/
-# Login password hash (change_password.py): synced by Proton Drive, never committed.
-# In a worktree, build.py's link to the main checkout's (git worktree remove
-# refuses a worktree with an untracked file).
-secrets/
+# The old place of private/secrets/ (until 2026-12-09): a machine still on an older
+# image may write there until its next build, and it must never be committed.
 /secrets
 # The machines' backups in Proton Drive (config/setup/backup/): never synced here, never committed.
 /backup/
 
 # Private only, never published (this repository is public): private/ (synced
-# by Proton Drive, left off the install USB) and Windows binaries.
+# by Proton Drive, left off the install USB; its secrets/ holds the passwords and
+# keys the build reads, in a worktree build.py's link to the main checkout's)
+# and Windows binaries.
 # test/test_private_files.py fails if a tracked file matches these anyway.
 private/
 *.exe

@@ -239,7 +239,7 @@ def setup_adb_server() -> None:
 
 
 _KRDP_SERVICE = "app-org.kde.krdpserver.service"
-KRDP_PASSWORD = PROJECT_ROOT / "secrets/krdp_password"
+KRDP_PASSWORD = PROJECT_ROOT / "private/secrets/krdp_password"
 
 
 def setup_krdp_server(username: str, hostname: HostName) -> None:
@@ -248,7 +248,7 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
     tailnet only.
 
     The server starts with the desktop session and accepts the user with a
-    password the machines share (secrets/krdp_password, git-ignored, synced by
+    password the machines share (private/secrets/krdp_password, git-ignored, synced by
     Proton Drive). The "Remote control <host>" menu entries send it, so there
     is no login to type. config/app/KRdp/krdp_server.sh has the rest.
     """
@@ -416,12 +416,12 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
 
 
 
-GIT_REMOTES = MAIN_CHECKOUT / "secrets/git_remotes"
+GIT_REMOTES = MAIN_CHECKOUT / "private/secrets/git_remotes"
 
 
 def setup_git_checkouts() -> None:
     """Git checkouts in Proton Drive get their .git back (Proton Drive never syncs
-    it): every machine records its checkouts' remotes in secrets/git_remotes/ and
+    it): every machine records its checkouts' remotes in private/secrets/git_remotes/ and
     restores those some machine recorded (config/service/git_checkouts/git_checkouts.py)."""
     copy_project_file(
         "config/service/git_checkouts/git_checkouts.py",
@@ -473,9 +473,9 @@ def setup_backup(username: str) -> None:
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
-CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
-CLIPBOARD_SYNC_TLS = PROJECT_ROOT / "secrets/clipboard_sync_tls"
-CLIPBOARD_SYNC_CA = PROJECT_ROOT / "secrets/clipboard_sync_ca"
+CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "private/secrets/clipboard_push_key"
+CLIPBOARD_SYNC_TLS = PROJECT_ROOT / "private/secrets/clipboard_sync_tls"
+CLIPBOARD_SYNC_CA = PROJECT_ROOT / "private/secrets/clipboard_sync_ca"
 
 
 def setup_clipboard_sync(username: str) -> None:
@@ -505,13 +505,13 @@ def setup_clipboard_sync(username: str) -> None:
         logger.warning("%s missing: Clipboard Sync's devices will be refused", CLIPBOARD_PUSH_KEY)
     # Its HTTPS certificate, which the app pins (its SHA-256 is the app's
     # "pin"): `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
-    # -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
-    # -out secrets/clipboard_sync_tls.crt`.
+    # -subj /CN=clipboard_sync -keyout private/secrets/clipboard_sync_tls.key
+    # -out private/secrets/clipboard_sync_tls.crt`.
     # The authority of the devices' certificates (config/app/Clipboard Sync/
-    # clipboard_sync_device_cert.sh); its key stays in secrets/:
+    # clipboard_sync_device_cert.sh); its key stays in private/secrets/:
     # `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj "/CN=Clip Send devices" -addext basicConstraints=critical,CA:TRUE
-    # -keyout secrets/clipboard_sync_ca.key -out secrets/clipboard_sync_ca.crt`.
+    # -keyout private/secrets/clipboard_sync_ca.key -out private/secrets/clipboard_sync_ca.crt`.
     # RSA-3072, not P-256 (likely weakened: 256-bit curves, the NSA's
     # post-quantum advisory of December 2026); Android's TLS takes no ML-DSA
     # certificate yet.
@@ -540,14 +540,14 @@ def setup_pi_remote() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
-CLIPBOARD_SYNC_DEVICES = PROJECT_ROOT / "secrets/clipboard_sync_devices"
+CLIPBOARD_SYNC_DEVICES = PROJECT_ROOT / "private/secrets/clipboard_sync_devices"
 
 
 def setup_clipboard_sync_client(username: str, hostname: HostName) -> None:
     """Clipboard Sync on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
     after the host, comes from
-    `"config/app/Clipboard Sync/clipboard_sync_device_cert.sh" <host> secrets/clipboard_sync_devices`.
+    `"config/app/Clipboard Sync/clipboard_sync_device_cert.sh" <host> private/secrets/clipboard_sync_devices`.
     """
     copy_project_file(
         "config/app/Clipboard Sync/clipboard_sync_hub.py",
@@ -589,7 +589,7 @@ def setup_media_ranking_export() -> None:
         enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
-JELLYFIN_PATH = PROJECT_ROOT / "secrets/jellyfin_path"
+JELLYFIN_PATH = PROJECT_ROOT / "private/secrets/jellyfin_path"
 # URL-safe, long enough not to be guessed (and safe inside the Caddyfile)
 _JELLYFIN_PATH_FORMAT = re.compile(r"[A-Za-z0-9_-]{32,}")
 
@@ -599,7 +599,7 @@ def setup_jellyfin_proxy() -> None:
 
     Caddy (config/app/Jellyfin/jellyfin_proxy.Caddyfile) answers on port 8920 with
     Headscale's certificate, and passes on only what is under the secret path
-    (secrets/jellyfin_path, git-ignored, synced by Proton Drive; Jellyfin's Base
+    (private/secrets/jellyfin_path, git-ignored, synced by Proton Drive; Jellyfin's Base
     URL is the same path), never the administration API. Without the secret
     the unit is installed but never starts (its ConditionPathExists=), so the
     certificate job can always restart it.
@@ -628,7 +628,7 @@ def setup_jellyfin_proxy() -> None:
     )
 
 
-PORKBUN_KEY = PROJECT_ROOT / "secrets/porkbun_api.json"
+PORKBUN_KEY = PROJECT_ROOT / "private/secrets/porkbun_api.json"
 
 
 def setup_headscale() -> None:

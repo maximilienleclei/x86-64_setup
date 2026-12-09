@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A machine's state that a wipe or a reinstall would lose, kept in secrets/.
+"""A machine's state that a wipe or a reinstall would lose, kept in private/secrets/.
 
 Some small files are a machine's identity or memory, and nothing in the build
 makes them again: its SSH key, its Tailscale node, the desktop's Headscale
@@ -7,24 +7,24 @@ database, the device lists of Clipboard Sync and Pi Remote. On 2026-12-01 a
 wiped /persist lost them all, and each had to be set up again by hand.
 
 Each of them (machine_state in config/base.toml and the host's file) is copied
-into secrets/state/<host>/ in the synced checkout: git-ignored, synced by
+into private/secrets/state/<host>/ in the synced checkout: git-ignored, synced by
 Proton Drive. /etc/x86-64-setup/machine-state lists them.
 
 - restore (at boot, before the services that read them): a file this machine
-  has not yet restored or kept as its own is put back from secrets/, the one
+  has not yet restored or kept as its own is put back from private/secrets/, the one
   there now moved aside (<path>.before-restore). That is the case after a
   reinstall, whose services made new ones before Proton Drive brought
-  secrets/: the restore happens at the next boot. A file with nothing in
-  secrets/ becomes this machine's own.
+  private/secrets/: the restore happens at the next boot. A file with nothing in
+  private/secrets/ becomes this machine's own.
 - save (when one of them changes: x86-64-setup-machine-state-save.path starts
   it, and it waits --after seconds for more changes, so a burst is saved once;
   a shutdown meanwhile ends the wait): each file restored or kept is copied into
-  secrets/ when it changed. Never one of a fresh install while secrets/ has
+  private/secrets/ when it changed. Never one of a fresh install while private/secrets/ has
   another: that one is put back at the next boot first.
 
 What this machine did with each file is in /var/lib/x86-64-setup-machine-state
 (persisted). Deleting a file's mark there and rebooting puts it back from
-secrets/ again.
+private/secrets/ again.
 """
 
 import hashlib
@@ -97,7 +97,7 @@ class State:
         return mark_path(self.marks, path).exists()
 
     def synced(self) -> bool:
-        """secrets/ is here: Proton Drive brought it (not yet, just after a reinstall)."""
+        """private/secrets/ is here: Proton Drive brought it (not yet, just after a reinstall)."""
         return self.secrets.is_dir()
 
     def restore(self) -> None:
@@ -139,8 +139,8 @@ class State:
             stored, live = self.stored(path), Path(path)
             if not self.marked(path):
                 if stored.is_file():
-                    # A fresh install's: what secrets/ has is put back at the next boot
-                    log(f"Not saved: {path} (secrets/ has this machine's, restored at the next boot)")
+                    # A fresh install's: what private/secrets/ has is put back at the next boot
+                    log(f"Not saved: {path} (private/secrets/ has this machine's, restored at the next boot)")
                     continue
                 self.mark(path, "own")
             if not live.is_file():

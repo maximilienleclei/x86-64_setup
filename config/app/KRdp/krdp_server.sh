@@ -5,7 +5,7 @@
 # - it listens on the tailnet address only, never on the home network or a
 #   public Wi-Fi;
 # - it accepts one login: the user with the password shared by the machines
-#   (secrets/krdp_password), which their "Remote control <host>" entries send;
+#   (private/secrets/krdp_password), which their "Remote control <host>" entries send;
 # - its TLS certificate, made once in ~/.local/share/krdpserver (persisted),
 #   is the same at every boot, so a client trusts it once;
 # - the portal's pre-authorization: a connection needs no "Allow remote

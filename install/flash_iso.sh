@@ -226,8 +226,8 @@ trap cleanup_data_mount EXIT
 mount "$data_partition" "$data_mount"
 usb_repo="$data_mount/x86-64_setup"
 # A clone has none of the git-ignored files: no private/, no personal data of
-# the Digital Play Interface, and no secrets/. A fresh install asks for its
-# passwords and skips what needs a secret; Proton Drive then brings secrets/
+# the Digital Play Interface, and no private/secrets/. A fresh install asks for its
+# passwords and skips what needs a secret; Proton Drive then brings private/secrets/
 # into the installed checkout and the first `build.py update` adds the rest.
 # A lost USB gives away nothing.
 git -c safe.directory='*' clone --quiet --no-hardlinks "$repo_root" "$usb_repo"

@@ -96,17 +96,18 @@ logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(me
 
 
 def link_secrets(project_root: Path, main_checkout: Path | None = None) -> bool:
-    """Give a checkout without ``secrets/`` (a git worktree: it is git-ignored,
+    """Give a checkout without ``private/secrets/`` (a git worktree: it is git-ignored,
     and Proton Drive syncs it into the main checkout only) a link to the main
     checkout's, so the image keeps its certificates, passwords and keys.
-    Returns whether ``secrets/`` is there now."""
+    Returns whether ``private/secrets/`` is there now."""
     main_checkout = main_checkout or checkout_on_this_machine()
-    secrets = project_root / "secrets"
+    secrets = project_root / "private/secrets"
     if secrets.exists():
         return True
-    if not (main_checkout / "secrets").is_dir():
+    if not (main_checkout / "private/secrets").is_dir():
         return False
-    secrets.symlink_to(main_checkout / "secrets")
+    secrets.parent.mkdir(exist_ok=True)
+    secrets.symlink_to(main_checkout / "private/secrets")
     return True
 
 
@@ -152,7 +153,7 @@ if __name__ == "__main__":
     mode = sys.argv[1]
 
     if mode == "update" and not link_secrets(Path(__file__).resolve().parent):
-        print("No secrets/ here or in the main checkout: the new image would lack every "
+        print("No private/secrets/ here or in the main checkout: the new image would lack every "
               "certificate, password and key. Is Proton Drive synced?")
         sys.exit(1)
 

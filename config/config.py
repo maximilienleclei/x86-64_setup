@@ -88,7 +88,7 @@ class Config:
     # them ignores them on its side.
     android_platforms_chosen: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
-    # Files kept in secrets/state/<host>/ and put back after a reinstall (base and host
+    # Files kept in private/secrets/state/<host>/ and put back after a reinstall (base and host
     # lists together; step/j_configure_system.py)
     machine_state: list[str] = field(default_factory=list)
     # {interface, address}: the Ethernet cable between the desktop and the legion

@@ -27,7 +27,7 @@ SETTINGS = "/etc/x86-64-setup/post-install-check"
 
 
 def needed_secrets(hostname: HostName, hub: bool) -> list[str]:
-    """The secrets/ files this host's build reads (checkout-relative paths)."""
+    """The private/secrets/ files this host's build reads (checkout-relative paths)."""
     paths = [
         SYNCED_HASH_PATH,
         disk_password.encrypted_password_path(hostname),
@@ -50,7 +50,7 @@ def needed_secrets(hostname: HostName, hub: bool) -> list[str]:
 
 
 def _relative(path: Path) -> Path:
-    # Not resolved: a worktree's secrets/ is a link to the main checkout's (build.py)
+    # Not resolved: a worktree's private/secrets/ is a link to the main checkout's (build.py)
     return path.relative_to(PROJECT_ROOT)
 
 

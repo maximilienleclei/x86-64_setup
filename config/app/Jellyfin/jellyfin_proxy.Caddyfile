@@ -1,7 +1,7 @@
 # Jellyfin from the internet (x86-64-setup-jellyfin-proxy.service, desktop only),
 # for the devices on Proton VPN, which can't reach the home network. Jellyfin's
 # apps can't present a client certificate: only requests under the secret path
-# (secrets/jellyfin_path, given as JELLYFIN_PATH; Jellyfin's Base URL is the
+# (private/secrets/jellyfin_path, given as JELLYFIN_PATH; Jellyfin's Base URL is the
 # same path) reach it, and never its administration API.
 {
 	# Nothing to manage at run time: no admin endpoint, no ACME (the

@@ -7,7 +7,7 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # nothing else (config/app/Proton Drive/system/proton_drive_ready.py makes the client keep
 # that and nothing else, when it starts). Proton Drive paths, each kept with
 # everything in it; the rest stays online-only, and what a machine makes stays on it.
-# Every machine: this repository (with its secrets/), and RetroArch, the PC games'
+# Every machine: this repository (with its private/secrets/), and RetroArch, the PC games'
 # saves (Ludusavi) and Digital Play Interface's game list, to play anywhere.
 proton_drive_include = [
     "produce/x86-64_setup",
@@ -37,7 +37,7 @@ proton_drive_frozen = ["consume/play/digital/content", "consume/play/digital/con
 # in config/host/<host>/<host>.toml.
 proton_drive_listed = ["consume/play/digital/content/*"]
 
-# A machine's state that nothing in the build makes again, kept in secrets/state/<host>/
+# A machine's state that nothing in the build makes again, kept in private/secrets/state/<host>/
 # and put back after a wipe or a reinstall (config/setup/machine_state/machine_state.py).
 # Small files only, each a whole file. A host's own: machine_state in config/host/<host>/<host>.toml.
 machine_state = [

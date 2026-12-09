@@ -10,7 +10,7 @@ is ready (at login), as the user (their git, their
 SSH keys), this script:
 
 1. restores: for each checkout some machine recorded (all of
-   secrets/git_remotes/*.json) whose folder is here without .git, clones its
+   private/secrets/git_remotes/*.json) whose folder is here without .git, clones its
    remote with no files into ~/.cache, moves that .git in and sets the index to
    the branch's commit, the files untouched. Then it repairs what Proton Drive
    did, nothing else:
@@ -22,7 +22,7 @@ SSH keys), this script:
    logged as "local changes kept". A folder that has a .git is never touched.
    A remote that can't be reached is tried again at the next run.
 2. records: this machine's checkouts (a folder with a .git directory and a
-   remote) go into secrets/git_remotes/<host>.json: {path in Proton Drive:
+   remote) go into private/secrets/git_remotes/<host>.json: {path in Proton Drive:
    {"url", "remote", "branch"}}, the remote being the current branch's
    upstream remote, else "origin". One file per machine: no two machines write
    the same file. An entry stays when its folder leaves this machine (unticked

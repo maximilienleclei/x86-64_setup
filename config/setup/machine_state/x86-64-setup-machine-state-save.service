@@ -2,7 +2,7 @@
 # waits 5 minutes for the rest of the changes (a database's writes come in
 # bursts) and saves them once; a shutdown during the wait saves at once.
 [Unit]
-Description=Keep this machine's state in secrets/ (SSH key, Tailscale node, ...)
+Description=Keep this machine's state in private/secrets/ (SSH key, Tailscale node, ...)
 After=x86-64-setup-machine-state-restore.service
 
 [Service]

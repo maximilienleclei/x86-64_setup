@@ -3,7 +3,7 @@
 # ConfigReceiver (--es client ...): its key (PKCS#8) and certificate, both DER
 # in base64, joined by ":". With a second argument (a directory), also writes
 # <name>.key and <name>.crt there as PEM (to test with curl). Run from the
-# checkout; the certificate authority is secrets/clipboard_sync_ca.*.
+# checkout; the certificate authority is private/secrets/clipboard_sync_ca.*.
 # The device is added to the hub's list, ~/app/Clipboard Sync/devices (run it on
 # the desktop): the hub accepts the certificate only while its name is there
 # (deleting the line revokes it). DEVICES=<file> adds it to another list instead
@@ -19,7 +19,7 @@ trap 'rm -rf "$work"' EXIT
 # advisory of December 2026), and Android's TLS takes no ML-DSA certificate yet.
 openssl req -new -newkey rsa:3072 -nodes \
     -subj "/CN=$name" -keyout "$work/key" -out "$work/csr" 2>/dev/null
-openssl x509 -req -in "$work/csr" -CA secrets/clipboard_sync_ca.crt -CAkey secrets/clipboard_sync_ca.key \
+openssl x509 -req -in "$work/csr" -CA private/secrets/clipboard_sync_ca.crt -CAkey private/secrets/clipboard_sync_ca.key \
     -CAcreateserial -CAserial "$work/serial" -days 36500 -out "$work/crt" 2>/dev/null
 if [ -n "${2:-}" ]; then
     openssl pkcs8 -topk8 -nocrypt -in "$work/key" -out "$2/$name.key"

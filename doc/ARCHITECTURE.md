@@ -68,7 +68,7 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | d | `d_setup_os_core` (+ `da`-`dd`) | pacman configuration, `pacstrap` of `packages.core` |
 | e | `e_enable_persistence_service` | boot-time persistence services |
 | f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
-| g | `g_setup_user` | user account (password hash from the git-ignored `secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
+| g | `g_setup_user` | user account (password hash from the git-ignored `private/secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
 | h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in `config/package/` (`he`: from each project's newest release), locally patched packages; never the AUR |
 | i | `i_enable_services` | system services, KWallet |
 | j | `j_configure_system` | hostname, locale, timezone |
@@ -212,7 +212,7 @@ hand over a change that depends on those.
   lego) renews the Let's Encrypt certificate through Porkbun's DNS; the
   NetworkManager dispatcher `90-headscale-return-route` sends replies to
   internet clients back through the router instead of Proton VPN. The Porkbun
-  key is `secrets/porkbun_api.json`. Only the computers and the Pixel's
+  key is `private/secrets/porkbun_api.json`. Only the computers and the Pixel's
   Headscale profile (20, node `phone`) are on the tailnet; the desktop is that
   profile's exit node (`90-tailscale-exit-node.conf`). The other phones,
   tablet and TV are on Proton VPN and reach the desktop's public ports. Devices: `sudo headscale nodes list`; add one with
@@ -236,7 +236,7 @@ hand over a change that depends on those.
 - `config/service/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
   Proton Drive never syncs `.git`, so as soon as Choose files or the selection brings a folder here, and once Proton Drive
   is ready (at login), each machine records its checkouts' remotes in
-  `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
+  `private/secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
   without `.git` its `.git` back from the remote (doc/RECIPES.md, "Get a git
   checkout's .git back").
 - `config/app/Clipboard Sync/`: Clipboard Sync, one clipboard (text, images, files) for
@@ -247,7 +247,7 @@ hand over a change that depends on those.
   `~/app/Clipboard Sync/devices` (`clipboard_sync_device_cert.sh` adds it; deleting its
   line revokes it); the other computers run it as a
   client (`setup_clipboard_sync_client()`), with their certificate from
-  `secrets/clipboard_sync_devices/<host>.*`. The module's docstring has the rest.
+  `private/secrets/clipboard_sync_devices/<host>.*`. The module's docstring has the rest.
 - `config/app/Pi/remote.py` (desktop only): Pi Remote's hub, Pi sessions started and
   used from the phone (AArch64_setup's `Pi Remote/`) through `pi --mode rpc`,
   on the tailnet address only (port 1766), behind Clipboard Sync's certificates and its own device list,
@@ -268,7 +268,7 @@ hand over a change that depends on those.
   anything else is an empty 404 that names no software. The administration
   API (settings, restart, logs, plugins, tasks, API keys, devices,
   libraries, user policies, ...) and deleting items are refused even under
-  the secret. The secret is `secrets/jellyfin_path` (32 or more URL-safe
+  the secret. The secret is `private/secrets/jellyfin_path` (32 or more URL-safe
   characters), installed root-only as `/etc/x86-64-setup/jellyfin_proxy.env`;
   without it the proxy never starts. **A lost device:** write a new secret,
   rebuild, set Jellyfin's Base URL to it, and enter the new address on every
@@ -277,4 +277,4 @@ hand over a change that depends on those.
   this repository): `max`, which the devices log in with, is not an
   administrator and is locked after 3 failed logins; `admin` is the
   administrator, refused from the internet (Jellyfin's *remote access* off), its
-  password in `secrets/jellyfin_admin_password`.
+  password in `private/secrets/jellyfin_admin_password`.

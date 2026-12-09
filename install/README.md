@@ -110,9 +110,9 @@ sudo bash install/flash_iso.sh --commit <commit> <output dir>/archlinux-mt7927-s
 The writable copy is a git clone at the repository's `origin/main` (or the
 `--commit` given), fetched just before (the files of the checkout may lag behind it while Proton Drive
 syncs). The flash prints the commit it used. Git-ignored files are not on the
-USB, `secrets/` included: a lost USB gives away no password hash, key or
+USB, `private/secrets/` included: a lost USB gives away no password hash, key or
 certificate. A fresh install asks for its passwords and skips, with a
-warning, what needs a secret; once Proton Drive has synced `secrets/` into the
+warning, what needs a secret; once Proton Drive has synced `private/secrets/` into the
 installed checkout, the first `sudo python build.py update` adds the rest.
 
 ## Refreshing the Arch base

@@ -52,7 +52,7 @@ class ProtonDriveTests(unittest.TestCase):
                 setup = load_config(host).proton_drive
                 included, listed = setup.include, setup.listed
             with self.subTest(host=host):
-                # Every machine builds itself from this checkout, with its secrets/
+                # Every machine builds itself from this checkout, with its private/secrets/
                 self.assertIn("produce/x86-64_setup", included)
                 self.assertEqual(len(included), len(set(included)))
                 # The game library's platform folders list the games: each one kept or not by

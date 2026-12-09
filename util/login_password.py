@@ -1,6 +1,6 @@
 """The user's login password hash, kept out of git.
 
-The hash lives in ``secrets/login_password_hash``, a git-ignored file of the
+The hash lives in ``private/secrets/login_password_hash``, a git-ignored file of the
 checkout: Proton Drive syncs it to every machine, ``flash_iso.sh`` copies it onto
 the live USB, git never sees it (the repository is public).
 ``change_password.py`` writes it. A build reads it from its own checkout, then
@@ -19,7 +19,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-SECRET_RELATIVE_PATH = Path("secrets/login_password_hash")
+SECRET_RELATIVE_PATH = Path("private/secrets/login_password_hash")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # Where the system finds the main checkout (Proton Drive's folder is the home)
 MAIN_CHECKOUT = Path("/home/max/produce/x86-64_setup")
@@ -30,7 +30,7 @@ FORMER_MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
 
 def checkout_on_this_machine() -> Path:
     """The main checkout where it is on this machine now: what a build reads of it
-    (secrets/). What the image says of it is MAIN_CHECKOUT, where it is once booted."""
+    (private/secrets/). What the image says of it is MAIN_CHECKOUT, where it is once booted."""
     if MAIN_CHECKOUT.is_dir() or not FORMER_MAIN_CHECKOUT.is_dir():
         return MAIN_CHECKOUT
     return FORMER_MAIN_CHECKOUT
@@ -68,7 +68,7 @@ def install_password(username: str) -> tuple[str, str]:
     """Ask once for the password of a new install; return it and its hash.
 
     It becomes both the disk and the login password. With a synced hash (the
-    ``secrets/`` copy on the live USB) the password must match it, which also
+    ``private/secrets/`` copy on the live USB) the password must match it, which also
     catches typos; without one it is asked twice.
     """
     synced = read_synced_hash()

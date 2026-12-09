@@ -7,7 +7,7 @@ folders of RETIRED_FOLDERS, so a device or folder added by hand stays. On a fres
 side; its device ID comes back with its key (machine_state in
 config/host/desktop/desktop.toml), so the devices know it still.
 
-The devices (name -> device ID) are in secrets/syncthing_devices.json of the
+The devices (name -> device ID) are in private/secrets/syncthing_devices.json of the
 checkout: git-ignored (the repository is public), synced by Proton Drive.
 """
 
@@ -27,7 +27,7 @@ from pathlib import Path
 HOME = Path("/home/max")
 SYNCTHING_CONFIG = HOME / "app/Syncthing/config.xml"
 TRAY_CONFIG = HOME / "app/Syncthing/.config/syncthingtray.ini"
-DEVICES_FILE = HOME / "produce/x86-64_setup/secrets/syncthing_devices.json"
+DEVICES_FILE = HOME / "produce/x86-64_setup/private/secrets/syncthing_devices.json"
 CLOUD = HOME  # Proton Drive's folder
 LIBRARY = CLOUD / "consume/play/digital/content"
 LIBRARY_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")

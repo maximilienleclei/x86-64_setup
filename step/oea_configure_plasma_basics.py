@@ -4,7 +4,7 @@ from util.shell import PROJECT_ROOT, HostName, chroot
 
 # {"latitude": .., "longitude": ..}: where Night Light takes sunset and
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
-LOCATION = PROJECT_ROOT / "secrets/location.json"
+LOCATION = PROJECT_ROOT / "private/secrets/location.json"
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -109,7 +109,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     )
 
     # Night Light (blue light filter, 2500K) from sunset to sunrise at the
-    # coordinates in secrets/location.json, computed here: nothing is looked up
+    # coordinates in private/secrets/location.json, computed here: nothing is looked up
     # online. Without that file, from 6pm to 7am. Since Plasma 6.5 the schedule
     # is in knighttimerc; kwinrc keeps the filter itself.
     for key, value in (("Active", "true"), ("NightTemperature", "2500")):

@@ -1,12 +1,12 @@
 """Keep each machine's disk (LUKS) password equal to the synced login password.
 
 A hash cannot give back a password, so ``change_password.py`` also stores the
-password itself in ``secrets/disk_password/<host>.enc``, encrypted for each
+password itself in ``private/secrets/disk_password/<host>.enc``, encrypted for each
 machine's own keys. ``build.py update`` decrypts this machine's copy and, if
 the disk does not accept it yet, swaps it in.
 
 The encryption is a hybrid of ML-KEM-1024 and RSA-4096 (OAEP): reading the
-password takes breaking both. ``secrets/`` lies in Proton Drive, whose own
+password takes breaking both. ``private/secrets/`` lies in Proton Drive, whose own
 encryption is X25519, so a copy recorded today must also hold against an
 attack that breaks 256-bit elliptic curves or comes with a quantum computer
 (the NSA's post-quantum advisory, December 2026). Each machine's two secrets
@@ -24,7 +24,7 @@ disk.
 Anyone who can write to Proton Drive could plant a password of their own, so
 ``build.py update`` applies a password that this machine has not taken yet
 only after you confirm it (``update_password``). ``change_password.py`` records when and where it ran
-(``secrets/password_changed``) for that question.
+(``private/secrets/password_changed``) for that question.
 
 Order of a change, so that a failure never leaves the disk without a working
 password: back up the header, add the new password, check it, and only then
@@ -257,7 +257,7 @@ def _rsa_decrypt(ciphertext: bytes) -> bytes | None:
 
 
 def _write_synced(path: Path, content: bytes) -> None:
-    """Write a file under ``secrets/``, owned by the checkout's owner."""
+    """Write a file under ``private/secrets/``, owned by the checkout's owner."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".new")
     temporary.touch(mode=0o600)

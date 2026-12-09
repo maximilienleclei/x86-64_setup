@@ -63,7 +63,7 @@ class DiskPasswordTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         (root / "state").mkdir(mode=0o700)
-        self.secrets = root / "checkout/secrets"
+        self.secrets = root / "checkout/private/secrets"
         self.luks = FakeLuks([OLD.encode()])
         run_dir = root / "run"
         run_dir.mkdir()

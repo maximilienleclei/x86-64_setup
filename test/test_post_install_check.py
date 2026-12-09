@@ -323,13 +323,13 @@ class InstallTests(unittest.TestCase):
                 settings = json.loads(build.read("/etc/x86-64-setup/post-install-check"))
                 self.assertEqual(settings["host"], host)
                 self.assertEqual(settings["llm_direct_link"], config.llm_direct_link)
-                self.assertIn("secrets/login_password_hash", settings["secrets"])
-                self.assertIn(f"secrets/disk_password/{host}.enc", settings["secrets"])
+                self.assertIn("private/secrets/login_password_hash", settings["secrets"])
+                self.assertIn(f"private/secrets/disk_password/{host}.enc", settings["secrets"])
                 # The hub's secrets only where the hub's services are installed
                 hub = build.path("/etc/systemd/system/x86-64-setup-headscale.service").is_file()
                 self.assertEqual(settings["hub"], hub)
-                self.assertEqual("secrets/porkbun_api.json" in settings["secrets"], hub)
-                self.assertEqual(f"secrets/clipboard_sync_devices/{host}.key" in settings["secrets"], not hub)
+                self.assertEqual("private/secrets/porkbun_api.json" in settings["secrets"], hub)
+                self.assertEqual(f"private/secrets/clipboard_sync_devices/{host}.key" in settings["secrets"], not hub)
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ class GitCheckoutsTestCase(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.folder = self.root / "Proton Drive"
-        self.records = self.root / "secrets/git_remotes"
+        self.records = self.root / "private/secrets/git_remotes"
         self.cache = self.root / "cache"
         self.index = self.root / "sync-state.sqlite"
         self.folder.mkdir()
@@ -383,7 +383,7 @@ class InstallTests(unittest.TestCase):
                 self.assertTrue(os.access(build.path("/usr/local/bin/x86-64-setup-git-checkouts"), os.X_OK))
                 config = json.loads(build.read("/etc/x86-64-setup/git-checkouts"))
                 self.assertEqual(config["records"],
-                                 "/home/max/produce/x86-64_setup/secrets/git_remotes")
+                                 "/home/max/produce/x86-64_setup/private/secrets/git_remotes")
                 self.assertTrue(build.path(f"{_READY_WANTS}/x86-64-setup-git-checkouts.service").is_symlink())
                 self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-git-checkouts.timer").exists())  # No schedule
                 service = build.read("/etc/systemd/user/x86-64-setup-git-checkouts.service")
