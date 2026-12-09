@@ -72,7 +72,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Ludusavi.desktop": "/usr/local/bin/x86-64-setup-ludusavi",
         }
 
-        desktop_root = self.project_root / "home_file/all/.local/share/applications"
+        desktop_root = self.project_root / "config/home/all/.local/share/applications"
         for filename, command in expected.items():
             desktop = (desktop_root / filename).read_text()
             self.assertIn(f"Exec={command}", desktop)

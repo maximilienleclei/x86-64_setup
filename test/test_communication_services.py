@@ -143,7 +143,7 @@ class CommunicationServiceTests(unittest.TestCase):
                 self.assertIn("pam_kwallet5.so", pam_config)
 
     def test_ksecretd_starts_before_autologin_apps(self) -> None:
-        autostart = self.project_root / "home_file/all/.config/autostart/ksecretd.desktop"
+        autostart = self.project_root / "config/home/all/.config/autostart/ksecretd.desktop"
         content = autostart.read_text()
 
         self.assertIn("Exec=/usr/bin/ksecretd", content)
@@ -151,7 +151,7 @@ class CommunicationServiceTests(unittest.TestCase):
         self.assertIn("X-KDE-autostart-phase=0", content)
 
     def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
-        desktop_root = self.project_root / "home_file/all/.local/share/applications"
+        desktop_root = self.project_root / "config/home/all/.local/share/applications"
         expected = {
             "Signal.desktop": ("x86-64-setup-signal", "signal-desktop"),
             "WeChat.desktop": ("x86-64-setup-wechat", "wechat"),

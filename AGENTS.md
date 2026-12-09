@@ -53,8 +53,8 @@ Read these two files before changing anything non-trivial:
 | `config/setup/<topic>/` | How this setup keeps itself: persistence, renamed homes, backups, checks (`home_layout`, `backup`). |
 | | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
 | `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
-| `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
-| `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
+| `config/home/all/`, `config/home/<host>/` | Files copied verbatim into the user's home (host directory wins). |
+| `config/package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `test/` | Unit tests. `python run_tests.py` runs them. |
@@ -85,7 +85,7 @@ Read these two files before changing anything non-trivial:
    never `/mnt/build/etc/...`).
 5. **A change for one host must not affect the others.** Put host-only
    packages in `config/host/<host>/<host>.toml`, host-only files in
-   `home_file/<host>/`, and host-only code behind a host check in the
+   `config/home/<host>/`, and host-only code behind a host check in the
    orchestrator (`step/l_configure_hardware.py`, `step/n_setup_apps.py`,
    `step/o_configure_session.py`).
 6. **Keep one source of truth.** App lists live in `config/apps.py`, host
@@ -98,7 +98,7 @@ Read these two files before changing anything non-trivial:
    `doc/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
    functions to make them testable.
 9. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
-   and several `home_file/` entries. That is intentional; do not parameterize
+   and several `config/home/` entries. That is intentional; do not parameterize
    them as part of another change.
 10. `doc/BOOT_SAFETY.md` describes the boot-file transaction
    (`util/boot_transaction.py`, `step/z_cleanup.py`), the two boot menu
@@ -124,9 +124,9 @@ is done.
 
 - **legion: the kernel's own MT7927 driver.** Run `pacman -Si linux-cachyos`.
   If its version is 7.4 or newer, run `git revert a86bdf3` and delete
-  `package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back
+  `config/package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back
   `b07ee52`: legion drops `mediatek-mt7927-dkms` for the kernel's own driver
-  plus `package/mediatek-mt7927-bt-firmware`. Commit the revert and tell the
+  plus `config/package/mediatek-mt7927-bt-firmware`. Commit the revert and tell the
   user. The DKMS package stays until then only because the kernel's 7.3
   driver lacks the 4-way handshake timeout fix, and legion uses 6 GHz.
   After legion rebuilds, check that Wi-Fi connects on 6 GHz and reconnects

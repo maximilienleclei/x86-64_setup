@@ -6,10 +6,10 @@ set -euo pipefail
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-# Jellyfin Desktop (package/jellyfin-desktop, legion only): plays the
+# Jellyfin Desktop (config/package/jellyfin-desktop, legion only): plays the
 # desktop's Jellyfin over the tailnet, and hands Dolby audio (Atmos) to the
 # HDMI output untouched, which a browser can't: its own passthrough setting,
-# and the HDMI output's (home_file/legion/.config/wireplumber/). It sees
+# and the HDMI output's (config/home/legion/.config/wireplumber/). It sees
 # ~/app/Jellyfin Desktop as its home directory: its server, sign-in and
 # settings are in ~/app/Jellyfin Desktop/.local/share/jellyfin-desktop.
 app_home="/home/max/app/Jellyfin Desktop"

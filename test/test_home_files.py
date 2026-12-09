@@ -20,7 +20,7 @@ class HomeFileTests(unittest.TestCase):
             home_files.os.path, "lexists", side_effect=lambda path: not str(path).endswith("fortivpn.desktop")
         ):
             home_files._own_home_files(
-                "max", [PROJECT_ROOT / "home_file/all", PROJECT_ROOT / "home_file/desktop"]
+                "max", [PROJECT_ROOT / "config/home/all", PROJECT_ROOT / "config/home/desktop"]
             )
         command = chroot.call_args.args[0]
         words = shlex.split(command)
@@ -39,7 +39,7 @@ class HomeFileTests(unittest.TestCase):
         from util import dot_desktop
         from util.shell import PROJECT_ROOT
 
-        autostart = PROJECT_ROOT / "home_file/all/.config/autostart"
+        autostart = PROJECT_ROOT / "config/home/all/.config/autostart"
         self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP.get("Nextcloud"), "nextcloud-client")
         self.assertTrue((autostart / "Nextcloud.desktop").is_file())
         with TemporaryDirectory() as directory:

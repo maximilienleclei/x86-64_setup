@@ -121,7 +121,7 @@ class AndroidScreenTests(unittest.TestCase):
         self.assertIsNone(best("tv", FakeAdb()))
 
     def test_every_device_has_a_menu_entry(self):
-        apps = Path(__file__).parents[1] / "home_file/all/.local/share/applications"
+        apps = Path(__file__).parents[1] / "config/home/all/.local/share/applications"
         for key in screen.DEVICES:
             entry = (apps / f"android-screen-{key}.desktop").read_text()
             self.assertIn(

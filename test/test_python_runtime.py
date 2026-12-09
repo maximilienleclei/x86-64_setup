@@ -10,7 +10,7 @@ class PythonRuntimeTests(unittest.TestCase):
     synced_root = Path("/home/max/produce")  # One of Proton Drive's folders (the home is its folder)
 
     def test_bashrc_sets_runtime_paths_before_noninteractive_return(self) -> None:
-        bashrc = (self.project_root / "home_file/all/.bashrc").read_text()
+        bashrc = (self.project_root / "config/home/all/.bashrc").read_text()
         noninteractive_guard = bashrc.index(
             "# If not running interactively, don't do anything else"
         )

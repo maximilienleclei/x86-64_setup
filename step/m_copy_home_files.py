@@ -18,10 +18,10 @@ _OBSOLETE_HOME_DESKTOP_FILES = (
 
 def m_copy_home_files(username: str, hostname: HostName) -> None:
     """Copy pre-configured home files to user's home directory."""
-    home_file_dir = PROJECT_ROOT / "home_file"
+    home_file_dir = PROJECT_ROOT / "config/home"
     home = user_home(username)
 
-    # Before anything is written into ~/app (home_file/all/app/ is).
+    # Before anything is written into ~/app (config/home/all/app/ is).
     app_homes.rename_app_homes(username)
 
     # Copy home files for all machines

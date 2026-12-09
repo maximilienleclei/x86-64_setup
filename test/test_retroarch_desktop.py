@@ -6,7 +6,7 @@ class RetroArchDesktopTests(unittest.TestCase):
     def test_custom_entry_keeps_retroarch_metadata(self) -> None:
         project_root = Path(__file__).parents[1]
         desktop = (
-            project_root / "home_file/all/.local/share/applications/RetroArch.desktop"
+            project_root / "config/home/all/.local/share/applications/RetroArch.desktop"
         ).read_text()
 
         self.assertIn("GenericName=Game emulator frontend", desktop)
@@ -46,7 +46,7 @@ class RetroArchDesktopTests(unittest.TestCase):
             ),
         }
 
-        desktop_root = project_root / "home_file/all/.local/share/applications"
+        desktop_root = project_root / "config/home/all/.local/share/applications"
         for filename, fields in expected.items():
             desktop = (desktop_root / filename).read_text()
             for field in fields:
@@ -57,13 +57,13 @@ class RetroArchDesktopTests(unittest.TestCase):
         self.assertFalse(
             (
                 project_root
-                / "home_file/all/.local/share/applications/qBittorrent.desktop"
+                / "config/home/all/.local/share/applications/qBittorrent.desktop"
             ).exists()
         )
 
         desktop = (
             project_root
-            / "home_file/all/.local/share/applications/"
+            / "config/home/all/.local/share/applications/"
             "org.qbittorrent.qBittorrent.desktop"
         ).read_text()
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-qbittorrent %U", desktop)
@@ -71,7 +71,7 @@ class RetroArchDesktopTests(unittest.TestCase):
 
         start_menu_restart = (
             project_root
-            / "home_file/all/.config/systemd/user/"
+            / "config/home/all/.config/systemd/user/"
             "app-org.qbittorrent.qBittorrent@.service.d/override.conf"
         ).read_text()
         self.assertIn("Restart=on-failure", start_menu_restart)
@@ -79,7 +79,7 @@ class RetroArchDesktopTests(unittest.TestCase):
         self.assertIn("RestartForceExitStatus=SIGTERM", start_menu_restart)
 
         autostart = (
-            project_root / "home_file/desktop/.config/autostart/qBittorrent.desktop"
+            project_root / "config/home/desktop/.config/autostart/qBittorrent.desktop"
         ).read_text()
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-qbittorrent", autostart)
         self.assertIn("X-KDE-autostart-phase=2", autostart)

@@ -1,4 +1,4 @@
-"""Build Proton Drive (``app/Proton Drive``) with ``package/proton_drive``.
+"""Build Proton Drive (``app/Proton Drive``) with ``config/package/proton_drive``.
 
 The code is this repository's own copy, so the package is built from it, not
 downloaded (``util/local_package.py``): a change to the code or the recipe

@@ -27,10 +27,10 @@ core = [
 ]
 
 extra = [
-    "jellyfin-desktop", # The desktop's Jellyfin with Atmos passthrough to the TV (package/, app/Jellyfin Desktop.sh)
+    "jellyfin-desktop", # The desktop's Jellyfin with Atmos passthrough to the TV (config/package/, app/Jellyfin Desktop.sh)
     "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
     "python-pyqt6-webengine", # FortiGate VPN's SAML login window
-    "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model (package/: the AUR recipe, reviewed)
+    "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model (config/package/: the AUR recipe, reviewed)
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU
     "nvidia-prime", # prime-run for explicit dGPU offload

@@ -1,6 +1,6 @@
 """Build packages from their project's own newest release, without the AUR.
 
-A recipe ``package/<name>/`` with an ``upstream.toml`` names where its files
+A recipe ``config/package/<name>/`` with an ``upstream.toml`` names where its files
 come from, and its ``PKGBUILD.in`` installs them. At each build this step asks
 the project for its newest release, downloads the files, checks them against
 the checksums GitHub publishes, and builds the package with ``makepkg``

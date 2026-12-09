@@ -70,7 +70,7 @@ class BraveSettingsTests(unittest.TestCase):
 
     def test_brave_remains_the_default_desktop_browser(self) -> None:
         mimeapps = (
-            self.project_root / "home_file/all/.config/mimeapps.list"
+            self.project_root / "config/home/all/.config/mimeapps.list"
         ).read_text()
 
         for association in (

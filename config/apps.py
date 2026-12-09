@@ -5,7 +5,7 @@ One ``App`` entry is the single place that tells the build:
 * which launcher commands to install into ``/usr/local/bin`` (``wrappers``),
 * whether the app gets a persistent private home ``~/app/<name>`` (``app_home``),
 * which packaged ``.desktop`` files to delete because our own launcher in
-  ``home_file/`` replaces them (``vendor_desktop_files``),
+  ``config/home/`` replaces them (``vendor_desktop_files``),
 * which of our launchers to drop on hosts where the package is not installed
   (``launcher`` + ``package``),
 * whether the app's private home needs the dark Qt theme (``qt_dark_theme``).
@@ -31,7 +31,7 @@ class App:
     #: Directory name under ``~/app`` and the name used in documentation.
     name: str
 
-    #: pacman package that provides the application (repositories or package/). The package must
+    #: pacman package that provides the application (repositories or config/package/). The package must
     #: also be listed in ``config/base.toml``, a host TOML or
     #: ``config/emulator.toml``; this field does not install anything.
     package: str | None = None
@@ -40,7 +40,7 @@ class App:
     #: ``/usr/local/bin/<command>`` (mode 0755) on every host.
     wrappers: dict[str, str] = field(default_factory=dict)
 
-    #: Stem of our launcher in ``home_file/*/.local/share/applications``
+    #: Stem of our launcher in ``config/home/*/.local/share/applications``
     #: (``"Steam"`` for ``Steam.desktop``). Set it only for apps that are not
     #: installed on every host: the launcher is deleted wherever ``package``
     #: is missing. Requires ``package``.
@@ -116,7 +116,7 @@ APPS: tuple[App, ...] = (
         app_home=False,
     ),
     # legion only (config/host/legion/legion.toml): Jellyfin with Atmos passthrough.
-    # The menu entry is ours: the package installs none (package/jellyfin-desktop).
+    # The menu entry is ours: the package installs none (config/package/jellyfin-desktop).
     App(
         "Jellyfin Desktop",
         package="jellyfin-desktop",
@@ -161,7 +161,7 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
         qt_dark_theme=True,
     ),
-    # The menu entry is ours: the package installs none (package/osu-lazer).
+    # The menu entry is ours: the package installs none (config/package/osu-lazer).
     App(
         "osu!",
         package="osu-lazer",
@@ -189,7 +189,7 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("proton-pass.desktop",),
     ),
     # Our launcher keeps the vendor file name (proton.vpn.app.gtk.desktop in
-    # home_file/) so it overrides the packaged entry for every lookup.
+    # config/home/) so it overrides the packaged entry for every lookup.
     App(
         "Proton VPN",
         package="proton-vpn-gtk-app",

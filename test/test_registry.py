@@ -77,27 +77,27 @@ class AppRegistryTests(unittest.TestCase):
                 )
                 matches = list(
                     PROJECT_ROOT.glob(
-                        f"home_file/*/.local/share/applications/{app.launcher}.desktop"
+                        f"config/home/*/.local/share/applications/{app.launcher}.desktop"
                     )
                 )
                 self.assertTrue(
                     matches,
                     f"config/apps.py: {app.name} sets launcher={app.launcher!r} "
-                    f"but home_file/*/.local/share/applications/"
+                    f"but config/home/*/.local/share/applications/"
                     f"{app.launcher}.desktop does not exist",
                 )
 
 
 class HardCodedUserTests(unittest.TestCase):
     def test_configured_user_matches_the_hard_coded_home(self) -> None:
-        """app/*.sh and several home_file/ entries contain /home/max."""
+        """app/*.sh and several config/home/ entries contain /home/max."""
         with fake_build():
             username = load_config(HOSTS[0]).username
         self.assertEqual(
             username,
             "max",
             "Changing the user name also requires replacing /home/max in "
-            "app/, home_file/ and config/ (rg -n '/home/max').",
+            "app/, config/home/ and config/ (rg -n '/home/max').",
         )
 
 

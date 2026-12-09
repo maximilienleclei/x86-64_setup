@@ -97,7 +97,7 @@ persisting_dirs = [
 core = [
     "arch-install-scripts", # Without: can't run genfstab, no /etc/fstab, boot fails
     "base", # Without: no core system, nothing works
-    "base-devel", # Without: can't build the recipes in package/ (no fakeroot, make, gcc)
+    "base-devel", # Without: can't build the recipes in config/package/ (no fakeroot, make, gcc)
     "btrfs-progs", # Without: can't manage btrfs, no snapshots/subvolumes
     "openssh", # SSH client/server and ssh-keygen for the install key
     "cryptsetup", # Without: can't unlock LUKS, boot fails
@@ -140,11 +140,11 @@ extra = [
     "konsole",
     "kwalletmanager", # KWallet administration GUI
     "networkmanager", # Without: no network connectivity (no WiFi/Ethernet management)
-    "ludusavi", # package/ludusavi: the project's newest release
+    "ludusavi", # config/package/ludusavi: the project's newest release
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
-    "proton_drive", # Built from app/Proton Drive (package/proton_drive)
+    "proton_drive", # Built from app/Proton Drive (config/package/proton_drive)
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
@@ -160,14 +160,14 @@ extra = [
     "sddm",
     "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)
     "steam",
-    "steamcmd", # Steam command-line client (package/steamcmd, from Valve): the game interface installs Steam games with it
+    "steamcmd", # Steam command-line client (config/package/steamcmd, from Valve): the game interface installs Steam games with it
     "umu-launcher", # Runs Proton without the Steam client (app/Proton.sh): the game interface plays Windows games with it
     "tailscale",
     "tmux",
     "tree",
     "unzip",
     "vscodium", # CachyOS repository
-    "wechat", # Tencent WeChat official Linux build (package/wechat, from Tencent)
+    "wechat", # Tencent WeChat official Linux build (config/package/wechat, from Tencent)
     "xdg-utils", # xdg-open: links and files opened in their default app
     "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)
     "xclip", # Pi clipboard access on X11

@@ -89,7 +89,7 @@ class ForwardedPortTests(unittest.TestCase):
 
     def test_only_the_desktop_starts_them_at_login(self) -> None:
         for name in ("qBittorrent", "Nicotine+"):
-            files = sorted(PROJECT_ROOT.glob(f"home_file/*/.config/autostart/{name}.desktop"))
+            files = sorted(PROJECT_ROOT.glob(f"config/home/*/.config/autostart/{name}.desktop"))
             self.assertEqual([f.parts[-4] for f in files], ["desktop"])
 
     def _qbittorrent(self, nicotine: bool) -> tuple[str, int, str, int]:

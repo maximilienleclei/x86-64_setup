@@ -47,7 +47,7 @@ cores = [
 
 packages = [
     "ryujinx", # 1 - Nintendo Switch (CachyOS repository)
-    "shadps4-qtlauncher", # 2 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
-    "lichii", # 3 - Nintendo Switch 2 (package/lichii: the project's newest build)
-    "sharpemu", # 4 - PlayStation 5, and PS4 games that are only a .pkg (package/sharpemu: the project's newest release)
+    "shadps4-qtlauncher", # 2 - PlayStation 4 (config/package/shadps4-qtlauncher: the newest pre-release)
+    "lichii", # 3 - Nintendo Switch 2 (config/package/lichii: the project's newest build)
+    "sharpemu", # 4 - PlayStation 5, and PS4 games that are only a .pkg (config/package/sharpemu: the project's newest release)
 ]

@@ -92,7 +92,7 @@ class FortiGateVpnTests(unittest.TestCase):
         self.assertIn("--cookie-on-stdin", helper)
 
     def test_menu_entry_asks_the_tray_to_connect(self) -> None:
-        entry = (PROJECT_ROOT / "home_file/all/.local/share/applications/fortivpn.desktop").read_text()
+        entry = (PROJECT_ROOT / "config/home/all/.local/share/applications/fortivpn.desktop").read_text()
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-fortivpn --connect\n", entry)
 
     def test_the_tray_names_why_openfortivpn_stopped(self) -> None:

@@ -36,9 +36,9 @@ def _seed_build_root(build: FakeBuild, config) -> None:
     home = build.home(config.username)
     home.mkdir(parents=True)
 
-    # Step m copies home_file/ with `cp`, which the fake build only records.
-    shutil.copytree(PROJECT_ROOT / "home_file/all", home, dirs_exist_ok=True)
-    host_files = PROJECT_ROOT / "home_file" / config.hostname
+    # Step m copies config/home/ with `cp`, which the fake build only records.
+    shutil.copytree(PROJECT_ROOT / "config/home/all", home, dirs_exist_ok=True)
+    host_files = PROJECT_ROOT / "config/home" / config.hostname
     if host_files.exists():
         shutil.copytree(host_files, home, dirs_exist_ok=True)
 

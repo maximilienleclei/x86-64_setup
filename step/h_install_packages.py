@@ -26,17 +26,17 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-vpn-api-core",
 )
 
-_QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
+_QCA_PACKAGE_SOURCE = PROJECT_ROOT / "config/package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/x86-64-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
-_PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "package"
+_PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "config/package"
 
 
 @dataclass(frozen=True)
 class PatchedPackage:
     """A repository package that is rebuilt locally with one source patch.
 
-    ``package/<name>/`` must contain ``PKGBUILD.in``, the patch,
+    ``config/package/<name>/`` must contain ``PKGBUILD.in``, the patch,
     ``x86-64-setup-patch-<name>`` (rebuilds and installs the package) and
     ``90-x86-64-setup-<name>.hook`` (re-runs the helper after each upgrade).
     """
@@ -118,7 +118,7 @@ def h_install_packages(
     """Install the extra packages, then RetroArch's cores.
 
     Nothing comes from the AUR: a package is taken from the repositories,
-    built from its recipe in ``package/`` or built from its project's newest
+    built from its recipe in ``config/package/`` or built from its project's newest
     release (``step/he_upstream_packages.py``).
     """
     _install_makepkg_download_retry()
@@ -156,7 +156,7 @@ def h_install_packages(
 
 
 def _recipe_packages(packages: list[str]) -> list[str]:
-    """Return the packages built from their own recipe, ``package/<name>/PKGBUILD``.
+    """Return the packages built from their own recipe, ``config/package/<name>/PKGBUILD``.
 
     Such a package (a recipe kept here after review, or one of our own):
     only a change made in this repository reaches the machines. Proton Drive
@@ -379,5 +379,5 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
 
 def _install_patched_package_cache() -> None:
     """Share cache helpers; archives live under the persistent pacman cache."""
-    source = PROJECT_ROOT / "package/patched-cache.sh"
+    source = PROJECT_ROOT / "config/package/patched-cache.sh"
     write_file(build_path("/usr/share/x86-64-setup/patched-cache.sh"), source.read_text())

@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 class PatchedPackageCacheTests(unittest.TestCase):
-    helper = Path(__file__).resolve().parents[1] / "package/patched-cache.sh"
+    helper = Path(__file__).resolve().parents[1] / "config/package/patched-cache.sh"
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

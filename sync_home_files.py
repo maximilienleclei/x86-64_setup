@@ -85,10 +85,10 @@ if __name__ == "__main__":
 
     logger.info(f"Syncing home files for {config.username} ({hostname})")
 
-    home_file_dir = PROJECT_ROOT / "home_file"
+    home_file_dir = PROJECT_ROOT / "config/home"
 
     def rsync_to_home(home_path: str):
-        # Sync home_file/all/ to home
+        # Sync config/home/all/ to home
         run_cmd(f"rsync -av {shlex.quote(str(home_file_dir))}/all/ {home_path}/")
         # Sync hostname-specific home files (overwrites if exists)
         host_home_file = home_file_dir / hostname

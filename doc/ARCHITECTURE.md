@@ -69,12 +69,12 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | e | `e_enable_persistence_service` | boot-time persistence services |
 | f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
 | g | `g_setup_user` | user account (password hash from the git-ignored `secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
-| h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in `package/` (`he`: from each project's newest release), locally patched packages; never the AUR |
+| h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in `config/package/` (`he`: from each project's newest release), locally patched packages; never the AUR |
 | i | `i_enable_services` | system services, KWallet |
 | j | `j_configure_system` | hostname, locale, timezone |
 | k | `k_configure_gpu` | GPU environment variables |
 | l | `l_configure_hardware` (+ `la`-`lf`) | battery, keyboard, logind, per-host hardware fixes, Deck GPU memory ceiling |
-| m | `m_copy_home_files` | rename `~/app` homes listed in `RENAMED_APP_HOMES` (`ma_rename_app_homes`); copy `home_file/` into the home directory |
+| m | `m_copy_home_files` | rename `~/app` homes listed in `RENAMED_APP_HOMES` (`ma_rename_app_homes`); copy `config/home/` into the home directory |
 | n | `n_setup_apps` (+ `na`-`ng`) | launcher commands, app services, Brave, app data, `x86-64-setup-check` |
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
@@ -88,7 +88,7 @@ prefix. `step/l_configure_hardware.py` calls functions from `la_`, `lb_`, ...;
 to keep each one small; the *orchestrators* (`l_`, `n_`, `o_`) are the place
 to see what runs on which host and in which order.
 
-`sync_home_files.py` is a shortcut that copies only `home_file/` into the
+`sync_home_files.py` is a shortcut that copies only `config/home/` into the
 running home and into `@clean`, without a rebuild.
 
 ## 3. Configuration
@@ -115,8 +115,8 @@ Packages are split in two lists: `packages.core` is installed by `pacstrap`
 (step d) and must contain what is needed to boot and to build packages;
 `packages.extra` is installed by pacman (step h), from the repositories only.
 A name in `packages.extra` that has a recipe is built from it instead
-(`util/local_package.py`): `package/<name>/PKGBUILD` as it is, or
-`package/<name>/PKGBUILD.in` with `upstream.toml`, filled in from the
+(`util/local_package.py`): `config/package/<name>/PKGBUILD` as it is, or
+`config/package/<name>/PKGBUILD.in` with `upstream.toml`, filled in from the
 project's newest release (`step/he_upstream_packages.py`). Nothing comes from
 the AUR.
 
@@ -198,11 +198,11 @@ hand over a change that depends on those.
 - `config/service/local_ai_inference/`: local LLM controller, profiles and tuning records
   (`config/service/local_ai_inference/README.md`). Trial reports and raw measurement results are in
   `doc/llm-trials/`; they are records, not code.
-- `package/<name>/`: a patch plus helper that rebuilds a repo package with the
+- `config/package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
   (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
 - `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
-- `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
+- `config/home/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
 - `config/app/Headscale/` (desktop only, `setup_headscale()` in step n): the
   tailnet's own coordination server, at

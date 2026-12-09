@@ -47,7 +47,7 @@ class DolphinPlacesTests(unittest.TestCase):
         )
         self.assertIn('<bookmark:icon name="user-trash"/>', content)
         self.assertIn('<bookmark:icon name="nextcloud-logo"/>', content)
-        icons = Path(__file__).parents[1] / "home_file/all/.local/share/icons/hicolor/scalable/places"
+        icons = Path(__file__).parents[1] / "config/home/all/.local/share/icons/hicolor/scalable/places"
         for icon in ("nextcloud-logo",):
             self.assertTrue((icons / f"{icon}.svg").is_file())
         for title in ("Desktop", "Documents", "Music", "Pictures", "Videos"):
@@ -117,7 +117,7 @@ class DolphinPlacesTests(unittest.TestCase):
     def test_desktop_dolphin_state_keeps_places_panel_wide(self) -> None:
         state_path = (
             Path(__file__).parents[1]
-            / "home_file/desktop/.local/state/dolphinstaterc"
+            / "config/home/desktop/.local/state/dolphinstaterc"
         )
         state = state_path.read_text()
         encoded_state = next(
@@ -133,7 +133,7 @@ class DolphinPlacesTests(unittest.TestCase):
         self.assertNotIn("RestorePositionForNextInstance", state)
 
     def test_dolphin_icon_labels_use_huge_width_on_all_hosts(self) -> None:
-        config_path = Path(__file__).parents[1] / "home_file/all/.config/dolphinrc"
+        config_path = Path(__file__).parents[1] / "config/home/all/.config/dolphinrc"
         config = config_path.read_text()
 
         self.assertIn("[IconsMode]", config)

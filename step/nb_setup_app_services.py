@@ -88,7 +88,7 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
     copy_project_file("config/app/Tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
     service_src = PROJECT_ROOT / (
-        "home_file/desktop/.config/systemd/user/tailscale-systray.service"
+        "config/home/desktop/.config/systemd/user/tailscale-systray.service"
     )
     write_file(service_path, service_src.read_text())
 

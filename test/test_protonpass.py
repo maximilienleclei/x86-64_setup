@@ -33,7 +33,7 @@ class ProtonPassTests(unittest.TestCase):
     def test_vendor_desktop_entry_is_replaced_by_managed_wrapper(self) -> None:
         desktop = (
             self.project_root
-            / "home_file/all/.local/share/applications/ProtonPass.desktop"
+            / "config/home/all/.local/share/applications/ProtonPass.desktop"
         ).read_text()
 
         self.assertIn("proton-pass.desktop", vendor_desktop_files())
@@ -42,7 +42,7 @@ class ProtonPassTests(unittest.TestCase):
 
     def test_proton_pass_autostarts_from_the_common_home_files(self) -> None:
         autostart = (
-            self.project_root / "home_file/all/.config/autostart/protonpass.desktop"
+            self.project_root / "config/home/all/.config/autostart/protonpass.desktop"
         ).read_text()
 
         self.assertIn("Type=Application", autostart)
@@ -56,7 +56,7 @@ class ProtonPassTests(unittest.TestCase):
 
 class StartInTrayTests(unittest.TestCase):
     def test_login_starts_it_through_the_tray_helper(self) -> None:
-        entry = Path(__file__).parents[1] / "home_file/all/.config/autostart/protonpass.desktop"
+        entry = Path(__file__).parents[1] / "config/home/all/.config/autostart/protonpass.desktop"
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-proton-pass-tray\n", entry.read_text())
 
     def test_the_helper_and_its_kwin_script_are_installed(self) -> None:

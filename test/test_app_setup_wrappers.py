@@ -255,7 +255,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--property=OOMPolicy=stop", wrapper)
         restart_dropin = (
             self.project_root
-            / "home_file/all/.config/systemd/user/"
+            / "config/home/all/.config/systemd/user/"
             "app-qBittorrent@autostart.service.d/override.conf"
         ).read_text()
         self.assertIn("Restart=on-failure", restart_dropin)

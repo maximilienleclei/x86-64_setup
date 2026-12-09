@@ -72,7 +72,7 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("consume/app/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
-        recipe = (_ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
+        recipe = (_ROOT / "config/package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
         # The code next to the recipe (step/hc_proton_drive.py puts it there), nothing downloaded
         self.assertIn('cp -a "$startdir/proton_drive" "$srcdir/proton_drive"', recipe)
         self.assertNotIn("source=", recipe)
@@ -199,7 +199,7 @@ class ProtonDriveTests(unittest.TestCase):
         install.assert_called_once_with("max")
 
     def test_secret_service_requests_start_kwallet(self) -> None:
-        home = _ROOT / "home_file/all"
+        home = _ROOT / "config/home/all"
         service = ConfigParser()
         service.optionxform = str
         service.read(home / ".local/share/dbus-1/services/org.freedesktop.secrets.service")

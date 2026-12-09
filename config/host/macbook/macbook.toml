@@ -31,7 +31,7 @@ extra = [
     "vulkan-headers", # llama.cpp Vulkan build (local AI)
     "shaderc", # glslc for llama.cpp shaders
     "spirv-headers", # llama.cpp v1.1+ Vulkan build needs its CMake package
-    "applesmc-next-dkms", # Battery charge threshold support for Intel MacBooks (package/applesmc-next-dkms)
+    "applesmc-next-dkms", # Battery charge threshold support for Intel MacBooks (config/package/applesmc-next-dkms)
     "upower", # Desktop battery/power service
     "tlp", # Advanced power management
     "tlp-rdw", # TLP radio device wizard for better Wi-Fi/Bluetooth power management

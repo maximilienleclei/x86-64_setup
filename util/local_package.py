@@ -1,4 +1,4 @@
-"""Build and install a package from its recipe in this repository's ``package/<name>/``.
+"""Build and install a package from its recipe in this repository's ``config/package/<name>/``.
 
 A built package is kept in the persisted Paru cache under a fingerprint of the
 recipe (and of the code it is built from, when that code is in this
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from util.shell import PROJECT_ROOT, build_path, chroot, chroot_user
 
-RECIPES = PROJECT_ROOT / "package"
+RECIPES = PROJECT_ROOT / "config/package"
 
 
 def version(recipe: Path) -> str:

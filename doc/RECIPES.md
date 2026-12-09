@@ -39,11 +39,11 @@ Contents:
 
 | What changed | Command | Takes effect |
 | --- | --- | --- |
-| Only files under `home_file/` | `sudo python sync_home_files.py` | Immediately (apps may need a restart) |
+| Only files under `config/home/` | `sudo python sync_home_files.py` | Immediately (apps may need a restart) |
 | Anything else | `sudo python build.py update` | After the next reboot |
 
 `build.py update` needs network access and takes about ten minutes when the
-package caches are warm (longer when a recipe in `package/` must be rebuilt).
+package caches are warm (longer when a recipe in `config/package/` must be rebuilt).
 The currently running system is not modified by it. Never run
 `build.py install`.
 
@@ -154,21 +154,21 @@ next update replaces both with the synced password. Without `secrets/`,
 2. Add the line, with a short comment saying why:
    `"ripgrep", # Pi repository searches`
 3. Nothing is installed from the AUR: a name in the list is taken from the
-   repositories, unless `package/<name>/` holds its recipe. For software
+   repositories, unless `config/package/<name>/` holds its recipe. For software
    the repositories don't have:
    - **Its project publishes releases** (GitHub releases, or a fixed URL
-     that always serves the newest file): write `package/<name>/upstream.toml`
-     (where the files come from) and `package/<name>/PKGBUILD.in` (how they
+     that always serves the newest file): write `config/package/<name>/upstream.toml`
+     (where the files come from) and `config/package/<name>/PKGBUILD.in` (how they
      are installed; `@PKGVER@` and `@SOURCES@` are filled in). Step h builds
      it from the newest release at every update, checked against the
      checksums GitHub publishes; nobody changes a version by hand. The
      format is in `step/he_upstream_packages.py`'s docstring (examples:
-     `package/ludusavi/`, `package/steamcmd/`).
+     `config/package/ludusavi/`, `config/package/steamcmd/`).
    - **Otherwise** (a kernel module, say): copy an AUR recipe's files into
-     `package/<name>/` after reading them and its sources (no `SKIP`
+     `config/package/<name>/` after reading them and its sources (no `SKIP`
      checksums). Step h builds it from that recipe, so only a change made
      here reaches the machines; its version is updated here by hand
-     (example: `package/applesmc-next-dkms/`).
+     (example: `config/package/applesmc-next-dkms/`).
 
 To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
@@ -200,7 +200,7 @@ Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
 
 Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
-rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
+rules and checks). `config/package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
 window (no Dolphin right-click menu). Its folder is the home, of which only `~/consume`,
@@ -279,12 +279,12 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    `vendor_desktop_files` are the menu entries shipped by the package; find
    them with `pacman -Fl foo-bin | grep applications/` (or `pacman -Ql` if it
    is installed). They are deleted so that only our launcher shows up.
-4. **Menu entry** `home_file/all/.local/share/applications/Foo.desktop`.
+4. **Menu entry** `config/home/all/.local/share/applications/Foo.desktop`.
    Copy an existing one (for example `Ryujinx.desktop`) and set `Name`, `Icon`
-   and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `home_file/<host>/...`
+   and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `config/home/<host>/...`
    instead of `all` if only one host should show it.
 5. Optional:
-   - start at login: `home_file/all/.config/autostart/foo.desktop`
+   - start at login: `config/home/all/.config/autostart/foo.desktop`
      (copy `protonpass.desktop`);
    - dark theme for a Qt app: `qt_dark_theme=True` in the registry entry;
    - extra setup (config files, migrations): a function
@@ -411,9 +411,9 @@ unique.
 1. Delete its `App(...)` entry in `config/apps.py`.
 2. Delete `app/<Name>.sh` (check with `rg -n '<Name>.sh'` that nothing else
    uses it).
-3. Delete its files under `home_file/` (`rg -n -i '<name>' home_file`):
+3. Delete its files under `config/home/` (`rg -n -i '<name>' home_file`):
    menu entry, autostart entry, D-Bus service, MIME associations in
-   `home_file/all/.config/mimeapps.list`.
+   `config/home/all/.config/mimeapps.list`.
 4. Remove the package from the TOML files.
 5. Remove dedicated code: `rg -n -i '<name>' step util config test`.
    Delete its setup function, the call in the orchestrator, and its tests.
@@ -444,9 +444,9 @@ there.
 ## Patch a repository package
 
 For a package that needs a small source patch which upstream does not ship
-yet (existing examples: `package/kio/`, `package/plasma-nm/`):
+yet (existing examples: `config/package/kio/`, `config/package/plasma-nm/`):
 
-1. Copy an existing `package/<name>/` directory and adapt its four files:
+1. Copy an existing `config/package/<name>/` directory and adapt its four files:
    `PKGBUILD.in`, the `.patch`, the helper `x86-64-setup-patch-<name>` and the
    pacman hook `90-x86-64-setup-<name>.hook`. The file names must follow this
    pattern.
@@ -460,13 +460,13 @@ contains the fix.
 
 ## Add or change a file in the home directory
 
-Put the file under `home_file/all/` at the same relative path it should have
-in the home directory (`home_file/all/.config/foo/foo.conf` becomes
-`~/.config/foo/foo.conf`). A file under `home_file/<host>/` is used on that
+Put the file under `config/home/all/` at the same relative path it should have
+in the home directory (`config/home/all/.config/foo/foo.conf` becomes
+`~/.config/foo/foo.conf`). A file under `config/home/<host>/` is used on that
 host only and overrides the `all` version.
 
 Files are copied as they are: no templating. Executable scripts belong in
-`home_file/*/.local/bin/`.
+`config/home/*/.local/bin/`.
 
 This only suits files the application does not rewrite. If the application
 modifies its configuration at runtime, or the file needs the user name or
@@ -540,7 +540,7 @@ Working examples: `step/laa_setup_battery_limits.py` (system),
 | What | Where |
 | --- | --- |
 | Package | `config/host/<host>/<host>.toml` |
-| Home file | `home_file/<host>/...` |
+| Home file | `config/home/<host>/...` |
 | A whole setup function | Guard the call in the orchestrator: `if hostname == "legion": ...` in `step/l_configure_hardware.py`, `step/n_setup_apps.py` or `step/o_configure_session.py` |
 | A value inside a function | Pass `hostname` in and branch there, or use a small dict like `_CRITICAL_BATTERY_ACTIONS` in `step/oea_configure_plasma_basics.py` |
 | The same host group in two or more steps | A named set in `config/hosts.py` |
@@ -561,7 +561,7 @@ crashes on a host you did not think about.
   `step/oeb_install_plasma_updates.py`. Each script runs once per user; to
   change behaviour later, use a new file name rather than editing a script
   that has already run.
-- A whole static config file: `home_file/all/.config/<file>` (only if Plasma
+- A whole static config file: `config/home/all/.config/<file>` (only if Plasma
   does not rewrite it).
 
 ## Persist a directory across reboots
@@ -745,7 +745,7 @@ order, up to the day asked for.
    kernel, microcode, firmware and GPU packages.
 3. `config/util.py:detect_hostname`: add a hardware check that identifies the
    machine (before the final fallback).
-4. `home_file/<name>/`: display configuration and other host-only files.
+4. `config/home/<name>/`: display configuration and other host-only files.
 5. Search for host checks and decide each one:
    `rg -n 'hostname (==|!=|in|not in)' step`.
 6. `python run_tests.py`; the registry and smoke test pick up the new host

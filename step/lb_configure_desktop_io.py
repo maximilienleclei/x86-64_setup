@@ -9,7 +9,7 @@ def setup_sysctl_io_tuning() -> None:
 
     Aggressive flushing prevents IO starvation when Steam/qBittorrent
     download to HDDs. Works alongside CachyOS default BFQ scheduler +
-    ionice idle class (`io-deprioritize`, home_file/desktop/.local/bin).
+    ionice idle class (`io-deprioritize`, config/home/desktop/.local/bin).
     Previously tried kyber scheduler for HDDs — it reduced write stalls
     but doesn't support ionice priorities, so interactive apps were still
     starved during heavy downloads.
