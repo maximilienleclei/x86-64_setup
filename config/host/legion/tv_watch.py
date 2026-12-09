@@ -5,8 +5,8 @@ The TV (a BRAVIA on Google TV: AArch64_setup's tv.md) restarted several times on
 its own ("oomdlockup: hung tasks": its video and audio drivers stuck), seen from here only as the HDMI link dropping.
 This writes both sides to the journal (journalctl --user -t x86-64-setup-tv-watch):
 
-- the TV, over adb, every minute: since when it is up, its load and free memory (logged every 10 minutes, or at once
-  when high), a restart with the reasons it gives for it, and when it stops or starts answering;
+- the TV, over adb, every minute: since when it is up, how much of a core its video thread (MLVdo_thread, the one that
+  hung) used since the last reading, and its free memory (logged every 10 minutes, or at once when unusual), a restart with the reasons it gives for it, and when it stops or starts answering;
 - this machine's HDMI and DisplayPort connectors on every change: connected or not, the EDID product of what is
   there (the TV's changes with its input format), and KScreen's mode, HDR and VRR for it.
 
@@ -25,12 +25,18 @@ TV = os.environ.get("TV_ADB", "192.168.2.14:5555")  # The TV's address on the ho
 DRM = Path("/sys/class/drm")
 POLL_SECONDS = 60
 QUIET_EVERY = 600  # A normal reading is logged this often
-HIGH_LOAD = 16.0  # One-minute load average above which a reading is logged at once (the TV has 4 cores)
+# The video thread's share of a core above which a reading is logged at once: 0.42 with HDR on all day, about 0.1
+# without. The load average says nothing here: dozens of the TV's driver threads wait in it all the time, idle
+BUSY_VIDEO = 0.5
+CLOCK_TICKS = 100  # The TV's kernel counts CPU time in hundredths of a second
 LOW_MEMORY_KB = 300_000
 SETTLE_SECONDS = 3  # A connector change is looked at once the burst of events it makes is over
-# The TV's report of its own state: uptime and load, free memory, why it last started, and its last starts
+# The TV's report of its own state: uptime and load, free memory, the video thread's CPU time (its process ID and
+# user and system clock ticks), why it last started, and its last starts
 TV_COMMAND = (
     "cat /proc/uptime /proc/loadavg; grep MemAvailable /proc/meminfo; "
+    "p=$(grep -l '^MLVdo_thread$' /proc/[0-9]*/comm 2>/dev/null | head -1 | cut -d/ -f3); "
+    "if [ -n \"$p\" ]; then echo \"video $p $(cut -d' ' -f14,15 /proc/$p/stat)\"; else echo video none; fi; "
     "getprop sys.boot.reason; getprop persist.sys.boot.reason.history"
 )
 
@@ -101,7 +107,7 @@ def read_tv(address: str = TV) -> dict | None:
     except (OSError, subprocess.SubprocessError):
         return None
     lines = result.stdout.splitlines()
-    if result.returncode != 0 or len(lines) < 4:
+    if result.returncode != 0 or len(lines) < 5:
         return None
     return parse_tv(lines)
 
@@ -110,13 +116,26 @@ def parse_tv(lines: list[str]) -> dict:
     uptime = float(lines[0].split()[0])
     load = float(lines[1].split()[0])
     memory = int(lines[2].split()[1]) if lines[2].startswith("MemAvailable") else -1
+    video = lines[3].split()  # "video <pid> <user ticks> <system ticks>", or "video none"
     return {
         "booted": time.time() - uptime,
         "load": load,
         "memory_kb": memory,
-        "reason": lines[3].strip() if len(lines) > 3 else "",
-        "history": " | ".join(line.strip() for line in lines[4:] if line.strip()),
+        "video": (int(video[1]), int(video[2]) + int(video[3])) if len(video) == 4 else None,
+        "read_at": time.monotonic(),
+        "reason": lines[4].strip(),
+        "history": " | ".join(line.strip() for line in lines[5:] if line.strip()),
     }
+
+
+def video_share(before: dict | None, now: dict) -> float | None:
+    """The share of a core the video thread used between two readings, or None (no earlier one of the same thread)."""
+    if not before or not before.get("video") or not now.get("video") or before["video"][0] != now["video"][0]:
+        return None
+    seconds = now["read_at"] - before["read_at"]
+    if seconds <= 0:
+        return None
+    return (now["video"][1] - before["video"][1]) / CLOCK_TICKS / seconds
 
 
 def restarted(previous_boot: float | None, boot: float) -> bool:
@@ -131,6 +150,7 @@ def when(seconds: float) -> str:
 class Watch:
     def __init__(self) -> None:
         self.boot: float | None = None
+        self.last: dict | None = None
         self.answering: bool | None = None
         self.logged_at = 0.0
         self.connectors = connectors()
@@ -150,10 +170,13 @@ class Watch:
         elif restarted(self.boot, state["booted"]):
             log(f"TV: RESTARTED at {when(state['booted'])}: {state['reason']} (history: {state['history']})")
         self.boot = state["booted"]
-        busy = state["load"] > HIGH_LOAD or 0 <= state["memory_kb"] < LOW_MEMORY_KB
+        share = video_share(self.last, state)
+        self.last = state
+        busy = (share is not None and share > BUSY_VIDEO) or 0 <= state["memory_kb"] < LOW_MEMORY_KB
         if busy or why or time.time() - self.logged_at >= QUIET_EVERY:
-            mark = " HIGH" if busy else ""
-            log(f"TV:{mark} load {state['load']}, {state['memory_kb'] // 1024} MB free{why}")
+            mark = " BUSY" if busy else ""
+            video = "video thread ?" if share is None else f"video thread {share:.0%} of a core"
+            log(f"TV:{mark} {video}, {state['memory_kb'] // 1024} MB free, load {state['load']}{why}")
             self.logged_at = time.time()
 
     def connectors_changed(self) -> None:

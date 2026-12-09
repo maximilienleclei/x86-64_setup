@@ -29,13 +29,21 @@ class TvWatchTests(unittest.TestCase):
 
     def test_the_tvs_report_is_read(self) -> None:
         state = tv_watch.parse_tv([
-            "1200.5 4000.1", "38.30 37.31 26.75 3/389 9011", "MemAvailable:    1338284 kB",
+            "1200.5 4000.1", "38.30 37.31 26.75 3/389 9011", "MemAvailable:    1338284 kB", "video 3358 0 25969",
             "kernel_panic,oomdlockup:_hung_tasks", "kernel_panic,oomdlockup:_hung_tasks,1796843678",
         ])
+        self.assertEqual(state["video"], (3358, 25969))
         self.assertEqual(state["load"], 38.3)
         self.assertEqual(state["memory_kb"], 1338284)
         self.assertEqual(state["reason"], "kernel_panic,oomdlockup:_hung_tasks")
         self.assertIn("1796843678", state["history"])
+
+    def test_the_video_threads_share_of_a_core_between_readings(self) -> None:
+        before = {"video": (3358, 1000), "read_at": 100.0}
+        self.assertAlmostEqual(tv_watch.video_share(before, {"video": (3358, 1600), "read_at": 160.0}), 0.1)
+        self.assertIsNone(tv_watch.video_share(None, before))  # No earlier reading
+        self.assertIsNone(tv_watch.video_share(before, {"video": (4000, 10), "read_at": 160.0}))  # The TV restarted
+        self.assertIsNone(tv_watch.video_share(before, {"video": None, "read_at": 160.0}))
 
     def test_a_restart_is_a_later_start_not_clock_jitter(self) -> None:
         self.assertFalse(tv_watch.restarted(None, 1000.0))
