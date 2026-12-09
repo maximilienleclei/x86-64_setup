@@ -32,7 +32,7 @@ RETROARCH_CORES = {
     "SwanStation": "swanstation_libretro.so",
     "Mupen64Plus-Next": "mupen64plus_next_libretro.so",
     "Flycast": "flycast_libretro.so",  # Dreamcast, and the arcade's NAOMI games
-    "PCSX2": "pcsx2_libretro.so",  # LRPS2
+    "PCSX2": "pcsx2_libretro.so",  # ParaLLEl PS2 (its saves and settings folder name), formerly LRPS2
     "mGBA": "mgba_libretro.so",
     "Dolphin": "dolphin_libretro.so",
     "melonDS DS": "melondsds_libretro.so",

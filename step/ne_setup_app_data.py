@@ -36,7 +36,7 @@ def create_app_directories(username: str) -> None:
         chroot(f"chown {username}:{username} {shlex.quote(f'/home/{username}/app/{app}')}")
 
 
-# system/pcsx2/memcards and bios: the PS2 cores' memory cards (LRPS2 here, ARMSX2 on the Android
+# system/pcsx2/memcards and bios: the PS2 cores' memory cards (ParaLLEl PS2 here, ARMSX2 on the Android
 # devices keep Mcd001.ps2 there, every game on it) and BIOS, on every machine and device the same.
 # system/Cemu: the Wii U core's keys (keys.txt), shared fonts and graphic packs (its data, mlc01,
 # is in saves/Cemu).

@@ -18,7 +18,7 @@ from paths import RETROARCH_SAVES
 from save.proton_drive import sha1 as _sha1
 
 PLAYED_DIR = ".played"
-# The PS2 cores' memory cards (LRPS2, ARMSX2 on Android: Mcd001.ps2, Mcd002.ps2), every game's saves
+# The PS2 cores' memory cards (ParaLLEl PS2, ARMSX2 on Android: Mcd001.ps2, Mcd002.ps2), every game's saves
 PS2_CARDS = "system/pcsx2/memcards"
 
 
@@ -48,7 +48,7 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
     """
     names = {_key(name) for name in names}
     found = []
-    core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "LRPS2", "FBNeo": "FinalBurn Neo"}.get(system, system)
+    core_folder = {"Dolphin": "dolphin-emu", "PCSX2": "ParaLLEl PS2", "FBNeo": "FinalBurn Neo"}.get(system, system)
     folder = root / "saves" / core_folder
     for path in folder.rglob("*") if folder.exists() else ():
         if not path.is_file():

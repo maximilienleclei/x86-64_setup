@@ -34,7 +34,7 @@ cores = [
     # Desktop/Legion-safe: the PS2, 3DS, Wii U, PS3, Xbox and Xbox 360 cores need more headroom
     # than the Deck provides. The last three keep everything (game data, saves, firmware, the
     # Xbox's hard disk) in their system/ folder.
-    "pcsx2", # LRPS2 (PS2)
+    "pcsx2", # ParaLLEl PS2, formerly LRPS2 (PS2)
     "azahar", # Azahar (3DS)
     "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
     "rpcs3", # RPCS3 (PS3): system/rpcs3 (dev_hdd0, dev_flash; PS3UPDAT.PUP installed on first run)
