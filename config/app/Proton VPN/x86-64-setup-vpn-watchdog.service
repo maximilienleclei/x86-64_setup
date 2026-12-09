@@ -1,0 +1,15 @@
+# Restarts Proton VPN's app when its connection hangs (vpn_watchdog.py):
+# journalctl --user -t x86-64-setup-vpn-watchdog
+[Unit]
+Description=Restart Proton VPN when its connection hangs
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-vpn-watchdog
+SyslogIdentifier=x86-64-setup-vpn-watchdog
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target

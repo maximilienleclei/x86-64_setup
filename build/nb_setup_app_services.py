@@ -340,6 +340,18 @@ def setup_forwarded_port() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
+def setup_vpn_watchdog() -> None:
+    """Restart Proton VPN's app when its connection hangs (config/app/Proton VPN/vpn_watchdog.py)."""
+    copy_project_file(
+        "config/app/Proton VPN/vpn_watchdog.py",
+        build_path("/usr/local/bin/x86-64-setup-vpn-watchdog"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-vpn-watchdog.service"
+    copy_project_file(f"config/app/Proton VPN/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 def setup_qbittorrent_moves() -> None:
     """Point qBittorrent at the games the Digital Play Interface moved: each machine its own
     qBittorrent (each has its own torrents), from the notes left in ~/app/qBittorrent/moves."""

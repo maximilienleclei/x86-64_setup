@@ -54,6 +54,7 @@ def n_setup_apps(
     services.setup_git_checkouts()
     services.setup_backup(username)
     services.setup_forwarded_port()
+    services.setup_vpn_watchdog()
     services.setup_qbittorrent_moves()
     services.setup_adb_server()
     services.setup_proton_pass_tray()

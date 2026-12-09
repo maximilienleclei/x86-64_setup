@@ -1,6 +1,6 @@
 {
     "protocol": "wireguard",
-    "killswitch": 1,
+    "killswitch": 2,
     "custom_dns": {
         "enabled": false,
         "ip_list": []
