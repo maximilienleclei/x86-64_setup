@@ -148,6 +148,32 @@ def read_json(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def links_as_links(checkout: Path, path: str) -> None:
+    """A checkout whose git writes symbolic links as text files of their targets (core.symlinks false: what a clone
+    onto a filesystem without links sets, and Proton Drive then syncs them so) writes them as links again: the setting
+    goes, and each link that is a text file of exactly its target here becomes the link. Any other file at a link's
+    place is someone's, and stays."""
+    if git(checkout, "config", "--local", "--get", "core.symlinks", check=False).strip() != "false":
+        return
+    git(checkout, "config", "--local", "--unset-all", "core.symlinks")
+    fixed = []
+    for name, (mode, target) in head_entries(checkout).items():
+        on_disk = checkout / name
+        if mode != SYMLINK or on_disk.is_symlink():
+            continue
+        if not os.path.lexists(on_disk) or (on_disk.is_file() and on_disk.read_bytes() == blob(checkout, target)):
+            if os.path.lexists(on_disk):
+                on_disk.unlink()
+            fixed.append(name)
+    if fixed:
+        subprocess.run(
+            ["git", "-C", str(checkout), "--literal-pathspecs", "checkout", "--pathspec-from-file=-",
+             "--pathspec-file-nul"],
+            input="\0".join(fixed), text=True, capture_output=True, check=True,
+        )
+        log(f"{path}: links written as text files are links again: {', '.join(fixed)}")
+
+
 def record(folder: Path, records: Path, host: str, index: Path) -> None:
     own = records / f"{host}.json"
     entries = {path: entry for path, entry in read_json(own).items() if isinstance(entry, dict)}
@@ -155,6 +181,10 @@ def record(folder: Path, records: Path, host: str, index: Path) -> None:
     here = {}
     for checkout in checkouts(folder, SYNC_ONLY):
         path = checkout.relative_to(folder).as_posix()
+        try:
+            links_as_links(checkout, path)
+        except (subprocess.CalledProcessError, OSError) as error:
+            log(f"{path}: its links not made links again: {error}")
         if listed is None or path in listed:  # Not one Proton Drive syncs (an ignored folder's): not its to restore
             here[path] = describe(checkout)
     result = {}

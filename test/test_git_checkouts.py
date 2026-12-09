@@ -129,6 +129,27 @@ class RecordTests(GitCheckoutsTestCase):
         subprocess.run(["git", "clone", "-q", url, str(target)], check=True)
         return target
 
+    def test_git_that_writes_links_as_text_writes_them_as_links_again(self) -> None:
+        # A clone made onto a filesystem without links (Proton Drive's folder, once) has core.symlinks false: its git
+        # writes each link as a text file of its target, which Proton Drive then syncs. All three of legion's, the
+        # MacBook's and the Deck's checkouts had it (2026-12-09)
+        url = self.remote("site", {"README": "site\n"}, links={"latest": "README", "elsewhere": "README"})
+        checkout = self.folder / "produce/site"
+        checkout.parent.mkdir(parents=True)
+        subprocess.run(["git", "-c", "core.symlinks=false", "clone", "-q", url, str(checkout)], check=True)
+        _git(checkout, "config", "core.symlinks", "false")
+        self.assertFalse((checkout / "latest").is_symlink())
+        (checkout / "elsewhere").write_text("written here\n")  # Not the link's text: someone's, it stays
+
+        self.record()
+
+        setting = subprocess.run(["git", "-C", str(checkout), "config", "--local", "--get", "core.symlinks"],
+                                 capture_output=True, text=True)
+        self.assertEqual(setting.returncode, 1)  # Not set any more: git's own default, links as links
+        self.assertEqual(os.readlink(checkout / "latest"), "README")
+        self.assertEqual((checkout / "elsewhere").read_text(), "written here\n")
+        self.assertIn("produce/site: links written as text files are links again: latest", self.logged)
+
     def test_checkouts_are_recorded_with_remote_and_branch(self) -> None:
         url = self.remote("site", {"README": "site\n"})
         self.clone(url, "produce/site")
