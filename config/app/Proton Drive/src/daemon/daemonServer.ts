@@ -400,6 +400,11 @@ export async function startSyncDaemon(options: {
                     });
                 }
 
+                if (req.method === 'GET' && pathname === '/api/pending') {
+                    const limit = Number(url.searchParams.get('limit') ?? 200);
+                    return Response.json(engine.pendingDetails(Number.isInteger(limit) && limit > 0 ? limit : 200));
+                }
+
                 if (req.method === 'GET' && pathname === '/api/status') {
                     if (!cachedAccount && runtime.auth.isLoggedIn()) {
                         await Promise.race([

@@ -146,6 +146,7 @@ Daemon & Desktop GUI Commands:
   daemon                         Run two-way folder sync daemon & local control server
   gui                            Open the Choose files window (starts daemon if needed)
   status [--json]                Show sync status, local folder, and synced file counts
+  status --pending [--json]      List the local changes waiting to reach Proton Drive, and why
   status <path>                  Show whether a file or folder is kept, downloaded, online only or hidden
   pin <path>                     Always keep a file or folder on this device
   free <path>                    Free up space: make downloaded files online only
@@ -185,7 +186,8 @@ Direct Cloud File Commands (@protontech/drive-sdk):
 export async function runCli(argv = process.argv.slice(2)): Promise<void> {
     const jsonFlag = argv.includes('--json') || argv.includes('-j');
     const verboseFlag = argv.includes('--verbose') || argv.includes('-v');
-    const args = argv.filter((a) => a !== '--json' && a !== '-j' && a !== '--verbose' && a !== '-v');
+    const pendingFlag = argv.includes('--pending');
+    const args = argv.filter((a) => a !== '--json' && a !== '-j' && a !== '--verbose' && a !== '-v' && a !== '--pending');
 
     const cmd = args[0] || 'help';
 
@@ -255,6 +257,34 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
 
     if (cmd === 'pin' || cmd === 'free' || cmd === 'hide' || cmd === 'unhide' || cmd === 'keep' || cmd === 'unpin' || (cmd === 'status' && args[1])) {
         await runAvailabilityCli(cmd, args[1]);
+        return;
+    }
+
+    if (cmd === 'status' && pendingFlag) {
+        if (!(await isDaemonRunning())) {
+            throw new Error('The daemon is not running: nothing waits to reach Proton Drive');
+        }
+        const res = await fetch(`${DAEMON_BASE_URL}/api/pending`);
+        const pending = (await res.json()) as {
+            total: number;
+            busyWith: string | null;
+            items: Array<{ path: string; status: string | null; lastError: string | null }>;
+        };
+        if (jsonFlag) {
+            console.log(JSON.stringify(pending, null, 2));
+            return;
+        }
+        console.log(`Waiting to reach Proton Drive: ${pending.total}`);
+        if (pending.busyWith) {
+            console.log(`Meanwhile:    ${pending.busyWith}`);
+        }
+        for (const item of pending.items) {
+            const said = item.lastError ? ` (${item.status ?? 'no record'}: ${item.lastError})` : item.status ? ` (${item.status})` : ' (new)';
+            console.log(`  ${item.path}${said}`);
+        }
+        if (pending.total > pending.items.length) {
+            console.log(`  ... and ${pending.total - pending.items.length} more`);
+        }
         return;
     }
 

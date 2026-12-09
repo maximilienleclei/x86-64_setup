@@ -9445,4 +9445,27 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(uploaded(drive, 'setup/install/install')).toBeDefined();
         });
     });
+
+    // What `proton_drive status --pending` shows: which local changes wait to reach Proton Drive, with what each record
+    // says (its status, its last error), and what the engine is busy with meanwhile. A count alone said nothing of why
+    // 98 files never uploaded
+    describe('the local changes waiting to reach Proton Drive', () => {
+        test('are listed by path, with what their records say', () => {
+            const drive = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+            stateDb.upsertItem({ localRelPath: 'b/old.txt', nodeUid: 'n1', parentNodeUid: null, type: 'file', localSha1: null, remoteSha1: null, localMtimeMs: 0, remoteMtimeMs: 0, size: 3, syncStatus: 'error', lastError: 'Item not found' });
+            (engine as any).markPendingUpload('b/old.txt');
+            (engine as any).markPendingUpload('a/new.txt');
+            expect(engine.pendingDetails()).toEqual({
+                total: 2,
+                busyWith: null,
+                items: [
+                    { path: 'a/new.txt', status: null, lastError: null },
+                    { path: 'b/old.txt', status: 'error', lastError: 'Item not found' },
+                ],
+            });
+            expect(engine.pendingDetails(1).items.map((i) => i.path)).toEqual(['a/new.txt']);
+            expect(engine.pendingDetails(1).total).toBe(2);
+        });
+    });
 });

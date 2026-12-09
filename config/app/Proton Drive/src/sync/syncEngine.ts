@@ -5403,6 +5403,24 @@ export class ProtonDriveSyncEngine {
         return { self, children };
     }
 
+    // The local changes waiting to reach Proton Drive (the first `limit` by path), each with what its record says, and
+    // what the engine is busy with meanwhile: what `proton_drive status --pending` shows, so that a change that never
+    // uploads says which it is and why
+    pendingDetails(limit = 200): {
+        total: number;
+        busyWith: string | null;
+        items: Array<{ path: string; status: string | null; lastError: string | null }>;
+    } {
+        const items = [...this.pendingUploads]
+            .sort()
+            .slice(0, limit)
+            .map((relPath) => {
+                const record = this.stateDb.getItemByPath(relPath);
+                return { path: relPath, status: record?.syncStatus ?? null, lastError: record?.lastError ?? null };
+            });
+        return { total: this.pendingUploads.size, busyWith: this.currentAction, items };
+    }
+
     private markPendingUpload(relPath: string): void {
         if (!relPath || this.pendingUploads.has(relPath)) {
             return;
