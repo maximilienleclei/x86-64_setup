@@ -8,7 +8,7 @@
 # the desktop): the hub accepts the certificate only while its name is there
 # (deleting the line revokes it). DEVICES=<file> adds it to another list instead
 # (Pi Remote's: DEVICES=~/app/Pi/remote-devices).
-#   "config/clipboard sync/clipboard_sync_device_cert.sh" phone-26
+#   config/clipboard_sync/clipboard_sync_device_cert.sh phone-26
 set -euo pipefail
 name=${1:?device name (phone-<profile ID>, s9, legion...)}
 [[ $name =~ ^[a-z0-9-]+$ ]] || { echo "bad name: $name" >&2; exit 1; }

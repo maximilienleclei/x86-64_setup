@@ -227,7 +227,7 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
-- `config/post-install check/` (every host, `ng_install_post_install_check`):
+- `config/post_install_check/` (every host, `ng_install_post_install_check`):
   `x86-64-setup-check` lists what is still missing or broken on the machine
   after an install or a rebuild, read-only, with what to do for each problem
   (docs/RECIPES.md, "Check a machine after an install or a rebuild"); what the
@@ -239,7 +239,7 @@ hand over a change that depends on those.
   `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
   without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
   checkout's .git back").
-- `config/clipboard sync/`: Clipboard Sync, one clipboard (text, images, files) for
+- `config/clipboard_sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
   `Clipboard Sync/`). The desktop runs the hub (`setup_clipboard_sync()` in step n),
   reachable from the internet on port 1765 behind per-device client

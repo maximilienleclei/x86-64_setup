@@ -1,6 +1,6 @@
 """x86-64-setup-check: what is still missing or broken on this machine.
 
-The command (config/post-install check/post_install_check.py) is the same on
+The command (config/post_install_check/post_install_check.py) is the same on
 every host; what this host should have is written next to it at build time,
 from the configuration: /etc/x86-64-setup/post-install-check.
 """
@@ -63,7 +63,7 @@ def install_post_install_check(
     Clipboard Sync and Pi Remote (step/n_setup_apps.py says which one).
     """
     copy_project_file(
-        "config/post-install check/post_install_check.py",
+        "config/post_install_check/post_install_check.py",
         build_path("/usr/local/bin/x86-64-setup-check"),
         mode=0o755,
     )

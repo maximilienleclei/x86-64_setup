@@ -329,13 +329,13 @@ def setup_proton_pass_tray() -> None:
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(
-        "config/forwarded port/forwarded_port.py",
+        "config/forwarded_port/forwarded_port.py",
         build_path("/usr/local/bin/x86-64-setup-forwarded-port"),
         mode=0o755,
     )
     unit = "x86-64-setup-forwarded-port.service"
     copy_project_file(
-        f"config/forwarded port/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        f"config/forwarded_port/{unit}", build_path(f"/etc/systemd/user/{unit}")
     )
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
@@ -483,12 +483,12 @@ def setup_clipboard_sync(username: str) -> None:
     the Pixel's profiles, whose app is in AArch64_setup/Clipboard Sync.
     """
     copy_project_file(
-        "config/clipboard sync/clipboard_sync_hub.py",
+        "config/clipboard_sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync.service"
-    copy_project_file(f"config/clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     # Whose certificates the hub accepts: ~/app/Clipboard Sync/devices, kept by
     # clipboard_sync_device_cert.sh (deleting a line revokes the device).
@@ -507,7 +507,7 @@ def setup_clipboard_sync(username: str) -> None:
     # "pin"): `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
     # -out secrets/clipboard_sync_tls.crt`.
-    # The authority of the devices' certificates (config/clipboard sync/
+    # The authority of the devices' certificates (config/clipboard_sync/
     # clipboard_sync_device_cert.sh); its key stays in secrets/:
     # `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
     # -subj "/CN=Clip Send devices" -addext basicConstraints=critical,CA:TRUE
@@ -547,15 +547,15 @@ def setup_clipboard_sync_client(username: str, hostname: HostName) -> None:
     """Clipboard Sync on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
     after the host, comes from
-    `"config/clipboard sync/clipboard_sync_device_cert.sh" <host> secrets/clipboard_sync_devices`.
+    `config/clipboard_sync/clipboard_sync_device_cert.sh <host> secrets/clipboard_sync_devices`.
     """
     copy_project_file(
-        "config/clipboard sync/clipboard_sync_hub.py",
+        "config/clipboard_sync/clipboard_sync_hub.py",
         build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
     unit = "x86-64-setup-clipboard-sync-client.service"
-    copy_project_file(f"config/clipboard sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     files = {
         "clipboard_push.key": (CLIPBOARD_PUSH_KEY, 0o640),

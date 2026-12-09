@@ -356,7 +356,7 @@ running app.
 
 - The sandbox (`app/qBittorrent.sh`) shares the host network, so the API is
   at `http://127.0.0.1:8085` from outside it.
-- `config/forwarded port/forwarded_port.py` (`prepare_qbittorrent`) turns the
+- `config/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
   web interface on before each start, with user `admin` and a new random
   password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password
   from that file; never print it. If qBittorrent is not running, start it
@@ -577,7 +577,7 @@ moving it: an image from before (the boot menu's previous build) still finds it
 where it was, and the boot's cleanup never deletes what a moved directory is
 kept in. Proton Drive's folders and Nextcloud's are shown this way
 (`~/consume`, `~/exist`, `~/produce`, kept in `~/cloud`). What else of an older
-layout has to move at boot goes in `config/home layout/home_layout.py`, which
+layout has to move at boot goes in `config/home_layout/home_layout.py`, which
 runs before the cleanup and never leaves anything to it.
 
 ## Restore files from a snapshot of /persist
@@ -632,7 +632,7 @@ What this machine should have comes from its build:
 `/etc/x86-64-setup/post-install-check`, written by
 `step/ng_install_post_install_check.py` from the configuration. A new
 feature that can go missing after an install gets a small check in
-`config/post-install check/post_install_check.py` (a function returning
+`config/post_install_check/post_install_check.py` (a function returning
 `Result`s, listed in `CHECKS`) and a test in `tests/test_post_install_check.py`.
 
 ## Keep a machine's state through a reinstall

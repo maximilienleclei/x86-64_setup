@@ -48,7 +48,7 @@ _RETROARCH_CORE_SYSTEM_DIRS = ("system/Cemu", "system/rpcs3", "system/xemu", "sy
 # refers to its shaders by ../shaders/..., which works on either)
 _RETROARCH_SHARED_DIRS = ("saves", "config", "shaders", "system/pcsx2/memcards", "system/pcsx2/bios", *_RETROARCH_CORE_SYSTEM_DIRS)
 # The links into Proton Drive of the apps' homes (in ~/app: kept across builds): the boot's
-# move of the layout before repoints them too (config/home layout/home_layout.py LINKS)
+# move of the layout before repoints them too (config/home_layout/home_layout.py LINKS)
 PROTON_DRIVE_LINKS = (
     *(f"app/RetroArch/.config/retroarch/{name}" for name in _RETROARCH_SHARED_DIRS),
     "app/qBittorrent/.local/share/qBittorrent/BT_backup",
@@ -99,7 +99,7 @@ def _link_into_proton_drive(
         if not _layout_here(target):
             # ~/app is the running system's too: this machine is still on the layout before (Proton
             # Drive's folder in ~/cloud), so the link stays where its files are until the boot moves it
-            # (config/home layout/home_layout.py), or the app would lose them until then
+            # (config/home_layout/home_layout.py), or the app would lose them until then
             return
         local.unlink()
     elif local.exists():
@@ -173,7 +173,7 @@ def setup_ludusavi(username: str) -> None:
     backup = Path(f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
     if not _layout_here(backup):
         # The running system's settings too: on the layout before, its folder stays where it is until
-        # the boot moves the layout (config/home layout/home_layout.py names it where it is then)
+        # the boot moves the layout (config/home_layout/home_layout.py names it where it is then)
         backup = Path(f"/home/{username}/{_FORMER_PROTON_DRIVE}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}")
     _set_ludusavi_backup_paths(app_config / "config.yaml", str(backup))
 

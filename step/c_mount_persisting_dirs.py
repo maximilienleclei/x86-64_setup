@@ -6,7 +6,7 @@ from util.shell import run_cmd, write_file, build_path, copy_project_file, BUILD
 logger = logging.getLogger(__name__)
 
 # Moves a persisted home of an older layout to today's, at boot, before the cleanup
-# below would delete what is no longer configured (config/home layout/home_layout.py)
+# below would delete what is no longer configured (config/home_layout/home_layout.py)
 HOME_LAYOUT = "/usr/local/lib/x86-64-setup/home-layout"
 
 def c_mount_persisting_dirs(
@@ -29,7 +29,7 @@ def c_mount_persisting_dirs(
     # The moved ones only at boot: nothing in the build writes there (Proton Drive's
     # folders), and a mount point made in them now would be synced as a new folder
     _mkdir_bind_persistence_dirs(persisting_dirs, username)
-    copy_project_file("config/home layout/home_layout.py", build_path(HOME_LAYOUT), mode=0o755)
+    copy_project_file("config/home_layout/home_layout.py", build_path(HOME_LAYOUT), mode=0o755)
     _generate_persist_mount_script(persisting_dirs, username, moved)
 
 

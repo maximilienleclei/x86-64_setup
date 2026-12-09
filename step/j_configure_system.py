@@ -33,7 +33,7 @@ def j_configure_system(
 def _install_machine_state(hostname: HostName, username: str, paths: list[str]) -> None:
     """Keep the machine's own state in secrets/ and put it back after a reinstall.
 
-    config/machine state/machine_state.py says how; on 2026-12-01 a wiped
+    config/machine_state/machine_state.py says how; on 2026-12-01 a wiped
     /persist lost it all, and it was set up again by hand.
     """
     home = f"/home/{username}"
@@ -41,7 +41,7 @@ def _install_machine_state(hostname: HostName, username: str, paths: list[str]) 
     listing = {"host": hostname, "secrets": str(MAIN_CHECKOUT / "secrets"), "items": items}
     write_file(build_path("/etc/x86-64-setup/machine-state"), json.dumps(listing, indent=1) + "\n")
     copy_project_file(
-        "config/machine state/machine_state.py",
+        "config/machine_state/machine_state.py",
         build_path("/usr/local/bin/x86-64-setup-machine-state"),
         mode=0o755,
     )
@@ -50,7 +50,7 @@ def _install_machine_state(hostname: HostName, username: str, paths: list[str]) 
         "x86-64-setup-machine-state-save.service",
         "x86-64-setup-machine-state-save.path",
     ):
-        copy_project_file(f"config/machine state/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+        copy_project_file(f"config/machine_state/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     # Saved when one of them changes: the path unit watches each (a missing one through its nearest folder)
     write_file(
         build_path("/etc/systemd/system/x86-64-setup-machine-state-save.path.d/items.conf"),
@@ -152,10 +152,10 @@ def _install_persist_snapshots() -> None:
     /persist has no other copy (on 2026-12-01 a build's cleanup erased it).
     """
     copy_project_file(
-        "config/persist snapshot/x86-64-setup-persist-snapshot",
+        "config/persist_snapshot/x86-64-setup-persist-snapshot",
         build_path("/usr/local/bin/x86-64-setup-persist-snapshot"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-persist-snapshot.service", "x86-64-setup-persist-snapshot.timer"):
-        copy_project_file(f"config/persist snapshot/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+        copy_project_file(f"config/persist_snapshot/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot("systemctl enable x86-64-setup-persist-snapshot.timer")

@@ -300,7 +300,7 @@ def app_wrappers() -> dict[str, str]:
 #: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29).
 #: step/ma_rename_app_homes.py moves each machine's folder at its next build
 #: and leaves a link at the old name for the programs of the system still
-#: running; the next boot removes the links (config/app homes/). Two of them
+#: running; the next boot removes the links (config/app_homes/). Two of them
 #: are merges: the tray's settings join Syncthing's home, and ``steamcmd``
 #: (its home) replaces ``SteamCMD`` (an older install of the program itself).
 RENAMED_APP_HOMES: dict[str, str] = {

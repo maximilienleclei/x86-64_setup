@@ -932,7 +932,7 @@ def syncthing_devices(expected: dict, configured: set, connections: dict, stats:
 
 def check_device_lists(config: dict) -> list[Result]:
     results = [unit_state("x86-64-setup-clipboard-sync.service", user=True)]
-    results.append(device_list("Clipboard Sync devices", CLIPBOARD_DEVICES, '"config/clipboard sync/clipboard_sync_device_cert.sh"'))
+    results.append(device_list("Clipboard Sync devices", CLIPBOARD_DEVICES, "config/clipboard_sync/clipboard_sync_device_cert.sh"))
     results.append(unit_state("x86-64-setup-pi-remote.service", user=True))
     results.append(device_list("Pi Remote devices", PI_REMOTE_DEVICES, "app/Pi/README.md"))
     return results
