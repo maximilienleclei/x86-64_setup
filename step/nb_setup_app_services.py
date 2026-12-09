@@ -578,13 +578,13 @@ def setup_media_ranking_export() -> None:
     Brave sync gives every machine the same bookmarks: one publisher is enough.
     """
     copy_project_file(
-        "config/media ranking/media_ranking_export.py",
+        "config/media_ranking/media_ranking_export.py",
         build_path("/usr/local/bin/x86-64-setup-media-ranking"),
         mode=0o755,
     )
     for unit in ("x86-64-setup-media-ranking.service", "x86-64-setup-media-ranking.path"):
         copy_project_file(
-            f"config/media ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
+            f"config/media_ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 

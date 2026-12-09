@@ -219,7 +219,7 @@ hand over a change that depends on those.
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted`); `acl.hujson` lets an
   untagged device reach nothing.
-- `config/media ranking/` (desktop only, `setup_media_ranking_export()` in
+- `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
   step n): a path unit watches Brave's `Bookmarks` file and publishes the
   `consume` folder to the public `media_ranking` repository (its checkout is
   Proton Drive's `produce/media_ranking`) as an importable bookmarks HTML

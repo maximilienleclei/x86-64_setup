@@ -47,7 +47,7 @@ Read these two files before changing anything non-trivial:
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
-| `config/<topic>/` | Scripts and configuration files that steps install (`config/Plasma/`, `config/battery/`, ...). A topic named after a product is spelled as the product spells it (`Proton Drive`, `qBittorrent`, `mkinitcpio`); any other is plain lowercase words (`home layout`). |
+| `config/<topic>/` | Scripts and configuration files that steps install (`config/Plasma/`, `config/battery/`, ...). A topic named after a product or project is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is plain lowercase words (`home layout`). |
 | `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
