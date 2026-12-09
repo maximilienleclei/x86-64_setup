@@ -55,7 +55,7 @@ Read these two files before changing anything non-trivial:
 | `config/host/<host>/` | One machine's own: its `<host>.toml` and the files only its hardware needs (legion's NVIDIA power rules, ...). |
 | `config/home/all/`, `config/home/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `config/package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
-| `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
+| `install/` | The live USB used for a fresh installation (`install/install`: its one command). |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `test/` | Unit tests. `python run_tests.py` runs them. |
 | `secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |

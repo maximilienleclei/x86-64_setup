@@ -96,7 +96,7 @@ class PythonRuntimeTests(unittest.TestCase):
 
     def test_live_installer_uses_external_runtime_locations(self) -> None:
         live_installer = (
-            self.project_root / "arch_iso_setup/live_install.sh"
+            self.project_root / "install/live_install.sh"
         ).read_text()
 
         self.assertIn(

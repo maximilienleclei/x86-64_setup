@@ -201,7 +201,7 @@ hand over a change that depends on those.
 - `config/package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
   (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
-- `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
+- `install/`: builds and flashes the live USB (`install/README.md`).
 - `config/home/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
 - `config/app/Headscale/` (desktop only, `setup_headscale()` in step n): the

@@ -7,7 +7,7 @@ used by `x86-64_setup`.
 
 - `profile/` is the Archiso releng profile and live-environment package list.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
-- `../install` is the source for the executable live launcher.
+- `install` (this folder's) is the source for the executable live launcher.
 - `live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `flash_iso.sh` writes the latest verified build to the dedicated setup USB
   and initializes its writable `X86_64_SETUP` partition.
@@ -30,7 +30,7 @@ Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
 `rsync` installed:
 
 ```bash
-bash arch_iso_setup/build_iso.sh
+bash install/build_iso.sh
 ```
 
 By default, output goes to `x86-64_setup_iso_output/` on this machine's
@@ -41,7 +41,7 @@ Drive would upload every ISO to all the machines. Set
 If the host does not have Archiso installed, use Docker or Podman instead:
 
 ```bash
-bash arch_iso_setup/build_iso_container.sh
+bash install/build_iso_container.sh
 ```
 
 The container recipe is defined by `Containerfile` and
@@ -80,8 +80,8 @@ system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
 The normal Linux workflow is now:
 
 ```bash
-bash arch_iso_setup/build_iso_container.sh
-sudo bash arch_iso_setup/flash_iso.sh --yes
+bash install/build_iso_container.sh
+sudo bash install/flash_iso.sh --yes
 ```
 
 The flash helper selects the newest
@@ -104,7 +104,7 @@ date and the commit to the ISO's `.flashed` file. If a new USB doesn't boot,
 flash the previous ISO with the commit its `.flashed` file names:
 
 ```bash
-sudo bash arch_iso_setup/flash_iso.sh --commit <commit> <output dir>/archlinux-mt7927-setup-<previous>.iso
+sudo bash install/flash_iso.sh --commit <commit> <output dir>/archlinux-mt7927-setup-<previous>.iso
 ```
 
 The writable copy is a git clone at the repository's `origin/main` (or the

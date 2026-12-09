@@ -5,7 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 profile_source="$script_dir/profile"
 
-# shellcheck source=arch_iso_setup/output_dir.sh
+# shellcheck source=install/output_dir.sh
 source "$script_dir/output_dir.sh"
 output_dir="$(iso_output_dir)"
 mkdir -p "$output_dir"
@@ -26,8 +26,8 @@ if [[ ! -x /usr/bin/install ]]; then
     exit 1
 fi
 
-if [[ ! -f "$repo_root/install" ]]; then
-    echo "Missing repository launcher: $repo_root/install" >&2
+if [[ ! -f "$repo_root/install/install" ]]; then
+    echo "Missing repository launcher: $repo_root/install/install" >&2
     exit 1
 fi
 
@@ -42,7 +42,7 @@ cp -a "$profile_source" "$staged_profile"
 # Keep the executable live command sourced from the repository root. The copy
 # in the profile is generated staging content, not a second source of truth.
 /usr/bin/install -Dm755 \
-    "$repo_root/install" \
+    "$repo_root/install/install" \
     "$staged_profile/airootfs/usr/local/bin/install"
 
 localrepo="$staged_profile/localrepo"
