@@ -34,11 +34,14 @@ class EmulatorConfigTests(unittest.TestCase):
     def test_each_host_takes_the_cores_its_hardware_runs(self) -> None:
         for hostname in ("desktop", "legion"):
             with self.subTest(hostname=hostname):
-                self.assertEqual(_config(hostname).retroarch_cores, _EMULATORS["cores"])
+                # All but the DS and 3DS, played on the Deck and the phones
+                self.assertEqual(_config(hostname).retroarch_cores,
+                                 [c for c in _EMULATORS["cores"] if c not in ("melondsds", "azahar")])
         deck = _config("deck").retroarch_cores
         self.assertIn("dolphin", deck)
+        self.assertIn("melondsds", deck)
+        self.assertIn("azahar", deck)
         self.assertNotIn("pcsx2", deck)
-        self.assertNotIn("azahar", deck)
         macbook = _config("macbook").retroarch_cores
         self.assertIn("swanstation", macbook)
         self.assertIn("mame", macbook)  # Arcade: MAME, the one arcade core

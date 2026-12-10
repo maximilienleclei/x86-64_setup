@@ -191,7 +191,9 @@ Emulators are different: they live in the ordered lists in
 `config/emulator.toml`, and each host installs the first N entries
 (`retroarch_level` / `emulator_level` in the host file). Append new entries
 where their hardware requirement fits; inserting in the middle shifts what
-weaker hosts install.
+weaker hosts install. A host leaves cores of its prefix out with
+`retroarch_exclude` (the desktop's and the legion's: the DS and 3DS, played on
+the Deck and the phones).
 
 RetroArch's cores are not packages: `cores` lists their file names
 (`<name>_libretro.so`), and `build/hd_retroarch_cores.py` downloads them from

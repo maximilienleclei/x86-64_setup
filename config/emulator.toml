@@ -11,7 +11,8 @@ retroarch = [
 # libretro's buildbot (build/hd_retroarch_cores.py): the Android devices get
 # theirs from there too, so a game plays the same on either.
 # Ordered by the weakest host that gets enough headroom for full-speed play;
-# hosts select a prefix with retroarch_level.
+# hosts select a prefix with retroarch_level, and may leave cores of it out with
+# retroarch_exclude.
 cores = [
     # MacBook-safe: 2D systems, PS1 and the 2D arcade boards. Each system has one core, the
     # same on the Android devices, which runs at full speed on all of them.
@@ -24,17 +25,19 @@ cores = [
     "mednafen_pce_fast", # Beetle PCE Fast (PC Engine, CD-ROM²)
     "swanstation", # SwanStation (PS1)
     "mame", # MAME (arcade)
-    # Deck-safe additions at its native 1280x800 resolution.
+    # Deck-safe additions at its native 1280x800 resolution. The DS and 3DS (touchscreen,
+    # two screens) are played on the Deck and the phones: the desktop and the legion leave them
+    # out (retroarch_exclude).
     "melondsds", # melonDS DS (Nintendo DS)
     "mupen64plus_next", # Mupen64Plus-Next (N64)
     "flycast", # Flycast (Dreamcast)
     "ppsspp", # PPSSPP (PSP)
     "dolphin", # Dolphin (GameCube/Wii)
-    # Desktop/Legion-safe: the PS2, 3DS, Wii U, PS3, Xbox and Xbox 360 cores need more headroom
-    # than the Deck provides. The last three keep everything (game data, saves, firmware, the
-    # Xbox's hard disk) in their system/ folder.
-    "pcsx2", # ParaLLEl PS2, formerly LRPS2 (PS2)
     "azahar", # Azahar (3DS)
+    # Desktop/Legion-safe: the PS2, Wii U, PS3, Xbox and Xbox 360 cores need more headroom than
+    # the Deck provides. The last three keep everything (game data, saves, firmware, the Xbox's
+    # hard disk) in their system/ folder.
+    "pcsx2", # ParaLLEl PS2, formerly LRPS2 (PS2)
     "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
     "rpcs3", # RPCS3 (PS3): system/rpcs3 (dev_hdd0, dev_flash; PS3UPDAT.PUP installed on first run)
     "xemu", # xemu (Xbox): system/xemu (the MCPX boot ROM and flash BIOS dumped from an Xbox, its hard disk)

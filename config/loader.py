@@ -15,7 +15,7 @@ from config.config import (
 CONFIG_DIR = Path(__file__).parent
 
 # Keys the loader consumes itself; they are not fields of ``Config``.
-_LOADER_KEYS = {"retroarch_level", "emulator_level"}
+_LOADER_KEYS = {"retroarch_level", "emulator_level", "retroarch_exclude"}
 # ``packages.exclude`` is applied here and never reaches ``PackagesConfig``.
 _PACKAGE_KEYS = {"core", "extra", "exclude"}
 
@@ -125,8 +125,12 @@ def load_config(hostname: str) -> Config:
 
     retroarch_level = data.pop("retroarch_level", len(cores))
     emulator_level = data.pop("emulator_level", 0)
+    retroarch_exclude = data.pop("retroarch_exclude", [])
+    unknown = [core for core in retroarch_exclude if core not in cores[:retroarch_level]]
+    if unknown:
+        raise ConfigError(f"{where}: retroarch_exclude names core(s) this host doesn't take: {', '.join(unknown)}.")
     data["packages"]["extra"] += retroarch
-    data["retroarch_cores"] = cores[:retroarch_level]
+    data["retroarch_cores"] = [core for core in cores[:retroarch_level] if core not in retroarch_exclude]
     data["packages"]["extra"] += emulators[:emulator_level]
     _apply_package_excludes(data["packages"], where)
 
