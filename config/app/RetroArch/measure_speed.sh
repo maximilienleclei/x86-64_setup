@@ -53,4 +53,6 @@ seconds_for() {
 short=$(seconds_for 120 "$2")
 long=$(seconds_for 1920 "$2")
 # A light core runs 1800 frames in well under a second: the difference stays above zero
-python3 -c "print(f'$1 {1800 / max($long - $short, 0.001):.1f} fps ($2${3:+, $3})')"
+# Only the numbers go through Python: a game's name may hold a quote (Yoshi's Island)
+fps=$(python3 -c "print(f'{1800 / max($long - $short, 0.001):.1f}')")
+echo "$1 $fps fps ($2${3:+, $3})"
