@@ -31,7 +31,7 @@ describe('the sync scope, in the engine', () => {
     afterEach(async () => {
         for (const engine of engines.splice(0)) await engine.stop();
         process.env = { ...saved };
-        configureSyncScope({ only: null, frozen: [] }, null);
+        configureSyncScope({ only: null, frozen: [], publishable: [] }, null);
         stateDb.close();
         await rm(tempDir, { recursive: true, force: true });
     });

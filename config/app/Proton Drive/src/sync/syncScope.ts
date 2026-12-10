@@ -11,15 +11,18 @@ import path from 'node:path';
 // if the cloud has it: one made here stays on this computer, with everything it holds (a game library whose list is
 // fixed, while each computer adds games of its own). What an entry in the cloud holds syncs both ways as ever. Judged
 // against the engine's index of the cloud; a frozen folder the index doesn't list (not listed yet) freezes nothing.
-// `proton_drive publish <path>` is the one way an entry made here goes to Proton Drive all the same: a published entry
+//
+// PROTONDRIVE_PUBLISHABLE: those of the frozen folder patterns whose entries `proton_drive publish <path>` may send to
+// Proton Drive all the same (an entry copied onto one computer); unset, none. A published entry
 // (the engine keeps the list) syncs as any other, with everything it holds, ever after.
 
 export interface SyncScope {
     only: string[] | null;
     frozen: string[];
+    publishable: string[];
 }
 
-let scope: SyncScope = { only: null, frozen: [] };
+let scope: SyncScope = { only: null, frozen: [], publishable: [] };
 let cloudHas: ((relPath: string) => boolean) | null = null;
 let published: ((relPath: string) => boolean) | null = null;
 
@@ -28,7 +31,7 @@ export function configureSyncScope(
     lookup: ((relPath: string) => boolean) | null,
     isPublished: ((relPath: string) => boolean) | null = null,
 ): void {
-    scope = { only: next.only ? [...next.only] : null, frozen: [...next.frozen] };
+    scope = { only: next.only ? [...next.only] : null, frozen: [...next.frozen], publishable: [...next.publishable] };
     cloudHas = lookup;
     published = isPublished;
 }
@@ -39,7 +42,7 @@ export function setCloudLookup(lookup: ((relPath: string) => boolean) | null): v
 }
 
 export function currentSyncScope(): SyncScope {
-    return { only: scope.only ? [...scope.only] : null, frozen: [...scope.frozen] };
+    return { only: scope.only ? [...scope.only] : null, frozen: [...scope.frozen], publishable: [...scope.publishable] };
 }
 
 function nameList(raw: string | undefined, name: string): string[] | null {
@@ -57,7 +60,13 @@ export function scopeFromEnv(env: Record<string, string | undefined> = process.e
     if (only?.some((name) => name.includes('/'))) {
         throw new Error('PROTONDRIVE_SYNC_ONLY names top-level folders: no "/" in them');
     }
-    return { only, frozen: nameList(env.PROTONDRIVE_FROZEN, 'PROTONDRIVE_FROZEN') ?? [] };
+    const frozen = nameList(env.PROTONDRIVE_FROZEN, 'PROTONDRIVE_FROZEN') ?? [];
+    const publishable = nameList(env.PROTONDRIVE_PUBLISHABLE, 'PROTONDRIVE_PUBLISHABLE') ?? [];
+    const notFrozen = publishable.filter((pattern) => !frozen.includes(pattern));
+    if (notFrozen.length > 0) {
+        throw new Error(`PROTONDRIVE_PUBLISHABLE names only folders of PROTONDRIVE_FROZEN, not ${notFrozen.join(', ')}`);
+    }
+    return { only, frozen, publishable };
 }
 
 // Why the sync folder can't be used with this scope (null: it can): a home folder, or a folder holding one, synced
@@ -87,7 +96,7 @@ export function outsideSyncScope(relPath: string): boolean {
 
 // The entry made here of a frozen folder that keeps a path on this computer (the path itself, or the entry it is in;
 // the outermost one, if several), or null when no frozen folder does. A published entry keeps nothing here, nor does
-// one inside a published entry (a game in a platform folder published, uploading while the cloud has its folder already).
+// one inside a published entry (where frozen folders hold others: what it holds uploading while the cloud has the entry).
 export function frozenEntryHolding(relPath: string): string | null {
     const names = namesOf(relPath);
     if (!cloudHas) return null;
@@ -104,13 +113,22 @@ export function frozenEntryHolding(relPath: string): string | null {
     return holding;
 }
 
-// Whether a path is an entry of a frozen folder (in it, not deeper): what `proton_drive publish` takes
-export function isFrozenEntry(relPath: string): boolean {
+function isEntryOf(relPath: string, patterns: string[]): boolean {
     const names = namesOf(relPath);
-    return scope.frozen.some((pattern) => {
+    return patterns.some((pattern) => {
         const levels = pattern.split('/');
         return names.length === levels.length + 1 && matchesLevel(names.slice(0, levels.length), levels);
     });
+}
+
+// Whether a path is an entry of a frozen folder (in it, not deeper)
+export function isFrozenEntry(relPath: string): boolean {
+    return isEntryOf(relPath, scope.frozen);
+}
+
+// Whether a path is an entry of a publishable frozen folder: what `proton_drive publish` takes
+export function isPublishableEntry(relPath: string): boolean {
+    return isEntryOf(relPath, scope.publishable);
 }
 
 // Whether a path is outside the top-level folders that sync (PROTONDRIVE_SYNC_ONLY)

@@ -376,7 +376,8 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
 
     Its folder is the home, of which only `setup.sync_only`'s top-level folders
     sync (~/consume, ~/exist, ~/produce); in `setup.frozen`'s folders only the
-    entries the cloud has sync, those a machine adds staying on it. A plain
+    entries the cloud has sync, those a machine adds staying on it unless
+    `proton_drive publish` sends one of `setup.publishable`'s folders. A plain
     folder of real files (the package has no FUSE helper), with only what
     `setup.include` names (Proton Drive paths, with everything in them, the
     first time; `setup.always` at every run) and the `setup.listed` catalogues'
@@ -414,7 +415,8 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         "# Proton Drive's folder and what of it syncs (build/nb_setup_app_services.py)\n"
         f"PROTON_DRIVE_SYNC_DIR=/home/{username}\n"
         f"PROTONDRIVE_SYNC_ONLY={','.join(setup.sync_only)}\n"
-        f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n",
+        f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n"
+        f"PROTONDRIVE_PUBLISHABLE={','.join(setup.publishable)}\n",
     )
     copy_project_file(
         f"config/app/Proton Drive/system/{_PROTON_DRIVE_READY}",

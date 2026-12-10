@@ -10,8 +10,9 @@ import { SyncStateDatabase } from '../src/sync/syncStateDb';
 import { uploadAtOnce } from './helpers/engineOptions';
 import { makeMockDrive } from './helpers/mockDrive';
 
-// `proton_drive publish <path>`: the one way an entry made here in a frozen folder (a game copied onto this computer, a
-// platform folder of its own) goes to Proton Drive, with all it holds. Without it, such an entry stays here.
+// `proton_drive publish <path>`: the one way an entry made here in a publishable frozen folder (a game copied onto this
+// computer) goes to Proton Drive, with all it holds. Without it, such an entry stays here; an entry of a frozen folder
+// that isn't publishable (a platform folder of its own) always does.
 describe('publishing an entry of a frozen folder', () => {
     let tempDir: string;
     let home: string;
@@ -29,12 +30,13 @@ describe('publishing an entry of a frozen folder', () => {
         process.env.HOME = home;
         process.env.PROTONDRIVE_SYNC_ONLY = 'consume';
         process.env.PROTONDRIVE_FROZEN = 'consume/content,consume/content/*';
+        process.env.PROTONDRIVE_PUBLISHABLE = 'consume/content/*'; // Games, not platform folders
     });
 
     afterEach(async () => {
         for (const engine of engines.splice(0)) await engine.stop();
         process.env = { ...saved };
-        configureSyncScope({ only: null, frozen: [] }, null);
+        configureSyncScope({ only: null, frozen: [], publishable: [] }, null);
         stateDb.close();
         await rm(tempDir, { recursive: true, force: true });
     });
@@ -119,12 +121,32 @@ describe('publishing an entry of a frozen folder', () => {
         expect(drive.calls.trashed).toEqual([]);
     });
 
-    test('a platform folder published uploads with its games', async () => {
+    test('only an entry of a publishable folder is published: a platform folder of its own, or a game in it, is not', async () => {
         const { drive, engine } = await library();
-        expect((await engine.publish('consume/content/New Platform')).state).toBe('published');
-        await until(() => drive.calls.uploads.includes('consume/content/New Platform/Game/g.rom'));
+        const refusal = (relPath: string) => engine.publish(relPath).then(() => null, (e: Error) => e.message);
+        expect(await refusal('consume/content/New Platform')).toBe(
+            "Can't publish consume/content/New Platform: entries of consume/content aren't published here (PROTONDRIVE_PUBLISHABLE): only entries of consume/content/* are",
+        );
+        const inNew = await refusal('consume/content/New Platform/Game');
+        expect(inNew).toContain("consume/content/New Platform stays on this computer, and isn't publishable");
+        expect(inNew).not.toContain(': publish ');
         await engine.reconcileNow();
-        expect(drive.calls.uploads).toEqual(['consume/content/New Platform/Game/g.rom']);
+        expect(drive.calls.uploads).toEqual([]);
+        expect(stateDb.getMeta('publishedEntries') ?? '[]').toBe('[]');
+    });
+
+    test('with no publishable folder set, nothing is published', async () => {
+        delete process.env.PROTONDRIVE_PUBLISHABLE;
+        const { drive, engine } = await library();
+        const refused = await engine.publish(`${WINDOWS}/Tekken 5.iso`).then(() => null, (e: Error) => e.message);
+        expect(refused).toContain('no folder allows publishing (PROTONDRIVE_PUBLISHABLE)');
+        await engine.reconcileNow();
+        expect(drive.calls.uploads).toEqual([]);
+    });
+
+    test('a publishable folder that is not a frozen one stops the engine at its start', async () => {
+        process.env.PROTONDRIVE_PUBLISHABLE = 'consume/other/*';
+        expect(() => engineFor(makeMockDrive())).toThrow('PROTONDRIVE_FROZEN');
     });
 
     test('published is kept: a new engine over the same state still syncs it, and a pass uploads it', async () => {
@@ -151,10 +173,9 @@ describe('publishing an entry of a frozen folder', () => {
         const refusal = (relPath: string) => engine.publish(relPath).then(() => null, (e: Error) => e.message);
 
         expect(await refusal(`${WINDOWS}/Overcooked/oc.exe`)).toContain(`publish ${WINDOWS}/Overcooked`);
-        expect(await refusal('consume/content/New Platform/Game')).toContain('publish consume/content/New Platform');
-        expect(await refusal(`${WINDOWS}/Half-Life/hl.exe`)).toContain('not an entry of a frozen folder');
-        expect(await refusal('consume/notes.txt')).toContain('not an entry of a frozen folder');
-        expect(await refusal('consume/content')).toContain('not an entry of a frozen folder');
+        expect(await refusal(`${WINDOWS}/Half-Life/hl.exe`)).toContain('not an entry of a publishable frozen folder');
+        expect(await refusal('consume/notes.txt')).toContain('not an entry of a publishable frozen folder');
+        expect(await refusal('consume/content')).toContain('not an entry of a publishable frozen folder');
         expect(await refusal('elsewhere')).toContain('PROTONDRIVE_SYNC_ONLY');
         expect(await refusal(`${WINDOWS}/Missing.iso`)).toContain("isn't on this computer");
         expect(await refusal(`${WINDOWS}/link.exe`)).toContain('symbolic link');

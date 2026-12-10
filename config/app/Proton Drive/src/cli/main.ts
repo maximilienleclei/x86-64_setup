@@ -154,7 +154,7 @@ Daemon & Desktop GUI Commands:
   hide <path>                    Hide a file or folder from this computer
   unhide <path>                  Unhide it (it becomes online only)
   keep <path>                    Unhide it if it is hidden, and always keep it on this device
-  publish <path>                 Upload an entry made here in a frozen folder (PROTONDRIVE_FROZEN), with all it holds
+  publish <path>                 Upload an entry made here in a publishable frozen folder (PROTONDRIVE_PUBLISHABLE)
   sync                           Trigger an immediate two-way synchronization pass
   pause                          Pause background synchronization
   resume                         Resume background synchronization

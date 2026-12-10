@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import os from 'node:os';
 
 import { matchesIgnorePatterns } from '../src/sync/localWatcher';
-import { configureSyncScope, frozenEntryHolding, isFrozenEntry, outsideSyncScope, scopeFromEnv, unsafeRootReason } from '../src/sync/syncScope';
+import { configureSyncScope, frozenEntryHolding, isFrozenEntry, isPublishableEntry, outsideSyncScope, scopeFromEnv, unsafeRootReason } from '../src/sync/syncScope';
 
-afterEach(() => configureSyncScope({ only: null, frozen: [] }, null));
+afterEach(() => configureSyncScope({ only: null, frozen: [], publishable: [] }, null));
 
 const LIBRARY = ['consume/play/digital/content', 'consume/play/digital/content/*'];
 const CLOUD = new Set([
@@ -20,7 +20,7 @@ describe('the sync scope', () => {
     });
 
     test('an allow list leaves out every other top-level name, and what is in it', () => {
-        configureSyncScope({ only: ['consume', 'exist', 'produce'], frozen: [] }, null);
+        configureSyncScope({ only: ['consume', 'exist', 'produce'], frozen: [], publishable: [] }, null);
         for (const p of ['.config', '.config/kdeglobals', 'app/Steam/x', 'mnt', 'Downloads/a.iso', '.bash_history']) {
             expect([p, matchesIgnorePatterns(p, [])]).toEqual([p, true]);
         }
@@ -32,7 +32,7 @@ describe('the sync scope', () => {
     });
 
     test('in a frozen folder, only the entries the cloud has sync; a new one stays local, with all it holds', () => {
-        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => CLOUD.has(relPath));
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, (relPath) => CLOUD.has(relPath));
         const windows = 'consume/play/digital/content/19851120 Windows';
         expect(outsideSyncScope(`${windows}/Half-Life`)).toBe(false);
         expect(outsideSyncScope(`${windows}/Half-Life/hl.exe`)).toBe(false); // What a game in the cloud holds syncs both ways
@@ -49,7 +49,7 @@ describe('the sync scope', () => {
         const content = 'consume/play/digital/content';
         const windows = `${content}/19851120 Windows`;
         const published = new Set([`${windows}/Overcooked`, `${content}/20250605 New Platform`, `${windows}/Portal/save.dat`]);
-        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => CLOUD.has(relPath), (relPath) => published.has(relPath));
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, (relPath) => CLOUD.has(relPath), (relPath) => published.has(relPath));
         expect(outsideSyncScope(`${windows}/Overcooked`)).toBe(false);
         expect(outsideSyncScope(`${windows}/Overcooked/data/level1.bin`)).toBe(false);
         expect(outsideSyncScope(`${windows}/Overcooked 2`)).toBe(true); // A sibling, even one named like it
@@ -64,50 +64,66 @@ describe('the sync scope', () => {
         expect(frozenEntryHolding(`${windows}/Overcooked/x`)).toBeNull();
     });
 
-    test('a game in a published platform folder stays in the scope once the cloud has the platform folder (mid-upload)', () => {
+    // Not the game library's case (its platform folders aren't publishable), but any scope's whose publishable folders
+    // hold frozen ones: what the published entry holds stays in while it uploads, the cloud having its folder by then
+    test('a frozen folder inside a published entry freezes nothing, even once the cloud has it (mid-upload)', () => {
         const platform = 'consume/play/digital/content/20250605 New Platform';
         const cloud = new Set([...CLOUD, platform]);
-        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => cloud.has(relPath), (relPath) => relPath === platform);
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, (relPath) => cloud.has(relPath), (relPath) => relPath === platform);
         expect(outsideSyncScope(`${platform}/Game`)).toBe(false);
         expect(outsideSyncScope(`${platform}/Game/g.rom`)).toBe(false);
     });
 
-    test('only a direct entry of a frozen folder is one to publish', () => {
-        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => CLOUD.has(relPath));
+    test('only a direct entry of a frozen folder is one, and of a publishable one is one to publish', () => {
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [LIBRARY[1]!] }, (relPath) => CLOUD.has(relPath));
         const content = 'consume/play/digital/content';
         expect(isFrozenEntry(`${content}/19851120 Windows/Overcooked`)).toBe(true);
         expect(isFrozenEntry(`${content}/20250605 New Platform`)).toBe(true);
         expect(isFrozenEntry(`${content}/19851120 Windows/Overcooked/oc.exe`)).toBe(false);
         expect(isFrozenEntry(content)).toBe(false);
         expect(isFrozenEntry('consume/play/digital/games.tsv')).toBe(false);
+        expect(isPublishableEntry(`${content}/19851120 Windows/Overcooked`)).toBe(true);
+        expect(isPublishableEntry(`${content}/20250605 New Platform`)).toBe(false); // Frozen, not publishable
+        expect(isPublishableEntry(`${content}/19851120 Windows/Overcooked/oc.exe`)).toBe(false);
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, (relPath) => CLOUD.has(relPath));
+        expect(isPublishableEntry(`${content}/19851120 Windows/Overcooked`)).toBe(false); // None set: none
     });
 
     test('a frozen folder the cloud index lacks (not listed yet) freezes nothing: the cloud is not known', () => {
-        configureSyncScope({ only: null, frozen: LIBRARY }, () => false);
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, () => false);
         expect(outsideSyncScope('consume/play/digital/content/19851120 Windows/Overcooked')).toBe(false);
     });
 
     test('without the cloud index (not the engine), nothing is frozen', () => {
-        configureSyncScope({ only: null, frozen: LIBRARY }, null);
+        configureSyncScope({ only: null, frozen: LIBRARY, publishable: [] }, null);
         expect(outsideSyncScope('consume/play/digital/content/19851120 Windows/Overcooked')).toBe(false);
     });
 
     test('read from the environment, refusing a malformed value rather than syncing more than asked', () => {
-        expect(scopeFromEnv({})).toEqual({ only: null, frozen: [] });
+        expect(scopeFromEnv({})).toEqual({ only: null, frozen: [], publishable: [] });
         expect(
             scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume, produce', PROTONDRIVE_FROZEN: LIBRARY.join(',') }),
-        ).toEqual({ only: ['consume', 'produce'], frozen: LIBRARY });
+        ).toEqual({ only: ['consume', 'produce'], frozen: LIBRARY, publishable: [] });
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,,produce' })).toThrow();
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,' })).toThrow();
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'a/b' })).toThrow();
         expect(() => scopeFromEnv({ PROTONDRIVE_FROZEN: 'a/../b' })).toThrow();
     });
 
+    test('the publishable folders are read from the environment, each one a frozen folder', () => {
+        const frozen = LIBRARY.join(',');
+        expect(scopeFromEnv({ PROTONDRIVE_FROZEN: frozen, PROTONDRIVE_PUBLISHABLE: ` ${LIBRARY[1]}` }).publishable).toEqual([LIBRARY[1]!]);
+        expect(scopeFromEnv({ PROTONDRIVE_FROZEN: frozen, PROTONDRIVE_PUBLISHABLE: '' }).publishable).toEqual([]);
+        expect(() => scopeFromEnv({ PROTONDRIVE_FROZEN: frozen, PROTONDRIVE_PUBLISHABLE: 'consume/play' })).toThrow('PROTONDRIVE_FROZEN');
+        expect(() => scopeFromEnv({ PROTONDRIVE_PUBLISHABLE: LIBRARY[1] })).toThrow('PROTONDRIVE_FROZEN');
+        expect(() => scopeFromEnv({ PROTONDRIVE_FROZEN: frozen, PROTONDRIVE_PUBLISHABLE: `${LIBRARY[1]},` })).toThrow();
+    });
+
     test('the home folder (or a folder holding it) is refused as the sync folder without an allow list', () => {
         const home = os.homedir();
-        expect(unsafeRootReason(home, { only: null, frozen: [] }, home)).toContain('PROTONDRIVE_SYNC_ONLY');
-        expect(unsafeRootReason('/', { only: null, frozen: [] }, home)).toContain('PROTONDRIVE_SYNC_ONLY');
-        expect(unsafeRootReason(home, { only: ['consume'], frozen: [] }, home)).toBeNull();
-        expect(unsafeRootReason(`${home}/ProtonDrive`, { only: null, frozen: [] }, home)).toBeNull();
+        expect(unsafeRootReason(home, { only: null, frozen: [], publishable: [] }, home)).toContain('PROTONDRIVE_SYNC_ONLY');
+        expect(unsafeRootReason('/', { only: null, frozen: [], publishable: [] }, home)).toContain('PROTONDRIVE_SYNC_ONLY');
+        expect(unsafeRootReason(home, { only: ['consume'], frozen: [], publishable: [] }, home)).toBeNull();
+        expect(unsafeRootReason(`${home}/ProtonDrive`, { only: null, frozen: [], publishable: [] }, home)).toBeNull();
     });
 });

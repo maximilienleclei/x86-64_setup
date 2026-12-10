@@ -115,7 +115,7 @@ export async function runAvailabilityCommand(
 
     console.log(`${relPath || '/my-files'}: ${body.state}`);
     if (action === 'status' && body.state === 'this computer only') {
-        console.log('Made here in a frozen folder, it stays on this computer: "proton_drive publish <path>" adds it to Proton Drive.');
+        console.log('Made here in a frozen folder, it stays on this computer; in a publishable one (PROTONDRIVE_PUBLISHABLE), "proton_drive publish <path>" adds it to Proton Drive.');
     }
     for (const kept of body.kept ?? []) {
         console.log(`Kept on this device: ${kept}`);

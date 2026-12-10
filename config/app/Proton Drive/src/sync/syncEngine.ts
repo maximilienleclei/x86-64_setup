@@ -48,6 +48,7 @@ import {
     currentSyncScope,
     frozenEntryHolding,
     isFrozenEntry,
+    isPublishableEntry,
     outsideSyncOnly,
     scopeFromEnv,
     unsafeRootReason,
@@ -187,9 +188,8 @@ export const FULL_PASS_HOUR = 4;
 // a start doesn't walk everything again for it
 const LAST_FULL_PASS = 'lastFullPass';
 // Meta key: the entries of frozen folders published from this computer (see publish), as a JSON list of relative paths.
-// Kept once uploaded too: dropped while a platform folder published is still uploading, the games in it not uploaded yet
-// would be frozen out again (the cloud has their folder by then, not them). So what comes later into a published entry
-// syncs as into any other folder.
+// Kept once uploaded too: what comes later into a published entry syncs as into any other folder, and a frozen folder
+// inside one (where frozen folders hold others) freezes nothing while the entry is still uploading.
 const PUBLISHED_ENTRIES = 'publishedEntries';
 
 // The published entries as the meta PUBLISHED_ENTRIES keeps them; a value that isn't a list of names reads as none
@@ -7580,13 +7580,13 @@ export class ProtonDriveSyncEngine {
         return this.policy.stateOf(relPath);
     }
 
-    // `proton_drive publish <path>`: an entry made here in a frozen folder (see syncScope.ts) goes to Proton Drive, with
-    // all it holds, as any new item does. It is recorded as published (kept across restarts, see PUBLISHED_ENTRIES), so
+    // `proton_drive publish <path>`: an entry made here in a publishable frozen folder (see syncScope.ts) goes to Proton
+    // Drive, with all it holds, as any new item does. It is recorded as published (kept across restarts, see PUBLISHED_ENTRIES), so
     // the sync scope takes it in from now on, then it and what it holds are looked at as the watcher's reports are, at
     // once: the watcher ignored them while they stayed here, and starts watching the folder. Nothing is overwritten or
     // trashed for it: a cloud item of the same name met meanwhile is decided by the conflict handling, as for any new file.
-    // Refused, with why, for anything but an entry of a frozen folder that is here (a folder or a file, not a link) and
-    // whose folder syncs; one Proton Drive has already is said so and left as it is. Answers before the uploads end.
+    // Refused, with why, for anything but an entry of a publishable frozen folder (PROTONDRIVE_PUBLISHABLE; unset, none)
+    // that is here (a folder or a file, not a link) and whose folder syncs; one Proton Drive has already is said so and left as it is. Answers before the uploads end.
     async publish(relPath: string): Promise<PublishResult> {
         if (this.holding()) {
             throw new Error(BUSY_MOVING);
@@ -7604,18 +7604,26 @@ export class ProtonDriveSyncEngine {
         if (outsideSyncOnly(rel)) {
             throw new Error(`${cant}: it is outside the folders that sync (PROTONDRIVE_SYNC_ONLY)`);
         }
-        if (!isFrozenEntry(rel)) {
-            const holder = frozenEntryHolding(rel);
+        const { publishable } = currentSyncScope();
+        if (publishable.length === 0) {
+            throw new Error(`${cant}: no folder allows publishing (PROTONDRIVE_PUBLISHABLE): none is set`);
+        }
+        const onlyThese = `only entries of ${publishable.join(', ')} are`;
+        const folder = path.posix.dirname(rel);
+        if (isFrozenEntry(rel) && !isPublishableEntry(rel)) {
+            throw new Error(`${cant}: entries of ${folder} aren't published here (PROTONDRIVE_PUBLISHABLE): ${onlyThese}`);
+        }
+        // What keeps it here, when it isn't an entry of a publishable folder, or keeps that folder here
+        const holder = frozenEntryHolding(isPublishableEntry(rel) ? folder : rel);
+        if (holder !== null && holder !== rel) {
             throw new Error(
-                holder !== null
-                    ? `${cant}: only an entry of a frozen folder is published, with all it holds, and this is inside ${holder}, which stays on this computer: publish ${holder}`
-                    : `${cant}: it is not an entry of a frozen folder (PROTONDRIVE_FROZEN), so nothing keeps it here: it syncs as anything else does`,
+                isPublishableEntry(holder)
+                    ? `${cant}: only an entry of a publishable folder is published, with all it holds, and this is inside ${holder}, which stays on this computer: publish ${holder}`
+                    : `${cant}: ${holder} stays on this computer, and isn't publishable (PROTONDRIVE_PUBLISHABLE): ${onlyThese}`,
             );
         }
-        const folder = path.posix.dirname(rel);
-        const folderHolder = frozenEntryHolding(folder);
-        if (folderHolder !== null) {
-            throw new Error(`${cant}: the folder it is in stays on this computer itself: publish ${folderHolder}, which publishes all it holds`);
+        if (!isPublishableEntry(rel)) {
+            throw new Error(`${cant}: it is not an entry of a publishable frozen folder, so nothing keeps it here: it syncs as anything else does`);
         }
         let link: string | null;
         try {
