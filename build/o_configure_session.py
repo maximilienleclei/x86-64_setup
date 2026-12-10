@@ -30,5 +30,7 @@ def o_configure_session(
     sddm.setup_sddm_default_session(username, default_session)
     sddm.setup_sddm_autologin(username, default_session)
     display.setup_aoc_brightness(hostname)
+    if hostname == "desktop":
+        display.setup_retroarch_on_aoc(username)
     if hostname == "deck":
         sddm.setup_virtual_keyboard(username)

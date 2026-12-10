@@ -1,4 +1,4 @@
-from util.shell import HostName, build_path, copy_project_file, enable_unit, write_file
+from util.shell import HostName, build_path, chroot, copy_project_file, enable_unit, write_file
 
 
 def setup_aoc_brightness(hostname: HostName) -> None:
@@ -43,3 +43,26 @@ WantedBy=graphical-session.target
         "graphical-session.target",
         "x86-64-setup-aoc-brightness.service",
     )
+
+
+# The desktop's screens, in KWin's units (each 2560x1440 at 200 percent): the LG at 0, the AOC at
+# 1280, the BenQ at 2560. RetroArch runs through XWayland, whose window KWin first places at 0,0
+# (the LG) whatever screen RetroArch asks for; its fullscreen then stays on that screen.
+_AOC_POSITION = "1280,0"
+
+
+def setup_retroarch_on_aoc(username: str) -> None:
+    """Open RetroArch on the AOC, the desktop's screen for games: a KWin rule forcing its
+    window's position there (its fullscreen follows the window)."""
+    rule = {
+        "Description": "RetroArch on the AOC",
+        "wmclass": "retroarch",
+        "wmclassmatch": "1",  # Exact
+        "position": _AOC_POSITION,
+        "positionrule": "2",  # Force
+    }
+    kwriteconfig = f"sudo -u {username} kwriteconfig6 --file kwinrulesrc"
+    chroot(f"{kwriteconfig} --group General --key count 1")
+    chroot(f"{kwriteconfig} --group General --key rules 1")
+    for key, value in rule.items():
+        chroot(f"{kwriteconfig} --group 1 --key {key} '{value}'")

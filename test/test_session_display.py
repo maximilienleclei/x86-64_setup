@@ -60,6 +60,20 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
                 (build_root / "usr/local/bin/x86-64-setup-aoc-brightness").exists()
             )
 
+    def test_retroarch_opens_on_the_desktops_aoc(self) -> None:
+        with fake_build() as build:
+            display.setup_retroarch_on_aoc("max")
+            commands = [c for c in build.chroot_commands if "kwinrulesrc" in c]
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key wmclass 'retroarch'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key position '1280,0'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key positionrule '2'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key rules 1", commands)
+
+    def test_only_the_desktop_gets_the_retroarch_rule(self) -> None:
+        session = (display.__spec__.origin.rsplit("/", 1)[0] + "/o_configure_session.py")
+        text = open(session).read()
+        self.assertIn('if hostname == "desktop":\n        display.setup_retroarch_on_aoc(username)', text)
+
     def test_configures_toronto_weather_widget(self) -> None:
         with fake_build() as build:
             build_root = build.root
