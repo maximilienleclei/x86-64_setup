@@ -81,7 +81,10 @@ class SharedSettingsTests(unittest.TestCase):
             self.skipTest(f"{SHADERS} isn't installed here")
         for preset in SOURCE.rglob("*.slangp"):
             with self.subTest(preset=str(preset.relative_to(SOURCE))):
-                references = re.findall(r'^#reference "([^"]+)"', preset.read_text(), re.M)
+                text = preset.read_text()
+                # A preset names its shaders by a reference to another preset or pass by pass
+                references = re.findall(r'^#reference "([^"]+)"', text, re.M)
+                references += re.findall(r'^shader\d+ = "([^"]+)"', text, re.M)
                 self.assertTrue(references)
                 for reference in references:
                     # As the shared folder lays it out: config/<core>/x.slangp -> ../../shaders/shaders_slang/...

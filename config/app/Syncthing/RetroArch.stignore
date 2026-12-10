@@ -15,14 +15,11 @@
 /downloads
 /thumbnails
 /screenshots
-// The CRT shader preset each device uses for every home console: its own, as the
-// devices' GPUs differ (the S9 needs crt-guest-advanced's fastest version to hold
-// 60 fps, with the same Philips settings)
-/config/global.slangp
-// The Game Boy and Game Boy Color presets: each device's own too (the S9 holds 60
-// fps only with zfast-lcd and authentic_gbc_fast)
-/config/SameBoy/19890421 Game Boy.slangp
-/config/SameBoy/19981021 Game Boy Color.slangp
+// The shader presets: each device's own, the best ones its GPU holds full speed with (the
+// S9's Mark III and arcade only with zfast-crt-curvature; the Sony TV shows a black Game Gear
+// game with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
+// Proton Drive; each Android device's are in AArch64_setup
+/config/**.slangp
 // The Wii U core's (desktop and legion only): installed game updates and DLC,
 // what waits to be installed, shader dumps and caches. Its saves still go.
 /saves/Cemu/mlc01/usr/title
