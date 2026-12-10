@@ -9,9 +9,9 @@
 # Whether this PC holds a platform at full speed with its shader preset (doc/RECIPES.md, "Choose
 # a platform's look in RetroArch"): runs the game in RetroArch through its launcher, uncapped
 # (vsync and audio sync off), for 120 and for 1920 frames, and prints the frame rate the
-# difference gives, startup and shader compiling left out. Above 60: full speed, with that much
-# room. Run from the checkout, not installed. RetroArch goes fullscreen on this machine's screen
-# for the two runs.
+# difference gives, startup and shader compiling left out. Full speed with no dips: 25% above the
+# game's own rate, 75 for a 60 Hz game (doc/retroarch-trials/README.md). Run from the checkout,
+# not installed. RetroArch goes fullscreen on this machine's screen for the two runs.
 set -euo pipefail
 core=/usr/lib/libretro/$1_libretro.so
 game="/home/max/consume/play/digital/content/$2"

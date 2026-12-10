@@ -256,7 +256,8 @@ one game per platform. The ladders, best first:
 | Game Gear | `shared/Gearsystem/19901006 Sega Game Gear.slangp` (its LCD's slow response and grid), `handheld/zfast-lcd` |
 
 On a PC, `bash config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>" [<preset>]`
-runs the game uncapped and prints its frame rate (above 60: full speed); with a preset file
+runs the game uncapped and prints its frame rate (full speed with no dips: 25% above the game's
+own rate, 75 for a 60 Hz game; the PCs' results are in `doc/retroarch-trials/`); with a preset file
 (written as the shared ones), it tries that one instead, the shared folder left as it is. A
 platform that misses full speed even with no shader doesn't go to that device (its content
 include list, AArch64_setup).
@@ -268,6 +269,34 @@ replaces; the build installs them and the launcher binds each over the shared on
 only. `config/host/macbook/retroarch/` is the example. A content folder's core options go there
 too (`<Core>/<platform folder>.opt`, over the shared one of that name): the Deck's DS and 3DS
 screen layouts for its wide screen (`config/host/deck/retroarch/`), the other PCs' stacked.
+
+## Add a game to the library
+
+The game library's folders are frozen (`proton_drive_frozen` in `config/base.toml`): a
+game added on a machine stays on it, never uploaded. `proton_drive publish "<path to the
+game>"` uploads one game to the others; only a game is published, never a platform folder
+(`proton_drive_publishable`): a new platform folder is made in Proton Drive itself (its web
+app), then the machines see it.
+
+Arcade games are the exception, by choice: they stay on the desktop, never published (the
+cloud's arcade folder is empty), and the Android devices get them from the desktop's folder
+through Syncthing (each device's include list, AArch64_setup).
+
+## A MAME computer game (a machine with its software)
+
+A game of one of MAME's computers (the PDP-1, the Apple IIe, ...) is a folder in the arcade
+folder, named as in `config/app/Digital Play Interface/play/mame_names.json`, holding the
+media, the machine's ROM zips if it has any, and `<name>.cmd`: the MAME command line, the
+machine then its media (`pdp1 -ptap1 spacewar_2b_m_2016.rim`, `apple2e -flop1
+OREGON1975APPLE.DSK`). The interface starts the `.cmd` (`SYSTEM_EXTENSIONS["MAME"]` in its
+`play/emulator.py`).
+
+- Floppy images must be read-only files (`chmod 444`): the sandbox mounts the content
+  read-only, and MAME opens an image whose file is writable for writing, which fails there.
+- The PDP-1's hardware multiply/divide (Computer Space needs it) is switched on in
+  RetroArch's shared `saves/MAME/mame/cfg/pdp1.cfg`.
+- Android's MAME is the arcade-only build (`mamearcade`): these play on the PCs only (each
+  device's include list leaves them out).
 
 ## Add a sandboxed app
 
