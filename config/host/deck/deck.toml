@@ -1,9 +1,9 @@
 main_disk = "/dev/nvme0n1"
 # The Deck does not use Nextcloud: no client (packages.exclude) and no Dolphin Places shortcut.
 dolphin_show_nextcloud = false
-# Conservative full-speed tier at the Deck's native 1280x800 resolution:
-# arcade, DS, N64, PS1 HW, Dreamcast, PSP, and GameCube/Wii.
-retroarch_level = 15
+# Full-speed tier at the Deck's native 1280x800 resolution: arcade, DS, N64,
+# PS1, Dreamcast, PSP, GameCube/Wii, 3DS and PS2 (measured: doc/retroarch-trials).
+retroarch_level = 16
 emulator_level = 0
 gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV

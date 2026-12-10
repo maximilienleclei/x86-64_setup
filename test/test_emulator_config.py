@@ -41,11 +41,17 @@ class EmulatorConfigTests(unittest.TestCase):
         self.assertIn("dolphin", deck)
         self.assertIn("melondsds", deck)
         self.assertIn("azahar", deck)
-        self.assertNotIn("pcsx2", deck)
+        self.assertIn("pcsx2", deck)  # The PS2 at native resolution
+        self.assertNotIn("cemu", deck)
         macbook = _config("macbook").retroarch_cores
         self.assertIn("swanstation", macbook)
         self.assertIn("mame", macbook)  # Arcade: MAME, the one arcade core
         self.assertNotIn("fbneo", macbook)
+        # The N64 and PSP measured at full speed there; the DS left to the Deck, the Dreamcast not measured
+        for core in ("mupen64plus_next", "ppsspp"):
+            self.assertIn(core, macbook)
+        for core in ("melondsds", "flycast", "dolphin", "azahar"):
+            self.assertNotIn(core, macbook)
 
     def test_digital_play_interface_finds_every_core(self) -> None:
         emulator = (Path(__file__).parents[1] / "config/app/Digital Play Interface/play/emulator.py").read_text()
