@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: config/app/RetroArch/measure_speed.sh <core> <game>
+# Usage: bash config/app/RetroArch/measure_speed.sh <core> <game>
 #   <core>: the core's name in config/emulator.toml (snes9x, mame, ...)
 #   <game>: its path under ~/consume/play/digital/content ("19901121 Super Famicom/Chrono Trigger.sfc")
 #

@@ -253,7 +253,7 @@ one game per platform. The ladders, best first:
 | Game Boy Color | `handheld/authentic_gbc`, `handheld/authentic_gbc_fast` |
 | Game Gear | `shared/Gearsystem/19901006 Sega Game Gear.slangp` (its LCD's slow response and grid), `handheld/zfast-lcd` |
 
-On a PC, `config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>"` runs the game
+On a PC, `bash config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>"` runs the game
 uncapped and prints its frame rate (above 60: full speed). A platform that misses full speed
 even with no shader doesn't go to that device (its content include list, AArch64_setup). The
 PCs' presets are the ladders' top rungs; one PC can't have a lighter one yet, as they share the
