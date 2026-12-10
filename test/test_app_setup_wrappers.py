@@ -128,6 +128,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         # A PC's own presets over the shared ones of the same name, after the config folder's bind
         self.assertIn('host_presets="/usr/local/share/x86-64-setup/retroarch/host-presets"', wrapper)
         self.assertIn('data_binds+=(--ro-bind "$preset" "$shared_preset")', wrapper)
+        self.assertIn("-name '*.slangp' -o -name '*.opt'", wrapper)
         self.assertLess(wrapper.index("for shared_dir in saves config shaders system"),
                         wrapper.index('--ro-bind "$preset" "$shared_preset"'))
         self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)

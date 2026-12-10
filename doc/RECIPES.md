@@ -265,7 +265,9 @@ The PCs' presets are the ladders' top rungs. A PC that can't hold one gets its o
 `config/host/<host>/retroarch/`, laid out as the config folder (`global.slangp`,
 `SameBoy/19981021 Game Boy Color.slangp`, ...), each file named as the shared preset it
 replaces; the build installs them and the launcher binds each over the shared one on that PC
-only. `config/host/macbook/retroarch/` is the example.
+only. `config/host/macbook/retroarch/` is the example. A content folder's core options go there
+too (`<Core>/<platform folder>.opt`, over the shared one of that name): the Deck's DS and 3DS
+screen layouts for its wide screen (`config/host/deck/retroarch/`), the other PCs' stacked.
 
 ## Add a sandboxed app
 

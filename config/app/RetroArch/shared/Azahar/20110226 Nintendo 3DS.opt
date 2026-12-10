@@ -1,0 +1,6 @@
+# The 3DS games' screen layout (a content folder's options, in place of Azahar.opt): the two
+# screens stacked, as on the console. A PC can put its own in its place (config/host/<host>/
+# retroarch/: the Deck's); each Android device keeps its own (Syncthing's RetroArch.stignore)
+# Native resolution: every game as its console drew it (no upscaling)
+citra_resolution_factor = "1"
+citra_layout_option = "default"

@@ -1,0 +1,7 @@
+# The Deck's DS layout, for its wide screen: the top screen large on the left, both screens small
+# on the right (hybrid), the bottom one still touched there
+# Native resolution: every game as its console drew it (no upscaling)
+melonds_opengl_resolution = "1"
+melonds_screen_layout1 = "hybrid-top"
+melonds_hybrid_small_screen = "both"
+melonds_hybrid_ratio = "3"

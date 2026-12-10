@@ -1,0 +1,7 @@
+# The Deck's 3DS layout, for its wide screen: the top screen large, the bottom one beside it at
+# half its size, big enough to touch (Azahar has no hybrid layout with both screens small)
+# Native resolution: every game as its console drew it (no upscaling)
+citra_resolution_factor = "1"
+citra_layout_option = "large_screen"
+citra_swap_screen = "Top"
+citra_large_screen_proportion = "2.00"

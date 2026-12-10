@@ -182,8 +182,22 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("crt-guest-advanced-fastest", (installed / "global.slangp").read_text())
             self.assertTrue((installed / "SameBoy/19981021 Game Boy Color.slangp").is_file())
         with fake_build() as build:
+            app_data.setup_retroarch_host_presets("deck")
+            installed = build.path(app_data.HOST_PRESETS)
+            self.assertIn('"hybrid-top"', (installed / "melonDS DS/20041121 Nintendo DS.opt").read_text())
+            self.assertIn('"large_screen"', (installed / "Azahar/20110226 Nintendo 3DS.opt").read_text())
+        with fake_build() as build:
             app_data.setup_retroarch_host_presets("legion")
             self.assertFalse(build.path(app_data.HOST_PRESETS).exists())
+
+    def test_every_pc_file_replaces_a_shared_one(self) -> None:
+        # The launcher binds a PC's file only over a shared one of the same name
+        root = Path(__file__).resolve().parents[1]
+        shared = root / "config/app/RetroArch/shared"
+        for host in sorted((root / "config/host").glob("*/retroarch")):
+            for own in sorted(f for f in host.rglob("*") if f.is_file()):
+                with self.subTest(file=str(own.relative_to(root))):
+                    self.assertTrue((shared / own.relative_to(host)).is_file())
 
     def test_retroarch_on_the_pcs_loads_the_presets_and_the_shared_system_folder(self) -> None:
         with fake_build() as build:

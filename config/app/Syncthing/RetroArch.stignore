@@ -23,6 +23,9 @@
 // The DS games' picture area (a content folder override): each device's own, both screens
 // placed above its controller (the 8BitDo FlipPad covers a phone's lower part)
 /config/melonDS DS/20041121 Nintendo DS.cfg
+// The DS and 3DS games' screen layout (content folder options): each device's own, for its screen
+/config/melonDS DS/20041121 Nintendo DS.opt
+/config/Azahar/20110226 Nintendo 3DS.opt
 // The PPSSPP core's fonts and firmware files: each device's own (the PCs' come with ppsspp-assets)
 /system/PPSSPP
 // The Wii U core's (desktop and legion only): installed game updates and DLC,

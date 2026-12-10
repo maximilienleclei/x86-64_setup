@@ -1,0 +1,6 @@
+# The DS games' screen layout (a content folder's options, in place of melonDS DS.opt): the two
+# screens stacked, as on the console. A PC can put its own in its place (config/host/<host>/
+# retroarch/: the Deck's); each Android device keeps its own (Syncthing's RetroArch.stignore)
+# Native resolution: every game as its console drew it (no upscaling)
+melonds_opengl_resolution = "1"
+melonds_screen_layout1 = "top-bottom"

@@ -63,8 +63,9 @@ _RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 # The PCs' settings that make the shared folder apply (config/app/RetroArch/pc-settings.cfg)
 PC_SETTINGS = "/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
-# A PC's own shader presets (config/host/<host>/retroarch/), which config/app/RetroArch/RetroArch.sh
-# puts over the shared folder's of the same name: the best ones that PC holds full speed with
+# A PC's own shader presets and content folder options (config/host/<host>/retroarch/), which
+# config/app/RetroArch/RetroArch.sh puts over the shared folder's of the same name: the best presets
+# that PC holds full speed with, the DS and 3DS screens laid out for its screen
 HOST_PRESETS = "/usr/local/share/x86-64-setup/retroarch/host-presets"
 
 
@@ -161,10 +162,10 @@ def setup_retroarch(username: str) -> None:
 
 
 def setup_retroarch_host_presets(hostname: str) -> None:
-    """Install this PC's own RetroArch shader presets, if it has any (doc/RECIPES.md, "Choose a
-    platform's look in RetroArch"): laid out as RetroArch's config folder."""
+    """Install this PC's own RetroArch shader presets and content folder options, if it has any
+    (doc/RECIPES.md, "Choose a platform's look in RetroArch"): laid out as RetroArch's config folder."""
     presets = PROJECT_ROOT / "config/host" / hostname / "retroarch"
-    for preset in sorted(presets.rglob("*.slangp")):
+    for preset in sorted(p for p in presets.rglob("*") if p.suffix in (".slangp", ".opt")):
         relative = preset.relative_to(presets).as_posix()
         copy_project_file(preset.relative_to(PROJECT_ROOT).as_posix(), build_path(f"{HOST_PRESETS}/{relative}"), mode=0o644)
 
