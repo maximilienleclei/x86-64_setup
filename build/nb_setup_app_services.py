@@ -37,7 +37,11 @@ def install_tailscaled_wrapper(hostname: HostName) -> None:
     # tailscaled must retain the host network namespace and the two
     # capabilities needed for its kernel TUN interface and routes. The
     # wrapper drops every other capability from the daemon itself.
+    # RuntimeDirectoryPreserve: /run/tailscale stays when the daemon stops or restarts (the VPN
+    # watchdog restarts it), so the tray's sandbox, which binds that folder, keeps seeing the socket
+    # (a new folder would leave it on the deleted one); /run is still emptied at every boot.
     dropin = """[Service]
+RuntimeDirectoryPreserve=yes
 ExecStart=
 ExecStart=/usr/local/bin/x86-64-setup-tailscaled
 NotifyAccess=all

@@ -56,6 +56,8 @@ class CommunicationAppTests(unittest.TestCase):
                     dropin,
                 )
                 self.assertIn("NotifyAccess=all", dropin)
+                # The tray binds /run/tailscale: a restart must keep that folder, not make a new one
+                self.assertIn("RuntimeDirectoryPreserve=yes", dropin)
                 self.assertIn("NoNewPrivileges=true", dropin)
                 self.assertIn("ProtectSystem=strict", dropin)
                 self.assertIn(
