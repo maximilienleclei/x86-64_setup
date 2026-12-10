@@ -61,6 +61,8 @@ _PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 _RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
 # RetroArch's settings that keep save states off (config/app/RetroArch/no-save-states.cfg)
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
+# The PCs' settings that make the shared folder apply (config/app/RetroArch/pc-settings.cfg)
+PC_SETTINGS = "/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
 
 
 def _set_missing_settings(config: Path, settings: dict[str, str]) -> None:
@@ -140,6 +142,8 @@ def setup_retroarch(username: str) -> None:
     _set_missing_settings(app_data / "retroarch.cfg", _RETROARCH_DEFAULTS)
     # No save states: config/app/RetroArch/RetroArch.sh appends it at every launch
     copy_project_file("config/app/RetroArch/no-save-states.cfg", build_path(NO_SAVE_STATES), mode=0o644)
+    # Shaders on, the shared system folder: config/app/RetroArch/RetroArch.sh appends it too
+    copy_project_file("config/app/RetroArch/pc-settings.cfg", build_path(PC_SETTINGS), mode=0o644)
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
         ppsspp.parent.mkdir(parents=True, exist_ok=True)

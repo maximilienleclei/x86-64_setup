@@ -175,6 +175,13 @@ class AppSetupPathTests(unittest.TestCase):
             app_data.setup_retroarch("max")
             self.assertEqual(config.read_text(), 'video_driver = "glcore"\nmenu_driver = "ozone"\n')
 
+    def test_retroarch_on_the_pcs_loads_the_presets_and_the_shared_system_folder(self) -> None:
+        with fake_build() as build:
+            app_data.setup_retroarch("max")
+            settings = build.read(app_data.PC_SETTINGS).splitlines()
+            self.assertIn('video_shader_enable = "true"', settings)
+            self.assertIn('system_directory = "/home/max/consume/play/digital/app/RetroArch/system"', settings)
+
     def test_retroarch_gets_the_settings_that_keep_save_states_off(self) -> None:
         with fake_build() as build:
             app_data.setup_retroarch("max")

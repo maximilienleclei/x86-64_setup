@@ -17,34 +17,26 @@ retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 sandbox_require_proton_drive "RetroArch"
 
-# Saves, the per-platform settings (config: shader presets, core options, overrides, remaps) and
-# the shaders, the PS2 memory cards and BIOS, and the Wii U, PS3, Xbox and Xbox 360 cores' system
-# folders are shared through Proton Drive, with the Android devices too; RetroArch's own settings
-# (retroarch.cfg) stay in the local app home.
+# Saves, the per-platform settings (config: shader presets, core options, overrides, remaps), the
+# shaders and the system folder (the BIOS files, the PS2 memory cards, the Wii U, PS3, Xbox and Xbox
+# 360 cores' files) are shared through Proton Drive, with the Android devices too; RetroArch's own
+# settings (retroarch.cfg) stay in the local app home.
 data_binds=()
-for shared_dir in saves config shaders; do
+for shared_dir in saves config shaders system; do
   if [ ! -d "$retroarch_data/$shared_dir" ]; then
     echo "RetroArch shared data is unavailable: $retroarch_data/$shared_dir" >&2
     exit 1
   fi
   data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")
 done
-# The PS2 cores' memory cards (every game on one card): made on first use, as
-# the core would make it, once RetroArch's folder is here (its saves are)
-memcards="$retroarch_data/system/pcsx2/memcards"
-mkdir -p "$memcards"
-data_binds+=(--bind "$memcards" "$memcards")
 # The PS2 BIOS, the same for every machine and Android device: only read
 ps2_bios="$retroarch_data/system/pcsx2/bios"
 mkdir -p "$ps2_bios"
 data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")
-# What the Wii U, PS3, Xbox and Xbox 360 cores keep in system/: keys, fonts and
-# graphic packs (Wii U); game data, saves and firmware (PS3); the BIOS dumps and
-# the hard disk, saves inside (Xbox); saves, updates and DLC (Xbox 360)
-for core_system in Cemu rpcs3 xemu Xenia-Edge; do
-  mkdir -p "$retroarch_data/system/$core_system"
-  data_binds+=(--bind "$retroarch_data/system/$core_system" "$retroarch_data/system/$core_system")
-done
+# The PPSSPP core's fonts and firmware files: this PC's (ppsspp-assets), over the shared folder's
+# system/PPSSPP, which each device keeps to itself (config/app/Syncthing/RetroArch.stignore)
+mkdir -p "$retroarch_data/system/PPSSPP"
+data_binds+=(--ro-bind /usr/share/ppsspp/assets "$retroarch_data/system/PPSSPP")
 
 # ROM folders are exposed read-only.
 content_binds=()
@@ -89,10 +81,12 @@ fi
 # No save states (x86-64_setup's config/app/RetroArch/no-save-states.cfg): appended last, so that
 # nothing turns them back on
 no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
-appended="$no_save_states"
+# The PCs' settings that make the shared folder apply (config/app/RetroArch/pc-settings.cfg)
+pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
+appended="$pc_settings|$no_save_states"
 if [ -f "$retroarch_launch_config" ]; then
   data_binds+=(--ro-bind "$retroarch_launch_config" "$retroarch_launch_config")
-  appended="$retroarch_launch_config|$no_save_states"
+  appended="$pc_settings|$retroarch_launch_config|$no_save_states"
 fi
 retroarch_args=(--appendconfig="$appended")
 

@@ -115,18 +115,16 @@ class AppSetupWrapperTests(unittest.TestCase):
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
             wrapper,
         )
-        self.assertIn('for shared_dir in saves config shaders; do', wrapper)
+        self.assertIn('for shared_dir in saves config shaders system; do', wrapper)
         self.assertIn('data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")', wrapper)
         self.assertNotIn('$retroarch_data/states', wrapper)
-        # The PS2 memory cards, every game's saves, are shared too
-        self.assertIn('memcards="$retroarch_data/system/pcsx2/memcards"', wrapper)
-        self.assertIn('data_binds+=(--bind "$memcards" "$memcards")', wrapper)
+        # The PS2 BIOS stays read-only inside the shared system folder (the memory cards, the Wii U,
+        # PS3, Xbox and Xbox 360 cores' files are written there)
         self.assertIn('data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")', wrapper)
-        # The Wii U core's keys and files, written by the core (graphic packs, installs)
-        # The Wii U, PS3, Xbox and Xbox 360 cores' system folders, written by the cores
-        self.assertIn("for core_system in Cemu rpcs3 xemu Xenia-Edge; do", wrapper)
-        self.assertIn('data_binds+=(--bind "$retroarch_data/system/$core_system" "$retroarch_data/system/$core_system")',
-                      wrapper)
+        self.assertLess(wrapper.index("for shared_dir in saves config shaders system"),
+                        wrapper.index('--ro-bind "$ps2_bios"'))
+        # The PPSSPP core's files: this PC's, over the shared folder's
+        self.assertIn('data_binds+=(--ro-bind /usr/share/ppsspp/assets "$retroarch_data/system/PPSSPP")', wrapper)
         self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
         self.assertIn('"${data_binds[@]}"', wrapper)
         self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)
@@ -141,7 +139,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         # No save states: the build's file, appended after the launch config
         self.assertIn('no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"', wrapper)
-        self.assertIn('appended="$retroarch_launch_config|$no_save_states"', wrapper)
+        # Shaders on and the shared system folder (pc-settings.cfg), first
+        self.assertIn('pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"', wrapper)
+        self.assertIn('appended="$pc_settings|$no_save_states"', wrapper)
+        self.assertIn('appended="$pc_settings|$retroarch_launch_config|$no_save_states"', wrapper)
         self.assertIn('retroarch_args=(--appendconfig="$appended")', wrapper)
         self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 
