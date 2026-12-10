@@ -62,8 +62,8 @@ INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
 LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
 # Included at every run, whatever the selection says (proton_drive_always): what this machine's role needs
 ALWAYS_LIST = Path("/etc/x86-64-setup/proton-drive-always")
-# Kept on every machine (a Proton Drive path a line, in Proton Drive itself: the game library's names stay
-# out of this public repository); included at every run, as ALWAYS_LIST is
+# Games every machine once kept (a Proton Drive path a line, in Proton Drive itself): each machine's own
+# selection says what it keeps now, so this list is merged into it once (EVERYWHERE_MERGED), then never read
 EVERYWHERE = "consume/play/digital/kept-everywhere.txt"
 # Gone from Proton Drive: a selection's line naming one, or a path in it, is dropped
 RETIRED = ("consume#play#digital#content",)
@@ -82,6 +82,7 @@ MOVED = {
     "consume/play/digital/RetroArch": "consume/play/digital/app/RetroArch",
     "consume/watch/One Pace Metadata": "consume/watch/metadata/One Piece",
 }
+EVERYWHERE_MERGED = STATE / "x86-64-setup-everywhere-merged"  # EVERYWHERE is in this machine's selection
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
 SEEN = STATE / "x86-64-setup-excluded.v2"
@@ -517,12 +518,19 @@ def moved(lines: list[str]) -> list[str]:
     return list(dict.fromkeys(new(line) for line in kept_lines))
 
 
-def everywhere() -> list[str]:
-    """The paths every machine keeps (EVERYWHERE, in Proton Drive), and that list itself; none while it
-    isn't here yet (a new machine's first run: the next one has it)."""
+def merge_everywhere() -> None:
+    """Once: the games every machine kept (EVERYWHERE) join this machine's selection, so none goes from it;
+    from then on its selection alone says what it keeps (Choose files, Digital Play Interface). A machine
+    without the list (a new one, or after it was deleted) has nothing to merge."""
+    if EVERYWHERE_MERGED.exists():
+        return
     listing = FOLDER / EVERYWHERE
     lines = [line for line in read_lines(listing) if not line.startswith("#")] if listing.is_file() else []
-    return [EVERYWHERE, *lines]
+    if lines:
+        write_lines(CHOSEN, list(dict.fromkeys([*read_lines(CHOSEN), *lines])))
+        log(f"The games every machine kept are in this machine's selection now ({len(lines)} paths)")
+    EVERYWHERE_MERGED.parent.mkdir(parents=True, exist_ok=True)
+    EVERYWHERE_MERGED.touch()
 
 
 def restore_git_checkouts() -> None:
@@ -549,12 +557,13 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
         write_lines(CHOSEN, list(dict.fromkeys(selection)))
         log(f"This machine's selection made from its configuration ({len(selection)} paths)")
     OLD_KEPT_GAMES.unlink(missing_ok=True)
+    merge_everywhere()
     chosen = read_lines(CHOSEN)
     if moved(chosen) != chosen:
         write_lines(CHOSEN, moved(chosen))
         log("This machine's selection names the folders moved in Proton Drive where they are now")
     now = status() or {}
-    always = [*read_lines(ALWAYS_LIST), *everywhere()]
+    always = read_lines(ALWAYS_LIST)
     selection = Selection(list(dict.fromkeys([*read_lines(CHOSEN), *always])), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,
                           indexed=bool(now.get("lastSyncAt")))

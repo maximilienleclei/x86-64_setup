@@ -244,20 +244,39 @@ class HomeLayoutTests(unittest.TestCase):
             ready.moved(["produce/x86-64_setup", "consume#play#digital#content", "consume#play#digital#content/x/"]),
             ["produce/x86-64_setup"])
 
-    def test_the_games_kept_everywhere_and_the_always_list_are_included_at_every_run(self) -> None:
+    def test_the_games_every_machine_kept_join_its_selection_once(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
             listing = home / ready.EVERYWHERE
             listing.parent.mkdir(parents=True)
             listing.write_text(f"# A comment\n{LIBRARY}/19890421 Game Boy/Game C.gb\n")
-            original = ready.FOLDER
-            ready.FOLDER = home
+            chosen, merged = home / "selection", home / "merged"
+            chosen.write_text("produce/x86-64_setup\n")
+            saved = ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED
+            ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED = home, chosen, merged
             try:
-                self.assertEqual(ready.everywhere(), [ready.EVERYWHERE, f"{LIBRARY}/19890421 Game Boy/Game C.gb"])
-                listing.unlink()
-                self.assertEqual(ready.everywhere(), [ready.EVERYWHERE])  # Not here yet: the next run has it
+                ready.merge_everywhere()
+                self.assertEqual(ready.read_lines(chosen), ["produce/x86-64_setup", f"{LIBRARY}/19890421 Game Boy/Game C.gb"])
+                # Once only: a game taken out of this machine's selection afterwards stays out
+                chosen.write_text("produce/x86-64_setup\n")
+                ready.merge_everywhere()
+                self.assertEqual(ready.read_lines(chosen), ["produce/x86-64_setup"])
             finally:
-                ready.FOLDER = original
+                ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED = saved
+
+    def test_a_machine_without_the_list_has_nothing_to_merge(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            chosen, merged = home / "selection", home / "merged"
+            chosen.write_text("produce/x86-64_setup\n")
+            saved = ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED
+            ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED = home, chosen, merged
+            try:
+                ready.merge_everywhere()
+                self.assertEqual(ready.read_lines(chosen), ["produce/x86-64_setup"])
+                self.assertTrue(merged.exists())
+            finally:
+                ready.FOLDER, ready.CHOSEN, ready.EVERYWHERE_MERGED = saved
 
     def test_nextclouds_folder_in_produce_is_never_selected(self) -> None:
         self.assertTrue(ready.ignored(ready.NEXTCLOUD_FOLDER))
