@@ -225,6 +225,40 @@ hide what they leave out. `x86-64-setup-proton-drive-ready --apply` does it agai
 by hand.
 `proton_drive status` says what it is doing.
 
+## Choose a platform's look in RetroArch
+
+Each platform's look is a shader preset in RetroArch's config folder: `global.slangp` (the
+Philips 27PS55 CRT, every home console and arcade without a preset of its own) and
+`<Core>/<Core>.slangp` or `<Core>/<platform folder>.slangp` (Game Boy, Game Gear, ...). The goal
+is the most authentic picture each machine holds at full speed.
+
+- **The PCs** share one config folder through Proton Drive: their presets are
+  `config/app/RetroArch/shared/`, which the desktop writes into it at each login
+  (`config/app/RetroArch/shared_settings.py`; a preset there is a `#reference` to libretro's,
+  plus its settings, or its passes one by one). The launcher appends
+  `config/app/RetroArch/pc-settings.cfg` at every start: shaders on, and the shared `system`
+  folder for the BIOS files.
+- **Each Android device** keeps its own presets (`config/app/Syncthing/RetroArch.stignore`
+  leaves every `*.slangp` out of Syncthing), the best ones its GPU holds full speed with:
+  AArch64_setup records them per device, with how to measure (`retroarch-fps.sh`).
+
+Choosing one: start from the best preset and step down until the game holds full speed,
+one game per platform. The ladders, best first:
+
+| Platform | Presets |
+|---|---|
+| Home consoles, arcade | the Philips settings on `crt-guest-advanced`, its `-fast`, its `-fastest` version, `crt/zfast-crt-curvature` (the curved tube, `warpX`/`warpY`, kept on every rung) |
+| Mark III, Mega Drive | `crt/crt-guest-advanced-ntsc` (composite), then the CRT one (`#reference "../global.slangp"`) |
+| Game Boy | `handheld/gameboy`, `handheld/zfast-lcd` |
+| Game Boy Color | `handheld/authentic_gbc`, `handheld/authentic_gbc_fast` |
+| Game Gear | `shared/Gearsystem/19901006 Sega Game Gear.slangp` (its LCD's slow response and grid), `handheld/zfast-lcd` |
+
+On a PC, `config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>"` runs the game
+uncapped and prints its frame rate (above 60: full speed). A platform that misses full speed
+even with no shader doesn't go to that device (its content include list, AArch64_setup). The
+PCs' presets are the ladders' top rungs; one PC can't have a lighter one yet, as they share the
+folder.
+
 ## Add a sandboxed app
 
 Example: an app "Foo" from the package `foo-bin` whose binary is

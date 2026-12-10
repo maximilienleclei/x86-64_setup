@@ -1,0 +1,43 @@
+#!/bin/bash
+# Usage: config/app/RetroArch/measure_speed.sh <core> <game>
+#   <core>: the core's name in config/emulator.toml (snes9x, mame, ...)
+#   <game>: its path under ~/consume/play/digital/content ("19901121 Super Famicom/Chrono Trigger.sfc")
+#
+# Whether this PC holds a platform at full speed with its shader preset (doc/RECIPES.md, "Choose
+# a platform's look in RetroArch"): runs the game in RetroArch through its launcher, uncapped
+# (vsync and audio sync off), for 120 and for 1920 frames, and prints the frame rate the
+# difference gives, startup and shader compiling left out. Above 60: full speed, with that much
+# room. Run from the checkout, not installed. RetroArch goes fullscreen on this machine's screen
+# for the two runs.
+set -euo pipefail
+core=/usr/lib/libretro/$1_libretro.so
+game="/home/max/consume/play/digital/content/$2"
+app_home=/home/max/app/RetroArch
+# The launcher binds its app home over /home/max: this file is /home/max/measure-speed.cfg there
+printf 'video_vsync = "false"\naudio_sync = "false"\nvideo_fullscreen = "true"\n' > "$app_home/measure-speed.cfg"
+trap 'rm -f "$app_home/measure-speed.cfg"' EXIT
+# The launcher's own appended settings come first: a second --appendconfig replaces its list
+appended="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
+launch_config=/home/max/consume/play/digital/app/RetroArch/retroarch-launch.cfg
+if [ -f "$launch_config" ]; then
+  appended="$appended|$launch_config"
+fi
+appended="$appended|/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg|/home/max/measure-speed.cfg"
+
+seconds_for() {
+  local start
+  start=$(date +%s.%N)
+  # The user's real home and folders, whatever this shell's are (an agent's may differ)
+  env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/home/max \
+    timeout 600 /usr/local/bin/x86-64-setup-retroarch -L "$core" "$game" \
+    --appendconfig="$appended" --max-frames="$1" >/dev/null 2>&1 </dev/null
+  python3 -c "import time; print(time.time() - $start)"
+}
+short=$(seconds_for 120)
+long=$(seconds_for 1920)
+python3 -c "
+short, long = $short, $long
+if long - short < 1:
+    raise SystemExit('RetroArch did not run: start it by hand with --verbose to see why')
+print(f'$1 {1800 / (long - short):.1f} fps ($2)')
+"
