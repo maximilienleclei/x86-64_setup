@@ -43,7 +43,15 @@ import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns, matchesPatternList } from './localWatcher';
-import { configureSyncScope, currentSyncScope, scopeFromEnv, unsafeRootReason } from './syncScope';
+import {
+    configureSyncScope,
+    currentSyncScope,
+    frozenEntryHolding,
+    isFrozenEntry,
+    outsideSyncOnly,
+    scopeFromEnv,
+    unsafeRootReason,
+} from './syncScope';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
 import type { ConflictRecord, CutShortFile, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
@@ -178,6 +186,21 @@ export const FULL_PASS_HOUR = 4;
 // Meta key: when a full pass last got through everything with nothing failing (Date.now()), kept across restarts so that
 // a start doesn't walk everything again for it
 const LAST_FULL_PASS = 'lastFullPass';
+// Meta key: the entries of frozen folders published from this computer (see publish), as a JSON list of relative paths.
+// Kept once uploaded too: dropped while a platform folder published is still uploading, the games in it not uploaded yet
+// would be frozen out again (the cloud has their folder by then, not them). So what comes later into a published entry
+// syncs as into any other folder.
+const PUBLISHED_ENTRIES = 'publishedEntries';
+
+// The published entries as the meta PUBLISHED_ENTRIES keeps them; a value that isn't a list of names reads as none
+function publishedEntries(raw: string | null): string[] {
+    try {
+        const parsed: unknown = JSON.parse(raw ?? '[]');
+        return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string' && isSafeRelPath(p)) : [];
+    } catch {
+        return [];
+    }
+}
 
 // The last FULL_PASS_HOUR o'clock (local time) at or before `now`: a full pass before it is due
 export function lastFullPassHour(now: number): number {
@@ -397,6 +420,13 @@ export interface RemoteChild {
     state: 'hidden' | 'partly' | 'online' | 'some' | 'here';
 }
 
+// What `proton_drive publish` did (see publish): published (it uploads now), published already (its upload is looked at
+// again), or in Proton Drive already (nothing to do); with the words to say it
+export interface PublishResult {
+    state: 'published' | 'already-published' | 'in-cloud';
+    message: string;
+}
+
 export interface AvailabilityResult {
     state: ItemAvailability;
     // What Free up space left on this computer (things not in Proton Drive yet, or the folders holding them); not what
@@ -471,6 +501,8 @@ export class ProtonDriveSyncEngine {
     private workSince = new Map<number, number>();
     private readonly index: RemoteIndex;
     private readonly policy: AvailabilityPolicy;
+    // The entries of frozen folders published from here (see publish), kept as the meta PUBLISHED_ENTRIES has them
+    private readonly published: Set<string>;
     // What changed, for the file manager's emblems (see StateEvents and the control socket's /fm/events)
     readonly stateEvents: StateEvents;
     // Renames and moves made here that Proton Drive has yet to get, and the replay of them:
@@ -664,7 +696,12 @@ export class ProtonDriveSyncEngine {
         this.sdk = watchCloudChanges(sdk, this.ownChanges);
         this.index = new RemoteIndex(this.stateDb.connection);
         // What of the folder syncs at all (syncScope.ts), from the environment; a malformed value stops here, before anything
-        configureSyncScope(scopeFromEnv(), (relPath) => this.index.getByPath(relPath) !== null);
+        this.published = new Set(publishedEntries(this.stateDb.getMeta(PUBLISHED_ENTRIES)));
+        configureSyncScope(
+            scopeFromEnv(),
+            (relPath) => this.index.getByPath(relPath) !== null,
+            (relPath) => this.published.has(relPath),
+        );
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
@@ -7521,7 +7558,7 @@ export class ProtonDriveSyncEngine {
     // resolves through its nearest indexed folder only while it exists on this computer (new local items aren't indexed
     // until they are uploaded, ruling R3); otherwise this rejects with `Not in Proton Drive: <path>`.
     // A symbolic link (or anything inside one) isn't synced, whatever Proton Drive has at its name (#540, #590).
-    async availabilityOf(relPath: string): Promise<ItemAvailability | 'not synced'> {
+    async availabilityOf(relPath: string): Promise<ItemAvailability | 'not synced' | 'this computer only'> {
         if (relPath !== '') {
             let link: string | null = null;
             try {
@@ -7536,7 +7573,111 @@ export class ProtonDriveSyncEngine {
         if (!this.index.getByPath(relPath) && !(await this.existsInSyncFolder(relPath))) {
             throw new Error(`Not in Proton Drive: ${relPath}`);
         }
+        // Made here in a frozen folder, and not published: it stays on this computer, whatever is kept around it
+        if (relPath !== '' && frozenEntryHolding(relPath) !== null && (await this.existsInSyncFolder(relPath))) {
+            return 'this computer only';
+        }
         return this.policy.stateOf(relPath);
+    }
+
+    // `proton_drive publish <path>`: an entry made here in a frozen folder (see syncScope.ts) goes to Proton Drive, with
+    // all it holds, as any new item does. It is recorded as published (kept across restarts, see PUBLISHED_ENTRIES), so
+    // the sync scope takes it in from now on, then it and what it holds are looked at as the watcher's reports are, at
+    // once: the watcher ignored them while they stayed here, and starts watching the folder. Nothing is overwritten or
+    // trashed for it: a cloud item of the same name met meanwhile is decided by the conflict handling, as for any new file.
+    // Refused, with why, for anything but an entry of a frozen folder that is here (a folder or a file, not a link) and
+    // whose folder syncs; one Proton Drive has already is said so and left as it is. Answers before the uploads end.
+    async publish(relPath: string): Promise<PublishResult> {
+        if (this.holding()) {
+            throw new Error(BUSY_MOVING);
+        }
+        await this.refuseUntilAccountChecked();
+        if (this.holding()) {
+            throw new Error(BUSY_MOVING); // again: a move of the files may have begun while it looked
+        }
+        this.refuseWhileFilesGone();
+        const rel = relPath.replace(/^\/+|\/+$/g, '');
+        const cant = `Can't publish ${rel || '/my-files'}`;
+        if (rel === '' || !isSafeRelPath(rel)) {
+            throw new Error(`${cant}: name a file or folder in a frozen folder (PROTONDRIVE_FROZEN)`);
+        }
+        if (outsideSyncOnly(rel)) {
+            throw new Error(`${cant}: it is outside the folders that sync (PROTONDRIVE_SYNC_ONLY)`);
+        }
+        if (!isFrozenEntry(rel)) {
+            const holder = frozenEntryHolding(rel);
+            throw new Error(
+                holder !== null
+                    ? `${cant}: only an entry of a frozen folder is published, with all it holds, and this is inside ${holder}, which stays on this computer: publish ${holder}`
+                    : `${cant}: it is not an entry of a frozen folder (PROTONDRIVE_FROZEN), so nothing keeps it here: it syncs as anything else does`,
+            );
+        }
+        const folder = path.posix.dirname(rel);
+        const folderHolder = frozenEntryHolding(folder);
+        if (folderHolder !== null) {
+            throw new Error(`${cant}: the folder it is in stays on this computer itself: publish ${folderHolder}, which publishes all it holds`);
+        }
+        let link: string | null;
+        try {
+            link = this.symlinkIn(rel);
+        } catch {
+            link = null;
+        }
+        if (link !== null) {
+            throw new Error(`${cant}: ${link} is a symbolic link, which is never synced`);
+        }
+        if (!(await this.existsInSyncFolder(rel))) {
+            throw new Error(`${cant}: it isn't on this computer`);
+        }
+        if (this.index.getByPath(rel) !== null) {
+            return { state: 'in-cloud', message: `${rel} is in Proton Drive already: it syncs as it is, nothing to publish` };
+        }
+        const already = this.published.has(rel);
+        if (!already) {
+            const next = new Set(this.published).add(rel);
+            this.stateDb.setMeta(PUBLISHED_ENTRIES, JSON.stringify([...next].sort()));
+            this.published.add(rel); // Recorded first: what is in the scope from now on stays in it after a restart
+            this.logger.info(`Published ${rel}: it uploads to Proton Drive, with all it holds`);
+        }
+        this.stateEvents.touchSubtree(rel);
+        void this.uploadPublished(rel).catch((error: unknown) => {
+            this.logger.warn(`Publishing ${rel}: ${error instanceof Error ? error.message : String(error)}; the next sync pass uploads it`);
+        });
+        return already
+            ? { state: 'already-published', message: `${rel} is published already: it uploads to Proton Drive, or is there` }
+            : { state: 'published', message: `${rel} is published: it uploads to Proton Drive now, with all it holds` };
+    }
+
+    // A published entry and what it holds, looked at as the watcher's reports are (see publish): the folder watched, then
+    // each folder made in Proton Drive before what it holds, and the files uploaded several at once (see
+    // handleLocalFileChange). Links are never followed (each is skipped as the watcher's report of one would be).
+    private async uploadPublished(relPath: string): Promise<void> {
+        const st = await lstat(this.localPath(relPath)).catch(() => null);
+        if (st?.isDirectory()) {
+            await this.watcher.watchFolder(relPath);
+        }
+        await this.handleLocalFileChange(relPath);
+        if (!st?.isDirectory()) {
+            return;
+        }
+        const files: Promise<void>[] = [];
+        const walk = async (folderRel: string): Promise<void> => {
+            const entries = await readdir(this.localPath(folderRel), { withFileTypes: true }).catch(() => []);
+            for (const entry of entries) {
+                const childRel = `${folderRel}/${entry.name}`;
+                if (!isSafeRelPath(childRel)) {
+                    continue;
+                }
+                if (entry.isDirectory()) {
+                    await this.handleLocalFileChange(childRel);
+                    await walk(childRel);
+                } else {
+                    files.push(this.handleLocalFileChange(childRel));
+                }
+            }
+        };
+        await walk(relPath);
+        await Promise.all(files);
     }
 
     // The children of a folder of My files as Proton Drive has them, for the app's Choose files (#569), folders first,

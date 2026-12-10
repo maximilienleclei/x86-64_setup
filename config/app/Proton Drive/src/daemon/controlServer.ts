@@ -52,6 +52,7 @@ export interface ControlServerOptions {
         | 'listCutShort'
         | 'uploadCutShort'
         | 'putBackCutShort'
+        | 'publish'
     >;
     // What the file manager extension reads: where the drive is, the states of a folder's items, and what changes (see
     // fileManagerRoutes.ts)
@@ -173,6 +174,21 @@ async function cutShortRoute(req: Request, route: string, engine: ControlServerO
             return invalid(err.message);
         }
         return Response.json({ error: messageOf(err), code: err instanceof DriveOpError ? err.code : 'EIO' }, { status: 500 });
+    }
+}
+
+// POST /publish {path}: an entry made here in a frozen folder goes to Proton Drive (`proton_drive publish`, see the
+// engine's publish). 200 { state, message } (published, published already, or in Proton Drive already); 400 { error }
+// for a malformed request or a refusal, with why. Uploads files, so never reachable from the TCP API.
+async function publishRoute(req: Request, engine: ControlServerOptions['engine']): Promise<Response> {
+    if (req.method !== 'POST') return jsonError('Method not allowed', 405);
+    const body = await jsonBody(req);
+    if (!body) return jsonError('Invalid JSON body');
+    if (typeof body.path !== 'string') return jsonError('Missing path');
+    try {
+        return Response.json(await engine.publish(body.path));
+    } catch (err) {
+        return jsonError(messageOf(err));
     }
 }
 
@@ -349,6 +365,9 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
             }
             if (url.pathname.startsWith('/share/')) {
                 return shareRoute(req, url, opts.share, opts.shareSignedIn ?? (() => false), opts.shareLog, opts.sharedWithMe);
+            }
+            if (url.pathname === '/publish') {
+                return publishRoute(req, engine);
             }
             if (url.pathname === '/drive/move') {
                 return folderMoveRoute(req, opts.folderMove);

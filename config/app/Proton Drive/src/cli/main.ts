@@ -26,7 +26,7 @@ import {
 } from '../sdk';
 import { APP_PACKAGE_VERSION } from '../version';
 import { runHoldCommand } from './holdCommands';
-import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand } from './availabilityCommands';
+import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand, runPublishCommand } from './availabilityCommands';
 import { tellDaemonSignedIn } from './daemonSession';
 import { controlSocketDirProblem, daemonRunning, filesUnavailable, syncPassError } from './daemonProbe';
 import { defaultControlSocketPath } from '../daemon/controlServer';
@@ -154,6 +154,7 @@ Daemon & Desktop GUI Commands:
   hide <path>                    Hide a file or folder from this computer
   unhide <path>                  Unhide it (it becomes online only)
   keep <path>                    Unhide it if it is hidden, and always keep it on this device
+  publish <path>                 Upload an entry made here in a frozen folder (PROTONDRIVE_FROZEN), with all it holds
   sync                           Trigger an immediate two-way synchronization pass
   pause                          Pause background synchronization
   resume                         Resume background synchronization
@@ -252,6 +253,21 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         process.on('SIGINT', shutdown);
         process.on('SIGTERM', shutdown);
         await new Promise(() => {});
+        return;
+    }
+
+    if (cmd === 'publish') {
+        if (!args[1]) {
+            console.error('Usage: proton_drive publish <path>');
+            process.exit(1);
+        }
+        const syncDir = await daemonSyncDir();
+        if (syncDir === null) {
+            console.error(DAEMON_NOT_RUNNING_MESSAGE);
+            process.exit(2);
+        }
+        const code = await runPublishCommand(args[1], syncDir);
+        if (code !== 0) process.exit(code);
         return;
     }
 

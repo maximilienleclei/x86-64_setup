@@ -144,6 +144,12 @@ export class LocalFolderWatcher {
         this.watchers.clear();
     }
 
+    // Watches a folder (and the folders in it) that shouldIgnore kept unwatched until now, as one published into the
+    // sync scope (see the engine's publish); what it holds already is reported by whoever brought it in
+    async watchFolder(relPath: string): Promise<void> {
+        await this.watchDirectoryTree(path.join(this.getRootDir(), relPath));
+    }
+
     private unwatchTree(dirPath: string): void {
         for (const [watchedPath, watcher] of this.watchers) {
             if (watchedPath === dirPath || watchedPath.startsWith(`${dirPath}${path.sep}`)) {

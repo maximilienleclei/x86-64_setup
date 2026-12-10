@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { startControlServer } from '../src/daemon/controlServer';
-import { runAvailabilityCommand, toMyFilesRelPath } from '../src/cli/availabilityCommands';
+import { runAvailabilityCommand, runPublishCommand, toMyFilesRelPath } from '../src/cli/availabilityCommands';
 import type { AvailabilityAction, AvailabilityResult } from '../src/sync/syncEngine';
 
 const SYNC = '/home/u/ProtonDrive';
@@ -70,8 +70,14 @@ describe('toMyFilesRelPath', () => {
 async function fakeDaemon(result: AvailabilityResult) {
     const root = mkdtempSync(path.join(os.tmpdir(), 'pd-cli-'));
     cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-    const calls: Array<[string, AvailabilityAction]> = [];
+    const calls: Array<[string, AvailabilityAction | 'publish']> = [];
     const engine = {
+        async publish(relPath: string) {
+            calls.push([relPath, 'publish']);
+            if (relPath.endsWith('/oc.exe')) throw new Error(`Can't publish ${relPath}: publish Games/Overcooked`);
+            if (relPath === 'Games/Half-Life') return { state: 'in-cloud', message: `${relPath} is in Proton Drive already` };
+            return { state: 'published', message: `${relPath} is published: it uploads now` };
+        },
         async setAvailability(relPath: string, action: AvailabilityAction) {
             calls.push([relPath, action]);
             return result;
@@ -79,6 +85,7 @@ async function fakeDaemon(result: AvailabilityResult) {
         async availabilityOf(relPath: string) {
             if (relPath === 'typo.txt') throw new Error(`Not in Proton Drive: ${relPath}`);
             if (relPath === 'Docs/link' || relPath.startsWith('Docs/link/')) return 'not synced' as const;
+            if (relPath === 'Games/Portal') return 'this computer only' as const;
             return 'pinned' as const;
         },
     };
@@ -167,5 +174,48 @@ describe('runAvailabilityCommand', () => {
         const code = await runAvailabilityCommand('pin', '/etc/passwd', SYNC, '/nonexistent.sock');
         expect(code).toBe(1);
         expect(err.join('\n')).toContain('outside');
+    });
+});
+
+describe('runPublishCommand', () => {
+    test('publishes an entry named by its path, absolute or from the working directory, and prints what happens', async () => {
+        const { socketPath, calls } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        const { out } = capture();
+        expect(await runPublishCommand(`${SYNC}/Games/Tekken 5.iso`, SYNC, socketPath, '/tmp')).toBe(0);
+        expect(await runPublishCommand('Portal', SYNC, socketPath, `${SYNC}/Games`)).toBe(0);
+        expect(calls).toEqual([
+            ['Games/Tekken 5.iso', 'publish'],
+            ['Games/Portal', 'publish'],
+        ]);
+        expect(out).toContain('Games/Tekken 5.iso is published: it uploads now');
+    });
+
+    test('an entry Proton Drive has already is said so, exiting 0', async () => {
+        const { socketPath } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        const { out } = capture();
+        expect(await runPublishCommand(`${SYNC}/Games/Half-Life`, SYNC, socketPath)).toBe(0);
+        expect(out.join('\n')).toContain('in Proton Drive already');
+    });
+
+    test("the daemon's refusal is printed, exiting 1", async () => {
+        const { socketPath } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        const { err } = capture();
+        expect(await runPublishCommand(`${SYNC}/Games/Overcooked/oc.exe`, SYNC, socketPath)).toBe(1);
+        expect(err.join('\n')).toContain('publish Games/Overcooked');
+    });
+
+    test('a path outside the sync folder exits 1 without contacting the daemon; no daemon exits 2', async () => {
+        const { err } = capture();
+        expect(await runPublishCommand('/etc/passwd', SYNC, '/nonexistent.sock')).toBe(1);
+        expect(err.join('\n')).toContain('outside');
+        expect(await runPublishCommand(`${SYNC}/Games/x`, SYNC, path.join(os.tmpdir(), 'pd-nonexistent', 'c.sock'))).toBe(2);
+    });
+
+    test('status of an entry kept here in a frozen folder says how to publish it', async () => {
+        const { socketPath } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        const { out } = capture();
+        expect(await runAvailabilityCommand('status', `${SYNC}/Games/Portal`, SYNC, socketPath)).toBe(0);
+        expect(out.join('\n')).toContain('Games/Portal: this computer only');
+        expect(out.join('\n')).toContain('proton_drive publish');
     });
 });

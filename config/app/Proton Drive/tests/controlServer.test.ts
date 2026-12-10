@@ -25,6 +25,12 @@ function makeFake(rejectWith?: string) {
     const driveCalls: unknown[][] = [];
     const engine = {
         calls,
+        published: [] as string[],
+        async publish(relPath: string) {
+            this.published.push(relPath);
+            if (relPath === 'Games/Overcooked/oc.exe') throw new Error(`Can't publish ${relPath}: publish Games/Overcooked`);
+            return { state: 'published', message: `${relPath} is published` };
+        },
         async setAvailability(relPath: string, action: AvailabilityAction, ...opts: [{ keepPinned?: boolean }?]): Promise<AvailabilityResult> {
             calls.push(opts.length === 0 ? [relPath, action] : [relPath, action, opts[0]!]);
             if (rejectWith) throw new Error(rejectWith);
@@ -94,6 +100,20 @@ const call = (socketPath: string, pathAndQuery: string, init: RequestInit = {}) 
     fetch(`http://localhost${pathAndQuery}`, { unix: socketPath, ...init } as RequestInit);
 
 describe('control socket', () => {
+    test('POST /publish publishes the path given and answers the result; a refusal is 400 with its reason', async () => {
+        const { socketPath, engine } = await start();
+        let res = await call(socketPath, '/publish', { method: 'POST', body: JSON.stringify({ path: 'Games/Tekken 5.iso' }) });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ state: 'published', message: 'Games/Tekken 5.iso is published' });
+        res = await call(socketPath, '/publish', { method: 'POST', body: JSON.stringify({ path: 'Games/Overcooked/oc.exe' }) });
+        expect(res.status).toBe(400);
+        expect(((await res.json()) as { error: string }).error).toContain('publish Games/Overcooked');
+        expect((await call(socketPath, '/publish', { method: 'POST', body: '{nope' })).status).toBe(400);
+        expect((await call(socketPath, '/publish', { method: 'POST', body: JSON.stringify({ path: 3 }) })).status).toBe(400);
+        expect((await call(socketPath, '/publish')).status).toBe(405);
+        expect(engine.published).toEqual(['Games/Tekken 5.iso', 'Games/Overcooked/oc.exe']);
+    });
+
     test('POST /availability forwards and returns the result', async () => {
         const { socketPath, engine } = await start();
         const res = await call(socketPath, '/availability', {

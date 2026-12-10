@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import os from 'node:os';
 
 import { matchesIgnorePatterns } from '../src/sync/localWatcher';
-import { configureSyncScope, outsideSyncScope, scopeFromEnv, unsafeRootReason } from '../src/sync/syncScope';
+import { configureSyncScope, frozenEntryHolding, isFrozenEntry, outsideSyncScope, scopeFromEnv, unsafeRootReason } from '../src/sync/syncScope';
 
 afterEach(() => configureSyncScope({ only: null, frozen: [] }, null));
 
@@ -43,6 +43,43 @@ describe('the sync scope', () => {
         expect(outsideSyncScope(windows)).toBe(false);
         expect(outsideSyncScope('consume/play/digital/content')).toBe(false);
         expect(outsideSyncScope('consume/play/digital/games.tsv')).toBe(false);
+    });
+
+    test('a published entry of a frozen folder syncs, with all it holds; its siblings stay frozen', () => {
+        const content = 'consume/play/digital/content';
+        const windows = `${content}/19851120 Windows`;
+        const published = new Set([`${windows}/Overcooked`, `${content}/20250605 New Platform`, `${windows}/Portal/save.dat`]);
+        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => CLOUD.has(relPath), (relPath) => published.has(relPath));
+        expect(outsideSyncScope(`${windows}/Overcooked`)).toBe(false);
+        expect(outsideSyncScope(`${windows}/Overcooked/data/level1.bin`)).toBe(false);
+        expect(outsideSyncScope(`${windows}/Overcooked 2`)).toBe(true); // A sibling, even one named like it
+        expect(outsideSyncScope(`${content}/20250605 New Platform`)).toBe(false);
+        expect(outsideSyncScope(`${content}/20250605 New Platform/Game/g.rom`)).toBe(false);
+        expect(outsideSyncScope(`${content}/20250606 Other Platform`)).toBe(true);
+        // A deeper path published (never by publish itself) unfreezes nothing: not the entry it is in, nor itself
+        expect(outsideSyncScope(`${windows}/Portal`)).toBe(true);
+        expect(outsideSyncScope(`${windows}/Portal/save.dat`)).toBe(true);
+        expect(frozenEntryHolding(`${windows}/Portal/save.dat`)).toBe(`${windows}/Portal`);
+        expect(frozenEntryHolding(`${content}/20250606 Other Platform/Game`)).toBe(`${content}/20250606 Other Platform`);
+        expect(frozenEntryHolding(`${windows}/Overcooked/x`)).toBeNull();
+    });
+
+    test('a game in a published platform folder stays in the scope once the cloud has the platform folder (mid-upload)', () => {
+        const platform = 'consume/play/digital/content/20250605 New Platform';
+        const cloud = new Set([...CLOUD, platform]);
+        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => cloud.has(relPath), (relPath) => relPath === platform);
+        expect(outsideSyncScope(`${platform}/Game`)).toBe(false);
+        expect(outsideSyncScope(`${platform}/Game/g.rom`)).toBe(false);
+    });
+
+    test('only a direct entry of a frozen folder is one to publish', () => {
+        configureSyncScope({ only: null, frozen: LIBRARY }, (relPath) => CLOUD.has(relPath));
+        const content = 'consume/play/digital/content';
+        expect(isFrozenEntry(`${content}/19851120 Windows/Overcooked`)).toBe(true);
+        expect(isFrozenEntry(`${content}/20250605 New Platform`)).toBe(true);
+        expect(isFrozenEntry(`${content}/19851120 Windows/Overcooked/oc.exe`)).toBe(false);
+        expect(isFrozenEntry(content)).toBe(false);
+        expect(isFrozenEntry('consume/play/digital/games.tsv')).toBe(false);
     });
 
     test('a frozen folder the cloud index lacks (not listed yet) freezes nothing: the cloud is not known', () => {

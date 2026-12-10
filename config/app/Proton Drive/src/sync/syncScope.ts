@@ -11,6 +11,8 @@ import path from 'node:path';
 // if the cloud has it: one made here stays on this computer, with everything it holds (a game library whose list is
 // fixed, while each computer adds games of its own). What an entry in the cloud holds syncs both ways as ever. Judged
 // against the engine's index of the cloud; a frozen folder the index doesn't list (not listed yet) freezes nothing.
+// `proton_drive publish <path>` is the one way an entry made here goes to Proton Drive all the same: a published entry
+// (the engine keeps the list) syncs as any other, with everything it holds, ever after.
 
 export interface SyncScope {
     only: string[] | null;
@@ -19,10 +21,16 @@ export interface SyncScope {
 
 let scope: SyncScope = { only: null, frozen: [] };
 let cloudHas: ((relPath: string) => boolean) | null = null;
+let published: ((relPath: string) => boolean) | null = null;
 
-export function configureSyncScope(next: SyncScope, lookup: ((relPath: string) => boolean) | null): void {
+export function configureSyncScope(
+    next: SyncScope,
+    lookup: ((relPath: string) => boolean) | null,
+    isPublished: ((relPath: string) => boolean) | null = null,
+): void {
     scope = { only: next.only ? [...next.only] : null, frozen: [...next.frozen] };
     cloudHas = lookup;
+    published = isPublished;
 }
 
 // The cloud index the frozen folders are judged by: the engine's, once it has one
@@ -68,18 +76,45 @@ function matchesLevel(names: string[], levels: string[]): boolean {
     return names.length === levels.length && levels.every((level, i) => level === '*' || level === names[i]);
 }
 
+function namesOf(relPath: string): string[] {
+    return relPath.split(path.sep).join('/').split('/').filter(Boolean);
+}
+
 // Whether a path is outside what syncs (see above)
 export function outsideSyncScope(relPath: string): boolean {
-    const names = relPath.split(path.sep).join('/').split('/').filter(Boolean);
-    if (names.length === 0) return false;
-    if (scope.only && !scope.only.includes(names[0]!)) return true;
-    if (!cloudHas) return false;
+    return outsideSyncOnly(relPath) || frozenEntryHolding(relPath) !== null;
+}
+
+// The entry made here of a frozen folder that keeps a path on this computer (the path itself, or the entry it is in;
+// the outermost one, if several), or null when no frozen folder does. A published entry keeps nothing here, nor does
+// one inside a published entry (a game in a platform folder published, uploading while the cloud has its folder already).
+export function frozenEntryHolding(relPath: string): string | null {
+    const names = namesOf(relPath);
+    if (!cloudHas) return null;
+    let holding: string | null = null;
     for (const pattern of scope.frozen) {
         const levels = pattern.split('/');
         if (names.length <= levels.length || !matchesLevel(names.slice(0, levels.length), levels)) continue;
         const folder = names.slice(0, levels.length).join('/');
         const entry = names.slice(0, levels.length + 1).join('/');
-        if (cloudHas(folder) && !cloudHas(entry)) return true;
+        if (!cloudHas(folder) || cloudHas(entry)) continue;
+        if (published && names.slice(0, levels.length + 1).some((_, i) => published!(names.slice(0, i + 1).join('/')))) continue;
+        if (holding === null || entry.length < holding.length) holding = entry;
     }
-    return false;
+    return holding;
+}
+
+// Whether a path is an entry of a frozen folder (in it, not deeper): what `proton_drive publish` takes
+export function isFrozenEntry(relPath: string): boolean {
+    const names = namesOf(relPath);
+    return scope.frozen.some((pattern) => {
+        const levels = pattern.split('/');
+        return names.length === levels.length + 1 && matchesLevel(names.slice(0, levels.length), levels);
+    });
+}
+
+// Whether a path is outside the top-level folders that sync (PROTONDRIVE_SYNC_ONLY)
+export function outsideSyncOnly(relPath: string): boolean {
+    const names = namesOf(relPath);
+    return names.length > 0 && scope.only !== null && !scope.only.includes(names[0]!);
 }

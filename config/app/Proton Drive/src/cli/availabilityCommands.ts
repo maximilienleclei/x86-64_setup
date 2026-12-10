@@ -114,6 +114,9 @@ export async function runAvailabilityCommand(
     }
 
     console.log(`${relPath || '/my-files'}: ${body.state}`);
+    if (action === 'status' && body.state === 'this computer only') {
+        console.log('Made here in a frozen folder, it stays on this computer: "proton_drive publish <path>" adds it to Proton Drive.');
+    }
     for (const kept of body.kept ?? []) {
         console.log(`Kept on this device: ${kept}`);
     }
@@ -121,5 +124,55 @@ export async function runAvailabilityCommand(
         console.error(body.refused);
         return 1;
     }
+    return 0;
+}
+
+/**
+ * `proton_drive publish <path>`: asks the daemon to publish an entry made here in a frozen folder (see the engine's
+ * publish) and returns the exit code: 0 once published (its upload runs on in the daemon) or when Proton Drive has it
+ * already, 1 for a refusal (printed, with why) or a path outside the sync folder, 2 when the daemon isn't running.
+ */
+export async function runPublishCommand(
+    input: string,
+    syncDir: string,
+    socketPath: string = defaultControlSocketPath(),
+    cwd: string = process.cwd(),
+): Promise<number> {
+    let relPath: string;
+    try {
+        relPath = toMyFilesRelPath(input, syncDir, cwd);
+    } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        return 1;
+    }
+    const unsafe = controlSocketDirProblem(socketPath);
+    if (unsafe !== null) {
+        console.error(unsafe);
+        return 1;
+    }
+    let res: Response;
+    try {
+        res = await fetch('http://localhost/publish', {
+            unix: socketPath,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: relPath }),
+        } as RequestInit & { unix: string });
+    } catch {
+        console.error(DAEMON_NOT_RUNNING_MESSAGE);
+        return 2;
+    }
+    let body: { message?: string; error?: string };
+    try {
+        body = (await res.json()) as typeof body;
+    } catch {
+        console.error(`Unexpected reply from the daemon (HTTP ${res.status})`);
+        return 1;
+    }
+    if (!res.ok) {
+        console.error(body.error ?? `The daemon refused the request (HTTP ${res.status})`);
+        return 1;
+    }
+    console.log(body.message ?? `${relPath} is published`);
     return 0;
 }

@@ -26,7 +26,8 @@ proton_drive_always = [
 # nothing else of the home (each one persisted: persisting_dirs).
 proton_drive_sync_only = ["consume", "exist", "produce"]
 # The game library's list is fixed: a game a machine adds to a platform folder
-# (or a platform folder it adds) stays on it, never uploaded.
+# (or a platform folder it adds) stays on it, never uploaded, unless
+# `proton_drive publish <path>` adds it.
 proton_drive_frozen = ["consume/play/digital/content", "consume/play/digital/content/*"]
 # Catalogues ("*": any name at that level): shown on every machine with their
 # entries listed, an entry kept only when included. The game library: each
