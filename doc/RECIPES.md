@@ -253,11 +253,17 @@ one game per platform. The ladders, best first:
 | Game Boy Color | `handheld/authentic_gbc`, `handheld/authentic_gbc_fast` |
 | Game Gear | `shared/Gearsystem/19901006 Sega Game Gear.slangp` (its LCD's slow response and grid), `handheld/zfast-lcd` |
 
-On a PC, `bash config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>"` runs the game
-uncapped and prints its frame rate (above 60: full speed). A platform that misses full speed
-even with no shader doesn't go to that device (its content include list, AArch64_setup). The
-PCs' presets are the ladders' top rungs; one PC can't have a lighter one yet, as they share the
-folder.
+On a PC, `bash config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>" [<preset>]`
+runs the game uncapped and prints its frame rate (above 60: full speed); with a preset file
+(written as the shared ones), it tries that one instead, the shared folder left as it is. A
+platform that misses full speed even with no shader doesn't go to that device (its content
+include list, AArch64_setup).
+
+The PCs' presets are the ladders' top rungs. A PC that can't hold one gets its own:
+`config/host/<host>/retroarch/`, laid out as the config folder (`global.slangp`,
+`SameBoy/19981021 Game Boy Color.slangp`, ...), each file named as the shared preset it
+replaces; the build installs them and the launcher binds each over the shared one on that PC
+only. `config/host/macbook/retroarch/` is the example.
 
 ## Add a sandboxed app
 

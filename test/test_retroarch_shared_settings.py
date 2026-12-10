@@ -91,6 +91,24 @@ class SharedSettingsTests(unittest.TestCase):
                     self.assertIn("shaders/shaders_slang/", reference)
                     self.assertTrue((SHADERS / reference.split("shaders/shaders_slang/", 1)[1]).is_file(), reference)
 
+    def test_every_pc_preset_replaces_a_shared_one_and_points_at_a_shader_that_exists(self) -> None:
+        # The launcher binds a PC's own preset over the shared one of the same name: it must exist
+        for preset in sorted(ROOT.glob("config/host/*/retroarch/**/*.slangp")):
+            folder = next(parent for parent in preset.parents if parent.name == "retroarch")
+            relative = preset.relative_to(folder)
+            with self.subTest(preset=str(preset.relative_to(ROOT))):
+                self.assertTrue((SOURCE / relative).is_file(), f"no shared {relative}")
+                references = re.findall(r'^#reference "([^"]+)"', preset.read_text(), re.M)
+                self.assertEqual(len(references), 1)
+                (reference,) = references
+                if "shaders/shaders_slang/" in reference:
+                    if SHADERS.is_dir():
+                        self.assertTrue((SHADERS / reference.split("shaders/shaders_slang/", 1)[1]).is_file(), reference)
+                else:
+                    # Another preset of the same PC's (its CRT one)
+                    self.assertEqual(reference, "../global.slangp")
+                    self.assertTrue((folder / "global.slangp").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

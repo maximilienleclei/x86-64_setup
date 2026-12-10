@@ -175,6 +175,16 @@ class AppSetupPathTests(unittest.TestCase):
             app_data.setup_retroarch("max")
             self.assertEqual(config.read_text(), 'video_driver = "glcore"\nmenu_driver = "ozone"\n')
 
+    def test_a_pc_gets_its_own_retroarch_presets_and_only_its_own(self) -> None:
+        with fake_build() as build:
+            app_data.setup_retroarch_host_presets("macbook")
+            installed = build.path(app_data.HOST_PRESETS)
+            self.assertIn("crt-guest-advanced-fastest", (installed / "global.slangp").read_text())
+            self.assertTrue((installed / "SameBoy/19981021 Game Boy Color.slangp").is_file())
+        with fake_build() as build:
+            app_data.setup_retroarch_host_presets("legion")
+            self.assertFalse(build.path(app_data.HOST_PRESETS).exists())
+
     def test_retroarch_on_the_pcs_loads_the_presets_and_the_shared_system_folder(self) -> None:
         with fake_build() as build:
             app_data.setup_retroarch("max")

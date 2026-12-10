@@ -1,0 +1,3 @@
+# The Game Boy Color screen, its colours included, in its fast version (authentic_gbc holds 33
+# fps uncapped here)
+#reference "../../shaders/shaders_slang/handheld/authentic_gbc_fast.slangp"

@@ -37,6 +37,17 @@ data_binds+=(--ro-bind "$ps2_bios" "$ps2_bios")
 # system/PPSSPP, which each device keeps to itself (config/app/Syncthing/RetroArch.stignore)
 mkdir -p "$retroarch_data/system/PPSSPP"
 data_binds+=(--ro-bind /usr/share/ppsspp/assets "$retroarch_data/system/PPSSPP")
+# This PC's own shader presets, over the shared folder's of the same name: the best ones it holds
+# full speed with (config/host/<host>/retroarch/ in the repository)
+host_presets="/usr/local/share/x86-64-setup/retroarch/host-presets"
+if [ -d "$host_presets" ]; then
+  while IFS= read -r -d '' preset; do
+    shared_preset="$retroarch_data/config/${preset#"$host_presets"/}"
+    if [ -f "$shared_preset" ]; then
+      data_binds+=(--ro-bind "$preset" "$shared_preset")
+    fi
+  done < <(find "$host_presets" -type f -name '*.slangp' -print0)
+fi
 
 # ROM folders are exposed read-only.
 content_binds=()

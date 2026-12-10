@@ -1,7 +1,10 @@
 #!/bin/bash
-# Usage: bash config/app/RetroArch/measure_speed.sh <core> <game>
+# Usage: bash config/app/RetroArch/measure_speed.sh <core> <game> [<preset>]
 #   <core>: the core's name in config/emulator.toml (snes9x, mame, ...)
 #   <game>: its path under ~/consume/play/digital/content ("19901121 Super Famicom/Chrono Trigger.sfc")
+#   <preset>: a preset to try instead of the one in place, written as those of
+#     config/app/RetroArch/shared/ (its shaders by ../shaders/shaders_slang/... or
+#     ../../shaders/shaders_slang/...); the shared folder is left as it is
 #
 # Whether this PC holds a platform at full speed with its shader preset (doc/RECIPES.md, "Choose
 # a platform's look in RetroArch"): runs the game in RetroArch through its launcher, uncapped
@@ -23,6 +26,14 @@ if [ -f "$launch_config" ]; then
   appended="$appended|$launch_config"
 fi
 appended="$appended|/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg|/home/max/measure-speed.cfg"
+shader_args=()
+if [ -n "${3:-}" ]; then
+  # A copy in the app home, its shaders named by their full path in the shared folder
+  sed -E 's#"(\.\./)+shaders/shaders_slang/#"/home/max/consume/play/digital/app/RetroArch/shaders/shaders_slang/#' \
+    "$3" > "$app_home/measure-speed.slangp"
+  trap 'rm -f "$app_home/measure-speed.cfg" "$app_home/measure-speed.slangp"' EXIT
+  shader_args=(--set-shader /home/max/measure-speed.slangp)
+fi
 
 seconds_for() {
   local start
@@ -30,7 +41,7 @@ seconds_for() {
   # The user's real home and folders, whatever this shell's are (an agent's may differ)
   env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/home/max \
     timeout 600 /usr/local/bin/x86-64-setup-retroarch -L "$core" "$game" \
-    --appendconfig="$appended" --max-frames="$1" >/dev/null 2>&1 </dev/null
+    --appendconfig="$appended" "${shader_args[@]}" --max-frames="$1" >/dev/null 2>&1 </dev/null
   python3 -c "import time; print(time.time() - $start)"
 }
 short=$(seconds_for 120)
@@ -39,5 +50,5 @@ python3 -c "
 short, long = $short, $long
 if long - short < 1:
     raise SystemExit('RetroArch did not run: start it by hand with --verbose to see why')
-print(f'$1 {1800 / (long - short):.1f} fps ($2)')
+print(f'$1 {1800 / (long - short):.1f} fps ($2${3:+, $3})')
 "

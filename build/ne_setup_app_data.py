@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
 from util.shell import (
-    build_path, chroot, chroot_user, copy_project_file, read_project_file, user_home, write_file,
+    PROJECT_ROOT, build_path, chroot, chroot_user, copy_project_file, read_project_file, user_home, write_file,
 )
 
 
@@ -63,6 +63,9 @@ _RETROARCH_DEFAULTS = {"video_driver": "vulkan"}
 NO_SAVE_STATES = "/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 # The PCs' settings that make the shared folder apply (config/app/RetroArch/pc-settings.cfg)
 PC_SETTINGS = "/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
+# A PC's own shader presets (config/host/<host>/retroarch/), which config/app/RetroArch/RetroArch.sh
+# puts over the shared folder's of the same name: the best ones that PC holds full speed with
+HOST_PRESETS = "/usr/local/share/x86-64-setup/retroarch/host-presets"
 
 
 def _set_missing_settings(config: Path, settings: dict[str, str]) -> None:
@@ -155,6 +158,15 @@ def setup_retroarch(username: str) -> None:
         f"chown -R {username}:{username} "
         f"/home/{username}/app/RetroArch/.config/retroarch"
     )
+
+
+def setup_retroarch_host_presets(hostname: str) -> None:
+    """Install this PC's own RetroArch shader presets, if it has any (doc/RECIPES.md, "Choose a
+    platform's look in RetroArch"): laid out as RetroArch's config folder."""
+    presets = PROJECT_ROOT / "config/host" / hostname / "retroarch"
+    for preset in sorted(presets.rglob("*.slangp")):
+        relative = preset.relative_to(presets).as_posix()
+        copy_project_file(preset.relative_to(PROJECT_ROOT).as_posix(), build_path(f"{HOST_PRESETS}/{relative}"), mode=0o644)
 
 
 def install_vscodium_extensions(username: str) -> None:

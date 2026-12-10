@@ -40,6 +40,7 @@ def n_setup_apps(
     brave.rebuild_kde_service_cache(username)
     app_data.create_app_directories(username)
     app_data.setup_retroarch(username)
+    app_data.setup_retroarch_host_presets(hostname)
     app_data.install_vscodium_extensions(username)
     app_data.setup_ludusavi(username)
     brave.install_brave_profile_preferences(username)

@@ -125,6 +125,11 @@ class AppSetupWrapperTests(unittest.TestCase):
                         wrapper.index('--ro-bind "$ps2_bios"'))
         # The PPSSPP core's files: this PC's, over the shared folder's
         self.assertIn('data_binds+=(--ro-bind /usr/share/ppsspp/assets "$retroarch_data/system/PPSSPP")', wrapper)
+        # A PC's own presets over the shared ones of the same name, after the config folder's bind
+        self.assertIn('host_presets="/usr/local/share/x86-64-setup/retroarch/host-presets"', wrapper)
+        self.assertIn('data_binds+=(--ro-bind "$preset" "$shared_preset")', wrapper)
+        self.assertLess(wrapper.index("for shared_dir in saves config shaders system"),
+                        wrapper.index('--ro-bind "$preset" "$shared_preset"'))
         self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
         self.assertIn('"${data_binds[@]}"', wrapper)
         self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)
