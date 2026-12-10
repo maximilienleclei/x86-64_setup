@@ -39,16 +39,15 @@ seconds_for() {
   local start
   start=$(date +%s.%N)
   # The user's real home and folders, whatever this shell's are (an agent's may differ)
-  env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/home/max \
+  if ! env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=/home/max \
     timeout 600 /usr/local/bin/x86-64-setup-retroarch -L "$core" "$game" \
-    --appendconfig="$appended" "${shader_args[@]}" --max-frames="$1" >/dev/null 2>&1 </dev/null
+    --appendconfig="$appended" "${shader_args[@]}" --max-frames="$1" >/dev/null 2>&1 </dev/null; then
+    echo "RetroArch did not run $2 to the end: start it by hand with --verbose to see why" >&2
+    exit 1
+  fi
   python3 -c "import time; print(time.time() - $start)"
 }
-short=$(seconds_for 120)
-long=$(seconds_for 1920)
-python3 -c "
-short, long = $short, $long
-if long - short < 1:
-    raise SystemExit('RetroArch did not run: start it by hand with --verbose to see why')
-print(f'$1 {1800 / (long - short):.1f} fps ($2${3:+, $3})')
-"
+short=$(seconds_for 120 "$2")
+long=$(seconds_for 1920 "$2")
+# A light core runs 1800 frames in well under a second: the difference stays above zero
+python3 -c "print(f'$1 {1800 / max($long - $short, 0.001):.1f} fps ($2${3:+, $3})')"
