@@ -37,6 +37,16 @@ def test_multi_disc_gets_an_m3u(tmp_path):
     assert m3u.read_text().splitlines() == ["Xenogears (Disc 1).cue", "Xenogears (Disc 2).cue"]
 
 
+def test_a_mame_game_folder_starts_its_command_file(tmp_path):
+    # A computer of MAME's with its software (a PDP-1 and a paper tape, an Apple IIe and a floppy): a folder whose
+    # .cmd file gives MAME the machine and the media, beside the media and the machine's own ROMs
+    game = tmp_path / "oregon"
+    game.mkdir()
+    for name in ("oregon.cmd", "OREGON1975APPLE.DSK", "apple2e.zip", "a2diskiing.zip"):
+        (game / name).write_bytes(b"")
+    assert content_path("MAME", str(game)) == str(game / "oregon.cmd")
+
+
 def test_dreamcast_prefers_gdi(tmp_path):
     game = tmp_path / "Jet Grind Radio"
     game.mkdir()

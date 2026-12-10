@@ -75,6 +75,9 @@ DEFAULT_EXTENSIONS = [".m3u", ".cue", ".chd", ".gdi", ".iso", ".ciso", ".rvz", "
                       ".rpx", ".pbp", ".cso", ".zip", ".7z"]
 SYSTEM_EXTENSIONS = {
     "Flycast": [".m3u", ".gdi", ".chd", ".cue", ".cdi"],
+    # A computer of MAME's with its software, as a folder: its command file names the machine and the media
+    # ("pdp1 -ptap1 spacewar.rim"), which sit beside it with the machine's ROMs. An arcade game is a .zip file.
+    "MAME": [".cmd"],
 }
 _EXTRA_RE = re.compile(r"\[(update|dlc)\]", re.IGNORECASE)  # Switch updates/DLC next to the game
 _DISC_RE = re.compile(r"\(Disc (\d+)\)", re.IGNORECASE)
