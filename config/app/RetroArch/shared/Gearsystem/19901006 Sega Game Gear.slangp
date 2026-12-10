@@ -1,2 +1,3 @@
-# The Game Gear LCD, its blur included, in the console frame
-#reference "../../shaders/shaders_slang/handheld/console-border/gg.slangp"
+# The Game Gear LCD and its pixel grid, without the console frame: console-border/gg and
+# lcd-grid draw a black game on the Sony TV after the first second
+#reference "../../shaders/shaders_slang/handheld/zfast-lcd.slangp"
