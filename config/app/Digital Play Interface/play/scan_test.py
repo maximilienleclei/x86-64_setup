@@ -14,6 +14,7 @@ GAMES = [
     _g("doom 2", "DOOM II", "Windows", "1994-10-10"),
     _g("final doom", "Final DOOM", "Windows", "1996-06-17"),
     _g("donkey kong", "Donkey Kong", "MAME", "1981-07-09"),
+    _g("marvel vs capcom 2 new age of heroes", "Marvel vs. Capcom 2: New Age of Heroes", "Flycast", "2000-03-23"),
 ]
 
 
@@ -30,3 +31,9 @@ def test_bundle_folder_picks_same_era_game():
 
 def test_mame_romset_name():
     assert Matcher(GAMES).match("19711101 Arcade", "dkong") == "donkey kong"
+
+
+def test_naomi_romset_name_in_the_dreamcast_folder():
+    m = Matcher(GAMES)
+    assert m.match("19981127 Sega Dreamcast", "mvsc2") == "marvel vs capcom 2 new age of heroes"
+    assert m.match("19881029 Mega Drive", "mvsc2") is None  # Only where MAME's names are kept

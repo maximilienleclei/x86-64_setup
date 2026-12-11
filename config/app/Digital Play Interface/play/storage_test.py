@@ -135,6 +135,21 @@ def test_scan_skips_extras_and_updates(tmp_path):
     assert sorted(g[1] for g in scan.scan_root(switch)) == ["Lone.update", "Pikmin 4"]
 
 
+def test_a_romsets_disc_images_go_with_it(tmp_path):
+    dc = tmp_path / "19981127 Sega Dreamcast"
+    (dc / "cvs2").mkdir(parents=True)
+    (dc / "cvs2" / "gdl-0007a.chd").write_bytes(b"c")
+    for name in ("cvs2.zip", "naomi.zip"):
+        (dc / name).write_bytes(b"z")
+    (dc / "Jet Grind Radio").mkdir()  # A game folder with no romset beside it: a game
+    assert sorted(g[1] for g in scan.scan_root(dc)) == ["Jet Grind Radio", "cvs2", "naomi"]
+    assert storage.companions(dc / "cvs2.zip") == [dc / "cvs2"]
+    _, progress = _progress()
+    b = tmp_path / "b"
+    storage.copy(dc / "cvs2.zip", _loc(b), progress, threading.Event())
+    assert (b / "cvs2" / "gdl-0007a.chd").exists()
+
+
 def test_a_missing_platform_folder_can_be_made_in_the_home_and_hdd_folders(tmp_path):
     for name in ("consume#play#digital#content", "play#digital#content"):
         root = tmp_path / name

@@ -61,6 +61,9 @@ EXTRAS = "zZzZz"
 _SKIP = {"lost+found", EXTRAS} | _NOT_PLAYED
 # A one-file game's update beside it: "<game>.update.<ext>" ("Pikmin 4.update.nsp")
 _UPDATE_RE = re.compile(r"^(.+)\.update$")
+# Platform folders whose games keep MAME's romset names (mame_names.json): the arcade's, and the
+# Dreamcast's, where the arcade's NAOMI games are kept for Flycast (it knows them by those names)
+_MAME_NAMED = ("Arcade", "Sega Dreamcast")
 
 # games.tsv System (emulator) -> platform folder names (without date) it plays
 SYSTEM_PLATFORMS = {
@@ -121,15 +124,23 @@ def update_of(name: str) -> str | None:
     return m.group(1) if m and ext else None
 
 
+def disc_folder_of(name: str) -> str:
+    """The folder of a MAME romset's disc images (CHDs), beside it: "cvs2.zip" -> "cvs2"."""
+    return name[:-4] if name.lower().endswith(".zip") else ""
+
+
 def _game_entries(platform: str, entries: list[os.DirEntry]) -> list[tuple[str, str, str]]:
     """(platform, game name, path) for each game in a platform folder."""
     games = []
     files = {os.path.splitext(e.name)[0] for e in entries if not e.is_dir()}
+    disc_folders = {disc_folder_of(e.name) for e in entries if not e.is_dir()} - {""}
     for e in entries:
         if e.name.startswith(_CONTENT_MARKER) or e.name.endswith("~"):
             continue
         if not e.is_dir() and update_of(e.name) in files:
             continue  # An update beside its game: part of it, not a game
+        if e.is_dir() and e.name in disc_folders:
+            continue  # A romset's disc images beside it ("cvs2/" by "cvs2.zip"): part of it
         is_dir = e.is_dir()  # Uses d_type from the listing, no extra stat
         name = e.name if is_dir else os.path.splitext(e.name)[0]
         games.append((platform, name, e.path))
@@ -227,7 +238,7 @@ class Matcher:
         return on_platform[0]
 
     def match(self, platform: str, name: str, near_year: float | None = None) -> str | None:
-        if platform.endswith(" Arcade"):
+        if platform.split(" ", 1)[-1] in _MAME_NAMED:
             name = self._mame.get(name.lower(), name)
         normalized = self._normalize(name)
         title = self._pick(self._loose(normalized), platform, near_year)

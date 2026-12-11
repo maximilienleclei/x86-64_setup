@@ -606,12 +606,15 @@ def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
 
 def companions(game: Path) -> list[Path]:
     """What belongs with a game beside it in its platform folder, there now: its extras folder
-    (zZzZz/<game>, see scan.EXTRAS) and the update files of a one-file game ("Pikmin 4.update.nsp"
-    beside "Pikmin 4.nsp"). Copied, moved and deleted along with the game."""
+    (zZzZz/<game>, see scan.EXTRAS), the update files of a one-file game ("Pikmin 4.update.nsp"
+    beside "Pikmin 4.nsp") and a MAME romset's disc images ("cvs2/" beside "cvs2.zip").
+    Copied, moved and deleted along with the game."""
     found = []
     if not game.is_dir():
         for e in scan._list(game.parent):
             if scan.update_of(e.name) == game.stem and not e.is_dir():
+                found.append(Path(e.path))
+            elif e.is_dir() and e.name == scan.disc_folder_of(game.name):
                 found.append(Path(e.path))
     extras = game.parent / scan.EXTRAS / scan.title_of(game)
     if extras.exists():
