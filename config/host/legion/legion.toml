@@ -12,9 +12,15 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 
 
 # Proton Drive: besides config/base.toml's proton_drive_include
-# Included at every run: Eden's folder (its saves, users, firmware, keys), which its wrapper
-# binds (config/app/lib/standalone_emulator.sh): the Switch plays on here
-proton_drive_always = ["consume/play/digital/app/Eden"]
+# Included at every run: the standalone emulators' folders (saves, and what each console needs:
+# config/app/lib/standalone_emulator.sh binds them), so their games play on from the same saves
+# on every machine that has them. One not made yet is kept from the first login after it is.
+proton_drive_always = [
+    "consume/play/digital/app/Eden",
+    "consume/play/digital/app/Lichii",
+    "consume/play/digital/app/ShadPS4",
+    "consume/play/digital/app/SharpEmu",
+]
 proton_drive_include = [
     "exist",
 ]
