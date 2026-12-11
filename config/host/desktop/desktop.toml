@@ -14,6 +14,10 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 # StateDirectory under /var/lib/private).
 
 # Proton Drive: besides config/base.toml's proton_drive_include
+# Included at every run: Eden's folder (its saves, users, firmware, keys), which its wrapper
+# binds (config/app/lib/standalone_emulator.sh): the Switch plays on here, and Syncthing shares
+# it with the Android devices, its view refusing a folder that isn't here
+proton_drive_always = ["consume/play/digital/app/Eden"]
 proton_drive_include = [
     "exist",
     "produce/AArch64_setup",
