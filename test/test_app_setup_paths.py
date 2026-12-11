@@ -116,7 +116,6 @@ class AppSetupPathTests(unittest.TestCase):
     def test_emulators_see_the_rom_folders_read_only(self) -> None:
         for launcher in ("config/app/lib/standalone_emulator.sh", "config/app/RetroArch/RetroArch.sh"):
             content = (self.project_root / launcher).read_text()
-            self.assertIn('"/home/max/mnt/SD_512GB"', content)
             self.assertIn('"/home/max/consume/play/digital/content"', content)
             self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
             self.assertIn('"${content_binds[@]}"', content)

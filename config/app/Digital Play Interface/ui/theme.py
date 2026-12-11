@@ -26,7 +26,6 @@ STORAGE_COLORS = {
     "ssd480": "#d4c227",  # Yellow
     "hdd": "#9b5ad2",   # Purple
     "ehdd": "#e0559c",  # Pink
-    "sd": "#e8821a",    # Orange
 }
 
 # Button colors (matching old detail_buttons.py)

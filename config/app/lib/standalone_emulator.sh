@@ -81,7 +81,6 @@ done
 # launched with a content path (e.g. by the Digital Play Interface).
 content_paths=(
   "/home/max/consume/play/digital/content"
-  "/home/max/mnt/SD_512GB"
   "/home/max/mnt/SATA_HDD_8000GB/play#digital#content"
 )
 content_binds=()

@@ -62,14 +62,14 @@ class LegionTests(unittest.TestCase):
 
     def test_removable_storage_can_use_a_filesystem_uuid(self) -> None:
         storage = VolumeStorageConfig(
-            path="UUID=b49704c3-d194-4283-9c7b-570763c0aa2f",
+            path="UUID=00000000-0000-4000-8000-000000000000",
             filesystem="ext4",
-            mount_name="SD_512GB",
+            mount_name="USB_SSD_512GB",
             removable=True,
         )
 
-        self.assertEqual(storage.directory_name, "SD_512GB")
-        self.assertEqual(storage.mount_point, "~/mnt/SD_512GB")
+        self.assertEqual(storage.directory_name, "USB_SSD_512GB")
+        self.assertEqual(storage.mount_point, "~/mnt/USB_SSD_512GB")
 
 
 if __name__ == "__main__":

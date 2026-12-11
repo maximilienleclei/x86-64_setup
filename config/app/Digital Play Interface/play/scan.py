@@ -33,7 +33,6 @@ ROOTS = [
     MNT / "SATA_SSD_480GB",                           # Desktop
     MNT / "SATA_HDD_8000GB" / "play#digital#content",  # Desktop: Windows and console platform folders
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
-    MNT / "SD_512GB",                                 # Whichever host has it plugged in
     CLOUD_CONTENT,                                  # All hosts
 ]
 
@@ -46,7 +45,6 @@ STORAGES = {
     "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only
     "hdd": [MNT / "SATA_HDD_8000GB"],         # Desktop only
     "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
-    "sd": [MNT / "SD_512GB"],                 # All hosts
 }
 
 CACHE_FILE = CACHE_DIR / "installed.json"

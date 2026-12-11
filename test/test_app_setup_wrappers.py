@@ -108,7 +108,6 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn('"/home/max/consume/play/digital/content"', wrapper)
-        self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
         self.assertNotIn("consume#play#digital#content", wrapper)
         self.assertIn('"/home/max/mnt/SATA_HDD_8000GB/play#digital#content"', wrapper)
         self.assertIn(
@@ -329,7 +328,6 @@ class AppSetupWrapperTests(unittest.TestCase):
             "/home/max/mnt/NVMe_SSD_1000GB",
             "/home/max/mnt/SATA_SSD_240GB",
             "/home/max/mnt/SATA_SSD_480GB",
-            "/home/max/mnt/SD_512GB",
             "/home/max/mnt/USB_HDD_2000GB",
         ):
             with self.subTest(path=f"/persist{path}"):

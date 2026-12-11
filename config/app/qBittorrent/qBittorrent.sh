@@ -30,7 +30,6 @@ qbit_rw_mounts=(
     "/home/max/mnt/NVMe_SSD_1000GB"
     "/home/max/mnt/SATA_SSD_240GB"
     "/home/max/mnt/SATA_SSD_480GB"
-    "/home/max/mnt/SD_512GB"
     "/home/max/mnt/USB_HDD_2000GB"
 )
 # Dolphin can copy the persistence-side spelling of these paths. Expose only
@@ -160,7 +159,6 @@ home_binds=(
     --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
     --dir "$sandbox_home/mnt/SATA_SSD_240GB"
     --dir "$sandbox_home/mnt/SATA_SSD_480GB"
-    --dir "$sandbox_home/mnt/SD_512GB"
     --dir "$sandbox_home/mnt/USB_HDD_2000GB"
     --dir "$sandbox_home/consume/play"
     --dir "$sandbox_home/consume/play/digital"

@@ -181,10 +181,3 @@ extra = [
 path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
 mount_name = "USB_HDD_2000GB"
-
-[[volume_storage]]
-path = "UUID=b49704c3-d194-4283-9c7b-570763c0aa2f"
-filesystem = "ext4"
-mount_name = "SD_512GB"
-removable = true
-mount_options = "rw,noatime"

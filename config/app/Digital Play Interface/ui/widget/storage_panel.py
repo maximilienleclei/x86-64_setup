@@ -211,7 +211,7 @@ class _Nav(Enum):
 
 
 # Storages from fastest to slowest to read from (the source of a copy with several to choose from)
-READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
+READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "hdd", "ehdd"]
 
 
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
