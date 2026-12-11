@@ -63,6 +63,9 @@ margin; the normal-speed run is the one that counts.
 - **The Xbox 360 stays off** (not measured, 2026-12-11): on the Deck, Xenia's community list
   has Gears of War with texture faults and Forza Motorsport 4 stuttering; the desktop and the
   legion play it.
+- **The PS3 stays off** (not measured, 2026-12-11): handheld reports have the Deck's 4-core
+  processor dropping frames in the demanding games, and the library's are (Uncharted, The Last
+  of Us, Metal Gear Solid 4, God of War III); the desktop and the legion play it.
 - The DS and the 3DS are played here (the desktop and the legion leave them out).
 - No arcade games here yet (only the desktop keeps them); when they come, Breakout
   and Daytona USA are under the margin.
