@@ -51,8 +51,10 @@ for Star Wars, 75 for the rest):
 ## Decisions
 
 - **The N64 and the PSP come here** (commit 887994e).
-- The GameCube stays off (about 60 uncapped: no margin), the Dreamcast too (not
-  measured: `flycast` excluded), and the DS stays with the Deck, as on the other
+- The GameCube stays off (about 60 uncapped: no margin), the Dreamcast too: the desktop's
+  Flycast core, loaded here for a test (2026-12-10, Skies of Arcadia at normal speed), crashes
+  RetroArch as it starts (`/usr/bin/retroarch has encountered a fatal error`), which is also why the
+  earlier uncapped run measured nothing; `flycast` stays excluded, and the DS stays with the Deck, as on the other
   Linux PCs.
 - No arcade games here yet (only the desktop keeps them); when they come, Daytona
   USA, Ridge Racer, Breakout and Virtua Fighter are under the margin.
