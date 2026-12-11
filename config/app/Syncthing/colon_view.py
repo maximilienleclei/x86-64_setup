@@ -12,8 +12,12 @@ Link.nes"). This mounts a view of a real folder (FUSE) in which each such
 character shows as its look-alike (VIEW_OF: ":" as "∶", the one the devices'
 files already have), and Syncthing shares the view. What is written through it
 gets the real character: a save a phone makes ("Zelda II∶ ....srm") lands as
-"Zelda II: ....srm", the name RetroArch on Linux looks for. Only names are
-mapped: what files hold, their sizes, times and modes pass through as they are.
+"Zelda II: ....srm", the name RetroArch on Linux looks for. Names are mapped,
+and the names a disc's index file holds (INDEXES: a .cue's tracks, an .m3u's
+discs), which the devices read as their own files' names: the index shows them
+with look-alikes (and its size, the mapped one). Anything else a file holds,
+its times and its mode pass through as they are; an index written through the
+view is kept as it comes (the devices make none).
 
 A real name holding a look-alike itself ("a∶b", from before) would show as the
 same name as a real "a:b": it isn't shown, and the journal says so once.
@@ -26,6 +30,7 @@ binds to it (x86-64-setup-syncthing-view@.service).
 import errno
 import logging
 import os
+import re
 import socket
 import stat as stat_m
 import subprocess
@@ -65,6 +70,37 @@ def to_real(name: str) -> str:
 def shown(real_name: str) -> bool:
     """A real name with a look-alike in it would clash with the real character's: hidden."""
     return not any(c in REAL_OF for c in real_name)
+
+
+# Disc index files: the names of the files they list are mapped as the files' are
+INDEXES = (".cue", ".toc", ".gdi", ".m3u")
+INDEX_MAX = 1 << 20  # Bytes: a bigger one isn't an index
+_QUOTED = re.compile(r'"([^"\r\n]*)"')
+
+
+def is_index(name: str) -> bool:
+    return name.lower().endswith(INDEXES)
+
+
+def index_to_view(name: str, data: bytes) -> bytes:
+    """An index file's contents with the names it lists as the view shows them: an .m3u's
+    lines (each a file; # lines are comments), the quoted names of a .cue, .toc or .gdi
+    (only those: a .cue's "INDEX 01 00:02:00" keeps its colons), a .gdi's bare name too."""
+    text = data.decode("utf-8", "surrogateescape")
+    if name.lower().endswith(".m3u"):
+        lines = text.split("\n")
+        text = "\n".join(line if line.lstrip().startswith("#") else to_view(line) for line in lines)
+    else:
+        text = _QUOTED.sub(lambda m: '"' + to_view(m.group(1)) + '"', text)
+        if name.lower().endswith(".gdi"):  # track lba type sector name offset: a name without spaces is bare
+            lines = text.split("\n")
+            for i, line in enumerate(lines):
+                fields = line.split(" ")
+                if len(fields) == 6 and '"' not in line:
+                    fields[4] = to_view(fields[4])
+                    lines[i] = " ".join(fields)
+            text = "\n".join(lines)
+    return text.encode("utf-8", "surrogateescape")
 
 
 def realize(root: str) -> tuple[int, list[str]]:
@@ -108,6 +144,8 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
             super().__init__()
             self._paths: dict[int, set[str]] = {pyfuse3.ROOT_INODE: {root}}  # inode -> real paths
             self._lookups: dict[int, int] = {pyfuse3.ROOT_INODE: 1}
+            self._mapped: dict[int, bytes] = {}  # fh -> an index's mapped contents (open to read)
+            self._sizes: dict[tuple, int] = {}   # (inode, mtime, size) -> an index's mapped size
 
         # Inodes are the real ones: what the view shows of a file is the file
         def _path(self, inode: int) -> str:
@@ -122,11 +160,27 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
         def _remember(self, path: str, st: os.stat_result) -> None:
             self._paths.setdefault(st.st_ino, set()).add(path)
 
-        def _attrs(self, st: os.stat_result) -> "pyfuse3.EntryAttributes":
+        def _index_contents(self, path: str, st: os.stat_result) -> bytes | None:
+            """An index file's mapped contents (None: not an index)."""
+            if not (stat_m.S_ISREG(st.st_mode) and is_index(path) and st.st_size <= INDEX_MAX):
+                return None
+            try:
+                with open(path, "rb") as f:
+                    return index_to_view(os.path.basename(path), f.read())
+            except OSError:
+                return None
+
+        def _attrs(self, st: os.stat_result, path: str | None = None) -> "pyfuse3.EntryAttributes":
             entry = pyfuse3.EntryAttributes()
             for field in ("st_ino", "st_mode", "st_nlink", "st_uid", "st_gid", "st_rdev", "st_size",
                           "st_atime_ns", "st_mtime_ns", "st_ctime_ns"):
                 setattr(entry, field, getattr(st, field))
+            if path is not None and is_index(path):
+                key = (st.st_ino, st.st_mtime_ns, st.st_size)
+                if key not in self._sizes:
+                    contents = self._index_contents(path, st)
+                    self._sizes[key] = st.st_size if contents is None else len(contents)
+                entry.st_size = self._sizes[key]
             entry.st_blksize = st.st_blksize
             entry.st_blocks = st.st_blocks
             entry.generation = 0
@@ -145,7 +199,7 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
             if st.st_ino != pyfuse3.ROOT_INODE:
                 self._remember(path, st)
                 self._lookups[st.st_ino] = self._lookups.get(st.st_ino, 0) + 1
-            return self._attrs(st)
+            return self._attrs(st, path)
 
         async def lookup(self, parent_inode, name, ctx=None):
             view = os.fsdecode(name)
@@ -166,7 +220,7 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
 
         async def getattr(self, inode, ctx=None):
             path = self._path(inode)
-            return self._attrs(self._stat(path))
+            return self._attrs(self._stat(path), path)
 
         async def setattr(self, inode, attr, fields, fh, ctx):
             path = self._path(inode)
@@ -187,7 +241,7 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
                     os.utime(path, ns=(atime, mtime), follow_symlinks=False)
             except OSError as e:
                 raise fs_error(e)
-            return self._attrs(self._stat(path))
+            return self._attrs(self._stat(path), path)
 
         async def readlink(self, inode, ctx):
             try:
@@ -214,7 +268,8 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
                     st = os.lstat(os.path.join(path, real))
                 except OSError:
                     continue
-                if not pyfuse3.readdir_reply(token, os.fsencode(view), self._attrs(st), index + 1):
+                if not pyfuse3.readdir_reply(token, os.fsencode(view), self._attrs(st, os.path.join(path, real)),
+                                             index + 1):
                     break
                 self._remember(os.path.join(path, real), st)
                 self._lookups[st.st_ino] = self._lookups.get(st.st_ino, 0) + 1
@@ -282,11 +337,17 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
             return self._entry(path)
 
         async def open(self, inode, flags, ctx):
+            path = self._path(inode)
             try:
-                fd = os.open(self._path(inode), flags & ~os.O_CREAT)
+                fd = os.open(path, flags & ~os.O_CREAT)
             except OSError as e:
                 raise fs_error(e)
-            return pyfuse3.FileInfo(fh=fd)
+            if flags & os.O_ACCMODE == os.O_RDONLY:
+                contents = self._index_contents(path, self._stat(path))
+                if contents is not None:
+                    self._mapped[fd] = contents
+            # An index's mapped contents aren't the real file's pages
+            return pyfuse3.FileInfo(fh=fd, direct_io=fd in self._mapped)
 
         async def create(self, parent_inode, name, mode, flags, ctx):
             path = self._child(parent_inode, name)
@@ -297,6 +358,8 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
             return pyfuse3.FileInfo(fh=fd), self._entry(path)
 
         async def read(self, fh, off, size):
+            if fh in self._mapped:
+                return self._mapped[fh][off:off + size]
             try:
                 return os.pread(fh, size, off)
             except OSError as e:
@@ -318,6 +381,7 @@ def serve(root: str, mountpoint: str) -> None:  # noqa: C901 (one class: the ope
             pass
 
         async def release(self, fh):
+            self._mapped.pop(fh, None)
             try:
                 os.close(fh)
             except OSError as e:

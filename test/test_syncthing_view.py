@@ -36,6 +36,19 @@ class NamesTests(unittest.TestCase):
     def test_a_real_name_with_a_look_alike_is_not_shown(self) -> None:
         self.assertEqual(view.view_names(["a:b", "a∶b", "c"]), [("a∶b", "a:b"), ("c", "c")])
 
+    def test_a_disc_index_lists_its_files_as_the_view_names_them(self) -> None:
+        cue = ('\ufeffFILE "02 Akumajō Dracula X: Chi no Rondo.iso" BINARY\r\n'
+               '  TRACK 02 MODE1/2048\r\n    INDEX 01 00:02:00\r\n').encode()
+        self.assertEqual(view.index_to_view("Akumajō Dracula X: Chi no Rondo.cue", cue).decode(),
+                         '\ufeffFILE "02 Akumajō Dracula X∶ Chi no Rondo.iso" BINARY\r\n'
+                         '  TRACK 02 MODE1/2048\r\n    INDEX 01 00:02:00\r\n')  # The time keeps its colons
+        m3u = b"#EXTM3U\nPersona: Disc 1.cue\nPersona: Disc 2.cue\n"
+        self.assertEqual(view.index_to_view("Persona.m3u", m3u), "#EXTM3U\nPersona∶ Disc 1.cue\nPersona∶ Disc 2.cue\n".encode())
+        gdi = b"3\n1 0 4 2352 a:1.bin 0\n2 600 0 2352 \"b: 2.raw\" 0\n"
+        self.assertEqual(view.index_to_view("x.gdi", gdi), "3\n1 0 4 2352 a∶1.bin 0\n2 600 0 2352 \"b∶ 2.raw\" 0\n".encode())
+        self.assertTrue(view.is_index("R4: Ridge Racer Type 4.CUE"))
+        self.assertFalse(view.is_index("R4: Ridge Racer Type 4.bin"))
+
 
 @unittest.skipUnless(_can_mount(), "needs FUSE and pyfuse3")
 class MountTests(unittest.TestCase):
@@ -98,6 +111,18 @@ class MountTests(unittest.TestCase):
         shutil.rmtree(self.view / "states")
         self.assertFalse((self.real / "states").exists())
         self.assertGreater(os.statvfs(self.view).f_blocks, 0)
+
+    def test_a_disc_index_reads_with_the_names_its_files_show_with(self) -> None:
+        game = self.real / "R4: Ridge Racer Type 4"
+        game.mkdir()
+        (game / "R4: Ridge Racer Type 4.bin").write_bytes(b"data")
+        (game / "R4: Ridge Racer Type 4.cue").write_bytes(b'FILE "R4: Ridge Racer Type 4.bin" BINARY\n')
+        shown = self.view / "R4∶ Ridge Racer Type 4/R4∶ Ridge Racer Type 4.cue"
+        expected = 'FILE "R4∶ Ridge Racer Type 4.bin" BINARY\n'.encode()
+        self.assertEqual(shown.read_bytes(), expected)
+        self.assertEqual(shown.stat().st_size, len(expected))  # Syncthing sees the size it reads
+        self.assertTrue((self.view / "R4∶ Ridge Racer Type 4/R4∶ Ridge Racer Type 4.bin").exists())
+        self.assertEqual((game / "R4: Ridge Racer Type 4.cue").read_bytes(), b'FILE "R4: Ridge Racer Type 4.bin" BINARY\n')
 
     def test_a_renamed_folder_keeps_what_it_holds_reachable(self) -> None:
         os.rename(self.view / "saves", self.view / "saves∶2")
