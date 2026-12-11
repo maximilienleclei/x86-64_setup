@@ -355,7 +355,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    them with `pacman -Fl foo-bin | grep applications/` (or `pacman -Ql` if it
    is installed). They are deleted so that only our launcher shows up.
 4. **Menu entry** `config/home/.local/share/applications/Foo.desktop`.
-   Copy an existing one (for example `Ryujinx.desktop`) and set `Name`, `Icon`
+   Copy an existing one (for example `Eden.desktop`) and set `Name`, `Icon`
    and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `config/host/<host>/home/...`
    instead of `all` if only one host should show it.
 5. Optional:

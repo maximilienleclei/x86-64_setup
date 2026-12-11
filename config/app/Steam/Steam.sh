@@ -21,7 +21,7 @@ done
 # (blanket ro-bind first, then tmpfs overlay to mask them)
 hide_binds=()
 for dir in \
-  /usr/lib/ryujinx /usr/lib/pcsx2 /usr/lib/wine \
+  /usr/lib/pcsx2 /usr/lib/wine \
   /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg \
   /usr/lib/librewolf /usr/lib/mozilla \
   /usr/lib/emacs /usr/lib/git-core /usr/lib/node_modules \

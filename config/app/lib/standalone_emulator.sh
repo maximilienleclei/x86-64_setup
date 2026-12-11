@@ -10,15 +10,16 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # several command names (config/apps.py); the name it is started as selects
 # the emulator. To add one: add a line here and a registry entry.
 # synced: folders in its home kept in Proton Drive (below), each under its own
-# name: saves, and what the console needs on every machine. Ryujinx's bis/
-# holds its saves, the index naming whose each one is, and the firmware; its
-# system/ its keys and users. ShadPS4's home/ is the console's users, their
+# name: saves, and what the console needs on every machine. Eden's nand/ holds its
+# saves, the users they belong to (a user's ID is random: the machines must share it)
+# and the firmware; keys/ its keys. Syncthing shares the same folders with the Android
+# devices' Eden (config/app/Syncthing). ShadPS4's home/ is the console's users, their
 # saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
 # ID is random: the machines must share it) and the firmware; keys/ its keys.
 # SharpEmu's savedata/ is per game.
 case "$(basename "$0")" in
-  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx"
-                        synced=(".config/Ryujinx/bis" ".config/Ryujinx/system") ;;
+  x86-64-setup-eden)    app_name="Eden";    emulator="/usr/bin/eden"
+                        synced=(".local/share/eden/nand" ".local/share/eden/keys") ;;
   x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
                         synced=(".local/share/shadPS4/home") ;;
   x86-64-setup-lichii)  app_name="Lichii";  emulator="/usr/bin/lichii"
@@ -27,7 +28,7 @@ case "$(basename "$0")" in
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)
     echo "standalone_emulator.sh must be started through one of its installed names," >&2
-    echo "for example /usr/local/bin/x86-64-setup-ryujinx." >&2
+    echo "for example /usr/local/bin/x86-64-setup-eden." >&2
     exit 1
     ;;
 esac
@@ -58,7 +59,7 @@ for dir in "${synced[@]}"; do
 done
 
 # Both displays: Wayland, and X11 (XWayland) for the emulators whose interface
-# only speaks X11 (Ryujinx's Avalonia: without it, "XOpenDisplay failed")
+# only speaks X11 (Eden's and Lichii's AppImages turn Wayland off)
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
     && [ -n "${XDG_RUNTIME_DIR:-}" ] \

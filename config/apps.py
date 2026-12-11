@@ -97,6 +97,12 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("discord.desktop",),
     ),
     App(
+        "Eden",
+        package="eden",
+        wrappers={"x86-64-setup-eden": "config/app/lib/standalone_emulator.sh"},
+        launcher="Eden",
+    ),
+    App(
         "FortiGate VPN",
         package="openfortivpn",
         wrappers={
@@ -213,13 +219,6 @@ APPS: tuple[App, ...] = (
             "retroarch.desktop",
             "com.libretro.RetroArch.desktop",
         ),
-    ),
-    App(
-        "Ryujinx",
-        package="ryujinx",
-        wrappers={"x86-64-setup-ryujinx": "config/app/lib/standalone_emulator.sh"},
-        launcher="Ryujinx",
-        vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
         "SCRCPY",

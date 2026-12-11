@@ -1,5 +1,6 @@
 # Syncthing between this desktop and the Android devices: RetroArch's folder
-# (saves, settings, shaders, BIOS files) both ways, the game library's
+# (saves, settings, shaders, BIOS files) and Eden's (the Switch's saves, users,
+# firmware, keys) both ways, the game library's
 # platforms the devices emulate (config/host/desktop/desktop.toml android_platforms) to
 # the devices. Proton Drive carries the changes on to the other hosts, so only
 # one host runs Syncthing: two sync tools writing the same files make
@@ -16,8 +17,8 @@ After=network-online.target x86-64-setup-proton-drive-ready.service
 BindsTo=x86-64-setup-proton-drive-ready.service
 # It shares the folders' views (names as Android stores them: colon_view.py), never the
 # folders: without a view it would see an empty folder, and the devices would delete theirs
-After=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
-BindsTo=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service
+After=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service x86-64-setup-syncthing-view@consume-play-digital-app-Eden.service
+BindsTo=x86-64-setup-syncthing-view@consume-play-digital-content.service x86-64-setup-syncthing-view@consume-play-digital-app-RetroArch.service x86-64-setup-syncthing-view@consume-play-digital-app-Eden.service
 
 [Service]
 # No ~/Sync default folder: syncthing_configure.py adds the shared folders.

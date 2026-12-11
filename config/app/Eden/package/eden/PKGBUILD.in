@@ -1,0 +1,30 @@
+# Built by build/he_upstream_packages.py from Eden's newest release.
+pkgname=eden
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Nintendo Switch emulator (the project's AppImage, unpacked)"
+arch=('x86_64')
+url="https://eden-emu.dev"
+license=('GPL-3.0-or-later')
+# The AppImage carries every library it uses, the C library and its loader included
+# (sharun); the system gives it the GPU's Vulkan driver.
+depends=('vulkan-driver' 'hicolor-icon-theme')
+options=('!strip' '!debug' '!emptydirs')
+@SOURCES@
+
+build() {
+  cd "$srcdir"
+  chmod +x eden.AppImage
+  ./eden.AppImage --appimage-extract >/dev/null
+}
+
+package() {
+  # squashfs-root links to the AppImage's AppDir. Its self-updater does nothing here: it
+  # updates only an AppImage file it was started from.
+  install -d "$pkgdir/opt/eden"
+  cp -a "$srcdir/squashfs-root/." "$pkgdir/opt/eden/"
+  install -Dm755 "$srcdir/eden" "$pkgdir/usr/bin/eden"
+  install -Dm644 "$srcdir/squashfs-root/dev.eden_emu.eden.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/eden"
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Eden
+GenericName=Nintendo Switch Emulator
+Comment=A Nintendo Switch emulator
+Exec=/usr/local/bin/x86-64-setup-eden %f
+Icon=dev.eden_emu.eden
+Categories=Game;Emulator;
+MimeType=application/x-nx-nro;application/x-nx-nso;application/x-nx-nsp;application/x-nx-xci;
+StartupWMClass=eden

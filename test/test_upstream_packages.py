@@ -92,6 +92,27 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.version, "2026.11.19.1c35b9b")
         self.assertIsNone(release.sources["launcher.zip"].sha256)
 
+    def test_a_forgejo_servers_newest_release(self) -> None:
+        release = {"tag_name": "v0.2.1", "prerelease": False, "draft": False, "assets": [
+            {"id": 7, "name": "Eden-Linux-v0.2.1-amd64-gcc-standard.AppImage", "size": 0,
+             "browser_download_url": "https://example.org/v0.2.1/standard.AppImage"},
+            {"id": 8, "name": "Eden-Linux-v0.2.1-amd64-clang-pgo.AppImage", "size": 0,
+             "browser_download_url": "https://example.org/v0.2.1/pgo.AppImage"},
+            {"id": 9, "name": "Eden-Linux-amd64-clang-pgo.AppImage.zsync", "size": 0,
+             "browser_download_url": "https://example.org/v0.2.1/pgo.zsync"},
+        ]}
+        spec = tomllib.loads((recipe("eden") / "upstream.toml").read_text())
+        with patch.object(upstream, "_json", return_value=release) as fetch:
+            result = upstream._release(spec)
+        fetch.assert_called_once_with("https://git.eden-emu.dev/api/v1/repos/eden-emu/eden/releases/latest")
+        self.assertEqual(result.version, "0.2.1")
+        self.assertEqual(result.sources["eden.AppImage"], upstream.Source("https://example.org/v0.2.1/pgo.AppImage", None))
+        with patch.object(upstream, "_json", return_value={"tag_name": "v1", "assets": []}):
+            self.assertEqual(
+                upstream._forgejo_release({"forgejo": "h.org/o/r", "files": {"x": {"path": "a/b.png"}}}).sources["x"].url,
+                "https://h.org/o/r/raw/tag/v1/a/b.png",
+            )
+
     def test_a_changed_asset_name_stops_the_build(self) -> None:
         spec = {"github": "o/r", "files": {"a.zip": {"asset": "^nothing$"}}}
         with patch.object(upstream, "_json", return_value=_release()):

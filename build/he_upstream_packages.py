@@ -3,12 +3,13 @@
 A recipe (``package/<name>/`` next to what it is for) with an ``upstream.toml`` names where its files
 come from, and its ``PKGBUILD.in`` installs them. At each build this step asks
 the project for its newest release, downloads the files, checks them against
-the checksums GitHub publishes, and builds the package with ``makepkg``
+the checksums GitHub publishes (a Forgejo server publishes none), and builds the package with ``makepkg``
 (``util/local_package.py``). Nobody has to change a version by hand.
 
 ``upstream.toml``::
 
     github = "owner/repository"   # Its newest release; leave out for plain URLs
+    forgejo = "host/owner/repository"  # The same from a Forgejo (or Gitea) server
     prerelease = true             # The newest pre-release instead (optional)
     version = '...'               # Regular expression with a "version" group,
                                   # read from the first asset's name; default:
@@ -96,7 +97,19 @@ def _pkgver(text: str) -> str:
 
 def _github_release(spec: dict) -> Release:
     repository = spec["github"]
-    api = f"https://api.github.com/repos/{repository}/releases"
+    return _forge_release(spec, repository, f"https://api.github.com/repos/{repository}/releases",
+                          f"https://raw.githubusercontent.com/{repository}/{{tag}}/{{path}}")
+
+
+def _forgejo_release(spec: dict) -> Release:
+    host, repository = spec["forgejo"].split("/", 1)
+    return _forge_release(spec, repository, f"https://{host}/api/v1/repos/{repository}/releases",
+                          f"https://{host}/{repository}/raw/tag/{{tag}}/{{path}}")
+
+
+def _forge_release(spec: dict, repository: str, api: str, raw: str) -> Release:
+    """The newest release of ``repository`` from a forge's releases API (GitHub's, or
+    Forgejo's, which has the same fields); ``raw`` is a file's URL at a tag."""
     if spec.get("prerelease"):
         release = next(r for r in _json(api) if r["prerelease"] and not r["draft"])
     else:
@@ -118,9 +131,7 @@ def _github_release(spec: dict) -> Release:
             )
             assets.append(asset)
         else:
-            sources[name] = Source(
-                f"https://raw.githubusercontent.com/{repository}/{tag}/{where['path']}", None,
-            )
+            sources[name] = Source(raw.format(tag=tag, path=where["path"]), None)
     version = tag
     if "version" in spec:
         found = re.search(spec["version"], assets[0]["name"])
@@ -150,7 +161,11 @@ def _url_release(spec: dict) -> Release:
 
 
 def _release(spec: dict) -> Release:
-    return _github_release(spec) if "github" in spec else _url_release(spec)
+    if "github" in spec:
+        return _github_release(spec)
+    if "forgejo" in spec:
+        return _forgejo_release(spec)
+    return _url_release(spec)
 
 
 def _render(template: Path, target: Path, version: str, checksums: dict[str, str]) -> None:

@@ -216,6 +216,10 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
         "config/app/Syncthing/RetroArch.stignore",
         build_path("/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"),
     )
+    copy_project_file(
+        "config/app/Syncthing/Eden.stignore",
+        build_path("/usr/local/share/x86-64-setup/syncthing/Eden.stignore"),
+    )
     write_file(
         build_path("/usr/local/share/x86-64-setup/syncthing/content.stignore"),
         "// The game library's platforms the Android devices emulate (config/host/desktop/desktop.toml\n"

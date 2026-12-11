@@ -29,7 +29,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", wrapper)
 
     def test_emulators_get_both_wayland_and_x11(self) -> None:
-        # Ryujinx's interface (Avalonia) only speaks X11: given Wayland alone, it fails with "XOpenDisplay failed"
+        # Eden's and Lichii's AppImages turn Wayland off: their interface then needs X11
         wrapper = (self.project_root / "config/app/lib/standalone_emulator.sh").read_text()
         self.assertNotIn('elif [ -n "${DISPLAY:-}" ]', wrapper)
         self.assertIn('if [ -n "${DISPLAY:-}" ]; then', wrapper)
@@ -38,7 +38,7 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
-            # Ryujinx, ShadPS4, Lichii and SharpEmu share config/app/lib/standalone_emulator.sh.
+            # Eden, ShadPS4, Lichii and SharpEmu share config/app/lib/standalone_emulator.sh.
             "config/app/lib/standalone_emulator.sh": 'app_home="/home/max/app/$app_name"',
             "config/app/RetroArch/RetroArch.sh": 'app_home="/home/max/app/RetroArch"',
         }

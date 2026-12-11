@@ -87,7 +87,7 @@ SYSTEM_PLATFORMS = {
     "RPCS3": {"PlayStation 3"},
     "Azahar": {"Nintendo 3DS"},
     "Cemu": {"Nintendo Wii U"},
-    "Ryujinx": {"Nintendo Switch"},
+    "Eden": {"Nintendo Switch"},
     "Lichii": {"Nintendo Switch 2"},
     "shadPS4": {"PlayStation 4"},
     "SharpEmu": {"PlayStation 5"},

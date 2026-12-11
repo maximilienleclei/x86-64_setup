@@ -89,12 +89,13 @@ class SyncthingConfigureTests(unittest.TestCase):
             ("PATCH", "config/folders/a%23b", {"devices": [own, {"deviceID": "ID1"}]}),
         ])
 
-    def test_only_retroarch_and_the_rom_library_are_shared(self) -> None:
+    def test_only_retroarch_eden_and_the_rom_library_are_shared(self) -> None:
         # Files dropped for every device go through Clipboard Sync now
         self.assertEqual(
             set(configure.FOLDERS),
             {
                 "consume#play#digital#app#RetroArch",
+                "consume#play#digital#app#Eden",
                 "consume#play#digital#content",
             },
         )
@@ -184,11 +185,10 @@ class SyncthingConfigureTests(unittest.TestCase):
             )
             self.assertEqual((folder / ".stignore").read_text(), "/temp\n")
 
-    def test_retroarchs_ignore_file_is_installed(self) -> None:
-        self.assertEqual(
-            set(configure.IGNORES), {"consume#play#digital#app#RetroArch", "consume#play#digital#content"}
-        )
+    def test_every_shared_folder_has_its_ignore_file(self) -> None:
+        self.assertEqual(set(configure.IGNORES), set(configure.FOLDERS))
         self.assertTrue((_SCRIPT.parent / "RetroArch.stignore").is_file())
+        self.assertTrue((_SCRIPT.parent / "Eden.stignore").is_file())
 
     def test_retired_folders_are_not_configured_ones(self) -> None:
         self.assertFalse(configure.RETIRED_FOLDERS & set(configure.FOLDERS))
@@ -282,6 +282,8 @@ class SyncthingTests(unittest.TestCase):
                 build.path("/usr/local/bin/x86-64-setup-syncthing-configure").is_file()
             )
             self.assertTrue(build.path("/usr/local/bin/x86-64-setup-syncthing-view").is_file())
+            for ignores in ("RetroArch", "Eden"):
+                self.assertTrue(build.path(f"/usr/local/share/x86-64-setup/syncthing/{ignores}.stignore").is_file())
             self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-syncthing-view",
                           build.read("/etc/systemd/user/x86-64-setup-syncthing-view@.service"))
             self.assertIn(

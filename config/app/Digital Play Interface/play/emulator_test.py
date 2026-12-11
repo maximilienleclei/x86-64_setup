@@ -60,7 +60,7 @@ def test_switch_skips_updates(tmp_path):
     game.mkdir()
     (game / "Shiren [01002BF01D35E800][v1310720][US][Update].nsp").write_bytes(b"")
     (game / "Shiren [01002BF01D35E000][UNWN][v0].xci").write_bytes(b"")
-    assert content_path("Ryujinx", str(game)).endswith("[v0].xci")
+    assert content_path("Eden", str(game)).endswith("[v0].xci")
 
 
 def test_ps3_folder_loads_by_its_disc_file(tmp_path):
@@ -72,7 +72,7 @@ def test_ps3_folder_loads_by_its_disc_file(tmp_path):
 
 @pytest.fixture
 def installed(monkeypatch, tmp_path):
-    """RetroArch, Ryujinx and the Mesen, Cemu, RPCS3, xemu and Xenia Edge cores installed (wrappers on PATH)."""
+    """RetroArch, Eden and the Mesen, Cemu, RPCS3, xemu and Xenia Edge cores installed (wrappers on PATH)."""
     monkeypatch.setattr(emulator.shutil, "which",
                         lambda name: f"/usr/local/bin/{name}" if name.startswith("x86-64-setup-") else None)
     (tmp_path / "mesen_libretro.so").write_bytes(b"")
@@ -106,8 +106,8 @@ def test_ps3_and_xbox_play_in_retroarch(installed, tmp_path):
 
 
 def test_standalone_command(installed, tmp_path):
-    cmd, _ = command("Ryujinx", [("20170303 Nintendo Switch", str(tmp_path / "Metroid Dread.xci"))])
-    assert cmd == f"/usr/local/bin/x86-64-setup-ryujinx --fullscreen '{tmp_path}/Metroid Dread.xci'"
+    cmd, _ = command("Eden", [("20170303 Nintendo Switch", str(tmp_path / "Metroid Dread.xci"))])
+    assert cmd == f"/usr/local/bin/x86-64-setup-eden -f -g '{tmp_path}/Metroid Dread.xci'"
 
 
 def test_wrappers_from_before_the_rename_still_found(monkeypatch):
@@ -127,7 +127,7 @@ def test_unavailable(installed):
 def test_standalone_emulators_saves_are_in_proton_drive():
     from paths import DIGITAL
     from play.emulator import saves_folders
-    assert saves_folders("Ryujinx") == [DIGITAL / "app/Ryujinx"]
+    assert saves_folders("Eden") == [DIGITAL / "app/Eden"]
     assert saves_folders("RPCS3") == []  # RetroArch's core: in its system/rpcs3
     assert saves_folders("Cemu") == []  # RetroArch's: its own folder
     assert saves_folders("shadPS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them

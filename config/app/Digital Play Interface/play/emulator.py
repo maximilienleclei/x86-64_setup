@@ -60,7 +60,7 @@ SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=border
 # The PS4's (shadPS4): shadPS4, more compatible, plays unpacked games; a game that is only a
 # .pkg (or .zar) plays on SharpEmu, which runs those as they are (PACKED).
 STANDALONE = {
-    "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
+    "Eden": Standalone("x86-64-setup-eden", "eden", "-f -g {content}", "Eden"),
     "shadPS4": SHADPS4,
     "Lichii": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
     "SharpEmu": SHARPEMU,

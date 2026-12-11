@@ -1,0 +1,9 @@
+# Eden's newest release (build/he_upstream_packages.py), from its own Forgejo server (its
+# GitHub copy was taken down): the Linux AppImage built for any x86-64 processor with
+# profile-guided optimization (faster than its plain one), unpacked under /opt/eden.
+# A Nintendo Switch emulator (yuzu lineage), the one the Android devices play too, so
+# the saves go both ways. The version is the release's tag ("v0.2.1" becomes 0.2.1).
+forgejo = "git.eden-emu.dev/eden-emu/eden"
+
+[files]
+"eden.AppImage" = { asset = '^Eden-Linux-v[^-]+-amd64-clang-pgo\.AppImage$' }

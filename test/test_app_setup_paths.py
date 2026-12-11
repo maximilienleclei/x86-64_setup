@@ -27,7 +27,7 @@ class AppSetupPathTests(unittest.TestCase):
             "wechat": "config/app/WeChat/WeChat.sh",
             "x86-64-setup-steam": "config/app/Steam/Steam.sh",
             "x86-64-setup-retroarch": "config/app/RetroArch/RetroArch.sh",
-            "x86-64-setup-ryujinx": "config/app/lib/standalone_emulator.sh",
+            "x86-64-setup-eden": "config/app/lib/standalone_emulator.sh",
             "x86-64-setup-shadps4": "config/app/lib/standalone_emulator.sh",
             "x86-64-setup-qbittorrent": "config/app/qBittorrent/qBittorrent.sh",
             "x86-64-setup-jellyfin": "config/app/Jellyfin/Jellyfin.sh",
@@ -60,10 +60,10 @@ class AppSetupPathTests(unittest.TestCase):
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
             "discord.desktop": "/usr/local/bin/x86-64-setup-discord --url -- %u",
+            "Eden.desktop": "/usr/local/bin/x86-64-setup-eden",
             "fortivpn.desktop": "/usr/local/bin/x86-64-setup-fortivpn --connect",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
-            "Ryujinx.desktop": "/usr/local/bin/x86-64-setup-ryujinx",
             "ShadPS4.desktop": "/usr/local/bin/x86-64-setup-shadps4",
             "Signal.desktop": "/usr/local/bin/x86-64-setup-signal %U",
             "Steam.desktop": "/usr/local/bin/x86-64-setup-steam %U",
@@ -122,7 +122,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        for emulator in ("Lichii", "RetroArch", "Ryujinx", "ShadPS4", "SharpEmu"):
+        for emulator in ("Eden", "Lichii", "RetroArch", "ShadPS4", "SharpEmu"):
             self.assertIn(emulator, app_home_names())
 
         for launcher in ("config/app/lib/standalone_emulator.sh", "config/app/RetroArch/RetroArch.sh"):

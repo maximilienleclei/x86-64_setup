@@ -102,7 +102,7 @@ for path in \
     /usr/lib/firewalld /usr/lib/freerdp /usr/lib/gcc /usr/lib/git-core \
     /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg /usr/lib/librewolf \
     /usr/lib/mozilla /usr/lib/node_modules /usr/lib/openvpn \
-    /usr/lib/podman /usr/lib/pppd /usr/lib/ryujinx /usr/lib/samba \
+    /usr/lib/podman /usr/lib/pppd /usr/lib/samba \
     /usr/lib/steam /usr/lib/systemd /usr/lib/udev /usr/lib/wine
 do
     [ -d "$path" ] && hide_binds+=(--tmpfs "$path")

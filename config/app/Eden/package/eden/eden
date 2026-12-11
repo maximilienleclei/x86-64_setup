@@ -1,0 +1,4 @@
+#!/bin/sh
+# /usr/bin/eden (config/app/Eden/package/eden): the unpacked AppImage's AppRun finds its
+# files next to itself, so it is started where it is, not through a link.
+exec /opt/eden/AppRun "$@"

@@ -38,7 +38,7 @@ device_binds=()
 # unrelated application state or the user's general home.
 save_binds=()
 for path in \
-  /home/max/app/Ryujinx \
+  /home/max/app/Eden \
   /home/max/app/ShadPS4 \
   /home/max/app/Steam
 do

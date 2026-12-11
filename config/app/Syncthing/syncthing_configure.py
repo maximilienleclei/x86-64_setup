@@ -61,6 +61,14 @@ FOLDERS = {
         CLOUD / "consume/play/digital/app/RetroArch",
         "sendreceive",
     ),
+    # Eden's (the Switch's) folder, the one its wrapper keeps in Proton Drive
+    # (config/app/lib/standalone_emulator.sh): nand (saves, the users they belong to, the
+    # firmware) and keys. An Android device's Eden keeps its NAND in it (AArch64_setup's
+    # tablet.md), so the saves go both ways.
+    "consume#play#digital#app#Eden": (
+        CLOUD / "consume/play/digital/app/Eden",
+        "sendreceive",
+    ),
     # The game library's platforms the devices emulate (LIBRARY_IGNORES, built from
     # config/host/desktop/desktop.toml's android_platforms, and of android_platforms_chosen the games
     # kept here): sent to them, nothing taken back.
@@ -76,11 +84,12 @@ IGNORES = {
         "/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"
     ),
     "consume#play#digital#content": LIBRARY_IGNORES,
+    "consume#play#digital#app#Eden": Path("/usr/local/share/x86-64-setup/syncthing/Eden.stignore"),
 }
 # Seconds between full scans. Through a view Syncthing hears of no change made below it
-# (Proton Drive bringing a PC's save, RetroArch here): it finds them by scanning, which
-# compares sizes and times only. The library barely changes: Syncthing's hour.
-RESCAN_SECONDS = {"consume#play#digital#app#RetroArch": 60}
+# (Proton Drive bringing a PC's save, RetroArch or Eden here): it finds them by scanning,
+# which compares sizes and times only. The library barely changes: Syncthing's hour.
+RESCAN_SECONDS = {"consume#play#digital#app#RetroArch": 60, "consume#play#digital#app#Eden": 60}
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
 # files stay): RetroArch's five folders (in consume/play/digital/self, then
 # in RetroArch), replaced by the whole RetroArch folder, and that folder's ID

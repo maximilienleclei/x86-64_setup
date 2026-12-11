@@ -29,9 +29,9 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Folder Sync",
                 "Comment=Nextcloud desktop synchronization client",
             ),
-            "Ryujinx.desktop": (
+            "Eden.desktop": (
                 "GenericName=Nintendo Switch Emulator",
-                "Comment=A Nintendo Switch Emulator",
+                "Comment=A Nintendo Switch emulator",
             ),
             "ShadPS4.desktop": ("Comment=Launcher for shadPS4 emulator",),
             "Steam.desktop": (
