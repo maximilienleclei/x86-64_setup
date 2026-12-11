@@ -60,12 +60,23 @@ margin; the normal-speed run is the one that counts.
 | Mario Kart 8 | demo races, several courses | 59.73–60.21; 57.7 once, a course's first frame |
 | Mario Kart 8 | own race | 57.7 in the opening flyover, then 59.9–60.1 |
 | Xenoblade Chronicles X (30 fps) | opening, in-engine scenes, character creation, 2 min in the first forest | 30.00–30.18 |
+| Breath of the Wild (EUR, update v208 = 1.5.0, DLC) | intro, Shrine of Resurrection | 58.7–60.2 |
+| Super Mario Maker (update v208) | save creation, the opening course | 59.92–60.01 |
 
 The lows are first-time shader compiles (Cemu keeps them for the next run). Once, the
 first launch of Mario Kart 8, the GPU dropped out as its menu opened ("device lost",
 RetroArch closed); it didn't come back over four more launches and about 20 minutes.
-Breath of the Wild wasn't run: it asks for a system update, and its title update isn't
-in the library (the core installs it from `system/Cemu/titles`).
+Breath of the Wild's first two launches closed RetroArch as A was pressed on the title
+screen (no log); the next three went through. Its outdoors (the Great Plateau) wasn't
+reached.
+
+The library's Wii U games are `.wua` archives (Cemu's ZArchive: the decrypted game, with
+its update and DLC when it has them, in one compressed file), made 2026-12-11 from the
+`.wux` disc images: those keep the disc's encryption and filler, so they don't compress.
+Splatoon stays a `.wux`. To make one: JWUDTool's `-decrypt` (Java; the Wii U common key and
+the disc's key, both in `system/Cemu/keys.txt`) gives the disc's partitions; each `GM<title id>`
+one is a title (skip `00050010…`, system titles), renamed `<title id>_v<version>` (from its
+`meta/meta.xml`), and the folder holding them goes through Exzap/ZArchive's `zarchive`.
 
 ## Decisions
 
@@ -76,8 +87,7 @@ in the library (the core installs it from `system/Cemu/titles`).
 - **The Xbox comes here** (`retroarch_level = 17`; xemu now follows the PS2's core in
   `config/emulator.toml`). The tablet can't have it: xemu has no Android build.
 - **The Wii U comes here** (`retroarch_level = 18`; Cemu now follows xemu in
-  `config/emulator.toml`). Breath of the Wild is unverified until its title update is in
-  the library.
+  `config/emulator.toml`). Breath of the Wild's outdoors is unverified.
 - **The Xbox 360 stays off** (not measured, 2026-12-11): on the Deck, Xenia's community list
   has Gears of War with texture faults and Forza Motorsport 4 stuttering; the desktop and the
   legion play it.
