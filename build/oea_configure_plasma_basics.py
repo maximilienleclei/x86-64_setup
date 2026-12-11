@@ -53,6 +53,17 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General "
         "--key ColorScheme BreezeDark"
     )
+
+    # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
+    # turns Plasma's off), and the window title bar buttons (KWin's own).
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file plasmarc "
+        "--group PlasmaToolTips --key Delay -- -1"
+    )
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        "--group org.kde.kdecoration2 --key ShowToolTips false"
+    )
     _disable_idle_screen_lock(username)
 
     # Disable idle auto-suspend. Configure laptop lid behavior explicitly;

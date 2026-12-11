@@ -15,7 +15,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import org.kde.plasma.core as PlasmaCore
-import org.kde.plasma.components as PC3
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
 import "code/tools.js" as Tools
@@ -248,17 +247,6 @@ T.ItemDelegate {
         }
     }
 
-    PC3.ToolTip.text: {
-        if (root.labelTruncated) {
-            return model?.display ?? ""
-        } else if (root.descriptionTruncated || (!root.descriptionVisible && (root.isSearchResult
-                                                                              || Plasmoid.configuration.appNameFormat > 1))) {
-            return description
-        }
-        return ""
-    }
-    PC3.ToolTip.visible: mouseArea.containsMouse && PC3.ToolTip.text.length > 0
-    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
 
     background: Loader {
         active: (root.GridView?.isCurrentItem || root.ListView?.isCurrentItem) ?? false
