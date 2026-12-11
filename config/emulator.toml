@@ -36,12 +36,13 @@ cores = [
     "azahar", # Azahar (3DS)
     # The PS2: the Deck holds it at native resolution (doc/retroarch-trials).
     "pcsx2", # ParaLLEl PS2, formerly LRPS2 (PS2)
-    # Desktop/Legion-safe: the Wii U, PS3, Xbox and Xbox 360 cores need more headroom than the
-    # Deck provides. The last three keep everything (game data, saves, firmware, the Xbox's
-    # hard disk) in their system/ folder.
+    # The Xbox: the Deck holds it too (doc/retroarch-trials/deck.md). It keeps everything (game
+    # data, saves, firmware, its hard disk) in its system/ folder, as the last three do.
+    "xemu", # xemu (Xbox): system/xemu (the MCPX boot ROM and flash BIOS dumped from an Xbox, its hard disk)
+    # Desktop/Legion-safe: the Wii U, PS3 and Xbox 360 cores need more headroom than the Deck
+    # provides. The last two keep everything in their system/ folder.
     "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
     "rpcs3", # RPCS3 (PS3): system/rpcs3 (dev_hdd0, dev_flash; PS3UPDAT.PUP installed on first run)
-    "xemu", # xemu (Xbox): system/xemu (the MCPX boot ROM and flash BIOS dumped from an Xbox, its hard disk)
     "xenia_edge", # Xenia Edge (Xbox 360): system/Xenia-Edge; needs RetroArch's Vulkan driver
 ]
 

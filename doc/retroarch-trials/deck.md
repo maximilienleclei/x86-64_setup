@@ -1,7 +1,7 @@
 # deck
 
-Steam Deck, Zen 2 4 cores, RDNA 2 APU, 1280x800. `retroarch_level = 16`: the 2D
-systems, PS1, arcade, DS, N64, Dreamcast, PSP, GameCube/Wii, 3DS and PS2, nothing
+Steam Deck, Zen 2 4 cores, RDNA 2 APU, 1280x800. `retroarch_level = 17`: the 2D
+systems, PS1, arcade, DS, N64, Dreamcast, PSP, GameCube/Wii, 3DS, PS2 and Xbox, nothing
 excluded. Every shared preset holds (74 fps or more, 2026-12-09); its own files
 (`config/host/deck/retroarch/`) are only the DS's and the 3DS's screen layouts for
 its wide screen (DS: melonDS DS's hybrid layout; 3DS: Azahar's large screen).
@@ -41,12 +41,25 @@ Earlier, 2026-12-09: N64 317, Dreamcast 140, GameCube 225, Wii 126 (other games)
 
 Killer Instinct doesn't start (its hard-disk CHD isn't in the library).
 
+## Xbox, 2026-12-11 (xemu, the full Philips CRT look)
+
+| Game | Run | fps |
+| --- | --- | --- |
+| Ninja Gaiden | normal speed, boot and intro | 60.0 throughout |
+| Ninja Gaiden | uncapped, sound muted | 198.7 |
+| Forza Motorsport | uncapped, sound muted, frames 1200–7200 | 212.9 |
+
+xemu may keep its own clock in real time, so the uncapped numbers can overstate the
+margin; the normal-speed run is the one that counts.
+
 ## Decisions
 
 - **The PS2 comes here** (`retroarch_level = 16`, commit 887994e). 30 s of game time
   is mostly the BIOS screen and the intros, so the numbers above say little about
   the heavy scenes: the decision trusts what is known of PCSX2 on the Deck, which
   runs most of the PS2 library at full speed.
+- **The Xbox comes here** (`retroarch_level = 17`; xemu now follows the PS2's core in
+  `config/emulator.toml`). The tablet can't have it: xemu has no Android build.
 - The DS and the 3DS are played here (the desktop and the legion leave them out).
 - No arcade games here yet (only the desktop keeps them); when they come, Breakout
   and Daytona USA are under the margin.
