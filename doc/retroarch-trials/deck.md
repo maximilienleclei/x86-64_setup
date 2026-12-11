@@ -1,7 +1,7 @@
 # deck
 
-Steam Deck, Zen 2 4 cores, RDNA 2 APU, 1280x800. `retroarch_level = 17`: the 2D
-systems, PS1, arcade, DS, N64, Dreamcast, PSP, GameCube/Wii, 3DS, PS2 and Xbox, nothing
+Steam Deck, Zen 2 4 cores, RDNA 2 APU, 1280x800. `retroarch_level = 18`: the 2D
+systems, PS1, arcade, DS, N64, Dreamcast, PSP, GameCube/Wii, 3DS, PS2, Xbox and Wii U, nothing
 excluded. Every shared preset holds (74 fps or more, 2026-12-09); its own files
 (`config/host/deck/retroarch/`) are only the DS's and the 3DS's screen layouts for
 its wide screen (DS: melonDS DS's hybrid layout; 3DS: Azahar's large screen).
@@ -52,6 +52,21 @@ Killer Instinct doesn't start (its hard-disk CHD isn't in the library).
 xemu may keep its own clock in real time, so the uncapped numbers can overstate the
 margin; the normal-speed run is the one that counts.
 
+## Wii U, 2026-12-11 (Cemu, plain picture, normal speed)
+
+| Game | Run | fps |
+| --- | --- | --- |
+| Mario Kart 8 | title, menus | 59.65–60.21 |
+| Mario Kart 8 | demo races, several courses | 59.73–60.21; 57.7 once, a course's first frame |
+| Mario Kart 8 | own race | 57.7 in the opening flyover, then 59.9–60.1 |
+| Xenoblade Chronicles X (30 fps) | opening, in-engine scenes, character creation, 2 min in the first forest | 30.00–30.18 |
+
+The lows are first-time shader compiles (Cemu keeps them for the next run). Once, the
+first launch of Mario Kart 8, the GPU dropped out as its menu opened ("device lost",
+RetroArch closed); it didn't come back over four more launches and about 20 minutes.
+Breath of the Wild wasn't run: it asks for a system update, and its title update isn't
+in the library (the core installs it from `system/Cemu/titles`).
+
 ## Decisions
 
 - **The PS2 comes here** (`retroarch_level = 16`, commit 887994e). 30 s of game time
@@ -60,6 +75,9 @@ margin; the normal-speed run is the one that counts.
   runs most of the PS2 library at full speed.
 - **The Xbox comes here** (`retroarch_level = 17`; xemu now follows the PS2's core in
   `config/emulator.toml`). The tablet can't have it: xemu has no Android build.
+- **The Wii U comes here** (`retroarch_level = 18`; Cemu now follows xemu in
+  `config/emulator.toml`). Breath of the Wild is unverified until its title update is in
+  the library.
 - **The Xbox 360 stays off** (not measured, 2026-12-11): on the Deck, Xenia's community list
   has Gears of War with texture faults and Forza Motorsport 4 stuttering; the desktop and the
   legion play it.

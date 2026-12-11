@@ -42,7 +42,8 @@ class EmulatorConfigTests(unittest.TestCase):
         self.assertIn("melondsds", deck)
         self.assertIn("azahar", deck)
         self.assertIn("pcsx2", deck)  # The PS2 at native resolution
-        self.assertNotIn("cemu", deck)
+        self.assertIn("cemu", deck)  # The Wii U
+        self.assertNotIn("rpcs3", deck)
         macbook = _config("macbook").retroarch_cores
         self.assertIn("swanstation", macbook)
         self.assertIn("mame", macbook)  # Arcade: MAME, the one arcade core

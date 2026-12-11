@@ -39,9 +39,10 @@ cores = [
     # The Xbox: the Deck holds it too (doc/retroarch-trials/deck.md). It keeps everything (game
     # data, saves, firmware, its hard disk) in its system/ folder, as the last three do.
     "xemu", # xemu (Xbox): system/xemu (the MCPX boot ROM and flash BIOS dumped from an Xbox, its hard disk)
-    # Desktop/Legion-safe: the Wii U, PS3 and Xbox 360 cores need more headroom than the Deck
-    # provides. The last two keep everything in their system/ folder.
+    # The Wii U: the Deck holds it too (doc/retroarch-trials/deck.md).
     "cemu", # Cemu (Wii U): its data (mlc01) in saves/Cemu, its keys in system/Cemu
+    # Desktop/Legion-safe: the PS3 and Xbox 360 cores need more headroom than the Deck
+    # provides. Both keep everything in their system/ folder.
     "rpcs3", # RPCS3 (PS3): system/rpcs3 (dev_hdd0, dev_flash; PS3UPDAT.PUP installed on first run)
     "xenia_edge", # Xenia Edge (Xbox 360): system/Xenia-Edge; needs RetroArch's Vulkan driver
 ]
