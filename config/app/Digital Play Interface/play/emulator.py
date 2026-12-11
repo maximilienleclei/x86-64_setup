@@ -57,15 +57,15 @@ SHADPS4 = Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}
 SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu")
 
 # Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages").
-# PS4: shadPS4, more compatible, plays unpacked games; a game that is only a
+# The PS4's (shadPS4): shadPS4, more compatible, plays unpacked games; a game that is only a
 # .pkg (or .zar) plays on SharpEmu, which runs those as they are (PACKED).
 STANDALONE = {
     "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}", "Ryujinx"),
-    "PS4": SHADPS4,
-    "Switch 2": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
-    "PS5": SHARPEMU,
+    "shadPS4": SHADPS4,
+    "Lichii": Standalone("x86-64-setup-lichii", "lichii", "-f -g {content}", "Lichii"),
+    "SharpEmu": SHARPEMU,
 }
-PACKED = {"PS4": SHARPEMU}  # System -> the emulator of its games that are a .pkg / .zar
+PACKED = {"shadPS4": SHARPEMU}  # System -> the emulator of its games that are a .pkg / .zar
 _PACKED_EXTENSIONS = (".zar", ".pkg")
 RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
 
@@ -142,7 +142,7 @@ def content_path(system: str, path: str) -> str | None:
     if system == "RPCS3":  # A disc dump folder: the core loads it by its PS3_DISC.SFB
         sfb = entry / "PS3_DISC.SFB"
         return str(sfb) if sfb.exists() else path
-    if system in ("PS4", "PS5"):  # An unpacked game's eboot.bin, else a .zar or a (fake) .pkg
+    if system in ("shadPS4", "SharpEmu"):  # An unpacked game's eboot.bin, else a .zar or a (fake) .pkg
         eboot = entry / "eboot.bin"
         if eboot.exists():
             return str(eboot)

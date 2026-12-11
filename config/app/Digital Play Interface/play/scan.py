@@ -88,9 +88,9 @@ SYSTEM_PLATFORMS = {
     "Azahar": {"Nintendo 3DS"},
     "Cemu": {"Nintendo Wii U"},
     "Ryujinx": {"Nintendo Switch"},
-    "Switch 2": {"Nintendo Switch 2"},
-    "PS4": {"PlayStation 4"},
-    "PS5": {"PlayStation 5"},
+    "Lichii": {"Nintendo Switch 2"},
+    "shadPS4": {"PlayStation 4"},
+    "SharpEmu": {"PlayStation 5"},
 }
 
 # A found game: (platform, path)

@@ -130,7 +130,7 @@ def test_standalone_emulators_saves_are_in_proton_drive():
     assert saves_folders("Ryujinx") == [DIGITAL / "app/Ryujinx"]
     assert saves_folders("RPCS3") == []  # RetroArch's core: in its system/rpcs3
     assert saves_folders("Cemu") == []  # RetroArch's: its own folder
-    assert saves_folders("PS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them
+    assert saves_folders("shadPS4") == [DIGITAL / "app/ShadPS4", DIGITAL / "app/SharpEmu"]  # Either plays them
     assert saves_folders("Mesen") == []  # RetroArch's: its own folder
 
 
@@ -139,18 +139,18 @@ def test_ps5_games_play_from_their_eboot_else_a_zar_else_a_pkg(tmp_path):
     game = tmp_path / "Astro Bot"
     game.mkdir()
     (game / "Astro Bot.pkg").write_text("")
-    assert content_path("PS5", str(game)) == str(game / "Astro Bot.pkg")
+    assert content_path("SharpEmu", str(game)) == str(game / "Astro Bot.pkg")
     (game / "Astro Bot.zar").write_text("")
-    assert content_path("PS5", str(game)) == str(game / "Astro Bot.zar")
+    assert content_path("SharpEmu", str(game)) == str(game / "Astro Bot.zar")
     (game / "eboot.bin").write_text("")
-    assert content_path("PS5", str(game)) == str(game / "eboot.bin")
+    assert content_path("SharpEmu", str(game)) == str(game / "eboot.bin")
 
 
 def test_switch_2_and_ps5_play_on_lichii_and_sharpemu():
     from play.emulator import STANDALONE, saves_folders
-    assert STANDALONE["Switch 2"].wrapper == "x86-64-setup-lichii"
-    assert STANDALONE["PS5"].wrapper == "x86-64-setup-sharpemu"
-    assert [f.name for f in saves_folders("Switch 2") + saves_folders("PS5")] == ["Lichii", "SharpEmu"]
+    assert STANDALONE["Lichii"].wrapper == "x86-64-setup-lichii"
+    assert STANDALONE["SharpEmu"].wrapper == "x86-64-setup-sharpemu"
+    assert [f.name for f in saves_folders("Lichii") + saves_folders("SharpEmu")] == ["Lichii", "SharpEmu"]
 
 
 def test_ps4_games_play_on_shadps4_unless_only_a_pkg(tmp_path, monkeypatch):
@@ -161,8 +161,8 @@ def test_ps4_games_play_on_shadps4_unless_only_a_pkg(tmp_path, monkeypatch):
     unpacked.mkdir(); packed.mkdir()
     (unpacked / "eboot.bin").write_text("")
     (packed / "Gundam Breaker 3.pkg").write_text("")
-    command, _ = emulator.command("PS4", [("PlayStation 4", str(unpacked))])
+    command, _ = emulator.command("shadPS4", [("PlayStation 4", str(unpacked))])
     assert command.startswith("/usr/local/bin/x86-64-setup-shadps4 -g ") and command.endswith("eboot.bin")
-    command, _ = emulator.command("PS4", [("PlayStation 4", str(packed))])
+    command, _ = emulator.command("shadPS4", [("PlayStation 4", str(packed))])
     assert command.startswith("/usr/local/bin/x86-64-setup-sharpemu --window-mode=borderless ")
     assert command.endswith("Gundam Breaker 3.pkg'")
