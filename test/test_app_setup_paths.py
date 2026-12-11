@@ -205,6 +205,15 @@ class AppSetupPathTests(unittest.TestCase):
             settings = build.read(app_data.PC_SETTINGS).splitlines()
             self.assertIn('video_shader_enable = "true"', settings)
             self.assertIn('system_directory = "/home/max/consume/play/digital/app/RetroArch/system"', settings)
+            # Normal speed and the shared saves at every launch, whatever retroarch.cfg was left with
+            for line in ('video_vsync = "true"', 'audio_sync = "true"',
+                         'savefile_directory = "/home/max/consume/play/digital/app/RetroArch/saves"'):
+                self.assertIn(line, settings)
+
+    def test_a_measuring_run_leaves_retroarch_cfg_as_it_was(self) -> None:
+        script = (Path(__file__).resolve().parents[1] / "config/app/RetroArch/measure_speed.sh").read_text()
+        # RetroArch writes retroarch.cfg on exit: a run's own settings (uncapped, saves to /tmp) must not stay
+        self.assertIn('config_save_on_exit = "false"', script)
 
     def test_retroarch_gets_the_settings_that_keep_save_states_off(self) -> None:
         with fake_build() as build:

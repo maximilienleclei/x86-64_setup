@@ -19,7 +19,8 @@ app_home=/home/max/app/RetroArch
 # The launcher binds its app home over /home/max: this file is /home/max/measure-speed.cfg there
 # The saves (and the cores' own files kept with them: MAME's nvram, Dolphin's) go to the sandbox's
 # private /tmp, gone when it closes: a run must never write a save, which syncs to every device
-printf 'video_vsync = "false"\naudio_sync = "false"\nvideo_fullscreen = "true"\nsavefile_directory = "/tmp"\nsavestate_directory = "/tmp"\n' \
+# RetroArch writes its retroarch.cfg on exit: these must not stay there (config_save_on_exit off for the run)
+printf 'video_vsync = "false"\naudio_sync = "false"\nvideo_fullscreen = "true"\nsavefile_directory = "/tmp"\nsavestate_directory = "/tmp"\nconfig_save_on_exit = "false"\n' \
   > "$app_home/measure-speed.cfg"
 trap 'rm -f "$app_home/measure-speed.cfg"' EXIT
 # The launcher's own appended settings come first: a second --appendconfig replaces its list
