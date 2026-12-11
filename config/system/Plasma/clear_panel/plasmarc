@@ -1,0 +1,11 @@
+# Nothing behind the transparent panel is blurred or dimmed: the wallpaper
+# shows as it is. Every image this theme lacks comes from Breeze (default),
+# coloured by the Breeze Dark colour scheme.
+[BlurBehindEffect]
+enabled=false
+
+[ContrastEffect]
+enabled=false
+
+[AdaptiveTransparency]
+enabled=true

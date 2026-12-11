@@ -1,11 +1,22 @@
 import json
 
-from util.shell import PROJECT_ROOT, HostName, chroot
+from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file
 
 # {"latitude": .., "longitude": ..}: where Night Light takes sunset and
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
 LOCATION = PROJECT_ROOT / "private/secrets/location.json"
 
+
+# Breeze Dark with a fully transparent panel (config/system/Plasma/clear_panel/).
+CLEAR_PANEL_THEME = "breeze-dark-clear-panel"
+_CLEAR_PANEL_FILES = (
+    ("metadata.json", "metadata.json"),
+    ("plasmarc", "plasmarc"),
+    ("panel-background.svg", "widgets/panel-background.svg"),
+    # Where Plasma may look first (Breeze's own is 85 % opaque there): without it,
+    # Breeze's would be found.
+    ("panel-background.svg", "translucent/widgets/panel-background.svg"),
+)
 
 _CRITICAL_BATTERY_LEVEL = 25
 _CRITICAL_BATTERY_ACTIONS = {
@@ -53,6 +64,8 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General "
         "--key ColorScheme BreezeDark"
     )
+
+    _install_clear_panel_theme(username)
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).
@@ -148,6 +161,17 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc "
         "--group General --key LastSeenVersion 999.0.0"
+    )
+
+
+def _install_clear_panel_theme(username: str) -> None:
+    """Install the Plasma theme whose panel is fully transparent, and use it."""
+    theme = build_path(f"/usr/share/plasma/desktoptheme/{CLEAR_PANEL_THEME}")
+    for source, destination in _CLEAR_PANEL_FILES:
+        copy_project_file(f"config/system/Plasma/clear_panel/{source}", theme / destination)
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file plasmarc "
+        f"--group Theme --key name {CLEAR_PANEL_THEME}"
     )
 
 
