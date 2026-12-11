@@ -37,9 +37,6 @@ if (!panel) {
 panel.screen = targetScreen;
 panel.location = "bottom";
 panel.floating = false;
-// Translucent at all times: Breeze's frosted background, not the opaque one
-// "adaptive" switches to while a window touches the panel.
-panel.opacity = "translucent";
 if (!panel.height || panel.height < 1) {
     panel.height = 46;
 }

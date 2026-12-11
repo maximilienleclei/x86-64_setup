@@ -65,7 +65,6 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         self.assertIn("panel.screen = targetScreen;", repair_script)
         self.assertIn('panel.location = "bottom";', repair_script)
         self.assertIn("panel.floating = false;", repair_script)
-        self.assertIn('panel.opacity = "translucent";', repair_script)
         self.assertIn("panel.length >= 100", repair_script)
         self.assertIn("systemctl --user restart plasma-plasmashell.service", repair_script)
         self.assertIn(
