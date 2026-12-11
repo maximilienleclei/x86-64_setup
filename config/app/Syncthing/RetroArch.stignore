@@ -20,12 +20,18 @@
 // game with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
 // Proton Drive; each Android device's are in AArch64_setup
 /config/**.slangp
+// The OpenGL presets (.glslp): RetroArch's GL driver, which Android's N64 core (GLideN64) needs, loads
+// only GLSL shaders; each device's own, as the slang ones
+/config/**.glslp
 // The DS games' picture area (a content folder override): each device's own, both screens
 // placed above its controller (the 8BitDo FlipPad covers a phone's lower part)
 /config/melonDS DS/20041121 Nintendo DS.cfg
 // The DS and 3DS games' screen layout (content folder options): each device's own, for its screen
 /config/melonDS DS/20041121 Nintendo DS.opt
 /config/Azahar/20110226 Nintendo 3DS.opt
+// The N64 games' video driver (a content folder override): OpenGL on the Android devices that play
+// them (the tablet, the TV), RetroArch's GL driver, set before the game starts; the PCs switch on their own
+/config/Mupen64Plus-Next/19960623 Nintendo 64.cfg
 // The PPSSPP core's fonts and firmware files: each device's own (the PCs' come with ppsspp-assets)
 /system/PPSSPP
 // The Wii U core's (desktop and legion only): installed game updates and DLC,
