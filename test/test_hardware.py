@@ -218,6 +218,28 @@ class HardwareTests(unittest.TestCase):
                 said = calls.read_text() if calls.exists() else ""
                 self.assertEqual("restart tailscaled.service" in said, restarted)
 
+    def test_the_machines_own_networks_skip_proton_for_tailscale(self) -> None:
+        # Through Proton, Tailscale relayed the legion's traffic to the desktop at about 1 MB/s
+        import subprocess
+        import tempfile
+        script = PROJECT_ROOT / "config/system/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+        routes = ("10.42.0.0/24 dev enp6s0 proto kernel scope link src 10.42.0.2\n"
+                  "192.168.2.0/24 dev wlo1 proto kernel scope link src 192.168.2.215\n"
+                  "100.85.0.0/24 dev pvpnksintrf1 proto kernel scope link src 100.85.0.1\n")
+        with tempfile.TemporaryDirectory() as folder:
+            bin_dir, calls = Path(folder), Path(folder) / "calls"
+            (bin_dir / "ip").write_text(
+                "#!/bin/sh\n"
+                f'echo "$*" >> {calls}\n'
+                'case "$*" in *"route show table main scope link"*) printf "%b" "$ROUTES";; '
+                '*"rule del"*) exit 1;; esac\n')
+            (bin_dir / "ip").chmod(0o755)
+            subprocess.run(["bash", str(script), "enp6s0", "up"], check=True,
+                           env={"PATH": f"{bin_dir}:/usr/bin:/bin", "ROUTES": routes})
+            added = [c for c in calls.read_text().splitlines() if "rule add" in c]
+        self.assertEqual(added, ["-4 rule add priority 5100 to 10.42.0.0/24 lookup main",
+                                 "-4 rule add priority 5100 to 192.168.2.0/24 lookup main"])
+
     def test_bt_dongle_is_kept_out_of_usb_autosuspend(self) -> None:
         with fake_build() as build:
             desktop_io.keep_bt_dongle_awake()

@@ -34,18 +34,6 @@ if ! grep -q "fwmark $mark" <<<"$(ip -4 rule show priority "$priority")"; then
     ip -4 rule add priority "$priority" fwmark "$mark" table "$table"
 fi
 
-# Tailscale marks its own packets (0x80000) to keep them out of its routes,
-# but Proton VPN's rule for that mark (priority 5209) sends them into Proton,
-# which has no route to the home network: Tailscale could never reach a
-# device at home directly, and relayed everything through its Toronto server.
-# Its packets for the home network take the main table (the router's
-# interface) first; those for the internet still go through Proton.
-read -r lan < <(ip -4 -o route show dev "$wan" scope link table main | awk '{ print $1; exit }') || true
-if [[ -n "${lan:-}" ]]; then
-    ip -4 rule del priority 5200 2>/dev/null || true
-    ip -4 rule add priority 5200 fwmark 0x80000/0xff0000 to "$lan" lookup main
-fi
-
 nft -f - <<NFT
 table inet x86_64_setup_headscale
 delete table inet x86_64_setup_headscale
