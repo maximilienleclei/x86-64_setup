@@ -127,6 +127,18 @@ class OsCoreTests(unittest.TestCase):
             "Server = https://mirror.cachyos.org/repo/$arch/$repo",
             pacman_config,
         )
+    def test_deck_leaves_out_the_game_controller_settings_module(self) -> None:
+        kcm = (
+            "NoExtract = usr/lib/qt6/plugins/plasma/kcms/systemsettings/"
+            "kcm_gamecontroller.so\n"
+        )
+        deck_config = pacman.generate_pacman_conf("deck", repo_tier="v3")
+        legion_config = pacman.generate_pacman_conf("legion", repo_tier="v3")
+
+        self.assertIn(kcm, deck_config)
+        self.assertLess(deck_config.index(kcm), deck_config.index("[cachyos-v3]"))
+        self.assertNotIn("NoExtract", legion_config)
+
 
 if __name__ == "__main__":
     unittest.main()

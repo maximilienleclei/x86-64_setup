@@ -33,6 +33,18 @@ _REPO_TIER_MIRRORLIST = {
     "v3": "cachyos-v3-mirrorlist",
 }
 
+# Files pacman leaves out on one host, in the package and at every upgrade.
+# The Deck: System Settings' Game Controller module. SDL opens the built-in
+# controller as soon as System Settings starts, on any page, and keeps turning
+# its trackpad mouse off while the firmware turns it back on: the trackpad
+# freezes every few seconds while System Settings is open.
+_NO_EXTRACT: dict[HostName, tuple[str, ...]] = {
+    "deck": (
+        "usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_gamecontroller.so",
+        "usr/share/applications/kcm_gamecontroller.desktop",
+    ),
+}
+
 _REPO_TIER_LABEL = {
     "znver4": "CachyOS Zen 4/5 optimized repos",
     "v4": "CachyOS x86-64-v4 fallback repos",
@@ -88,6 +100,9 @@ def generate_pacman_conf(
         f"{' > '.join((*preferred_tiers, 'generic', 'Arch'))}"
     )
     optimized_repos = _optimized_repo_blocks(selected_tier)
+    no_extract = "".join(
+        f"NoExtract = {path}\n" for path in _NO_EXTRACT.get(hostname, ())
+    )
 
     return f"""#
 # /etc/pacman.conf
@@ -104,7 +119,7 @@ ParallelDownloads = 10
 DownloadUser = alpm
 SigLevel    = Required DatabaseOptional
 LocalFileSigLevel = Optional
-{optimized_repos}
+{no_extract}{optimized_repos}
 
 # CachyOS generic fallback
 [cachyos]
