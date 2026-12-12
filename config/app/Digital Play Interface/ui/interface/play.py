@@ -2,7 +2,9 @@
 
 GameRunner starts one game at a time as a child process, watches for it to exit
 (polled, so the Qt event loop is never blocked), and while it runs listens for
-the controller kill combo (L3+R3+L2+R2), which stops it.
+the controller kill combo (Down + Select, play/monitor.py), which stops it. A RetroArch game
+isn't watched: RetroArch quits on the same combo itself (input_quit_gamepad_combo), writing the
+game's save on the way out, which stopping it would lose (its sandbox dies with the launcher).
 """
 
 import logging
@@ -40,9 +42,10 @@ class GameRunner(QObject):
         return self._title
 
     def start(self, normalized_title: str, command: str | None = None, online: bool = False,
-              steam: bool = False) -> str | None:
+              steam: bool = False, kill_combo: bool = True) -> str | None:
         """Start a game: its launch config's command (online or not), or the given
-        one (e.g. an emulator's). Returns an error message, or None once it's running."""
+        one (e.g. an emulator's). kill_combo: stop it on the controller's combo (False for a
+        game that quits on it by itself). Returns an error message, or None once it's running."""
         if self._process is not None:
             return "Another game is already running"
         try:
@@ -53,7 +56,8 @@ class GameRunner(QObject):
             return str(e)
         self._title = normalized_title
         self._timer.start()
-        self._monitor.start()
+        if kill_combo:
+            self._monitor.start()
         self.started.emit(normalized_title)
         return None
 

@@ -652,7 +652,8 @@ class MainWindow(QMainWindow):
 
         if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
             self._retroarch_played = (game, time.time())
-        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
+        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
+                                       kill_combo=game.system not in RETROARCH_CORES)
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)
