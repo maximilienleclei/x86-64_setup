@@ -1,0 +1,15 @@
+# Start + Select on any controller closes the window in front (config/service/controller_close/controller_close.py).
+# With every Plasma session.
+[Unit]
+Description=Start + Select on a controller closes the window in front
+PartOf=graphical-session.target
+After=plasma-workspace.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-controller-close
+SyslogIdentifier=x86-64-setup-controller-close
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target

@@ -26,7 +26,6 @@ class GamepadAction(Enum):
     BACK = auto()        # B / Circle
     SHOULDER_L = auto()  # LB / L1
     SHOULDER_R = auto()  # RB / R1
-    QUIT = auto()        # Back + Start (combo)
 
 
 AXIS_THRESHOLD = 16000
@@ -53,8 +52,6 @@ class GamepadReader(QThread):
         self._held_action = None
         self._held_since = 0
         self._last_repeat = 0
-        self._back_held = False
-        self._start_held = False
 
     def run(self):
         if not SDL2_AVAILABLE:
@@ -111,18 +108,6 @@ class GamepadReader(QThread):
             self._handle_axis(event.caxis.axis, event.caxis.value)
 
     def _handle_button(self, button: int, pressed: bool):
-        # Track Back+Start combo for quit
-        if button == sdl2.SDL_CONTROLLER_BUTTON_BACK:
-            self._back_held = pressed
-            if pressed and self._start_held:
-                self.action_triggered.emit(GamepadAction.QUIT)
-                return
-        elif button == sdl2.SDL_CONTROLLER_BUTTON_START:
-            self._start_held = pressed
-            if pressed and self._back_held:
-                self.action_triggered.emit(GamepadAction.QUIT)
-                return
-
         action = None
         is_directional = False
 

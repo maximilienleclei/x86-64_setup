@@ -459,6 +459,23 @@ def setup_git_checkouts() -> None:
     enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
+def setup_controller_close() -> None:
+    """Start + Select on any controller closes the window in front, as Alt+F4 does
+    (config/service/controller_close/controller_close.py), with every Plasma session."""
+    copy_project_file(
+        "config/service/controller_close/controller_close.py",
+        build_path("/usr/local/bin/x86-64-setup-controller-close"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/service/controller_close/close_window.js",
+        build_path("/usr/local/lib/x86-64-setup/controller_close_window.js"),
+    )
+    unit = "x86-64-setup-controller-close.service"
+    copy_project_file(f"config/service/controller_close/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "plasma-workspace.target", unit)
+
+
 def setup_retroarch_settings() -> None:
     """The per-platform RetroArch settings chosen in the repository (config/app/RetroArch/shared/),
     written into the shared folder as the user once Proton Drive is ready: the hub's only."""

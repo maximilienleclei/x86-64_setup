@@ -1,5 +1,7 @@
 #!/usr/bin/python
-"""The Deck's Steam button opens the Digital Play Interface when it isn't open already.
+"""The Deck's Steam button opens the Digital Play Interface when it isn't open already; View + Menu (Select +
+Start) closes the window in front, as every other controller's Start + Select does
+(config/service/controller_close/controller_close.py, which leaves the Deck's own controls to this).
 
 The controller's raw HID interface (hidraw) sends its state about 250 times a second, in desktop (lizard) mode too:
 its evdev gamepad (hid-steam) reports nothing in that mode. This only reads those reports, it never writes to the
@@ -18,6 +20,9 @@ HIDRAW = Path("/sys/class/hidraw")
 DECK_HID_ID = "000028DE:00001205"  # Valve's Steam Deck controller
 STATE_REPORT = 0x09  # A report's third byte: the controller's state (buttons, sticks, trackpads)
 STEAM_BUTTON = (9, 0x20)  # Byte and bit of the Steam button (hid-steam: BTN_MODE)
+SELECT_BUTTON = (9, 0x10)  # View (hid-steam: BTN_SELECT)
+START_BUTTON = (9, 0x40)  # Menu (hid-steam: BTN_START)
+CLOSE_WINDOW = ["/usr/local/bin/x86-64-setup-controller-close", "close"]
 INTERFACE = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
 LAUNCH = ["/usr/bin/bash", f"{INTERFACE}/run.sh"]
 SETTLE_SECONDS = 5  # After a launch, presses are ignored while the interface starts
@@ -28,9 +33,18 @@ def is_state_report(report: bytes) -> bool:
     return len(report) >= 64 and report[0] == 0x01 and report[2] == STATE_REPORT
 
 
-def steam_pressed(report: bytes) -> bool:
-    byte, bit = STEAM_BUTTON
+def pressed(report: bytes, button: tuple[int, int]) -> bool:
+    byte, bit = button
     return is_state_report(report) and bool(report[byte] & bit)
+
+
+def steam_pressed(report: bytes) -> bool:
+    return pressed(report, STEAM_BUTTON)
+
+
+def close_pressed(report: bytes) -> bool:
+    """View and Menu (Select and Start) both held."""
+    return pressed(report, SELECT_BUTTON) and pressed(report, START_BUTTON)
 
 
 def is_interface(args: list[str]) -> bool:
@@ -88,10 +102,17 @@ def launch() -> None:
 
 
 def watch(fd: int) -> None:
-    held = False
+    held = close_held = False
     quiet_until = 0.0
     while True:
-        pressed = steam_pressed(os.read(fd, 64))
+        report = os.read(fd, 64)
+        if not is_state_report(report):
+            continue
+        closing = close_pressed(report)
+        if closing and not close_held:
+            subprocess.Popen(CLOSE_WINDOW, stdin=subprocess.DEVNULL)
+        close_held = closing
+        pressed = steam_pressed(report)
         if pressed and not held and time.monotonic() >= quiet_until:
             if interface_running():
                 print("Steam button: the interface is already open", flush=True)

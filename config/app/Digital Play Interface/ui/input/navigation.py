@@ -45,15 +45,14 @@ class NavigationManager(QObject):
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
-    Global:  B returns to SIDEBAR list, shoulders cycle filters,
-             Back+Start quits.
+    Global:  B returns to SIDEBAR list, shoulders cycle filters. No controller combo quits the
+             interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
 
     # --- signals ---
     focus_changed = pyqtSignal(FocusPanel)
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
-    quit_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -282,7 +281,6 @@ class NavigationManager(QObject):
             GamepadAction.BACK:       self._on_back,
             GamepadAction.SHOULDER_L: self.shoulder_prev.emit,
             GamepadAction.SHOULDER_R: self.shoulder_next.emit,
-            GamepadAction.QUIT:       self.quit_requested.emit,
         }
         handler = _dispatch.get(action)
         if handler:

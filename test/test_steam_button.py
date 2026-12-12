@@ -26,6 +26,14 @@ class SteamButtonTests(unittest.TestCase):
         self.assertFalse(steam_button.steam_pressed(report(0x10 | 0x40)))  # View and Options
         self.assertFalse(steam_button.steam_pressed(report(0x20, kind=0x04)))  # Not a state report
 
+    def test_view_and_menu_together_close_the_window(self) -> None:
+        self.assertTrue(steam_button.close_pressed(report(0x10 | 0x40)))
+        self.assertTrue(steam_button.close_pressed(report(0x10 | 0x40 | 0x20)))
+        self.assertFalse(steam_button.close_pressed(report(0x10)))
+        self.assertFalse(steam_button.close_pressed(report(0x40)))
+        self.assertFalse(steam_button.close_pressed(report(0x10 | 0x40, kind=0x04)))
+        self.assertEqual(steam_button.CLOSE_WINDOW, ["/usr/local/bin/x86-64-setup-controller-close", "close"])
+
     def test_the_interface_is_recognized_by_its_launcher_or_its_python(self) -> None:
         interface = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
         self.assertTrue(steam_button.is_interface(["/usr/bin/bash", f"{interface}/run.sh"]))

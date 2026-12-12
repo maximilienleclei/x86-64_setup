@@ -286,7 +286,6 @@ class MainWindow(QMainWindow):
         self.navigation.focus_changed.connect(self._on_focus_changed)
         self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
         self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
-        self.navigation.quit_requested.connect(self.close)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
@@ -652,8 +651,7 @@ class MainWindow(QMainWindow):
 
         if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
             self._retroarch_played = (game, time.time())
-        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
-                                       kill_combo=game.system not in RETROARCH_CORES)
+        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)

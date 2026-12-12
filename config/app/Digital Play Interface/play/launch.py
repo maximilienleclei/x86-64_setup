@@ -1,9 +1,7 @@
 """Game launching: the game runs as a child process, the interface stays open."""
 
 import logging
-import os
 import shutil
-import signal
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -45,8 +43,8 @@ def game_command(normalized_title: str, online: bool = False, steam: bool = Fals
 
 
 def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
-    """Run a game's shell command in its own session (process group), so it can
-    be stopped as a whole (kill combo) and outlives the interface if that closes.
+    """Run a game's shell command in its own session (process group), so it
+    outlives the interface if that closes.
     log_path: where all it prints goes (replaced each run; log_files.game_log())."""
     log.info(f"Starting game: {command}" + (f" (output: {log_path})" if log_path else ""))
     output = None
@@ -85,10 +83,3 @@ def _record_running(pid: int):
     except OSError as e:
         log.warning(f"Could not record the running game ({e})")
 
-
-def stop(process: subprocess.Popen):
-    """Stop a game started by start() (SIGTERM to its whole process group)."""
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        pass
