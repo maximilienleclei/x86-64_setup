@@ -20,7 +20,6 @@ class BraveWebAppTests(unittest.TestCase):
             "x",
             "bluesky",
             "threads",
-            "discord",
             "tiktok",
             "linkedin",
             "reddit",

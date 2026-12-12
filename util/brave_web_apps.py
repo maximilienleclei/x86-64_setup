@@ -112,12 +112,6 @@ BRAVE_WEB_APPS = (
         "https://www.threads.com/",
     ),
     BraveWebApp(
-        "discord",
-        "Discord",
-        "Chat and hang out with communities",
-        "https://discord.com/app",
-    ),
-    BraveWebApp(
         "tiktok",
         "TikTok",
         "Watch and share short-form videos",
