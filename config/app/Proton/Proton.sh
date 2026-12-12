@@ -84,7 +84,14 @@ steam_userdata="/home/max/app/Steam/.local/share/Steam/userdata"
 steam_binds=()
 [ -d "$steam_userdata" ] && steam_binds=(--bind "$steam_userdata" "$steam_userdata")
 runner=(/usr/bin/umu-run)
+# Every controller as an Xbox 360 one: Proton passes each on as Steam Input
+# would, under the Xbox 360's ids, which every game knows. Under its own ids an
+# 8BitDo is unknown to some games' controller libraries (InControl, Overcooked's),
+# which then ignore it; a Switch Pro controller Proton renames by itself.
+# Through Steam, its own Steam Input does this.
+controller_env=(--setenv PROTON_EMULATE_STEAMINPUT 1 --setenv PROTON_SPOOF_STEAMINPUT_VIDPID 1)
 if [ "$steam" = 1 ]; then
+  controller_env=()
   steam_home="/home/max/app/Steam"
   mkdir -p "$app_home/.steam"
   isolation_args=(--bind /dev/shm /dev/shm)
@@ -159,6 +166,7 @@ exec bwrap \
   "${display_binds[@]}" \
   "${umu_env[@]}" \
   "${gpu_env[@]}" \
+  "${controller_env[@]}" \
   "${steam_binds[@]}" \
   --die-with-parent \
   -- "${runner[@]}" "$@"

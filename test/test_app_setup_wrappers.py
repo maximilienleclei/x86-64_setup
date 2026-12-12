@@ -100,6 +100,19 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('steam_userdata="/home/max/app/Steam/.local/share/Steam/userdata"', wrapper)
         self.assertIn('steam_binds=(--bind "$steam_userdata" "$steam_userdata")', wrapper)
 
+    def test_proton_shows_every_controller_as_an_xbox_360_one_without_steam(self) -> None:
+        wrapper = (self.project_root / "config/app/Proton/Proton.sh").read_text()
+        # Through umu, Proton passes every controller on as Steam Input would, under the Xbox 360's
+        # ids, which every game knows (an 8BitDo's own ids are unknown to some, Overcooked's InControl)
+        self.assertIn(
+            "controller_env=(--setenv PROTON_EMULATE_STEAMINPUT 1 --setenv PROTON_SPOOF_STEAMINPUT_VIDPID 1)",
+            wrapper,
+        )
+        self.assertIn('"${controller_env[@]}"', wrapper)
+        # Through Steam, its own Steam Input does it
+        steam_branch = wrapper[wrapper.index('if [ "$steam" = 1 ]; then'):]
+        self.assertIn("controller_env=()", steam_branch[:steam_branch.index("\nfi\n")])
+
     def test_retroarch_binds_shared_data(self) -> None:
         wrapper = (self.project_root / "config/app/RetroArch/RetroArch.sh").read_text()
 
