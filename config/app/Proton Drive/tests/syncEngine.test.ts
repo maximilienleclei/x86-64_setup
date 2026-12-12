@@ -8562,7 +8562,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             d.calls.uploads.length = 0;
             const engine = make();
             const local = (rel: string) => path.join(engine.localRoot(), rel);
-            return { ...d, engine, local, listed, recorded };
+            return { ...d, engine, local, listed, recorded, make };
         };
         const settled = async (engine: ProtonDriveSyncEngine) => {
             for (let i = 0; i < 50 && !(engine as any).idleForMove(); i++) await Bun.sleep(5);
@@ -8825,6 +8825,150 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 await d.engine.setAvailability('Docs', 'pin').catch(() => {});
                 await d.engine.reconcileNow({ mayCatchUp: true });
                 expect(d.listed.length).toBeGreaterThan(0);
+            });
+        });
+
+        // A stop (a shutdown, a reboot) in the middle of a pass over everything used to go on with the pass over a closed
+        // database, and to leave no clean stop: the next start walked everything again, an hour or more on a big drive,
+        // and a reboot during that walk did the same. A pass stops at the next folder or item instead, and when it only
+        // checked what the events had kept up with (the night's, the timer's), the stop is clean
+        describe('a stop in the middle of a pass over everything', () => {
+            // Caught up from the events at start (nothing owed), then a pass held as it reaches Docs' listing
+            const heldAtDocs = async (opts: { clean?: boolean } = {}) => {
+                const d = await syncedThenStopped(opts);
+                d.add('Zed/z.txt', 'z'); // after Docs in the walk: never reached once stopped
+                const iterate = (d.sdk as any).iterateFolderChildren;
+                let release!: () => void;
+                const gate = new Promise<void>((resolve) => (release = resolve));
+                let holding = false;
+                let reached!: () => void;
+                const atDocs = new Promise<void>((resolve) => (reached = resolve));
+                (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                    if (holding && (typeof parent === 'string' ? parent : parent.uid) === d.uid('Docs')) {
+                        reached();
+                        await gate;
+                    }
+                    yield* iterate(parent);
+                };
+                const hold = () => {
+                    holding = true;
+                    return atDocs;
+                };
+                return { ...d, hold, release };
+            };
+            const nextNight = () => lastFullPassHour(Date.now()) + 24 * 3600_000 + 60_000;
+
+            test("the night's pass is cut short at the next folder, and the stop is clean: the next start walks nothing", async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const walkedAt = stateDb.getMeta('lastFullPass');
+                const reached = d.hold();
+                const pass = d.engine.reconcileOnTimer(nextNight());
+                await reached;
+                await d.engine.stop({ shutdown: true });
+                d.release();
+                expect(await d.engine.waitForPass(2000)).toBe(true);
+                await pass;
+                expect(await stat(d.local('Zed/z.txt')).catch(() => null)).toBeNull(); // not gone on with
+                expect(stateDb.getMeta('lastFullPass')).toBe(walkedAt); // not a pass that got through everything
+                expect(d.engine.recordCleanStop()).toBe(true);
+
+                const next = d.make();
+                d.listed.length = 0;
+                await next.start();
+                expect(d.listed).toEqual([]);
+                expect(next.getStatus().state).toBe('idle');
+            });
+
+            test('the walk of a start after a stop that was not clean, cut short, is no clean stop', async () => {
+                const d = await heldAtDocs({ clean: false });
+                const reached = d.hold();
+                const starting = d.engine.start();
+                await reached;
+                await d.engine.stop({ shutdown: true });
+                d.release();
+                expect(await d.engine.waitForPass(2000)).toBe(true);
+                await starting.catch(() => {});
+                expect(d.engine.recordCleanStop()).toBe(false);
+            });
+
+            test('a pass asked for by anything else (a change in Proton Drive that needs one), cut short, is no clean stop', async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const reached = d.hold();
+                const pass = d.engine.reconcileNow();
+                await reached;
+                await d.engine.stop({ shutdown: true });
+                d.release();
+                expect(await d.engine.waitForPass(2000)).toBe(true);
+                await pass;
+                expect(d.engine.recordCleanStop()).toBe(false);
+            });
+
+            test("a pass asked for by anything else while the night's runs, both cut short, is no clean stop", async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const reached = d.hold();
+                const pass = d.engine.reconcileOnTimer(nextNight());
+                await reached;
+                const asked = d.engine.reconcileNow(); // waits for the one running
+                await d.engine.stop({ shutdown: true });
+                d.release();
+                expect(await d.engine.waitForPass(2000)).toBe(true);
+                await Promise.all([pass, asked]);
+                expect(d.engine.recordCleanStop()).toBe(false);
+            });
+
+            test('a change in Proton Drive that waited for the pass is synced at the next start, without a walk', async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const reached = d.hold();
+                const pass = d.engine.reconcileOnTimer(nextNight());
+                await reached;
+                d.add('Docs/new.txt', 'new');
+                await d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
+                await d.engine.stop({ shutdown: true });
+                d.release();
+                expect(await d.engine.waitForPass(2000)).toBe(true);
+                await pass;
+                expect(d.engine.recordCleanStop()).toBe(true);
+
+                const next = d.make();
+                d.listed.length = 0;
+                await next.start();
+                for (let i = 0; i < 200 && !(await stat(d.local('Docs/new.txt')).catch(() => null)); i++) await Bun.sleep(5);
+                expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
+                expect(d.listed).not.toContain(d.root.uid); // its folder listed, nothing walked
+                expect(stateDb.getMeta('quickAfterStop')).toBeNull(); // taken: a crash now walks everything
+            });
+
+            test("the timer's checks while a pass runs ask for no other pass after it", async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const reached = d.hold();
+                d.listed.length = 0;
+                const pass = d.engine.reconcileOnTimer(nextNight());
+                await reached;
+                (d.engine as any).markPendingUpload('Docs/a.txt'); // as the walk marks what it uploads
+                await d.engine.reconcileOnTimer(nextNight() + 1800_000);
+                await d.engine.reconcileOnTimer(nextNight() + 3600_000);
+                d.release();
+                await pass;
+                await Bun.sleep(50);
+                expect(d.listed.filter((uid) => uid === d.root.uid).length).toBe(1);
+            });
+
+            test('a cloud change that fails while a pass runs is still owed a walk once that pass is over', async () => {
+                const d = await heldAtDocs();
+                await d.engine.start();
+                const reached = d.hold();
+                const pass = d.engine.reconcileOnTimer(nextNight());
+                await reached;
+                (d.engine as any).loseConsistency(); // as a cloud change that failed: its event id is kept already
+                d.release();
+                await pass;
+                await d.engine.stop({ shutdown: true });
+                expect(d.engine.recordCleanStop()).toBe(false);
             });
         });
     });
@@ -9551,15 +9695,24 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(drive.warnings.some((w) => w.includes('/somewhere/Docs'))).toBe(true);
         });
 
-        test('something waiting to upload still gets a full pass at once', async () => {
+        // A file being written or uploading is the watcher's, and at a start the records tell whether it changed: walking
+        // everything for it held the cloud's changes back an hour whenever the timer came while a file was being saved
+        test('something waiting to upload gets a full pass only when it still waited at the check before', async () => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
             engine.availability.setPin(drive.root.uid, 'pinned', false);
             await engine.start();
+            const now = Number(stateDb.getMeta('lastFullPass')) + 60_000;
             (engine as any).markPendingUpload('a.txt');
             const listings = spyOn(drive.sdk, 'iterateFolderChildren');
-            await engine.reconcileOnTimer(Number(stateDb.getMeta('lastFullPass')) + 60_000);
-            expect(listings).toHaveBeenCalled();
+            await engine.reconcileOnTimer(now);
+            expect(listings).not.toHaveBeenCalled();
+            (engine as any).clearPendingUpload('a.txt');
+            (engine as any).markPendingUpload('b.txt');
+            await engine.reconcileOnTimer(now + 1800_000);
+            expect(listings).not.toHaveBeenCalled(); // another file: a.txt went
+            await engine.reconcileOnTimer(now + 3600_000);
+            expect(listings).toHaveBeenCalled(); // b.txt stuck since the check before
         });
     });
 });

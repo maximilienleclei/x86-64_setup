@@ -138,6 +138,10 @@ const FAST_START_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 // everything. At FAST_STARTS_BETWEEN_WALKS the next start walks everything instead, so a change the events never told
 // of is found within that many starts at most
 const FAST_STARTS = 'fastStarts';
+// Meta key, set with CLEAN_STOP when changes in Proton Drive waited for a pass that the stop cut short (quickAfterPass):
+// their event ids are kept already, so the next start that catches up syncs them on their own (a JSON list of [node uid,
+// parent uid]). Taken at every start, as CLEAN_STOP is
+const QUICK_AFTER_STOP = 'quickAfterStop';
 const FAST_STARTS_BETWEEN_WALKS = 30;
 // How stale the status's counts over all the records (files, folders, bytes, conflicts, errors, cut-short files) may be:
 // they are counted at most this often, as the tray asks for the status every 2 s and each count reads every record
@@ -200,6 +204,26 @@ function publishedEntries(raw: string | null): string[] {
     } catch {
         return [];
     }
+}
+
+// The changes in Proton Drive kept at a clean stop (QUICK_AFTER_STOP): none when none was kept, null when what is kept
+// can't be read (the start then walks everything)
+function quickAfterStop(kept: string | null): Array<[string, string]> | null {
+    if (kept === null) {
+        return [];
+    }
+    try {
+        const parsed: unknown = JSON.parse(kept);
+        if (
+            Array.isArray(parsed) &&
+            parsed.every((entry) => Array.isArray(entry) && entry.length === 2 && entry.every((uid) => typeof uid === 'string'))
+        ) {
+            return parsed as Array<[string, string]>;
+        }
+    } catch {
+        // Read as unreadable below
+    }
+    return null;
 }
 
 // The last FULL_PASS_HOUR o'clock (local time) at or before `now`: a full pass before it is due
@@ -577,6 +601,16 @@ export class ProtonDriveSyncEngine {
     // Everything known acted on: since a pass got through everything, or a fast start (see fastStart), nothing failed
     // (an item, a cloud change being handled). What a clean stop is recorded by (recordCleanStop)
     private consistent = false;
+    // Whether consistency was lost (loseConsistency) while a pass ran: the pass may have gone past what it was lost for,
+    // so it isn't consistent once over either, and the next one is owed
+    private inconsistentDuringPass = false;
+    // Stopped for the daemon's shutdown (see stop): a pass running stops at its next folder or item
+    private shuttingDown = false;
+    // The changes in Proton Drive that waited for a pass the last stop cut short (QUICK_AFTER_STOP), synced on their own
+    // by a start that catches up (fastStart); a walk sees them anyway
+    private resumedQuick: Array<[string, string]> = [];
+    // What waited to upload or to be looked at here at the timer's last check (see reconcileOnTimer)
+    private localWaitingAtLastCheck = new Set<string>();
     // A start after a clean stop that couldn't look up the drive's root (offline, a timeout, a 429 or 5xx), so it
     // couldn't catch up (fastStart): the next pass on the timer catches up instead of walking everything, unless
     // something since could have been missed by the events (see catchUpLater). Kept in memory only: the clean stop was
@@ -1016,6 +1050,7 @@ export class ProtonDriveSyncEngine {
 
     async start(options: { backgroundInitialReconcile?: boolean } = {}): Promise<void> {
         this.stopped = false;
+        this.shuttingDown = false;
         if (this.holding()) {
             return; // Started again once the files have moved
         }
@@ -1024,8 +1059,14 @@ export class ProtonDriveSyncEngine {
 
     private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
         // Taken at once: a crash from here on leaves none, and the next start walks everything
-        const cleanStop = this.recentCleanStop();
+        const resumedQuick = quickAfterStop(this.stateDb.getMeta(QUICK_AFTER_STOP));
+        const cleanStop = resumedQuick !== null && this.recentCleanStop();
         this.stateDb.deleteMeta(CLEAN_STOP);
+        this.stateDb.deleteMeta(QUICK_AFTER_STOP);
+        this.resumedQuick = cleanStop ? resumedQuick! : [];
+        if (!cleanStop) {
+            this.logger.info('The last stop left something half done, or none was recorded: this start walks everything');
+        }
         this.consistent = false;
         this.catchUpPending = false;
         this.resumeIfPauseEnded();
@@ -1146,6 +1187,14 @@ export class ProtonDriveSyncEngine {
         this.consistent = true;
         this.state = 'idle';
         this.logger.info(`Started from where it stopped: ${changed.length} file(s) changed here meanwhile`);
+        if (this.resumedQuick.length > 0) {
+            this.logger.info(`${this.resumedQuick.length} change(s) in Proton Drive waited for a sync at the stop: syncing them`);
+            for (const [uid, parentUid] of this.resumedQuick) {
+                this.quickAfterPass.set(uid, parentUid);
+            }
+            this.resumedQuick = [];
+            void this.syncQuickAfterPass();
+        }
         for (const relPath of changed) {
             void this.handleLocalFileChange(relPath);
         }
@@ -1252,20 +1301,48 @@ export class ProtonDriveSyncEngine {
         return true;
     }
 
-    // At a shutdown, once the engine is stopped and the uploads under way are done (waitForRunningLooks): records a
-    // clean stop when nothing is half done (no pass, change, look, download or rename to send running, nothing failing,
-    // everything known acted on), so the next start catches up without walking everything (fastStart). Whether it did.
+    // At a shutdown, once the engine is stopped, the pass cut short (waitForPass) and the uploads under way are done
+    // (waitForRunningLooks): records a clean stop when nothing is half done (no pass, change, look, download or rename to
+    // send running, nothing failing, everything known acted on or kept: the changes in Proton Drive that waited for a pass,
+    // whose event ids are kept already, are kept for the next start), so the next start catches up without walking
+    // everything (fastStart). A pass cut short by the stop leaves nothing half done when it was only checking what the
+    // events had kept up with (consistent): the night's, the timer's. Whether it did.
     recordCleanStop(): boolean {
-        const clean =
-            this.consistent &&
-            this.idleForMove() &&
-            this.failingItems.size === 0 &&
-            !this.journal.hasPending() &&
-            this.quickAfterPass.size === 0; // Their event ids are kept already: only a pass would see them now
+        const clean = this.consistent && this.idleForMove() && this.failingItems.size === 0 && !this.journal.hasPending();
         if (clean) {
-            this.stateDb.setMeta(CLEAN_STOP, String(Date.now()));
+            this.stateDb.connection.transaction(() => {
+                if (this.quickAfterPass.size > 0) {
+                    this.stateDb.setMeta(QUICK_AFTER_STOP, JSON.stringify([...this.quickAfterPass]));
+                } else {
+                    this.stateDb.deleteMeta(QUICK_AFTER_STOP);
+                }
+                this.stateDb.setMeta(CLEAN_STOP, String(Date.now()));
+            })();
         }
         return clean;
+    }
+
+    // At a shutdown, after stop({ shutdown: true }): waits up to timeoutMs for a pass to be over (it stops at its next
+    // folder or item, once the one under way is done), so that nothing writes to the records once the database is closed.
+    // Whether it is.
+    async waitForPass(timeoutMs: number): Promise<boolean> {
+        const deadline = Date.now() + timeoutMs;
+        while (this.reconcileRunning) {
+            if (Date.now() >= deadline) {
+                return false;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return true;
+    }
+
+    // What the events told of may not all have been acted on (a change that failed, a pass asked for): only a pass that
+    // gets through everything, started after this, makes the engine consistent again
+    private loseConsistency(): void {
+        this.consistent = false;
+        if (this.reconcileRunning) {
+            this.inconsistentDuringPass = true;
+        }
     }
 
     // Proton Drive's events, which tell of changes made elsewhere: started at the engine's start, and after a pass that got
@@ -1326,8 +1403,11 @@ export class ProtonDriveSyncEngine {
         this.passRetryDelayMs = 0;
     }
 
-    async stop(): Promise<void> {
+    // shutdown: the daemon's, which closes the database next: a pass running stops at its next folder or item (see
+    // waitForPass). Any other stop (a hold for a move) lets it go on to the end, as the hold waits for it
+    async stop(opts: { shutdown?: boolean } = {}): Promise<void> {
         this.stopped = true;
+        this.shuttingDown ||= opts.shutdown === true;
         this.running = false;
         this.cancelPassRetry();
         this.catchUpPending = false;
@@ -1939,27 +2019,48 @@ export class ProtonDriveSyncEngine {
         if (watchLost !== null) {
             this.logger.warn(`Changes in ${watchLost} could have gone unseen (it couldn't be watched): walking everything now`);
         }
-        const keptUp =
-            watchLost === null &&
-            this.consistent &&
-            !this.subscriptionsDown &&
-            !this.catchUpPending &&
-            lastFullPass >= lastFullPassHour(now) &&
-            this.failingItems.size === 0 &&
-            this.quickAfterPass.size === 0 &&
-            this.localQueue.size === 0 &&
-            this.pendingUploads.size === 0;
-        if (keptUp) {
+        if (watchLost !== null) {
+            this.loseConsistency();
+        }
+        if (this.reconcileRunning) {
+            // The pass running looks at everything; what it may miss (lost meanwhile) makes it inconsistent once over, and
+            // the next check walks then. What it marks as waiting to upload, it uploads: none of it is stuck
+            this.localWaitingAtLastCheck = new Set();
             return;
+        }
+        // What waits here is the watcher's, and a start finds it from the records: only what still waited at the check
+        // before (stuck, half an hour on) is a pass's to look at
+        const waiting = new Set([...this.pendingUploads, ...this.localQueue.keys()]);
+        const stuck = [...waiting].find((relPath) => this.localWaitingAtLastCheck.has(relPath));
+        this.localWaitingAtLastCheck = waiting;
+        const reasons = [
+            watchLost !== null ? 'a folder could not be watched' : null,
+            !this.consistent && watchLost === null ? 'something the events told of may not have been acted on' : null,
+            this.subscriptionsDown ? "Proton Drive's events are not coming" : null,
+            this.catchUpPending ? 'the start could not catch up yet' : null,
+            lastFullPass < lastFullPassHour(now) ? "the night's check" : null,
+            this.failingItems.size > 0 ? `${this.failingItems.size} item(s) failing` : null,
+            this.quickAfterPass.size > 0 ? `${this.quickAfterPass.size} change(s) in Proton Drive waiting` : null,
+            stuck !== undefined ? `${stuck} still waits to sync here since the last check` : null,
+        ].filter((reason) => reason !== null);
+        if (reasons.length === 0) {
+            return;
+        }
+        if (!this.catchUpPending) {
+            this.logger.info(`A full sync: ${reasons.join('; ')}`);
         }
         await this.reconcileNow({ mayCatchUp: true });
     }
 
     // mayCatchUp: the pass of the start or of the timer, which may catch up from the events instead (see catchUpLater);
-    // a pass asked for by anything else walks everything
-    async reconcileNow(opts: { mayCatchUp?: boolean } = {}): Promise<void> {
+    // a pass asked for by anything else walks everything, and is owed (loseConsistency): a stop that cuts it short is no
+    // clean stop. again: the pass asked for while another ran, which has already lost consistency if it was owed
+    async reconcileNow(opts: { mayCatchUp?: boolean; again?: boolean } = {}): Promise<void> {
         if (!opts.mayCatchUp) {
             this.catchUpPending = false;
+            if (!opts.again) {
+                this.loseConsistency();
+            }
         }
         if (this.holding()) {
             return; // The pass after the move, at start(), looks at everything
@@ -1992,17 +2093,21 @@ export class ProtonDriveSyncEngine {
 
         if (this.catchUpPending && confirmation === null) {
             this.reconcileRunning = true;
+            this.inconsistentDuringPass = false;
             let caughtUp = false;
             try {
                 caughtUp = await this.catchUpLater();
             } finally {
                 this.reconcileRunning = false;
             }
+            if (caughtUp && this.inconsistentDuringPass) {
+                this.consistent = false; // Lost while it caught up: the next pass on the timer walks
+            }
             if (caughtUp) {
                 this.passGotThrough();
                 if (this.reconcileQueued) {
                     this.reconcileQueued = false;
-                    void this.reconcileNow();
+                    void this.reconcileNow({ again: true });
                 }
                 return;
             }
@@ -2012,6 +2117,7 @@ export class ProtonDriveSyncEngine {
         }
 
         this.reconcileRunning = true;
+        this.inconsistentDuringPass = false;
         this.state = 'syncing';
         this.currentAction = 'Starting sync...';
         this.lastError = null;
@@ -2070,6 +2176,11 @@ export class ProtonDriveSyncEngine {
                     fetchAhead: true,
                 }),
             );
+            if (this.shuttingDown) {
+                // Cut short by the shutdown at its next folder or item: nothing it found is acted on, and it got through nothing
+                this.currentAction = null;
+                return;
+            }
             const gone = this.passGone;
             this.passGone = null;
             await this.settleGoneDuringPass(gone, failed);
@@ -2091,7 +2202,7 @@ export class ProtonDriveSyncEngine {
 
             this.lastSyncAt = Date.now();
             this.passGotThrough();
-            this.consistent = failed.length === 0;
+            this.consistent = failed.length === 0 && !this.inconsistentDuringPass;
             if (failed.length === 0) {
                 this.stateDb.setMeta(LAST_FULL_PASS, String(this.lastSyncAt));
             }
@@ -2143,14 +2254,16 @@ export class ProtonDriveSyncEngine {
             }
             // Drive changes asked for during the pass that its crawl didn't send: it had none, or they came after its last
             // listing (or the pass ended before it)
-            if (this.replayAfterPass) {
+            if (this.replayAfterPass && !this.stopped) {
                 this.replayAfterPass = false;
                 void this.runReplay();
             }
-            if (this.reconcileQueued) {
+            if (this.stopped) {
+                this.reconcileQueued = false; // The next start walks, or catches up, as the stop says
+            } else if (this.reconcileQueued) {
                 this.reconcileQueued = false;
                 this.quickAfterPass.clear(); // The pass looks at everything, these too
-                void this.reconcileNow();
+                void this.reconcileNow({ again: true });
             } else {
                 void this.syncQuickAfterPass();
             }
@@ -2179,7 +2292,7 @@ export class ProtonDriveSyncEngine {
                     }
                 });
             } catch (error: unknown) {
-                this.consistent = false;
+                this.loseConsistency();
                 this.catchUpPending = false;
                 this.logger.warn(`Could not sync a change in Proton Drive after a pass; the next full sync picks it up: ${error}`);
             }
@@ -4394,7 +4507,7 @@ export class ProtonDriveSyncEngine {
         try {
             await this.tracked(() => this.handleRemoteDriveEventNow(event));
         } catch (error: unknown) {
-            this.consistent = false; // Its event id is kept already: only a pass picks this change up now
+            this.loseConsistency(); // Its event id is kept already: only a pass picks this change up now
             this.catchUpPending = false;
             throw error;
         }
@@ -5051,7 +5164,7 @@ export class ProtonDriveSyncEngine {
                 }
             });
             if (failed.length > 0) {
-                this.consistent = false;
+                this.loseConsistency();
                     return this.fullPassFor('it failed'); // A pass tries again what failed, and reports it
             }
             this.forgetFailure(itemRel);
@@ -8651,7 +8764,7 @@ export class ProtonDriveSyncEngine {
     ): Promise<void> {
         walk.downloads?.throwIfFailed();
         const liveSettings = this.stateDb.getSettings();
-        if (liveSettings.paused) {
+        if (liveSettings.paused || this.shuttingDown) {
             return;
         }
         if (
@@ -8799,7 +8912,7 @@ export class ProtonDriveSyncEngine {
         for (const name of childNames) {
             walk.downloads?.throwIfFailed();
             const stepSettings = this.stateDb.getSettings();
-            if (stepSettings.paused) {
+            if (stepSettings.paused || this.shuttingDown) {
                 await Promise.all(newTransfers); // Those already going finish: none is left running after the pass
                 return;
             }
@@ -8920,7 +9033,7 @@ export class ProtonDriveSyncEngine {
 
         await this.intoSubfolders(subFoldersToRecurse, walk.fetchAhead, async (sub, fetched) => {
             const nextSettings = this.stateDb.getSettings();
-            if (nextSettings.paused) {
+            if (nextSettings.paused || this.shuttingDown) {
                 return 'stop';
             }
             if (
@@ -8956,7 +9069,7 @@ export class ProtonDriveSyncEngine {
     // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
     // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
     private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
-        this.consistent = false;
+        this.loseConsistency();
         this.catchUpPending = false;
         if (isTransient(error) && !permanentRefusal(error) && !unmappedApiCode(error)) {
             throw error;

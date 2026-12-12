@@ -7,6 +7,8 @@ On top of what it was built from, it adds:
 
 - per-item remote sync: a single change in Proton Drive is applied on its own, without a full pass;
 - rare full passes: the timer walks everything only when the events may have missed something, or once a night (4:00);
+- starts without a full pass: a shutdown or reboot stops a pass at its next item, and the next start catches up from
+  Proton Drive's events, unless something was left half done;
 - event polling every 30 s (as Proton asks of third-party apps), varied a little so machines drift apart;
 - peer "look now" pings: your computers tell each other over a tailnet to fetch Proton Drive's events at once
   (`PROTONDRIVE_PEERS`, `PROTONDRIVE_PEER_PORT`);
