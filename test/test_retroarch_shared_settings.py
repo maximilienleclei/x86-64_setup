@@ -51,7 +51,7 @@ class SharedSettingsTests(unittest.TestCase):
         self.assertEqual(override["input_libretro_device_p1"], "261")
         self.assertEqual(override["video_scale"], "3")
         for cfg in SOURCE.glob("*/*.cfg"):
-            if cfg.parent.name == shared.AUTOCONFIG:
+            if shared.AUTOCONFIG in cfg.parts:
                 continue
             with self.subTest(core=cfg.parent.name):
                 written = shared.settings((folder / cfg.relative_to(SOURCE)).read_text())
@@ -67,7 +67,7 @@ class SharedSettingsTests(unittest.TestCase):
     def test_the_flippad_plays_by_the_position_of_its_buttons(self) -> None:
         # Its USB HID order is by label, Nintendo's: its right button (A) reaches Android as
         # BUTTON_A (96), its bottom one (B) as BUTTON_B (97); RetroPad B is the bottom button
-        profile = shared.settings((SOURCE / "autoconfig/8BitDo_FlipPad_USB.cfg").read_text())
+        profile = shared.settings((SOURCE / "autoconfig/android/8BitDo_FlipPad_USB.cfg").read_text())
         self.assertEqual((profile["input_vendor_id"], profile["input_product_id"]), ("11720", "12322"))
         buttons = {key: profile[f"input_{key}_btn"] for key in ("b", "a", "y", "x")}
         self.assertEqual(buttons, {"b": "97", "a": "96", "y": "100", "x": "99"})

@@ -7,7 +7,7 @@ config/app/RetroArch/shared/ holds what was decided, as RetroArch's config/ fold
   wrote (all of a core's, once its menu is opened) stay as they are;
 - a core's override (<core>.cfg): the no-save-states settings (config/app/RetroArch/
   no-save-states.cfg) and those named there, set the same way;
-- a controller profile (autoconfig/*.cfg, one RetroArch lacks, for the Android devices): written as
+- a controller profile (autoconfig/android/*.cfg, one RetroArch lacks, for the Android devices): written as
   it is, as a preset.
 
 The shared folder (Proton Drive's consume/play/digital/app/RetroArch/config) is what the PCs'
