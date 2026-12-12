@@ -77,6 +77,10 @@ FOLDERS = {
     # Files dropped for every device go through Clipboard Sync now (Share -> Copy
     # everywhere), not a shared folder.
 }
+# Folder ID -> the devices (their names) it goes to; a folder not here goes to every
+# device. The Switch is played on the tablet only (AArch64_setup's tablet.md): offered
+# to the others, Eden's folder would wait on each one, never accepted.
+FOLDER_DEVICES = {"consume#play#digital#app#Eden": {"tablet"}}
 # Folder ID -> the ignore file (.stignore) written at its top before it is
 # added, so that its first scan already leaves those files out.
 IGNORES = {
@@ -219,7 +223,8 @@ def apply_folders(api, devices: dict[str, str], folders=None, retired=None, igno
         api("DELETE", f"config/folders/{urllib.parse.quote(folder_id, safe='')}")
         del known[folder_id]
     for folder_id, (path, kind) in folders.items():
-        wanted = list(devices.values())  # Every device gets every folder
+        names = FOLDER_DEVICES.get(folder_id)
+        wanted = [device for name, device in devices.items() if names is None or name in names]
         if folder_id not in known:
             if not path.is_dir():  # Proton Drive has not synced it yet: next login
                 print(f"Not adding {folder_id} yet: {path} does not exist")
@@ -261,15 +266,20 @@ def apply_folders(api, devices: dict[str, str], folders=None, retired=None, igno
                 print(f"Not moving {folder_id} to {shown} yet: what it sends isn't all here")
         # The existing entries are sent back whole: they hold each device's
         # own settings.
+        # A device of ours the folder doesn't go to is taken off it (this one's own
+        # entry and devices added by hand stay).
+        unwanted = set(devices.values()) - set(wanted)
         shared = known[folder_id]["devices"]
-        present = {device["deviceID"] for device in shared}
+        kept = [device for device in shared if device["deviceID"] not in unwanted]
+        present = {device["deviceID"] for device in kept}
         missing = [device for device in wanted if device not in present]
-        if missing:
-            print(f"Sharing {folder_id} with {len(missing)} more device(s)")
+        if missing or len(kept) != len(shared):
+            print(f"Sharing {folder_id} with {len(missing)} more device(s), "
+                  f"{len(shared) - len(kept)} fewer")
             api(
                 "PATCH",
                 f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
-                {"devices": shared + [{"deviceID": device} for device in missing]},
+                {"devices": kept + [{"deviceID": device} for device in missing]},
             )
 
 

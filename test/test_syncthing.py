@@ -89,6 +89,20 @@ class SyncthingConfigureTests(unittest.TestCase):
             ("PATCH", "config/folders/a%23b", {"devices": [own, {"deviceID": "ID1"}]}),
         ])
 
+    def test_a_folder_for_some_devices_only_goes_to_them(self) -> None:
+        own = {"deviceID": "SELF", "introducedBy": ""}
+        api = FakeApi([], [{"id": "e", "path": "/view/e",
+                            "devices": [own, {"deviceID": "T"}, {"deviceID": "P"}, {"deviceID": "HAND"}]}])
+        with patch.dict(configure.FOLDER_DEVICES, {"e": {"tablet"}}):
+            configure.apply_folders(api, {"tablet": "T", "phone": "P"}, {"e": (Path("/e"), "sendreceive")},
+                                    retired=set(), ignores={}, views=_VIEW)
+        self.assertEqual(api.writes, [
+            ("PATCH", "config/folders/e", {"devices": [own, {"deviceID": "T"}, {"deviceID": "HAND"}]}),
+        ])
+
+    def test_eden_goes_to_the_tablet_only(self) -> None:
+        self.assertEqual(configure.FOLDER_DEVICES, {"consume#play#digital#app#Eden": {"tablet"}})
+
     def test_only_retroarch_eden_and_the_rom_library_are_shared(self) -> None:
         # Files dropped for every device go through Clipboard Sync now
         self.assertEqual(
