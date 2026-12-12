@@ -5237,11 +5237,11 @@ export class ProtonDriveSyncEngine {
             }
             const name = getName(node);
             const itemRel = parentRel ? `${parentRel}/${name}` : name;
-            const atPath = this.stateDb.getItemByPath(itemRel);
+            let atPath = this.stateDb.getItemByPath(itemRel);
             const backingOff = this.failingItems.get(itemRel);
-            if (recorded && recorded.localRelPath !== itemRel) {
-                return this.fullPassFor('moved or renamed');
-            }
+            // Renamed or moved in Proton Drive (by another computer, most often): followed below as a pass follows it,
+            // when nothing here is under way at either path
+            const movedFrom = recorded && recorded.localRelPath !== itemRel ? recorded.localRelPath : null;
             if (atPath && atPath.nodeUid !== uid) {
                 return this.fullPassFor('another item is recorded at its path');
             }
@@ -5254,11 +5254,37 @@ export class ProtonDriveSyncEngine {
             if (matchesIgnorePatterns(itemRel, settings.ignorePatterns) || this.policy.hiddenBy(itemRel)?.hide === 'hidden') {
                 return recorded === null ? this.nothingFor('ignored or hidden here', parentRel) : this.fullPassFor('skipped here, but recorded'); // Skipped, as in a pass
             }
+            if (movedFrom !== null) {
+                if (
+                    this.awaitsRemoteOp(movedFrom, uid) ||
+                    this.isResolvingWithin(movedFrom) ||
+                    [...this.failingItems.keys()].some((failing) => isWithin(failing, movedFrom)) ||
+                    this.stateDb.getItemsUnder(movedFrom).some((item) => item.syncStatus !== 'synced')
+                ) {
+                    return this.fullPassFor('moved or renamed, with something under way at its old path');
+                }
+            }
             // The exact path, so a pass started meanwhile skips it (as it does a pin's download), and the finally clears it
             this.syncingFolders.add(itemRel);
             relPath = itemRel;
             this.state = 'syncing';
             this.currentAction = `Syncing ${itemRel}`;
+            if (movedFrom !== null) {
+                // Its local copy moves with its records, and everything in it: nothing comes down again. One that can't
+                // (its copy isn't there, something here is at the new path, ...) is left to a pass, which keeps both
+                this.syncingFolders.add(movedFrom);
+                try {
+                    if (!(await this.followRemoteMove(uid, movedFrom, itemRel))) {
+                        return this.fullPassFor('moved or renamed, and its copy here could not follow');
+                    }
+                } finally {
+                    this.syncingFolders.delete(movedFrom);
+                }
+                atPath = this.stateDb.getItemByPath(itemRel);
+                if (atPath?.nodeUid !== uid) {
+                    return this.fullPassFor('moved or renamed, and its records did not follow');
+                }
+            }
             const localFullPath = this.localPath(itemRel);
             // A symbolic link here is neither: reconcileSinglePath skips it (#540)
             const st = await lstat(localFullPath).catch(() => null);

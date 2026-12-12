@@ -5,7 +5,8 @@ CLI (`proton_drive`), a tray icon and a Choose files window to pick what is kept
 
 On top of what it was built from, it adds:
 
-- per-item remote sync: a single change in Proton Drive is applied on its own, without a full pass;
+- per-item remote sync: a single change in Proton Drive is applied on its own, without a full pass, a move or rename
+  included (the local copy follows it, with everything in it);
 - rare full passes: the timer walks everything only when the events may have missed something, or once a night (4:00);
 - starts without a full pass: a shutdown or reboot stops a pass at its next item, and the next start catches up from
   Proton Drive's events, unless something was left half done;

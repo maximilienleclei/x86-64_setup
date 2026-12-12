@@ -1467,24 +1467,92 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.listings()).not.toContain('');
         });
 
-        test('a file moved to another folder is left to a full pass', async () => {
+        // A move or rename made in Proton Drive (by another computer) is followed on its own, as a pass follows it: the
+        // local copy moves, with its records, and nothing comes down again; no pass over everything
+        const moveRemote = (d: Awaited<ReturnType<typeof setup>>, relPath: string, to: { parent?: string; name?: string }) => {
+            const node = d.nodes.get(d.uid(relPath))!;
+            if (to.parent !== undefined) (node as any).parentUid = d.uid(to.parent);
+            if (to.name !== undefined) (node as any).name = { ok: true, value: to.name };
+            return d.fire({ type: DriveEventType.NodeUpdated, nodeUid: node.uid, parentNodeUid: node.parentUid!, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: `evt-${relPath}` } as DriveEvent);
+        };
+        // What was done since the setup's own downloads
+        const activity = () => {
+            const all = stateDb.listActivity(500);
+            const since = all.findIndex((a) => a.details.includes('Moved locally'));
+            return all.slice(0, since === -1 ? 0 : since + 1).map((a) => `${a.action}: ${a.details}`);
+        };
+
+        test('a file moved to another folder in Proton Drive is followed without a full pass', async () => {
             const d = await setup();
-            const node = d.nodes.get(d.uid('Docs/a.txt'))!;
-            (node as any).parentUid = d.uid('Other');
-            await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: node.uid, parentNodeUid: d.uid('Other'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-            expect(d.listings()).toContain('');
+            const uid = d.uid('Docs/a.txt');
+            await moveRemote(d, 'Docs/a.txt', { parent: 'Other' });
+            expect(d.listings()).toEqual(['Other']);
             expect(await readFile(d.local('Other/a.txt'), 'utf8')).toBe('a');
             expect(await stat(d.local('Docs/a.txt')).catch(() => null)).toBeNull();
+            expect(stateDb.getItemByPath('Other/a.txt')?.nodeUid).toBe(uid);
+            expect(stateDb.getItemByPath('Other/a.txt')?.syncStatus).toBe('synced');
+            expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
+            expect(d.engine.remoteIndex.getByPath('Other/a.txt')?.uid).toBe(uid);
+            expect(activity().some((a) => a.includes('Moved locally to follow a rename in Proton Drive: Docs/a.txt → Other/a.txt'))).toBe(true);
+            expect(activity().some((a) => a.startsWith('download'))).toBe(false); // moved, not downloaded again
+            expect(d.engine.recordCleanStop()).toBe(true);
         });
 
-        test('a file renamed where it is is left to a full pass', async () => {
+        test('a file renamed where it is in Proton Drive is followed without a full pass', async () => {
             const d = await setup();
-            const node = d.nodes.get(d.uid('Docs/a.txt'))!;
-            (node as any).name = { ok: true, value: 'renamed.txt' };
-            await d.event(DriveEventType.NodeUpdated, 'Docs/a.txt', 'evt-1');
-            expect(d.listings()).toContain('');
+            await moveRemote(d, 'Docs/a.txt', { name: 'renamed.txt' });
+            expect(d.listings()).toEqual(['Docs']);
             expect(await readFile(d.local('Docs/renamed.txt'), 'utf8')).toBe('a');
             expect(await stat(d.local('Docs/a.txt')).catch(() => null)).toBeNull();
+            expect(stateDb.getItemByPath('Docs/renamed.txt')?.syncStatus).toBe('synced');
+            expect(activity().some((a) => a.startsWith('download'))).toBe(false);
+        });
+
+        test('a folder renamed in Proton Drive takes all of what is in it along, without a full pass', async () => {
+            const d = await setup();
+            d.add('Docs/Sub/deep/c.txt', 'c');
+            await d.engine.reconcileNow();
+            await writeFile(d.local('Docs/Sub/never-synced.tmp~'), 'mine'); // ignored here: it goes along all the same
+            d.log.length = 0;
+            await moveRemote(d, 'Docs', { name: 'Papers' });
+            expect(d.listings()).toEqual(['']);
+            expect(await readFile(d.local('Papers/a.txt'), 'utf8')).toBe('a');
+            expect(await readFile(d.local('Papers/Sub/deep/c.txt'), 'utf8')).toBe('c');
+            expect(await readFile(d.local('Papers/Sub/never-synced.tmp~'), 'utf8')).toBe('mine');
+            expect(await stat(d.local('Docs')).catch(() => null)).toBeNull();
+            expect(stateDb.getItemByPath('Papers/Sub/deep/c.txt')?.syncStatus).toBe('synced');
+            expect(stateDb.getItemByPath('Docs/Sub/deep/c.txt')).toBeNull();
+            expect(d.engine.remoteIndex.getByPath('Papers/Sub/deep/c.txt')).not.toBeNull();
+            expect(d.engine.remoteIndex.getByPath('Docs/a.txt')).toBeNull();
+        });
+
+        test('a file moved and edited in Proton Drive at once comes down at its new place, without a full pass', async () => {
+            const d = await setup();
+            d.editRemote('Docs/a.txt', 'edited elsewhere');
+            await moveRemote(d, 'Docs/a.txt', { parent: 'Other', name: 'a2.txt' });
+            expect(d.listings()).toEqual(['Other']);
+            expect(await readFile(d.local('Other/a2.txt'), 'utf8')).toBe('edited elsewhere');
+            expect(await stat(d.local('Docs/a.txt')).catch(() => null)).toBeNull();
+            expect(stateDb.getItemByPath('Other/a2.txt')?.syncStatus).toBe('synced');
+        });
+
+        test('a file moved in Proton Drive onto a path taken here is left to a full pass, and both are kept', async () => {
+            const d = await setup();
+            await writeFile(d.local('Other/a.txt'), 'mine, never synced');
+            await moveRemote(d, 'Docs/a.txt', { parent: 'Other' });
+            expect(d.listings()).toContain('');
+            // Nothing of this computer's is replaced: its file stays, or is kept under a conflict name
+            const names = await readdir(d.local('Other'));
+            const contents = await Promise.all(names.map((n) => readFile(d.local(`Other/${n}`), 'utf8').catch(() => '')));
+            expect(contents).toContain('mine, never synced');
+            expect(d.nodes.get(d.uid('Other/a.txt'))?.trashTime ?? null).toBeNull(); // nor anything in Proton Drive
+        });
+
+        test('a file moved in Proton Drive whose copy here is gone is left to a full pass', async () => {
+            const d = await setup();
+            await rm(d.local('Docs/a.txt'));
+            await moveRemote(d, 'Docs/a.txt', { parent: 'Other' });
+            expect(d.listings()).toContain('');
         });
 
         test('a file added in a hidden folder needs no pass, and nothing comes down', async () => {
