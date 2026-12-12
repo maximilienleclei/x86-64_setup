@@ -84,6 +84,10 @@ for nvidia_device in /dev/nvidia*; do
   [ -e "$nvidia_device" ] && device_binds+=(--dev-bind "$nvidia_device" "$nvidia_device")
 done
 
+# A controller connected while RetroArch runs: udev's notices don't reach a sandbox without the
+# network (--unshare-net), so SDL watches /dev/input itself, as it does in Flatpak
+controller_env=(--setenv SDL_JOYSTICK_DISABLE_UDEV 1)
+
 vulkan_env=()
 if [ -e /dev/nvidia0 ] && [ -f /usr/share/vulkan/icd.d/nvidia_icd.json ]; then
   vulkan_env+=(--setenv VK_ICD_FILENAMES /usr/share/vulkan/icd.d/nvidia_icd.json)
@@ -116,6 +120,7 @@ exec bwrap \
   --dev /dev \
   "${device_binds[@]}" \
   "${vulkan_env[@]}" \
+  "${controller_env[@]}" \
   --tmpfs /tmp \
   --tmpfs /dev/shm \
   --proc /proc \

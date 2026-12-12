@@ -16,14 +16,17 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # devices' Eden (config/app/Syncthing). ShadPS4's home/ is the console's users, their
 # saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
 # ID is random: the machines must share it) and the firmware; keys/ its keys.
+# Eden's and Lichii's input/: their controller profiles, so that a controller's buttons
+# are bound once for every PC (Eden binds a controller by its model and its order: each
+# one a profile, Switch A on the bottom button).
 # SharpEmu's savedata/ is per game.
 case "$(basename "$0")" in
   x86-64-setup-eden)    app_name="Eden";    emulator="/usr/bin/eden"
-                        synced=(".local/share/eden/nand" ".local/share/eden/keys") ;;
+                        synced=(".local/share/eden/nand" ".local/share/eden/keys" ".config/eden/input") ;;
   x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
                         synced=(".local/share/shadPS4/home") ;;
   x86-64-setup-lichii)  app_name="Lichii";  emulator="/usr/bin/lichii"
-                        synced=(".local/share/lichii/nand" ".local/share/lichii/keys") ;;
+                        synced=(".local/share/lichii/nand" ".local/share/lichii/keys" ".config/lichii/input") ;;
   x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)

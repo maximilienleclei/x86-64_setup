@@ -7,3 +7,5 @@
 .stversions
 .proton-drive-tmp-*
 (?d).nomedia
+// The PCs' controller profiles (config/app/lib/standalone_emulator.sh): Android's Eden has its own
+/input

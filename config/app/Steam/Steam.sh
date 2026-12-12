@@ -93,6 +93,8 @@ sandbox_session_bus "Steam" \
   '--own=com.steampowered.*' \
   --talk=com.feralinteractive.GameMode
 
+# SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0: the games read every controller by the position of
+# its buttons, as the session does (config/home/.config/environment.d/20-controller-layout.conf).
 # STEAM_FORCE_CLIENT=scout: Steam's own switch for its previous client. A fresh
 # Steam installation (a new machine) starts the newer one (Steam Runtime 3 client
 # container), which hangs at startup in this sandbox, with no window at all:
@@ -112,6 +114,7 @@ exec bwrap \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LANG en_US.UTF-8 \
   --setenv STEAM_FORCE_CLIENT scout \
+  --setenv SDL_GAMECONTROLLER_USE_BUTTON_LABELS 0 \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
   --ro-bind /usr/lib32 /usr/lib32 \

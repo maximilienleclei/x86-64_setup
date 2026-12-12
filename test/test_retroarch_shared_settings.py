@@ -109,6 +109,21 @@ class SharedSettingsTests(unittest.TestCase):
                     self.assertEqual(reference, "../global.slangp")
                     self.assertTrue((folder / "global.slangp").is_file())
 
+    def test_every_nintendo_core_has_nintendos_a_on_the_bottom_button(self) -> None:
+        # RetroPad B (id 0) is the bottom button, RetroPad A (id 8) the right one: each Nintendo core
+        # that has Nintendo's A on RetroPad A gets it from the bottom button, for every player
+        pc = shared.settings((ROOT / "config/app/RetroArch/pc-settings.cfg").read_text())
+        self.assertEqual(pc["input_joypad_driver"], "sdl2")
+        for core in ("Snes9x", "Mesen", "SameBoy", "mGBA", "melonDS DS", "Azahar", "dolphin-emu", "Cemu"):
+            with self.subTest(core=core):
+                self.assertTrue((SOURCE / core).is_dir(), f"{core} isn't a shared core folder")
+                remap = shared.settings((SOURCE / f"remaps/{core}/{core}.rmp").read_text())
+                for player in range(1, 9):  # input_max_users
+                    self.assertEqual(remap[f"input_player{player}_btn_b"], "8")
+                    self.assertEqual(remap[f"input_player{player}_btn_a"], "0")
+                    self.assertEqual(pc[f"input_player{player}_b_btn"], "0")  # SDL's A, the bottom button
+                    self.assertEqual(pc[f"input_player{player}_a_btn"], "1")
+
 
 if __name__ == "__main__":
     unittest.main()
