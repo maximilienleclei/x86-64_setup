@@ -51,10 +51,26 @@ class SharedSettingsTests(unittest.TestCase):
         self.assertEqual(override["input_libretro_device_p1"], "261")
         self.assertEqual(override["video_scale"], "3")
         for cfg in SOURCE.glob("*/*.cfg"):
+            if cfg.parent.name == shared.AUTOCONFIG:
+                continue
             with self.subTest(core=cfg.parent.name):
                 written = shared.settings((folder / cfg.relative_to(SOURCE)).read_text())
                 self.assertEqual(written["savestate_auto_save"], "false")
                 self.assertEqual(written["rewind_enable"], "false")
+
+    def test_a_controller_profile_is_written_as_it_is_not_as_an_override(self) -> None:
+        folder, _ = self.write()
+        for profile in (SOURCE / "autoconfig").rglob("*.cfg"):
+            with self.subTest(profile=profile.name):
+                self.assertEqual((folder / profile.relative_to(SOURCE)).read_text(), profile.read_text())
+
+    def test_the_flippad_plays_by_the_position_of_its_buttons(self) -> None:
+        # Its USB HID order is by label, Nintendo's: its right button (A) reaches Android as
+        # BUTTON_A (96), its bottom one (B) as BUTTON_B (97); RetroPad B is the bottom button
+        profile = shared.settings((SOURCE / "autoconfig/8BitDo_FlipPad_USB.cfg").read_text())
+        self.assertEqual((profile["input_vendor_id"], profile["input_product_id"]), ("11720", "12322"))
+        buttons = {key: profile[f"input_{key}_btn"] for key in ("b", "a", "y", "x")}
+        self.assertEqual(buttons, {"b": "97", "a": "96", "y": "100", "x": "99"})
 
     def test_a_missing_folder_is_skipped(self) -> None:
         self.assertEqual(shared.write_shared_settings(SOURCE, Path("/nonexistent/RetroArch/config"), NO_SAVE_STATES), [])

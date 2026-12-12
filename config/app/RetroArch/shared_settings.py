@@ -6,7 +6,9 @@ config/app/RetroArch/shared/ holds what was decided, as RetroArch's config/ fold
 - a core's options (<core>.opt): only the options named there are set, the others RetroArch
   wrote (all of a core's, once its menu is opened) stay as they are;
 - a core's override (<core>.cfg): the no-save-states settings (config/app/RetroArch/
-  no-save-states.cfg) and those named there, set the same way.
+  no-save-states.cfg) and those named there, set the same way;
+- a controller profile (autoconfig/*.cfg, one RetroArch lacks, for the Android devices): written as
+  it is, as a preset.
 
 The shared folder (Proton Drive's consume/play/digital/app/RetroArch/config) is what the PCs'
 RetroArch reads and what Syncthing gives the Android devices. Only the desktop writes it (the hub,
@@ -26,6 +28,7 @@ INSTALLED = Path("/usr/local/share/x86-64-setup/retroarch")
 SOURCE = INSTALLED / "shared"
 NO_SAVE_STATES = INSTALLED / "no-save-states.cfg"
 SHARED = Path.home() / "consume/play/digital/app/RetroArch/config"
+AUTOCONFIG = "autoconfig"  # The controller profiles' folder: whole files, no override
 _SETTING = re.compile(r'^\s*([A-Za-z0-9_.+-]+)\s*=\s*"(.*)"\s*$')
 
 
@@ -61,7 +64,7 @@ def merged(existing: str, wanted: dict[str, str], header: str = "") -> str:
 def wanted_text(source: Path, existing: str, no_save_states: Path = NO_SAVE_STATES) -> str:
     """What the shared folder's copy of `source` should hold, given what it holds now."""
     text = source.read_text()
-    if source.suffix not in (".opt", ".cfg"):
+    if source.suffix not in (".opt", ".cfg") or AUTOCONFIG in source.parts:
         return text
     header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
     wanted = settings(text)
