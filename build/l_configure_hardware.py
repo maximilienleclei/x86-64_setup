@@ -7,6 +7,7 @@ import build.ld_configure_logind as logind
 import build.le_configure_legion_gpu as legion_gpu
 import build.lf_watch_legion_tv as legion_tv
 import build.lf_configure_deck_gpu_memory as deck_gpu_memory
+import build.lg_watch_deck_steam_button as deck_steam_button
 from util.shell import HostName
 
 
@@ -43,6 +44,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     if hostname == "deck":
         logind.setup_power_button_logind()
         deck_gpu_memory.setup_deck_gpu_memory()
+        deck_steam_button.setup_steam_button()
 
     if hostname in ("legion", "deck"):
         battery.setup_battery_charge_limit(hostname)

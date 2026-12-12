@@ -1,0 +1,80 @@
+[
+  {
+    "data": [
+      {
+        "abmLevel": 0,
+        "allowDdcCi": true,
+        "allowSdrSoftwareBrightness": false,
+        "autoBrightnessCurve": [
+          [
+            0,
+            1
+          ]
+        ],
+        "autoRotation": "InTabletMode",
+        "automaticBrightness": false,
+        "brightness": 1,
+        "colorPowerTradeoff": "PreferEfficiency",
+        "colorProfileSource": "sRGB",
+        "connectorName": "eDP-1",
+        "detectedDdcCi": false,
+        "edidHash": "500f751a3a181fe55dc6840753b7f8ab",
+        "edidIdentifier": "VLV 12289 1 30 2018 0",
+        "edrPolicy": "always",
+        "hdrColorProfileSource": "EDID",
+        "hdrIccProfilePath": "",
+        "highDynamicRange": false,
+        "iccProfilePath": "",
+        "maxBitsPerColor": 0,
+        "mode": {
+          "cvt": {
+            "clock": 69270,
+            "flags": 5,
+            "hdisplay": 800,
+            "hskew": 0,
+            "hsyncEnd": 852,
+            "hsyncStart": 832,
+            "htotal": 872,
+            "vdisplay": 1280,
+            "vscan": 0,
+            "vsyncEnd": 1298,
+            "vsyncStart": 1296,
+            "vtotal": 1324
+          },
+          "flags": 1
+        },
+        "overscan": 0,
+        "rgbRange": "Automatic",
+        "scale": 1.75,
+        "sdrBrightness": 200,
+        "sdrGamutWideness": 0,
+        "sharpness": 0,
+        "transform": "Rotated270",
+        "uuid": "f3aadffe-bddd-47f1-ade8-271956f53219",
+        "vrrPolicy": "Never",
+        "wideColorGamut": false
+      }
+    ],
+    "name": "outputs"
+  },
+  {
+    "data": [
+      {
+        "lidClosed": false,
+        "outputs": [
+          {
+            "enabled": true,
+            "outputIndex": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "priority": 1,
+            "replicationSource": ""
+          }
+        ]
+      }
+    ],
+    "name": "setups"
+  }
+]

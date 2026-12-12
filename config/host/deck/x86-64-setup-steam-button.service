@@ -1,0 +1,15 @@
+# The Steam button opens the Digital Play Interface (steam_button.py): read its log with
+# journalctl --user -t x86-64-setup-steam-button
+[Unit]
+Description=Open the Digital Play Interface with the Steam button
+PartOf=graphical-session.target
+After=plasma-workspace.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-steam-button
+SyslogIdentifier=x86-64-setup-steam-button
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target
