@@ -8648,6 +8648,40 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await handling.catch(() => {});
         });
 
+        // Proton Drive's changes come every few seconds while another computer uploads a big folder: a shutdown waits for
+        // the one being handled (waitForPass), rather than leaving it half done, and the next start walking everything
+        test('a shutdown waits for a cloud change being handled, and the stop is clean once it is done', async () => {
+            const d = makeMockDrive();
+            (d.eventsManager as any).hasCursor = async () => true;
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Docs/a.txt', 'a');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.start();
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const getNode = (d.sdk as any).getNode.bind(d.sdk);
+            (d.sdk as any).getNode = async (uid: string) => {
+                await gate;
+                return getNode(uid);
+            };
+            d.add('Docs/new.txt', 'new');
+            const handling = d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
+            await Bun.sleep(10);
+            await engine.stop({ shutdown: true });
+            let over = false;
+            const waited = engine.waitForPass(2000).then((done) => ((over = true), done));
+            await Bun.sleep(50);
+            expect(over).toBe(false); // the database stays open until the change is done
+            release();
+            expect(await waited).toBe(true);
+            await handling;
+            expect(await readFile(path.join(engine.localRoot(), 'Docs/new.txt'), 'utf8')).toBe('new');
+            expect(engine.recordCleanStop()).toBe(true);
+        });
+
         test('a pass that failed on an item records no clean stop', async () => {
             const d = makeMockDrive();
             (d.eventsManager as any).hasCursor = async () => true;

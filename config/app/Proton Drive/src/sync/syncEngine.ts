@@ -1323,11 +1323,12 @@ export class ProtonDriveSyncEngine {
     }
 
     // At a shutdown, after stop({ shutdown: true }): waits up to timeoutMs for a pass to be over (it stops at its next
-    // folder or item, once the one under way is done), so that nothing writes to the records once the database is closed.
-    // Whether it is.
+    // folder or item, once the one under way is done), and for what else touches the files to be done (a change in Proton
+    // Drive being handled, which come every few seconds while another computer uploads a big folder; a rename being
+    // sent), so that nothing writes to the records once the database is closed, and the stop can be clean. Whether it is.
     async waitForPass(timeoutMs: number): Promise<boolean> {
         const deadline = Date.now() + timeoutMs;
-        while (this.reconcileRunning) {
+        while (this.reconcileRunning || this.inFlight > 0 || this.replayRun !== null) {
             if (Date.now() >= deadline) {
                 return false;
             }
