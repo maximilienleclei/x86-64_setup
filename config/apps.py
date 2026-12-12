@@ -360,6 +360,8 @@ HIDDEN_MENU_ENTRIES: tuple[str, ...] = (
     "org.kde.plasma.emojier.desktop",
     "lstopo.desktop",
     "org.kde.plasma-welcome.desktop",
+    "org.kde.discover.desktop",
+    "org.kde.krdc.desktop",
     "org.kde.kmenuedit.desktop",
     "org.kde.kwalletmanager.desktop",
     "kwalletmanager5-kwalletd.desktop",

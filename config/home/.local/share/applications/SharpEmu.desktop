@@ -4,5 +4,5 @@ Name=SharpEmu
 GenericName=PlayStation 5 Emulator
 Comment=PlayStation 5 emulator
 Exec=/usr/local/bin/x86-64-setup-sharpemu
-Icon=applications-games
+Icon=sharpemu
 Categories=Game;Emulator;

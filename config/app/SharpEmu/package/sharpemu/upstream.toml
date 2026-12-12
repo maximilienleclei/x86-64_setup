@@ -6,3 +6,5 @@ github = "sharpemu/sharpemu"
 
 [files]
 "sharpemu.tar.gz" = { asset = '^sharpemu-.*-linux-x64\.tar\.gz$' }
+# Its logo: the release has none, the Windows build has it inside its .exe.
+"sharpemu.png" = { path = "assets/images/logo_transparent.png" }

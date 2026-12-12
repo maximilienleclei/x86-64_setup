@@ -4,6 +4,6 @@ Name=Nextcloud
 GenericName=Folder Sync
 Comment=Nextcloud desktop synchronization client
 Exec=/usr/local/bin/nextcloud %u
-Icon=Nextcloud
+Icon=com.nextcloud.desktopclient.nextcloud
 Categories=Utility;X-SuSE-SyncUtility;
 MimeType=application/vnd.nextcloud;x-scheme-handler/nc;

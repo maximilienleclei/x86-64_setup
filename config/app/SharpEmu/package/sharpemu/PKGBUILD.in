@@ -16,6 +16,7 @@ package() {
   # saves) in ~/.local/share/SharpEmu rather than beside the executable.
   install -Dm755 "$srcdir/SharpEmu" "$pkgdir/opt/sharpemu/SharpEmu"
   cp -a "$srcdir/plugins" "$pkgdir/opt/sharpemu/plugins"
+  install -Dm644 "$srcdir/sharpemu.png" "$pkgdir/usr/share/pixmaps/sharpemu.png"
   install -Dm644 -t "$pkgdir/usr/share/licenses/sharpemu" "$srcdir/LICENSE.txt" "$srcdir"/licenses/*
   install -d "$pkgdir/usr/bin"
   ln -s /opt/sharpemu/SharpEmu "$pkgdir/usr/bin/sharpemu"
