@@ -1539,6 +1539,26 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.engine.recordCleanStop()).toBe(true);
         });
 
+        // Which item a change in Proton Drive is of, and what changed in it, aren't otherwise logged: one of them in full
+        // once a minute tells what keeps sending changes (another computer, or Proton itself)
+        test('a change in Proton Drive is told in full once a minute, with how many came meanwhile', async () => {
+            const d = await setup();
+            const infos: string[] = [];
+            (d.logger as any).info = (message: string) => {
+                infos.push(message);
+            };
+            d.add('Docs/new.txt', 'new');
+            await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
+            await d.event(DriveEventType.NodeUpdated, 'Docs/new.txt', 'evt-2');
+            for (let i = 0; i < 100 && !infos.some((m) => m.startsWith('A change in Proton Drive, in full')); i++) await Bun.sleep(5);
+            const told = infos.filter((m) => m.startsWith('A change in Proton Drive, in full'));
+            expect(told.length).toBe(1); // the second within the minute: only counted
+            expect(told[0]).toContain('node_created');
+            expect(told[0]).toContain('Docs/new.txt');
+            expect(told[0]).toContain('modified');
+            expect(told[0]).toContain('revision');
+        });
+
         test('without quickRemoteChanges, a change is a full pass, as before', async () => {
             const d = await setup({ quickRemoteChanges: false });
             d.add('Docs/new.txt', 'new');

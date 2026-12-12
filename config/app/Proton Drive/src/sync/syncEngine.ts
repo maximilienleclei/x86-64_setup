@@ -575,6 +575,9 @@ export class ProtonDriveSyncEngine {
     // asked for while one is, nor used once one has begun or ended, or an event come in, since it was (see
     // freshListingAhead): Proton Drive's own events come in every 30 s at best, too late to tell of what this engine did.
     private cloudChangesSeen = 0;
+    // When a change in Proton Drive was last told in full, and how many came since (see tellCloudChange)
+    private cloudChangeToldAt = 0;
+    private cloudChangesUntold = 0;
     private ownChangesRunning = 0;
     private readonly ownChanges: CloudChangeWatch = {
         began: () => {
@@ -4539,6 +4542,7 @@ export class ProtonDriveSyncEngine {
         // Counted as soon as it comes in, whatever is done with it: Proton Drive changed, so no listing fetched before it
         // is used (see freshListingAhead)
         this.cloudChangesSeen += 1;
+        this.tellCloudChange(event);
         // Not acted on here, and its event id is kept already: only a walk sees it now, never a catch-up from the events
         // (catchUpPending). One acted on is what a catch-up would do
         if (this.holding()) {
@@ -5107,6 +5111,47 @@ export class ProtonDriveSyncEngine {
 
     // Why a change in Proton Drive needs nothing here, logged as fullPassFor's reasons are (each reason once every 10 s
     // at most), with its folder: if one ever wrongly needs nothing, the log says which and why
+    // One change in Proton Drive a minute told in full, with how many came since the last one told: which item (its path
+    // as the index has it), what kind of change, and what Proton Drive has of it now (when it was modified, its revision
+    // and when that was made, its size and checksum). What sends a stream of changes (another computer, or Proton
+    // itself) is told by that. Never fails the change, and never waits for it
+    private tellCloudChange(event: DriveEvent): void {
+        this.cloudChangesUntold += 1;
+        if (!('nodeUid' in event) || Date.now() - this.cloudChangeToldAt < 60_000) {
+            return;
+        }
+        this.cloudChangeToldAt = Date.now();
+        const since = this.cloudChangesUntold - 1;
+        this.cloudChangesUntold = 0;
+        const where = (uid: string | undefined) => {
+            try {
+                return uid === undefined ? '?' : (this.index.getByUid(uid)?.relPath ?? uid);
+            } catch {
+                return uid; // The index unreadable (the database closed at a shutdown, say)
+            }
+        };
+        const flags = 'isTrashed' in event ? `${event.isTrashed ? ', trashed' : ''}${event.isShared ? ', shared' : ''}` : '';
+        const told = `${event.type}${flags} of ${where(event.nodeUid)} (in ${where(event.parentNodeUid)})`;
+        const iso = (date: Date | undefined) => (date ? date.toISOString() : '?');
+        void (async () => {
+            let now = 'gone from Proton Drive';
+            if (event.type !== DriveEventType.NodeDeleted) {
+                try {
+                    const node = await this.sdk.getNode(event.nodeUid);
+                    const revision = node.activeRevision;
+                    now =
+                        `"${getName(node)}", modified ${iso(node.modificationTime)}` +
+                        (revision
+                            ? `, revision ${revision.uid} made ${iso(revision.creationTime)}, ${revision.claimedSize ?? '?'} bytes, sha1 ${revision.claimedDigests?.sha1 ?? '?'}`
+                            : ', no revision');
+                } catch (error: unknown) {
+                    now = `not read: ${error}`;
+                }
+            }
+            this.logger.info(`A change in Proton Drive, in full: ${told}: ${now}; ${since} other change(s) in the minute before`);
+        })();
+    }
+
     private nothingFor(reason: string, folder: string | null = null): 'done' {
         if (Date.now() - (this.nothingLoggedAt.get(reason) ?? 0) > 10_000) {
             this.nothingLoggedAt.set(reason, Date.now());
