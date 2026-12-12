@@ -1,5 +1,7 @@
 """A game's start command: online or not, after the before_launch hook."""
 
+from pathlib import Path
+
 from play import launch
 from play.config import LaunchConfig, LaunchType
 
@@ -61,6 +63,18 @@ def test_a_game_runs_with_the_desktops_idle_held_off(monkeypatch, tmp_path):
     process.wait()
     assert seen.read_text().startswith("--power -- /bin/sh -c echo played")
     assert (tmp_path / "out").read_text() == "played\n"
+
+
+def test_a_game_holds_off_dimming_as_well_as_sleep():
+    # --power alone holds off only sleep: KDE still dimmed the TV while Overcooked was played with
+    # controllers. --screenSaver holds off dimming and blanking (KDE's "change screen settings")
+    # (conftest.py replaces INHIBIT in every test, so the one in launch.py is read from its source)
+    import ast
+    tree = ast.parse(Path(launch.__file__).read_text())
+    inhibit = next(ast.literal_eval(node.value) for node in tree.body
+                   if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "INHIBIT")
+    assert inhibit[0] == "kde-inhibit" and inhibit[-1] == "--"
+    assert {"--power", "--screenSaver"} <= set(inhibit)
 
 
 def test_a_started_game_is_recorded_as_running(tmp_path):

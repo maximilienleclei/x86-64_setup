@@ -16,10 +16,11 @@ log = logging.getLogger("play.launch")
 # While a game runs, the desktop must not dim or blank the screen, nor go to sleep:
 # a controller's input doesn't count as activity for KDE's idle timer (only keyboard
 # and mouse do), so playing with one dimmed the TV after a few minutes. KDE's
-# kde-inhibit holds that off for as long as the command it runs (--power: KDE's
-# power management; --screenSaver alone doesn't reach it). It returns 0, not the
-# game's exit code, which is only logged.
-INHIBIT = ("kde-inhibit", "--power", "--")
+# kde-inhibit holds that off for as long as the command it runs: --power holds
+# off sleep only, --screenSaver the dimming and blanking (both take effect about
+# 5 s after the start: KDE ignores shorter holds). It returns 0, not the game's
+# exit code, which is only logged.
+INHIBIT = ("kde-inhibit", "--power", "--screenSaver", "--")
 
 
 def game_command(normalized_title: str, online: bool = False, steam: bool = False) -> str:
