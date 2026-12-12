@@ -13,6 +13,8 @@ import json
 import logging
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from paths import CACHE_DIR, EXE_GUESS_SKIP_DIRS, LUDUSAVI_MANIFEST
@@ -75,26 +77,52 @@ def build_index(manifest: dict) -> dict:
 
 
 def load_index(manifest_file: Path = LUDUSAVI_MANIFEST, index_file: Path = INDEX_FILE) -> dict:
-    """The index, rebuilt when the manifest changed since (or there's no manifest: empty)."""
+    """The index, rebuilt when the manifest changed since (or there's no manifest: empty).
+    Rebuilt in another process: parsing the manifest (17 MB) holds Python's lock for
+    ~10 s, and the interface's window waited for it from any thread. Here only if that
+    process can't."""
     try:
         stamp = manifest_file.stat().st_mtime
     except OSError:
         return {"steam": {}, "name": {}}
+    cached = _cached(index_file, stamp)
+    if cached is not None:
+        return cached
+    log.info("Indexing Ludusavi's manifest (launch files)")
+    try:
+        subprocess.run([sys.executable, "-m", "play.exe_guess", str(manifest_file), str(index_file)],
+                       cwd=Path(__file__).resolve().parent.parent, check=True, timeout=600)
+        cached = _cached(index_file, stamp)
+        if cached is not None:
+            return cached
+        log.warning("Indexing Ludusavi's manifest in another process left no index: indexing it here")
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning(f"Couldn't index Ludusavi's manifest in another process ({e}): indexing it here")
+    return _write_index(manifest_file, index_file)
+
+
+def _cached(index_file: Path, stamp: float) -> dict | None:
     try:
         cached = json.loads(index_file.read_text())
-        if cached.get("manifest_mtime") == stamp:
-            return cached
     except (OSError, ValueError):
-        pass
+        return None
+    return cached if cached.get("manifest_mtime") == stamp else None
+
+
+def _write_index(manifest_file: Path, index_file: Path) -> dict:
+    """Parses the manifest and keeps its index (written whole, never half: the
+    interface may be reading it)."""
     import yaml
-    log.info("Indexing Ludusavi's manifest (launch files)")
+    stamp = manifest_file.stat().st_mtime
     loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     with open(manifest_file, encoding="utf-8") as f:
         index = build_index(yaml.load(f, Loader=loader) or {})
     index["manifest_mtime"] = stamp
     try:
         index_file.parent.mkdir(parents=True, exist_ok=True)
-        index_file.write_text(json.dumps(index))
+        part = index_file.with_name(f"{index_file.name}.{os.getpid()}.part")
+        part.write_text(json.dumps(index))
+        part.replace(index_file)
     except OSError as e:
         log.warning(f"Couldn't keep the exe index: {e}")
     return index
@@ -186,3 +214,7 @@ def guess_exe(folders: list[str | Path], names: list[str], steam_id: int | None 
         if found:
             return str(found)
     return None
+
+
+if __name__ == "__main__":  # load_index's other process: <manifest> <index file>
+    _write_index(Path(sys.argv[1]), Path(sys.argv[2]))

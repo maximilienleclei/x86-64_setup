@@ -58,13 +58,29 @@ def test_first_install_folder_with_an_exe(tmp_path):
 def test_index_rebuilt_only_when_the_manifest_changes(tmp_path, monkeypatch):
     manifest, index_file = tmp_path / "manifest.yaml", tmp_path / "index.json"
     manifest.write_text(json.dumps(MANIFEST))  # (JSON is YAML)
-    built = []
-    real = exe_guess.build_index
-    monkeypatch.setattr(exe_guess, "build_index", lambda m: built.append(1) or real(m))
+    runs = []
+    real = exe_guess.subprocess.run
+    monkeypatch.setattr(exe_guess.subprocess, "run", lambda *a, **k: runs.append(1) or real(*a, **k))
     assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
     assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
-    assert len(built) == 1
+    assert len(runs) == 1
     assert load_index(tmp_path / "missing.yaml", index_file) == {"steam": {}, "name": {}}
+
+
+def test_the_index_is_built_in_another_process(tmp_path, monkeypatch):
+    # Parsing the 17 MB manifest held Python's lock for ~10 s, so the interface's window
+    # waited for it whenever Ludusavi had updated the manifest: it is parsed elsewhere
+    manifest, index_file = tmp_path / "manifest.yaml", tmp_path / "index.json"
+    manifest.write_text(json.dumps(MANIFEST))
+    monkeypatch.setattr(exe_guess, "build_index", lambda m: (_ for _ in ()).throw(AssertionError("built here")))
+    assert load_index(manifest, index_file)["name"]["mafia"] == ["Mafia/game.exe", "Mafia/setup.exe"]
+
+
+def test_the_index_is_built_here_when_another_process_cant(tmp_path, monkeypatch):
+    manifest, index_file = tmp_path / "manifest.yaml", tmp_path / "index.json"
+    manifest.write_text(json.dumps(MANIFEST))
+    monkeypatch.setattr(exe_guess.sys, "executable", str(tmp_path / "no-python"))
+    assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
 
 
 def test_folders_named_in_the_private_skip_list_are_skipped(tmp_path, monkeypatch):
