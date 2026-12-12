@@ -4939,7 +4939,26 @@ export class ProtonDriveSyncEngine {
         if (parent.type !== 'folder') {
             return null;
         }
-        return childRel(parent.relPath, name);
+        const now = childRel(parent.relPath, name);
+        if (now !== notAt) {
+            return now;
+        }
+        // Still where it was, by the SDK's answer: from its cache, which a change it was never told of (a delete, a move)
+        // leaves stale for good. Its folder is listed again, and the server's list of what it holds decides: not in it, it
+        // is gone from there (where it is now, if anywhere, can't be told). In it, the listing before missed it, and the
+        // next pass looks again
+        let listed: NodeEntity[];
+        try {
+            listed = await listFolderChildren(this.sdk, node.parentUid!);
+        } catch (error: unknown) {
+            this.logger.warn(`Could not list the folder of ${notAt} again to see where it went; looking again next sync: ${error}`);
+            return undefined;
+        }
+        if (listed.some((child) => child.uid === uid)) {
+            return now;
+        }
+        this.logger.info(`${notAt} is gone from its folder in Proton Drive, though the SDK's cached copy of it says it is there`);
+        return null;
     }
 
     // For a node in a folder the index doesn't hold: UNSYNCABLE when that folder, or one above it up to the first the

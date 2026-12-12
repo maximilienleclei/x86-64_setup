@@ -4310,6 +4310,50 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             ],
         ];
 
+        // The SDK answers where a node is from its cache, which a change it was never told of leaves stale for good: a
+        // folder gone from its folder's listing, its cached copy still saying it is there, was left alone at every pass,
+        // and kept every start from catching up (a recorded item it couldn't tell about). Its folder is listed again then,
+        // and the server's list of what it holds is what decides
+        test('a folder gone from its listing that the cache still has there is gone, once listed again', async () => {
+            const d = await downloadedProjects();
+            await addLocalOnly(d);
+            const cached = d.nodes.get('vol~Projects')!;
+            goneFromCloud(d, 'Projects');
+            const getNode = d.sdk.getNode.bind(d.sdk);
+            (d.sdk as any).getNode = async (uid: string) => (uid === 'vol~Projects' ? cached : getNode(uid));
+
+            await d.engine.reconcileNow();
+
+            expect(d.trashed()).toEqual(['Projects/app/.git', 'Projects/notes.txt']);
+            expect(await d.files.exists('Projects')).toBe(false);
+            expect(d.files.recordCount('Projects')).toBe(0);
+        });
+
+        test('one the listing has again, once listed again, stays where it is', async () => {
+            const d = await downloadedProjects();
+            const listings: string[] = [];
+            const iterate = (d.sdk as any).iterateFolderChildren.bind(d.sdk);
+            let missedOnce = false;
+            (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                const uid = typeof parent === 'string' ? parent : parent.uid;
+                listings.push(uid);
+                for await (const child of iterate(parent)) {
+                    if (child.uid === 'vol~Projects' && !missedOnce) {
+                        missedOnce = true; // a listing that missed it
+                        continue;
+                    }
+                    yield child;
+                }
+            };
+
+            await d.engine.reconcileNow();
+
+            expect(missedOnce).toBe(true);
+            expect(d.trashed()).toEqual([]);
+            expect(await d.files.exists('Projects/readme.txt')).toBe(true);
+            expect(d.files.recordCount('Projects')).toBeGreaterThan(0);
+        });
+
         for (const [how, deleteInCloud] of cloudDeletes) {
             test(`${how}: an ignored .git and an unsynced edit go to the desktop Trash, the rest is removed`, async () => {
                 const d = await downloadedProjects();
