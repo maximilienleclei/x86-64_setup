@@ -19,6 +19,8 @@ Run everything from this folder with the venv's Python: `/home/max/app/Digital P
 | Looks | `python dev/snapshot.py /tmp/after`, then `python dev/snapshot.py --compare /tmp/before /tmp/after` | `Identical`, unless you meant to change how something looks (then look at the pictures that differ) |
 | Speed | `python dev/timing.py` | nothing slower than before your change |
 
+`paths.py` finds the personal data (games.tsv) from the home directory: where `$HOME` isn't `/home/max` (Claude Code's own), run all three with `HOME=/home/max`, or they find no game (the snapshot then shows an empty list, `dev/timing.py` stops with a division by zero).
+
 `/tmp/before` is the same snapshot command run on the code before your change: from a worktree of the previous commit, `cd` there and run `python /path/to/this/repo/dev/snapshot.py /tmp/before` (the dev tools run the code of the folder they're started from).
 
 ### Rules that keep the interface snappy and correct
