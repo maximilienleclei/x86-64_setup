@@ -8622,7 +8622,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.listed.length).toBeGreaterThan(0);
         });
 
-        test('a stop while a cloud change is being handled records no clean stop', async () => {
+        test('a stop while a cloud change is being handled keeps it for the next start', async () => {
             const d = makeMockDrive();
             (d.eventsManager as any).hasCursor = async () => true;
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
@@ -8643,14 +8643,59 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             const handling = d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
             await Bun.sleep(10);
             await engine.stop();
-            expect(engine.recordCleanStop()).toBe(false); // its event id is kept already: only a walk would see it
+            expect(engine.recordCleanStop()).toBe(true); // its event id is kept already: the next start looks at it again
+            expect(JSON.parse(stateDb.getMeta('quickAfterStop')!)).toEqual([[d.uid('Docs/new.txt'), d.uid('Docs')]]);
             release();
             await handling.catch(() => {});
         });
 
-        // Proton Drive's changes come every few seconds while another computer uploads a big folder: a shutdown waits for
-        // the one being handled (waitForPass), rather than leaving it half done, and the next start walking everything
-        test('a shutdown waits for a cloud change being handled, and the stop is clean once it is done', async () => {
+        // Proton Drive's changes come every few seconds while another computer uploads a big folder, and a shutdown often
+        // found one being handled: it is kept for the next start, which looks at it again, rather than walking everything
+        test('a cloud change still being handled at a shutdown is looked at again by the next start, without a walk', async () => {
+            const d = await syncedThenStopped();
+            await d.engine.start();
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const getNode = (d.sdk as any).getNode;
+            (d.sdk as any).getNode = async (uid: string) => {
+                await gate;
+                return getNode.call(d.sdk, uid);
+            };
+            d.add('Docs/new.txt', 'new');
+            const handling = d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
+            await Bun.sleep(10);
+            await d.engine.stop({ shutdown: true });
+            expect(await d.engine.waitForPass(50)).toBe(false); // not waited for long: still under way
+            expect(d.engine.recordCleanStop()).toBe(true);
+            expect(JSON.parse(stateDb.getMeta('quickAfterStop')!)).toEqual([[d.uid('Docs/new.txt'), d.uid('Docs')]]);
+
+            (d.sdk as any).getNode = getNode;
+            const next = d.make();
+            d.listed.length = 0;
+            await next.start();
+            for (let i = 0; i < 200 && !(await stat(d.local('Docs/new.txt')).catch(() => null)); i++) await Bun.sleep(5);
+            expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
+            expect(d.listed).not.toContain(d.root.uid);
+            release();
+            await handling.catch(() => {});
+        });
+
+        test('a file a change being handled at a shutdown wrote, without its record, is recorded as synced by the next start', async () => {
+            const d = await syncedThenStopped();
+            d.add('Docs/a.txt', 'a, edited elsewhere'); // a new revision in Proton Drive
+            stateDb.setMeta('quickAfterStop', JSON.stringify([[d.uid('Docs/a.txt'), d.uid('Docs')]]));
+            await writeFile(d.local('Docs/a.txt'), 'a, edited elsewhere'); // downloaded; its record never written
+            await d.engine.start();
+            for (let i = 0; i < 200 && stateDb.getItemByPath('Docs/a.txt')?.size !== 'a, edited elsewhere'.length; i++) await Bun.sleep(5);
+            await Bun.sleep(50);
+            expect(stateDb.getItemByPath('Docs/a.txt')).toMatchObject({ syncStatus: 'synced', size: 'a, edited elsewhere'.length });
+            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a, edited elsewhere');
+            expect(stateDb.listConflicts()).toEqual([]);
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.listed).not.toContain(d.root.uid);
+        });
+
+        test('a delete from Proton Drive still being handled at a shutdown is no clean stop', async () => {
             const d = makeMockDrive();
             (d.eventsManager as any).hasCursor = async () => true;
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
@@ -8662,24 +8707,18 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await engine.start();
             let release!: () => void;
             const gate = new Promise<void>((resolve) => (release = resolve));
-            const getNode = (d.sdk as any).getNode.bind(d.sdk);
-            (d.sdk as any).getNode = async (uid: string) => {
-                await gate;
-                return getNode(uid);
+            const remove = (engine as any).removeAfterCloudDelete.bind(engine);
+            (engine as any).removeAfterCloudDelete = async (...args: unknown[]) => {
+                await gate; // half way through removing the local copy
+                return remove(...args);
             };
-            d.add('Docs/new.txt', 'new');
-            const handling = d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
-            await Bun.sleep(10);
+            const handling = d.fire({ type: DriveEventType.NodeDeleted, nodeUid: d.uid('Docs/a.txt'), parentNodeUid: d.uid('Docs'), treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
+            await Bun.sleep(20);
             await engine.stop({ shutdown: true });
-            let over = false;
-            const waited = engine.waitForPass(2000).then((done) => ((over = true), done));
-            await Bun.sleep(50);
-            expect(over).toBe(false); // the database stays open until the change is done
+            await engine.waitForPass(50);
+            expect(engine.recordCleanStop()).toBe(false); // it may have removed the local copy half way: only a walk tells
             release();
-            expect(await waited).toBe(true);
-            await handling;
-            expect(await readFile(path.join(engine.localRoot(), 'Docs/new.txt'), 'utf8')).toBe('new');
-            expect(engine.recordCleanStop()).toBe(true);
+            await handling.catch(() => {});
         });
 
         test('a pass that failed on an item records no clean stop', async () => {

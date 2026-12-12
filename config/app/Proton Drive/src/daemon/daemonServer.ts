@@ -38,8 +38,9 @@ import { STATE_DB_NAME } from '../sdk/config';
 
 // How long the shutdown waits for a look at a file just written that is uploading it (see waitForRunningLooks)
 const SHUTDOWN_LOOK_WAIT_MS = 5000;
-// How long the shutdown waits for a sync pass to stop, and a change being handled (see waitForPass): well within systemd's 90 s before it kills
-const SHUTDOWN_PASS_WAIT_MS = 30_000;
+// How long the shutdown waits for a sync pass to stop, and a change being handled (see waitForPass): most are done well
+// within it, and what isn't is looked at again by the next start (see recordCleanStop)
+const SHUTDOWN_PASS_WAIT_MS = 2000;
 
 // Upstream's HTTP port, kept on purpose: the tray and other machines' scripts expect it.
 export const DEFAULT_DAEMON_PORT = Number(process.env.PROTON_DRIVE_DAEMON_PORT || 49152);
@@ -360,15 +361,16 @@ export async function startSyncDaemon(options: {
         server.stop();
         controlServer?.stop();
         await engine.stop({ shutdown: true });
-        // A pass stops at its next folder or item, once the one under way is done, and a change being handled is done;
-        // one taking longer (a big download) is left, and the next start walks everything
-        if (!(await engine.waitForPass(SHUTDOWN_PASS_WAIT_MS))) {
-            runtime.logger.warn('Shutting down in the middle of a sync of an item; the next start walks everything');
-        } else if (!(await engine.waitForRunningLooks(SHUTDOWN_LOOK_WAIT_MS))) {
+        // A pass stops at its next folder or item, and a change being handled is mostly done within a moment; one taking
+        // longer (a big download) is left, and looked at again by the next start when it can be (see recordCleanStop)
+        await engine.waitForPass(SHUTDOWN_PASS_WAIT_MS);
+        if (!(await engine.waitForRunningLooks(SHUTDOWN_LOOK_WAIT_MS))) {
             // A file being uploaded once written gets a few seconds to finish; the shutdown never waits longer
             runtime.logger.warn('Shutting down with an upload of a file still under way; it uploads again at the next start');
         } else if (engine.recordCleanStop()) {
             runtime.logger.info('Stopped with nothing half done: the next start catches up without walking everything');
+        } else {
+            runtime.logger.info('Stopped with something half done or owed a full sync: the next start walks everything');
         }
         stateDb.close();
         await runtime.dispose();

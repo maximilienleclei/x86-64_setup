@@ -206,6 +206,21 @@ function publishedEntries(raw: string | null): string[] {
     }
 }
 
+// A change in Proton Drive as it can be looked at again on its own after a shutdown cut its handling short: a node new or
+// changed in a folder, by the node and the folder (what syncOneRemoteChange takes). Null for any other: a delete or a
+// move to the trash (whose handling may have removed the local copy half way), one with no folder given, or one that
+// reports changes missed
+function againOnItsOwn(event: DriveEvent): [string, string] | null {
+    if (
+        (event.type === DriveEventType.NodeCreated || event.type === DriveEventType.NodeUpdated) &&
+        !event.isTrashed &&
+        event.parentNodeUid
+    ) {
+        return [event.nodeUid, event.parentNodeUid];
+    }
+    return null;
+}
+
 // The changes in Proton Drive kept at a clean stop (QUICK_AFTER_STOP): none when none was kept, null when what is kept
 // can't be read (the start then walks everything)
 function quickAfterStop(kept: string | null): Array<[string, string]> | null {
@@ -609,6 +624,11 @@ export class ProtonDriveSyncEngine {
     // The changes in Proton Drive that waited for a pass the last stop cut short (QUICK_AFTER_STOP), synced on their own
     // by a start that catches up (fastStart); a walk sees them anyway
     private resumedQuick: Array<[string, string]> = [];
+    // The changes in Proton Drive being handled now, each by its node and its folder, or null for one that can't be looked
+    // at again on its own (a delete, a change with no folder given): at a shutdown, those still under way are kept for the
+    // next start, as quickAfterPass's are (see recordCleanStop), so that it looks at them again rather than walking
+    // ('none' for FastForward, which changes nothing: nothing to look at again)
+    private readonly handlingChanges = new Map<object, [string, string] | null | 'none'>();
     // What waited to upload or to be looked at here at the timer's last check (see reconcileOnTimer)
     private localWaitingAtLastCheck = new Set<string>();
     // A start after a clean stop that couldn't look up the drive's root (offline, a timeout, a 429 or 5xx), so it
@@ -1307,12 +1327,36 @@ export class ProtonDriveSyncEngine {
     // whose event ids are kept already, are kept for the next start), so the next start catches up without walking
     // everything (fastStart). A pass cut short by the stop leaves nothing half done when it was only checking what the
     // events had kept up with (consistent): the night's, the timer's. Whether it did.
+    //
+    // A shutdown doesn't wait long (see waitForPass): what is still under way then is left as it is, and the stop is clean
+    // all the same when the next start can look at it again without walking: a pass that was only checking (it goes on
+    // until the database closes, and what it was in the middle of is found by fastStart's look at the files), and the
+    // changes in Proton Drive being handled that can be looked at again on their own (handlingChanges), which are kept
+    // with those waiting. A file their handling wrote meanwhile, without its record, holds what Proton Drive does: the
+    // look again records it as synced. Anything else under way (a start, an availability change, a rename to send, a look
+    // at a file here, a delete from the cloud) is no clean stop.
     recordCleanStop(): boolean {
-        const clean = this.consistent && this.idleForMove() && this.failingItems.size === 0 && !this.journal.hasPending();
+        const handling = [...this.handlingChanges.values()];
+        const clean =
+            this.consistent &&
+            (!this.reconcileRunning || this.shuttingDown) &&
+            this.inFlight === handling.length &&
+            !handling.includes(null) &&
+            this.replayRun === null &&
+            this.localQueue.size === 0 &&
+            this.runningLooks.size === 0 &&
+            this.failingItems.size === 0 &&
+            !this.journal.hasPending();
         if (clean) {
+            const kept = new Map(this.quickAfterPass);
+            for (const change of handling) {
+                if (Array.isArray(change)) {
+                    kept.set(change[0], change[1]);
+                }
+            }
             this.stateDb.connection.transaction(() => {
-                if (this.quickAfterPass.size > 0) {
-                    this.stateDb.setMeta(QUICK_AFTER_STOP, JSON.stringify([...this.quickAfterPass]));
+                if (kept.size > 0) {
+                    this.stateDb.setMeta(QUICK_AFTER_STOP, JSON.stringify([...kept]));
                 } else {
                     this.stateDb.deleteMeta(QUICK_AFTER_STOP);
                 }
@@ -2279,6 +2323,8 @@ export class ProtonDriveSyncEngine {
         while (this.quickAfterPass.size > 0 && !this.reconcileRunning && this.syncingFolders.size === 0 && !this.stopped) {
             const [uid, parentUid] = this.quickAfterPass.entries().next().value!;
             this.quickAfterPass.delete(uid);
+            const handling = {};
+            this.handlingChanges.set(handling, [uid, parentUid]);
             try {
                 await this.tracked(async () => {
                     const settings = this.stateDb.getSettings();
@@ -2296,6 +2342,8 @@ export class ProtonDriveSyncEngine {
                 this.loseConsistency();
                 this.catchUpPending = false;
                 this.logger.warn(`Could not sync a change in Proton Drive after a pass; the next full sync picks it up: ${error}`);
+            } finally {
+                this.handlingChanges.delete(handling);
             }
         }
     }
@@ -4505,12 +4553,16 @@ export class ProtonDriveSyncEngine {
             this.catchUpPending = false;
             return; // The pass once the files are back catches up
         }
+        const handling = {};
+        this.handlingChanges.set(handling, event.type === DriveEventType.FastForward ? 'none' : againOnItsOwn(event));
         try {
             await this.tracked(() => this.handleRemoteDriveEventNow(event));
         } catch (error: unknown) {
             this.loseConsistency(); // Its event id is kept already: only a pass picks this change up now
             this.catchUpPending = false;
             throw error;
+        } finally {
+            this.handlingChanges.delete(handling);
         }
     }
 
