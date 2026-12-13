@@ -144,10 +144,11 @@ export class LocalFolderWatcher {
         this.watchers.clear();
     }
 
-    // Watches a folder (and the folders in it) that shouldIgnore kept unwatched until now, as one published into the
-    // sync scope (see the engine's publish); what it holds already is reported by whoever brought it in
-    async watchFolder(relPath: string): Promise<void> {
-        await this.watchDirectoryTree(path.join(this.getRootDir(), relPath));
+    // Watches a folder (and the folders in it) that shouldIgnore kept unwatched until now: one published into the sync
+    // scope (see the engine's publish), or shown again (an unhide). What it holds already is reported by whoever brought
+    // it in, or here with reportExisting, as for a folder that appears (see watchDirectoryTree)
+    async watchFolder(relPath: string, reportExisting = false): Promise<void> {
+        await this.watchDirectoryTree(path.join(this.getRootDir(), relPath), reportExisting);
     }
 
     private unwatchTree(dirPath: string): void {

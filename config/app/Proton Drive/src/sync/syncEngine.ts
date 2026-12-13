@@ -7697,6 +7697,12 @@ export class ProtonDriveSyncEngine {
             } else if (unhid.uid !== null) {
                 this.stateEvents.touchSubtree(relPath); // As readUnhidden says it (#408)
             }
+            if (unhid.uid !== null) {
+                // Hidden, it went unwatched (a daemon started with it hidden never watched it), and a folder already here
+                // raises no event of its own: without this, what is saved into it waited for a full pass. What it holds
+                // already (made while it was hidden) is looked at too, unless the keep's download just went through it.
+                await this.watcher.watchFolder(relPath, !listedAll);
+            }
             this.logAvailabilityTiming(what, timing, ahead, null);
             return unhid.uid === null && timing.downloadMs === null ? result : this.availabilityResult(relPath);
         } catch (error: unknown) {
