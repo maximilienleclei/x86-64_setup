@@ -13,10 +13,11 @@ numbers stand for both.
 
 ## The arcade games
 
-The desktop is the one PC with arcade games: they stay on it, never uploaded (the
+The desktop is the one PC with arcade games: they stay on it, not uploaded (the
 game library is frozen, `proton_drive_frozen`; arcade games are kept local by
-choice, the cloud's arcade folder is empty). The Android devices get them from its
-folder through Syncthing. It keeps:
+choice), but for the five computer and circuit games below, published to Proton
+Drive on 2026-12-13 (the user's choice): the cloud's arcade folder holds only them.
+The Android devices get the arcade games from its folder through Syncthing. It keeps:
 
 - the 46 arcade games that open a series in the Digital Play Interface's game list, plus `neogeo.zip` (the Neo
   Geo BIOS);
@@ -30,5 +31,6 @@ folder through Syncthing. It keeps:
 Killer Instinct (`kinst.zip`) doesn't start: it needs its hard disk (a CHD), not in
 the library.
 
-Pending: legion, the MacBook and the Deck have no arcade games yet; a way for them to
-get the desktop's is to come.
+Legion, the MacBook and the Deck have no arcade games yet. They can get them now: the
+five published ones from Proton Drive, the others with the Digital Play Interface's
+qBittorrent Download (the MAME ROMs and CHDs torrents, as the desktop lays them out).

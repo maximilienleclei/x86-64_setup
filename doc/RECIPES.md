@@ -278,9 +278,12 @@ game>"` uploads one game to the others; only a game is published, never a platfo
 (`proton_drive_publishable`): a new platform folder is made in Proton Drive itself (its web
 app), then the machines see it.
 
-Arcade games are the exception, by choice: they stay on the desktop, never published (the
-cloud's arcade folder is empty), and the Android devices get them from the desktop's folder
-through Syncthing (each device's include list, AArch64_setup).
+Arcade games mostly stay on the desktop, by choice: the Android devices get them from the
+desktop's folder through Syncthing (each device's include list, AArch64_setup), and the PCs
+with the Digital Play Interface's qBittorrent Download (the MAME ROMs and CHDs torrents). Five
+are published, the user's choice (2026-12-13), so every PC can download them from Proton
+Drive, the desktop off too: the three MAME computer games below (`spacewar`, `icss`,
+`oregon`) and `pong.zip`, `breakout.zip`. The cloud's arcade folder holds only those.
 
 ## A MAME computer game (a machine with its software)
 
