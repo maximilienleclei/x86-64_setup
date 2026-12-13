@@ -50,8 +50,8 @@ class Device:
     """An Android device's RetroArch: its storage's user (/storage/emulated/<user>), its package."""
     user: int = 0
     package: str = "com.retroarch.aarch64"
-    # Empty playlists after the platforms: room to scroll the last ones above the 8BitDo FlipPad,
-    # which covers a phone's lower part
+    # Empty playlists after the platforms, and blank games after the games of a long playlist
+    # (LONG): room to scroll the last ones above the 8BitDo FlipPad, which covers a phone's lower part
     blanks: int = 0
 
     @property
@@ -224,6 +224,8 @@ def library_entries(library: Path, games, sent: "Ignores | None") -> list[Entry]
     return entries
 
 
+LONG = 9  # Games in a playlist from which it ends with blank ones (Device.blanks)
+
 _HEADER = {
     "version": "1.5",
     "default_core_path": "",
@@ -254,10 +256,19 @@ def playlists(device: Device, entries: list[Entry], allows, to_view) -> dict[str
     result = {}
     for playlist, items in by_platform.items():
         items.sort(key=lambda item: (item["label"].casefold(), item["path"]))
+        if device.blanks and len(items) >= LONG:
+            items += [_blank_game(device, n) for n in range(1, device.blanks + 1)]
         result[f"{playlist}.lpl"] = _encode({**_HEADER, "items": items})
     for n in range(1, device.blanks + 1):
         result[f"{_BLANK * n}.lpl"] = _encode({**_HEADER, "items": []})
     return result
+
+
+def _blank_game(device: Device, n: int) -> dict:
+    """A game that shows as nothing (its label no-break spaces: an empty one would show its file's
+    name) and plays nothing (no such file)."""
+    return {"path": f"{device.library}/{_BLANK * n}", "label": _BLANK * n, "core_path": "DETECT",
+            "core_name": "DETECT", "crc32": "DETECT", "db_name": ""}
 
 
 def _encode(document: dict) -> bytes:

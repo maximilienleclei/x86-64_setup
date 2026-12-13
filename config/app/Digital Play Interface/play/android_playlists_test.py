@@ -142,3 +142,18 @@ def test_a_phone_with_the_flippad_gets_blank_playlists_after_the_platforms(tmp_p
     ap.write_playlists(folder, lists)
     assert sorted(ap.write_playlists(folder, {})) == sorted(lists)
     assert list(folder.iterdir()) == []  # Ours, deleted when no longer wanted
+
+
+def test_a_long_playlist_ends_with_blank_games_on_a_phone_with_the_flippad(tmp_path):
+    lib = _library(tmp_path)
+    nes = lib / "19830715 Family Computer"
+    for n in range(8):
+        (nes / f"Game {n}.nes").write_bytes(b"")
+    entries = ap.library_entries(lib, GAMES, SENT)
+    lists = ap.playlists(ap.Device(blanks=5), entries, DEVICE_LIST.allows, _view)
+    items = json.loads(lists["19830715 Family Computer.lpl"])["items"]
+    assert len(items) == 11 + 5
+    assert [i["label"] for i in items[-5:]] == ["\u00a0" * n for n in range(1, 6)]
+    assert len(json.loads(lists["19711101 Arcade.lpl"])["items"]) == 1  # Short: no blanks
+    plain = ap.playlists(ap.Device(), entries, DEVICE_LIST.allows, _view)  # No FlipPad
+    assert len(json.loads(plain["19830715 Family Computer.lpl"])["items"]) == 11
