@@ -623,29 +623,31 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             ]);
         });
 
-        test('hidden items are never downloaded or uploaded', async () => {
+        test('hidden items are never downloaded or uploaded, until a file made here in one shows it again', async () => {
             const { engine, add, root, calls, files } = setup();
             add('welcome.txt', 'hello');
             add('Secret/s.txt', 'remote secret');
             engine.availability.setPin(root.uid, 'pinned', false);
             engine.availability.setHide('vol~Secret', 'hidden');
             await engine.start();
-
-            await files.writeLocal('Secret/x.txt', 'local secret');
-            await Bun.sleep(700); // past the watcher's debounce
-            // The watcher neither watches the hidden folder nor reports changes in it
-            const watcher = (engine as any).watcher;
-            expect(watcher.watchers.has(local('Secret'))).toBe(false);
-            expect(watcher.shouldIgnore('Secret/x.txt')).toBe(true);
-            expect(watcher.shouldIgnore('welcome.txt')).toBe(false);
             await engine.reconcileNow();
-            await (engine as any).handleLocalFileChange('Secret/x.txt');
+            // Its changes are never reported as changes, nor handled as ones
+            const watcher = (engine as any).watcher;
+            expect(watcher.shouldIgnore('Secret/s.txt')).toBe(true);
+            expect(watcher.shouldIgnore('welcome.txt')).toBe(false);
+            expect(calls.downloads).toEqual(['welcome.txt']);
+            expect(await files.exists('Secret/s.txt')).toBe(false);
+
+            // A file made here in it shows it again (as ticking it in Choose files would), and uploads
+            await files.writeLocal('Secret/x.txt', 'local secret');
+            for (let i = 0; i < 120 && !calls.uploads.includes('Secret/x.txt'); i++) await Bun.sleep(25);
+            expect(engine.availability.hiddenBy('Secret')).toBeNull();
+            await engine.reconcileNow();
             await engine.stop();
 
-            expect(calls.downloads).toEqual(['welcome.txt']);
-            expect(calls.uploads).toEqual([]);
+            expect(calls.uploads).toEqual(['Secret/x.txt']);
+            expect(calls.downloads).toEqual(['welcome.txt']); // what it held in Proton Drive stays online only
             expect(await files.exists('Secret/s.txt')).toBe(false);
-            expect(files.recordCount('Secret')).toBe(0);
         });
 
         // Photos with a.jpg downloaded (pinned on its own) and b.jpg … z.jpg online-only

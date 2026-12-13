@@ -66,12 +66,11 @@ describe('a folder shown again is watched', () => {
     for (const action of ['unhide', 'keep'] as const) {
         test(`after ${action === 'unhide' ? 'an unhide' : 'a keep of it'}, a file saved into it uploads without a pass`, async () => {
             const { drive, engine } = await hiddenAtStart();
-            // The album's folder made while Music was hidden, with a file in it, as a download into it does
-            await write('Music/New Album/cover.jpg', 'cover');
+            // The album's folder made while Music was hidden, as a download into it does (a folder alone shows nothing)
+            await mkdir(path.join(home, 'Music/New Album'), { recursive: true });
             await Bun.sleep(1000); // Long after the watcher's report of it, which found it hidden
+            expect(engine.availability.hiddenBy('Music')?.hide).toBe('hidden');
             await engine.setAvailability('Music', action);
-            // What was saved while it was hidden goes up too, without a pass
-            await until(() => drive.calls.uploads.includes('Music/New Album/cover.jpg'));
             await write('Music/New Album/01.flac', 'track 1');
             await until(() => drive.calls.uploads.includes('Music/New Album/01.flac'));
             await write('Music/New Album/02.flac', 'track 2');
@@ -79,4 +78,114 @@ describe('a folder shown again is watched', () => {
             expect(drive.calls.trashed).toEqual([]);
         });
     }
+});
+
+// A file made on this computer in a folder hidden from it shows the folder again, as ticking it in Choose files would:
+// it then uploads, as anything made here does, and what the folder held in Proton Drive stays online only.
+describe('a file made here in a hidden folder', () => {
+    let tempDir: string;
+    let home: string;
+    let stateDb: SyncStateDatabase;
+    const engines: ProtonDriveSyncEngine[] = [];
+
+    beforeEach(async () => {
+        tempDir = await mkdtemp(path.join(tmpdir(), 'protondrive-hidden-made-'));
+        home = path.join(tempDir, 'home');
+        await mkdir(home);
+        stateDb = new SyncStateDatabase(path.join(tempDir, 'state.sqlite'));
+        stateDb.updateSettings({ syncDir: home, notificationsEnabled: false });
+    });
+
+    afterEach(async () => {
+        for (const engine of engines.splice(0)) await engine.stop();
+        stateDb.close();
+        await rm(tempDir, { recursive: true, force: true });
+    });
+
+    const engineFor = (drive: ReturnType<typeof makeMockDrive>) => {
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+        engines.push(engine);
+        return engine;
+    };
+
+    const write = async (relPath: string, content: string) => {
+        await mkdir(path.dirname(path.join(home, relPath)), { recursive: true });
+        await writeFile(path.join(home, relPath), content);
+    };
+
+    const until = async (done: () => boolean) => {
+        for (let i = 0; i < 120 && !done(); i++) await Bun.sleep(25);
+        expect(done()).toBe(true);
+    };
+
+    // Music hidden here; `restart`: the daemon started again after, so that its watcher starts with Music hidden
+    const hidden = async (restart: boolean, whileDown?: () => Promise<void>) => {
+        const drive = makeMockDrive();
+        drive.add('Music/Old Album/01.flac', 'old');
+        const first = engineFor(drive);
+        first.availability.setPin(drive.root.uid, 'pinned', false);
+        await first.start();
+        await first.reconcileNow();
+        expect((await first.setAvailability('Music', 'hide')).state).toBe('hidden');
+        if (!restart) return { drive, engine: first };
+        await first.stop();
+        await whileDown?.();
+        const engine = engineFor(drive);
+        await engine.start();
+        return { drive, engine };
+    };
+
+    const shownAndUploaded = async (drive: ReturnType<typeof makeMockDrive>, engine: ProtonDriveSyncEngine, files: string[]) => {
+        await until(() => files.every((f) => drive.calls.uploads.includes(f)));
+        expect(engine.availability.hiddenBy('Music')).toBeNull();
+        expect(engine.availability.stateOf('Music/Old Album')).toBe('online-only'); // Nothing else comes with it
+        expect(drive.calls.downloads.filter((p) => p.startsWith('Music/'))).toEqual(['Music/Old Album/01.flac']); // before the hide
+        expect(drive.calls.trashed).toEqual([]);
+    };
+
+    test('a file saved into it shows it, and uploads, without a pass', async () => {
+        const { drive, engine } = await hidden(false);
+        await write('Music/New Album/01.flac', 'track 1');
+        await shownAndUploaded(drive, engine, ['Music/New Album/01.flac']);
+        await write('Music/New Album/02.flac', 'track 2');
+        await until(() => drive.calls.uploads.includes('Music/New Album/02.flac'));
+    });
+
+    test('so does one saved into its folder made here earlier, by a daemon started with it hidden', async () => {
+        const { drive, engine } = await hidden(true);
+        await engine.reconcileNow();
+        await mkdir(path.join(home, 'Music/New Album'), { recursive: true });
+        await Bun.sleep(1000); // A folder alone shows nothing
+        expect(engine.availability.hiddenBy('Music')?.hide).toBe('hidden');
+        await write('Music/New Album/01.flac', 'track 1');
+        await shownAndUploaded(drive, engine, ['Music/New Album/01.flac']);
+    });
+
+    test('so does one saved there while the daemon was down, once it starts', async () => {
+        const { drive, engine } = await hidden(true, () => write('Music/New Album/01.flac', 'track 1'));
+        await shownAndUploaded(drive, engine, ['Music/New Album/01.flac']);
+    });
+
+    test('a copy a hide cut short left there, with its record, shows nothing', async () => {
+        const drive = makeMockDrive();
+        drive.add('Music/Old Album/01.flac', 'old');
+        const engine = engineFor(drive);
+        engine.availability.setPin(drive.root.uid, 'pinned', false);
+        await engine.start();
+        await engine.reconcileNow();
+        // Hidden by a run that stopped before removing anything: the local copy and its record are still here
+        engine.availability.setHide(engine.remoteIndex.getByPath('Music')!.uid, 'hidden');
+        await writeFile(path.join(home, 'Music/Old Album/01.flac'), 'old'); // touched
+        await Bun.sleep(1000);
+        expect(engine.availability.hiddenBy('Music')?.hide).toBe('hidden');
+        expect(drive.calls.uploads).toEqual([]);
+    });
+
+    test("a file the ignore patterns leave out (a browser's half download) shows nothing", async () => {
+        const { drive, engine } = await hidden(false);
+        await write('Music/New Album/01.flac.part', 'half');
+        await Bun.sleep(1000);
+        expect(engine.availability.hiddenBy('Music')?.hide).toBe('hidden');
+        expect(drive.calls.uploads).toEqual([]);
+    });
 });

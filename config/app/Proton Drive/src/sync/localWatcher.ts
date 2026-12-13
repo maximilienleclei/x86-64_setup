@@ -69,12 +69,23 @@ export function matchesPatternList(relPath: string, patterns: readonly string[])
     return false;
 }
 
+// Items hidden from this computer: their folders are watched all the same (hiding removed what they held, so there is
+// little to watch), for a file made in one here, which the engine looks at to show the item again. Never reported as a
+// change, which shouldIgnore keeps them from being.
+export type HiddenItems = {
+    // Whether a path is hidden, and ignored for that alone (not by an ignore pattern, nor outside the sync scope)
+    isHidden: (relPath: string) => boolean;
+    // A regular file there, as the watcher saw it (made, changed or moved there), or found at start
+    onFileMade: (event: LocalFileChangeEvent) => void | Promise<void>;
+};
+
 export class LocalFolderWatcher {
     private watchers = new Map<string, FSWatcher>();
     private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
     private suppressedPaths = new Map<string, number>();
     private renamedPaths = new Set<string>();
     private reportablePaths = new Set<string>();
+    private hiddenPaths = new Set<string>();
     private running = false;
     // The first folder still here that couldn't be watched, or whose watch broke, since takeWatchLost last answered:
     // its changes may go unseen until a full pass (see the engine's reconcileOnTimer). Null: none
@@ -86,6 +97,8 @@ export class LocalFolderWatcher {
         private readonly shouldIgnore: (relPath: string) => boolean,
         private readonly onLocalChange: (event: LocalFileChangeEvent) => void | Promise<void>,
         private readonly debounceMs = 450,
+        // Hidden items (see HiddenItems): watched, though shouldIgnore keeps their changes from being reported
+        private readonly hidden: HiddenItems | null = null,
     ) {}
 
     // A folder whose watch couldn't be made or broke, while it is still here (one that went away meanwhile is no loss)
@@ -136,6 +149,7 @@ export class LocalFolderWatcher {
         this.debounceTimers.clear();
         this.renamedPaths.clear();
         this.reportablePaths.clear();
+        this.hiddenPaths.clear();
         for (const watcher of this.watchers.values()) {
             try {
                 watcher.close();
@@ -146,9 +160,10 @@ export class LocalFolderWatcher {
 
     // Watches a folder (and the folders in it) that shouldIgnore kept unwatched until now: one published into the sync
     // scope (see the engine's publish), or shown again (an unhide). What it holds already is reported by whoever brought
-    // it in, or here with reportExisting, as for a folder that appears (see watchDirectoryTree)
+    // it in, or here with reportExisting, as for a folder that appears (see watchDirectoryTree), even where it was
+    // watched already (a hidden folder is)
     async watchFolder(relPath: string, reportExisting = false): Promise<void> {
-        await this.watchDirectoryTree(path.join(this.getRootDir(), relPath), reportExisting);
+        await this.watchDirectoryTree(path.join(this.getRootDir(), relPath), reportExisting, reportExisting);
     }
 
     private unwatchTree(dirPath: string): void {
@@ -164,14 +179,16 @@ export class LocalFolderWatcher {
 
     // `reportExisting`: the folder appeared while running (an event found it), so files saved into it before its watcher
     // attached raised no event of their own; those already in it are reported now (#13). Not at start: the first sync
-    // pass looks at everything then.
-    private async watchDirectoryTree(dirPath: string, reportExisting = false): Promise<void> {
+    // pass looks at everything then. `everywhere`: also in the folders watched already. A hidden folder's files are
+    // reported (to HiddenItems) at start too: one made in it while the daemon was down is no change any pass looks at.
+    private async watchDirectoryTree(dirPath: string, reportExisting = false, everywhere = false): Promise<void> {
         if (!this.running) {
             return;
         }
         const rootDir = this.getRootDir();
         const relDir = path.relative(rootDir, dirPath).split(path.sep).join('/');
-        if (relDir && this.shouldIgnore(relDir)) {
+        const hiddenDir = relDir !== '' && this.hidden !== null && this.hidden.isHidden(relDir);
+        if (relDir && this.shouldIgnore(relDir) && !hiddenDir) {
             return;
         }
 
@@ -212,8 +229,8 @@ export class LocalFolderWatcher {
             for (const entry of entries) {
                 const childPath = path.join(dirPath, entry.name);
                 if (entry.isDirectory()) {
-                    await this.watchDirectoryTree(childPath, reportExisting);
-                } else if (reportExisting && newlyWatched) {
+                    await this.watchDirectoryTree(childPath, reportExisting, everywhere);
+                } else if ((reportExisting || hiddenDir) && (newlyWatched || everywhere)) {
                     // As if its watcher had seen it made: suppression and ignore rules apply to the file's own path
                     this.handleRawFsEvent('rename', path.relative(rootDir, childPath).split(path.sep).join('/'), childPath);
                 }
@@ -228,11 +245,15 @@ export class LocalFolderWatcher {
         // Suppression and ignore rules only decide whether the change is reported. Keeping the watchers right has to
         // happen for every folder, including the ones the sync engine itself creates or deletes (it suppresses those).
         const reportable = !this.isSuppressed(relPath) && !this.shouldIgnore(relPath);
-        if (!reportable && eventType !== 'rename' && !this.watchers.has(fullPath)) {
+        const inHidden = !reportable && !this.isSuppressed(relPath) && this.hidden !== null && this.hidden.isHidden(relPath);
+        if (!reportable && !inHidden && eventType !== 'rename' && !this.watchers.has(fullPath)) {
             return;
         }
         if (reportable) {
             this.reportablePaths.add(relPath);
+        }
+        if (inHidden) {
+            this.hiddenPaths.add(relPath);
         }
         if (eventType === 'rename') {
             this.renamedPaths.add(relPath);
@@ -245,7 +266,11 @@ export class LocalFolderWatcher {
         const timer = setTimeout(async () => {
             this.debounceTimers.delete(relPath);
             const renamed = this.renamedPaths.delete(relPath);
-            const report = this.reportablePaths.delete(relPath) && !this.isSuppressed(relPath);
+            const wasHidden = this.hiddenPaths.delete(relPath);
+            // Hidden when seen and shown since (it was its own report that showed it, say): reported as any change
+            const shownSince = wasHidden && !this.shouldIgnore(relPath);
+            const report = (this.reportablePaths.delete(relPath) || shownSince) && !this.isSuppressed(relPath);
+            const reportHidden = wasHidden && !shownSince && !this.isSuppressed(relPath) && this.hidden!.isHidden(relPath);
             if (!this.running) {
                 return;
             }
@@ -266,6 +291,10 @@ export class LocalFolderWatcher {
             if (report) {
                 try {
                     await this.onLocalChange({ relPath, fullPath, eventType });
+                } catch {}
+            } else if (reportHidden && st?.isFile()) {
+                try {
+                    await this.hidden!.onFileMade({ relPath, fullPath, eventType });
                 } catch {}
             }
         }, this.debounceMs);

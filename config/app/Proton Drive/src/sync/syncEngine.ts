@@ -700,6 +700,8 @@ export class ProtonDriveSyncEngine {
     >();
     // Looks again at settling files that are running now (stop() waits for them)
     private readonly runningLooks = new Set<Promise<void>>();
+    // Hidden items being shown again because a file was made in them here (see showForFileMade), by path
+    private readonly showing = new Set<string>();
     // Cancels the timer that ends a timed pause (see setPaused), while one is set
     private cancelPauseTimer: (() => void) | null = null;
 
@@ -787,7 +789,44 @@ export class ProtonDriveSyncEngine {
             async (ev) => {
                 await this.handleLocalFileChange(ev.relPath);
             },
+            undefined,
+            {
+                isHidden: (relPath) =>
+                    !matchesIgnorePatterns(relPath, this.stateDb.getSettings().ignorePatterns) &&
+                    this.policy.hiddenBy(relPath)?.hide === 'hidden',
+                onFileMade: (ev) => this.showForFileMade(ev.relPath),
+            },
         );
+    }
+
+    // A file made on this computer in an item hidden from it (a download saved into a hidden folder, say) shows that item
+    // again, as Choose files would: an unhide, after which the file uploads, as anything made here does (the unhide
+    // looks at what was saved there meanwhile). Each hide above it is undone in turn. A file with a
+    // record is no new one: a copy a hide cut short left behind, which the hide takes up again.
+    private async showForFileMade(relPath: string): Promise<void> {
+        for (let shown = 0; shown < 64; shown++) {
+            const hidden = this.policy.hiddenBy(relPath);
+            if (hidden?.hide !== 'hidden' || this.stateDb.getItemByPath(relPath) || this.showing.has(hidden.relPath)) {
+                return;
+            }
+            const st = await lstat(this.localPath(relPath)).catch(() => null);
+            if (!st?.isFile()) {
+                return;
+            }
+            this.showing.add(hidden.relPath);
+            try {
+                this.logger.info(`${relPath} was made on this computer in ${hidden.relPath}, hidden from it: shown again, so it syncs`);
+                await this.setAvailability(hidden.relPath, 'unhide');
+            } catch (error: unknown) {
+                this.logger.warn(`Could not show ${hidden.relPath} again for ${relPath}, made in it: ${error}`);
+                return;
+            } finally {
+                this.showing.delete(hidden.relPath);
+            }
+            if (this.policy.hiddenBy(relPath)?.relPath === hidden.relPath) {
+                return; // Not unhidden (hidden by a folder above meanwhile, say): nothing more to do here
+            }
+        }
     }
 
     // Where the engine keeps files: the sync folder

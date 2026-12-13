@@ -18,6 +18,8 @@ On top of what it was built from, it adds:
   the cloud has sync, those made on a computer staying on it; in those of them also named in `PROTONDRIVE_PUBLISHABLE`
   (none when unset), `proton_drive publish <path>` uploads one such entry, with all it holds (all comma-separated;
   `src/sync/syncScope.ts`);
+- a file made on this computer in a folder hidden from it (a download saved there, say) shows the folder again, as
+  ticking it in Choose files would, and uploads; what the folder holds in Proton Drive stays online only;
 - guards against stale answers, so an older listing never undoes a newer change;
 - parallel downloads and listing prefetch;
 - read-only routes that list a remote folder and give an item's size (`/remote/children`, `/remote/size` on the
