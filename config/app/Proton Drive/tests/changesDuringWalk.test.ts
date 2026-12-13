@@ -173,22 +173,20 @@ describe('changes that come while a pass walks everything', () => {
         expect(d.calls.downloads).toEqual([]);
     });
 
-    test('a file the walk found gone from here waits for the walk to be over, as before, when it changes in Proton Drive', async () => {
+    test('a file the walk found gone from here waits for the walk to be over when it changes in Proton Drive, and then comes back', async () => {
         const d = await synced();
         await rm(d.at('A/a.txt'));
         const { pass } = await d.passHeldAtB();
         // The walk found A/a.txt gone (A is before B): what that means is decided once it has walked everything, and the
-        // change in Proton Drive is looked at after that, as it was before changes went between two folders
+        // change in Proton Drive isn't synced between two folders. Changed elsewhere since, it isn't trashed then, but
+        // downloaded again (see keptForChangeElsewhere)
         d.editRemote('A/a.txt', 'edited');
         await d.event('A/a.txt', 'evt-1');
         d.release();
         await pass;
         await d.settle();
-        expect({ trashed: d.calls.trashed, downloads: d.calls.downloads, here: await d.exists('A/a.txt') }).toEqual({
-            trashed: [[d.uid('A/a.txt')]],
-            downloads: [],
-            here: false,
-        });
+        expect(d.calls.trashed).toEqual([]);
+        expect(await readFile(d.at('A/a.txt'), 'utf8')).toBe('edited');
     });
 
     test('a change that needs a pass is tried once between two folders, then waits for the pass to be over, as before', async () => {

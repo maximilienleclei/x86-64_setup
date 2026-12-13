@@ -10,6 +10,8 @@ On top of what it was built from, it adds:
 - rare full passes: the timer walks everything only when the events may have missed something, or once a night (4:00);
 - nothing waits for a full pass: between two folders of its walk, the changes in Proton Drive that came meanwhile are
   synced, and the renames and moves made here are sent;
+- a file deleted here that was changed elsewhere since is not moved to the Proton Drive trash: it comes back, changed
+  (in a folder deleted here, it stays in Proton Drive, online only);
 - starts without a full pass: a shutdown or reboot stops a pass at its next item, and the next start catches up from
   Proton Drive's events, unless something was left half done;
 - event polling every 30 s (as Proton asks of third-party apps), varied a little so machines drift apart;

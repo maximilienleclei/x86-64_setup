@@ -3799,6 +3799,40 @@ export class ProtonDriveSyncEngine {
     // things that never were on this computer: online-only, ignored or hidden items, Proton Docs and Sheets, or a node
     // that replaced the one synced here. Those stay in the cloud: only the items that had local copies are trashed, and
     // the folder is left online-only.
+    // Whether a file's revision in Proton Drive (sha1) is another than the one this computer last synced (recorded): a
+    // change made elsewhere. One this computer uploaded itself and has since replaced is not (see supersededOwnUpload),
+    // nor one either checksum of which isn't known
+    private changedElsewhere(uid: string, recorded: string | null, sha1: string | null): boolean {
+        return recorded !== null && sha1 !== null && sha1 !== recorded && !this.supersededOwnUpload(uid, sha1);
+    }
+
+    // A file deleted here that was changed elsewhere since this computer last synced it is not trashed: the change wins
+    // over the delete (when unsure, keep both). Its record goes, and it is synced as a new file in Proton Drive, which
+    // downloads it again (between two folders of a pass's walk, or once it is over, see quickAfterPass). Whether it was
+    // kept so, or looked at again and found no longer to be trashed (its record gone or changed, or the file back).
+    private async keptForChangeElsewhere(relPath: string, node: NodeEntity): Promise<boolean> {
+        const now = await this.sdk.getNode(node.uid); // As Proton Drive has it now, not as a listing had it
+        const record = this.stateDb.getItemByPath(relPath);
+        if (record?.nodeUid !== node.uid || (await this.existsLocally(relPath))) {
+            return true; // Changed meanwhile: the next look decides
+        }
+        if (now.trashTime || !this.changedElsewhere(now.uid, record.remoteSha1, now.activeRevision?.claimedDigests?.sha1 ?? null)) {
+            return false;
+        }
+        this.stateDb.removeItemByPath(relPath);
+        this.logger.info(`Not trashing ${relPath}, deleted here: it was changed elsewhere since, so it comes back`);
+        this.stateDb.logActivity({
+            action: 'sync',
+            localRelPath: relPath,
+            details: 'Deleted on this computer, but changed elsewhere since: not moved to the Proton Drive trash, and downloaded again',
+        });
+        if (now.parentUid) {
+            this.quickAfterPass.set(now.uid, now.parentUid);
+            void this.syncQuickAfterPass();
+        }
+        return true;
+    }
+
     private async trashForDeletedLocal(relPath: string, remoteNode: NodeEntity): Promise<void> {
         const symlinkRel = this.symlinkIn(relPath);
         if (symlinkRel !== null) {
@@ -3845,10 +3879,16 @@ export class ProtonDriveSyncEngine {
                 });
                 return;
             }
-            if (record.nodeUid === remoteNode.uid) {
-                await this.trashRemoteNodeForDeletedLocal(relPath, remoteNode);
-            } else if (recorded && !recorded.trashTime && recorded.uid === record.nodeUid) {
-                await this.trashRemoteNodeForDeletedLocal(relPath, recorded);
+            const target =
+                record.nodeUid === remoteNode.uid
+                    ? remoteNode
+                    : recorded && !recorded.trashTime && recorded.uid === record.nodeUid
+                      ? recorded
+                      : null;
+            if (target) {
+                if (!(await this.keptForChangeElsewhere(relPath, target))) {
+                    await this.trashRemoteNodeForDeletedLocal(relPath, target);
+                }
             } else if (record.nodeUid === recordedUid) {
                 // The recorded node is gone or already trashed: the replacement shows up as a new item next pass
                 this.stateDb.removeItemByPath(relPath);
@@ -3872,6 +3912,7 @@ export class ProtonDriveSyncEngine {
         const syncedUid = new Map(
             recordsUnder.filter((item) => !inConflict.includes(item.localRelPath)).map((item) => [item.localRelPath, item.nodeUid]),
         );
+        const recordedSha1 = new Map(recordsUnder.map((item) => [item.localRelPath, item.remoteSha1]));
         const hidden = this.policy.hiddenWithin(relPath);
         // Everything that never was on this computer, with every folder above it up to the deleted one
         const holdsCloudOnly = new Set<string>();
@@ -3887,7 +3928,12 @@ export class ProtonDriveSyncEngine {
             }
         };
         for (const entry of entries) {
-            if (syncedUid.get(entry.relPath) !== entry.uid || hidden.some((h) => isWithin(entry.relPath, h))) {
+            if (
+                syncedUid.get(entry.relPath) !== entry.uid ||
+                hidden.some((h) => isWithin(entry.relPath, h)) ||
+                // Changed elsewhere since this computer last synced it: that version never was here either
+                (entry.type === 'file' && this.changedElsewhere(entry.uid, recordedSha1.get(entry.relPath) ?? null, entry.sha1))
+            ) {
                 markWithAncestors(entry.relPath);
             }
         }
@@ -3953,7 +3999,7 @@ export class ProtonDriveSyncEngine {
             action: 'sync',
             localRelPath: relPath,
             details:
-                'Deleted on this computer, so only what was downloaded went to Proton Drive Trash; the folder stays in Proton Drive, online only, with the items that were never on this computer',
+                'Deleted on this computer, so only what was downloaded went to Proton Drive Trash; the folder stays in Proton Drive, online only, with the items that were never on this computer or were changed elsewhere since',
         });
     }
 
