@@ -129,3 +129,16 @@ def test_every_device_has_an_include_list_beside_this_repository():
         pytest.skip(f"No {ap.ANDROID_SETUP} here")
     for name in ap.DEVICES:
         assert (ap.ANDROID_SETUP / "library" / f"{name}.stignore").is_file(), name
+
+
+def test_a_phone_with_the_flippad_gets_blank_playlists_after_the_platforms(tmp_path):
+    entries = ap.library_entries(_library(tmp_path), GAMES, SENT)
+    lists = ap.playlists(ap.Device(blanks=3), entries, DEVICE_LIST.allows, _view)
+    names = sorted(lists)
+    assert names[:2] == ["19711101 Arcade.lpl", "19830715 Family Computer.lpl"]
+    assert names[2:] == ["\u00a0.lpl", "\u00a0\u00a0.lpl", "\u00a0\u00a0\u00a0.lpl"]
+    assert json.loads(lists["\u00a0.lpl"])["items"] == []
+    folder = tmp_path / "s9"
+    ap.write_playlists(folder, lists)
+    assert sorted(ap.write_playlists(folder, {})) == sorted(lists)
+    assert list(folder.iterdir()) == []  # Ours, deleted when no longer wanted

@@ -40,7 +40,9 @@ CHECKOUT = Path(__file__).resolve().parents[4]  # x86-64_setup
 SENT_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")
 # The playlists this writes: "YYYYMMDD <platform>.lpl", as the library's folders (others in the folder
 # are the device's own; "YYYY-MM-DD <platform>.lpl" is how they were named before: deleted too)
-_OURS = re.compile(r"^(?:\d{8}|\d{4}-\d{2}-\d{2}) .+\.lpl$")
+_OURS = re.compile(r"^(?:(?:\d{8}|\d{4}-\d{2}-\d{2}) .+|\u00a0+)\.lpl$")
+# A blank playlist's name: no-break spaces, which sort after the platforms' digits and show as nothing
+_BLANK = "\u00a0"
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,9 @@ class Device:
     """An Android device's RetroArch: its storage's user (/storage/emulated/<user>), its package."""
     user: int = 0
     package: str = "com.retroarch.aarch64"
+    # Empty playlists after the platforms: room to scroll the last ones above the 8BitDo FlipPad,
+    # which covers a phone's lower part
+    blanks: int = 0
 
     @property
     def library(self) -> str:
@@ -62,10 +67,10 @@ class Device:
 # Syncthing's device names (x86-64_setup's private/secrets/syncthing_devices.json), each with its
 # include list AArch64_setup/library/<name>.stignore (its README lists the same paths)
 DEVICES = {
-    "s9": Device(),
-    "s10": Device(),
+    "s9": Device(blanks=3),
+    "s10": Device(blanks=3),
     "tablet": Device(),
-    "phone": Device(user=25),
+    "phone": Device(user=25, blanks=3),
     "tv": Device(package="com.retroarch"),
 }
 # games.tsv System -> the core's name on Android, where it isn't the PCs' (AArch64_setup's retroarch.md)
@@ -219,6 +224,17 @@ def library_entries(library: Path, games, sent: "Ignores | None") -> list[Entry]
     return entries
 
 
+_HEADER = {
+    "version": "1.5",
+    "default_core_path": "",
+    "default_core_name": "",
+    "label_display_mode": 0,
+    "right_thumbnail_mode": 0,
+    "left_thumbnail_mode": 0,
+    "sort_mode": 2,  # Off: in the order written (by date), whatever the device's own setting
+}
+
+
 def playlists(device: Device, entries: list[Entry], allows, to_view) -> dict[str, bytes]:
     """The device's playlists (file name -> contents) of the entries its include list allows
     (allows(path as the device stores it))."""
@@ -238,18 +254,14 @@ def playlists(device: Device, entries: list[Entry], allows, to_view) -> dict[str
     result = {}
     for playlist, items in by_platform.items():
         items.sort(key=lambda item: (item["label"].casefold(), item["path"]))
-        document = {
-            "version": "1.5",
-            "default_core_path": "",
-            "default_core_name": "",
-            "label_display_mode": 0,
-            "right_thumbnail_mode": 0,
-            "left_thumbnail_mode": 0,
-            "sort_mode": 2,  # Off: in the order written (by date), whatever the device's own setting
-            "items": items,
-        }
-        result[f"{playlist}.lpl"] = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        result[f"{playlist}.lpl"] = _encode({**_HEADER, "items": items})
+    for n in range(1, device.blanks + 1):
+        result[f"{_BLANK * n}.lpl"] = _encode({**_HEADER, "items": []})
     return result
+
+
+def _encode(document: dict) -> bytes:
+    return (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
 def write_playlists(folder: Path, wanted: dict[str, bytes]) -> list[str]:
