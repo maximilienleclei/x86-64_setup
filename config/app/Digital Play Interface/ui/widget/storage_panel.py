@@ -438,11 +438,14 @@ class StoragePanel(QWidget):
         return bool(self.game and not self._here() and (self._cloud_path() or steam))
 
     def install_location(self) -> "storage.Location | None":
-        """Where Download puts the game: the selected row, if it can hold it; none
-        selected: Proton Drive for a game in it, else nowhere (Download is greyed out)."""
+        """Where Download puts the game: the selected row, if it can hold it and hasn't it (another
+        machine's that has it: Download is greyed out); none selected: Proton Drive for a game in it, else
+        nowhere (Download is greyed out)."""
         if not self.needs_install():
             return None
         row = self.selected_row()
+        if row in self._copies:
+            return None  # Already there (another machine's: Copy To... brings it here)
         if self._selectable(row) and not (self._remote(row) and not self._remote_installs(row)):
             return self._locations[row]
         if self._cloud_path() is not None:

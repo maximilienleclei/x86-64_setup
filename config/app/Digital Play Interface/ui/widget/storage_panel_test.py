@@ -425,6 +425,8 @@ def test_a_game_on_another_machine_only_is_downloaded_here_or_copied_from_there(
     config._scanned = {}
     panel.refresh()
     assert list(panel._copies) == [2] and panel.needs_install()  # Not here: Play still reads Download
+    panel._select(2)  # The machine that has it: not where Download puts it (it's there)
+    assert panel.install_location() is None
     assert panel.table.item(2, 3).text() == storage.format_size(1234)
     panel._select(1)  # Here: copied from the desktop
     panel._buttons[0].click()
