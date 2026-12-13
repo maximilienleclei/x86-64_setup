@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from config.hosts import HOSTS
 from test.test_build_smoke import _built_host
+from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
 # Always import step modules this way: `from build import x` can return the
@@ -303,6 +304,23 @@ class SyncthingTests(unittest.TestCase):
             self.assertIn(
                 "chown max:max /home/max/app/Syncthing", build.chroot_commands
             )
+
+    def test_the_android_playlists_are_rewritten_from_the_checkout_on_a_timer(self) -> None:
+        with fake_build() as build:
+            app_services.setup_syncthing("max", [])
+
+            unit = build.read("/etc/systemd/user/x86-64-setup-android-playlists.service")
+            folder = unit.split("WorkingDirectory=")[1].splitlines()[0]
+            module = unit.split("ExecStart=/usr/bin/python -m ")[1].splitlines()[0]
+            # The main checkout's Digital Play Interface (this checkout's, its files the same)
+            relative = Path(folder).relative_to("/home/max/produce/x86-64_setup")
+            self.assertTrue((PROJECT_ROOT / relative / (module.replace(".", "/") + ".py")).is_file())
+            link = build.path("/etc/systemd/user/timers.target.wants/x86-64-setup-android-playlists.timer")
+            self.assertEqual(str(link.readlink()), "../x86-64-setup-android-playlists.timer")
+            # Sent with RetroArch's folder: its ignore file leaves only the devices' own playlists out
+            ignores = (PROJECT_ROOT / "config/app/Syncthing/RetroArch.stignore").read_text().splitlines()
+            self.assertIn("/playlists", ignores)
+            self.assertFalse([line for line in ignores if "device_playlists" in line])
 
     def test_tray_starts_with_the_session_and_keeps_its_settings(self) -> None:
         with fake_build() as build:

@@ -1,0 +1,15 @@
+# Each Android device's RetroArch playlists: its games labelled "YYYY-MM-DD Name", in release
+# order, with their real ":" (the Digital Play Interface's play/android_playlists.py, run from
+# the checkout: it knows the games). Written into the synced RetroArch folder's
+# device_playlists/<device>/, which Syncthing sends. Started by its timer.
+[Unit]
+Description=RetroArch playlists for the Android devices
+After=x86-64-setup-proton-drive-ready.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/max/produce/x86-64_setup/config/app/Digital Play Interface
+# No bytecode in the checkout: Proton Drive would sync it
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python -m play.android_playlists
+Nice=10

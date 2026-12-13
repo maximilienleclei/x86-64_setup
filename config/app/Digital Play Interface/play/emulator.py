@@ -127,8 +127,11 @@ def _write_m3u(folder: Path, discs: list[Path]) -> Path | None:
     """A playlist of a multi-disc game's discs (RetroArch swaps discs from it),
     next to them, with relative paths (valid inside the sandbox too)."""
     m3u = folder / f"{folder.name}.m3u"
+    text = "".join(f"{d.name}\n" for d in discs)
     try:
-        m3u.write_text("".join(f"{d.name}\n" for d in discs), encoding="utf-8")
+        if m3u.is_file() and m3u.read_text(encoding="utf-8") == text:
+            return m3u  # Rewritten, it would be a change to sync (play.android_playlists asks often)
+        m3u.write_text(text, encoding="utf-8")
         return m3u
     except OSError:
         return None

@@ -24,6 +24,8 @@ QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a not
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"
 RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves, synced by Proton Drive
+# Each Android device's RetroArch playlists (play/android_playlists.py), in that folder: Syncthing sends them
+ANDROID_PLAYLISTS = RETROARCH_SAVES / "device_playlists"
 SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
 CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 
@@ -68,6 +70,8 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 # The main checkout's data/ (absolute path: a worktree uses the same data)
 INTERFACE_DATA = CLOUD_ROOT / "produce/x86-64_setup/config/app/Digital Play Interface/data"
 GAMES_FILE = INTERFACE_DATA / "games.tsv"                  # THE game list (library/registry.py)
+# The Android devices' repository: each one's include list of the library (library/<device>.stignore)
+ANDROID_SETUP = CLOUD_ROOT / "produce/AArch64_setup"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)

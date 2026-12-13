@@ -1,0 +1,12 @@
+# Rewrites the Android devices' playlists (x86-64-setup-android-playlists.service) every few
+# minutes: a game kept here or let go, games.tsv or a device's include list changed. A playlist
+# is written only when it changes.
+[Unit]
+Description=Keep the Android devices' RetroArch playlists up to date
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

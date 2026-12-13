@@ -233,6 +233,11 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
         build_path("/usr/local/share/x86-64-setup/syncthing/content.chosen"),
         "".join(f"{platform}\n" for platform in chosen),
     )
+    # Each device's RetroArch playlists, its games by date (the Digital Play Interface's
+    # play/android_playlists.py, from the checkout), sent with RetroArch's folder
+    for unit in ("x86-64-setup-android-playlists.service", "x86-64-setup-android-playlists.timer"):
+        copy_project_file(f"config/app/Syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-android-playlists.timer")
     # Their keys, device ID, folder list and, in its .config, the tray's
     # settings: ~/app is kept across reboots.
     (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)
