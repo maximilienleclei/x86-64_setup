@@ -31,7 +31,7 @@ from pathlib import Path
 from paths import ANDROID_PLAYLISTS as PLAYLISTS
 from paths import ANDROID_SETUP, CLOUD_CONTENT
 from play.emulator import RETROARCH_CORES, content_path
-from play.scan import SYSTEM_PLATFORMS, Matcher, _list, _platform_of
+from play.scan import _MAME_NAMED, SYSTEM_PLATFORMS, Matcher, _list, _platform_of
 
 log = logging.getLogger("play.android_playlists")
 
@@ -212,6 +212,8 @@ def library_entries(library: Path, games, sent: "Ignores | None") -> list[Entry]
                 continue
             title = os.path.splitext(item.name)[0] if item.is_file() else item.name
             game = by_title.get(matcher.match(platform, title) or "")
+            if game is None and platform.split(" ", 1)[1] in _MAME_NAMED:
+                continue  # A BIOS or a machine MAME needs beside the games (neogeo.zip, apple2e.zip)
             system = game.system if game and game.system in RETROARCH_CORES else fallback
             if system is None:
                 continue

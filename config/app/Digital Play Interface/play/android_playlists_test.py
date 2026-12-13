@@ -11,6 +11,7 @@ def _g(key, name, system, date):
 
 
 GAMES = [
+    _g("pong", "Pong", "MAME", "1972-11-29"),
     _g("zelda ii the adventure of link", "Zelda II: The Adventure of Link", "Mesen", "1987-01-14"),
     _g("dragon quest", "Dragon Quest", "Mesen", "1986-05-27"),
     _g("crash bandicoot", "Crash Bandicoot", "SwanStation", "1996-09-09"),
@@ -35,6 +36,7 @@ def _library(tmp_path):
     arcade.mkdir()
     (arcade / "dkong.zip").write_bytes(b"")
     (arcade / "pong.zip").write_bytes(b"")
+    (arcade / "neogeo.zip").write_bytes(b"")  # A BIOS: not a game
     ds = lib / "20041121 Nintendo DS"
     ds.mkdir()
     (ds / "Mario Kart DS.nds").write_bytes(b"")
