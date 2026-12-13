@@ -6,7 +6,7 @@ for the game's platform folder (Windows, or e.g. PlayStation for an emulated gam
 play.storage.game_platform()): every machine's Home and drives (play.devices.locations(), on
 today's layout; this machine's only, play.storage.locations(), on the one before), in the same
 order on every machine, those that can't hold the platform greyed out (space shown, never a
-destination): every machine's Home first, named after it, its name and space bar in that machine's
+destination): every machine's Home first (a line under them), named after it, its name and space bar in that machine's
 colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
 their bar in the storage's colour (as the sidebar's squares); the space left, and the size of this
 game's copy there.
@@ -73,6 +73,7 @@ HOST_ROLE = Qt.ItemDataRole.UserRole + 1  # On a row's name: (its machine's name
 _SELECTED = "rgb(50, 50, 50)"
 _SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
 _HOVER = QColor(62, 62, 62)  # A hovered row: the same shade
+_SEPARATOR = QColor(85, 85, 85)  # The line between the machines' Homes and the drives
 
 _DANGER_STYLE = """
     QPushButton {
@@ -206,6 +207,7 @@ class StorageTable(InfoTable):
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
         self._hover_row = -1
+        self.separator_row = -1  # A line over this row (the first drive, under the machines' Homes); -1: none
         self.setItemDelegate(_HoverDelegate(self))
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
@@ -242,6 +244,14 @@ class StorageTable(InfoTable):
     def leaveEvent(self, event):
         self._set_hover_row(-1)
         super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if 0 < self.separator_row < self.rowCount():
+            with QPainter(self.viewport()) as p:
+                p.setPen(_SEPARATOR)
+                y = self.rowViewportPosition(self.separator_row)
+                p.drawLine(0, y, self.viewport().width(), y)
 
 
 class _Nav(Enum):
@@ -347,6 +357,9 @@ class StoragePanel(QWidget):
         T = StorageTable
         self.table.setRowCount(len(self._locations))
         self._bars: list[SpaceBar] = []
+        # A line between the machines' Homes and the drives
+        self.table.separator_row = next((row for row, loc in enumerate(self._locations)
+                                         if devices.drive_name(loc) is not None), -1)
         for row, loc in enumerate(self._locations):
             # A machine's Home: its name and bar in that machine's colour; a drive: its bar in the storage's
             # (no square)

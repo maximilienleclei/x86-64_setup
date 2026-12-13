@@ -463,3 +463,16 @@ def test_an_offline_machine_or_one_on_the_layout_before_is_greyed_out(app, other
     monkeypatch.setattr(devices, "others", lambda: [devices.Device("desktop", 1, "", 1, 1, {})])
     panel.reload_locations()
     assert not panel._selectable(2)
+
+
+def test_a_line_between_the_machines_homes_and_the_drives(app, other_machine):
+    from play import devices
+    panel, service, desktop, calls, monkeypatch = other_machine
+    assert panel.table.separator_row == -1  # No drive: no line
+    nvme = devices.Drive("NVMe_SSD_1000GB", "nvme", True, 10**12, 10**11, "/home/max/mnt/NVMe_SSD_1000GB",
+                         {"19851120 Windows": "/home/max/mnt/NVMe_SSD_1000GB/19851120 Windows"}, True)
+    with_drive = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (nvme,))
+    monkeypatch.setattr(devices, "others", lambda: [with_drive])
+    panel.reload_locations()
+    assert [loc.name for loc in panel._locations] == ["A", "B", "Desktop", "NVMe_SSD_1000GB"]
+    assert panel.table.separator_row == 3
