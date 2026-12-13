@@ -10,7 +10,9 @@ license=(LGPL-2.0-or-later)
 options=(!lto)
 depends=(acl glibc karchive kbookmarks kcolorscheme kcompletion kconfig kcoreaddons kcrash kdbusaddons kguiaddons ki18n kiconthemes kitemviews kjobwidgets kservice kwallet kwidgetsaddons kwindowsystem libstdc++ libxml2 libxslt qt6-base solid util-linux-libs)
 makedepends=(doxygen extra-cmake-modules kdoctools qt6-tools)
-source=("https://download.kde.org/stable/frameworks/@KDE_DIRVER@/kio-${pkgver}.tar.xz"
+# KDE's CDN: download.kde.org sends each download to a nearby mirror, and one whose certificate had
+# expired stopped a build. The checksum still comes from download.kde.org (see the patch script)
+source=("https://cdn.download.kde.org/stable/frameworks/@KDE_DIRVER@/kio-${pkgver}.tar.xz"
         'kio-capacitybar-blue.patch')
 sha256sums=('@SOURCE_SHA256@'
             '@PATCH_SHA256@')

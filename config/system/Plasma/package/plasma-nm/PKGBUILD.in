@@ -11,7 +11,9 @@ optdepends=('openconnect: Cisco AnyConnect VPN plugin'
             'qrca: QR code scanner'
             'qt6-webengine: Cisco AnyConnect VPN plugin')
 groups=(plasma)
-source=("https://download.kde.org/stable/plasma/${pkgver}/plasma-nm-${pkgver}.tar.xz"
+# KDE's CDN: download.kde.org sends each download to a nearby mirror, and one whose certificate had
+# expired stopped a build. The checksum still comes from download.kde.org (see the patch script)
+source=("https://cdn.download.kde.org/stable/plasma/${pkgver}/plasma-nm-${pkgver}.tar.xz"
         'plasma-nm-ignore-dummy-killswitch.patch')
 sha256sums=('@SOURCE_SHA256@'
             '@PATCH_SHA256@')

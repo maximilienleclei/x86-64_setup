@@ -8,7 +8,9 @@ license=(LGPL-2.0-or-later)
 depends=(freerdp glibc kcmutils kconfig kcoreaddons kcrash kguiaddons ki18n kirigami kirigami-addons kpipewire kstatusnotifieritem libei libstdc++ libxkbcommon pam qt6-base qt6-declarative qtkeychain-qt6 systemd-libs wayland)
 makedepends=(extra-cmake-modules plasma-wayland-protocols)
 groups=(plasma)
-source=("https://download.kde.org/stable/plasma/${pkgver}/krdp-${pkgver}.tar.xz"
+# KDE's CDN: download.kde.org sends each download to a nearby mirror, and one whose certificate had
+# expired stopped a build. The checksum still comes from download.kde.org (see the patch script)
+source=("https://cdn.download.kde.org/stable/plasma/${pkgver}/krdp-${pkgver}.tar.xz"
         'krdp.patch')
 sha256sums=('@SOURCE_SHA256@'
             '@PATCH_SHA256@')
