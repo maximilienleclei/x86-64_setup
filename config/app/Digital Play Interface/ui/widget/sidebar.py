@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
+from play.config import get_install_locations
+from play.scan import game_platforms, platform_dates
 from play.storage import this_host
 from ..theme import SOURCES, get_source_name, TEXT, ACCENT, HOME_LABELS, home_slot, set_style
 from .game_row import (
@@ -59,6 +61,7 @@ FILTER_TOP_25_50 = "__top_25_50__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
 FILTER_SEPARATOR_PREFIX = "__separator"  # Item data of the filter's separator rows (not selectable)
+FILTER_PLATFORM_PREFIX = "__platform__:"  # + a platform's name ("PlayStation 2"): its games (play.scan.game_platforms)
 
 # Maps rank filter keys to (min_rank, max_rank) ranges
 _RANK_FILTERS = {
@@ -111,6 +114,7 @@ class Sidebar(QFrame):
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
         self._home = home_slot(this_host())  # This machine's Home's square
         self._incompatible_games: set[str] = set()
+        self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
         self._current_source_filter: str | None = None
         # Icons of the rows on screen are asked for once scrolling has stopped this long
         self._scroll_timer = QTimer(self)
@@ -220,19 +224,36 @@ class Sidebar(QFrame):
         for label, value in self._FIXED_FILTERS:
             self.source_filter.addItem(label, value)
 
-        # Separator-like item (disabled)
-        self.source_filter.addItem("── Sources ──", f"{FILTER_SEPARATOR_PREFIX}_sources__")
-        idx = self.source_filter.count() - 1
-        self.source_filter.model().item(idx).setEnabled(False)
+        # Separator-like items (disabled), then a section's filters: platforms (by release, as their folders'
+        # names; those without a folder last, A-Z), sources
+        self._add_heading("Platforms")
+        dates = platform_dates()
+        platforms = {p for g in self.games for p in self._platforms(g)}
+        for platform in sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())):
+            self.source_filter.addItem(platform, FILTER_PLATFORM_PREFIX + platform)
+        self._add_heading("Sources")
 
         # Source filters
         for source_id in SOURCES.keys():
             self.source_filter.addItem(get_source_name(source_id), source_id)
 
+    def _add_heading(self, name: str):
+        self.source_filter.addItem(f"── {name} ──", f"{FILTER_SEPARATOR_PREFIX}_{name.lower()}__")
+        self.source_filter.model().item(self.source_filter.count() - 1).setEnabled(False)
+
+    def _platforms(self, game: Game) -> set[str]:
+        """Its platforms (play.scan.game_platforms), worked out once per change of what is installed."""
+        found = self._game_platforms.get(game.id)
+        if found is None:
+            found = self._game_platforms[game.id] = game_platforms(
+                game.platform, game.system, get_install_locations(game.normalized_title))
+        return found
+
     def set_games(self, games: list[Game]):
         """Set the game list and populate the sidebar."""
         self.games = games
         self._game_icons.clear()
+        self._game_platforms.clear()
         self._populate_filter_dropdown()
 
         self._rebuild_list()
@@ -256,13 +277,20 @@ class Sidebar(QFrame):
 
     def _update_filter_counts(self):
         """Update game counts in dropdown labels."""
+        per_platform = {}  # (Counted at once: one pass over the games, not one per platform)
+        for game in self.games:
+            for platform in self._platforms(game):
+                per_platform[platform] = per_platform.get(platform, 0) + 1
         for i in range(self.source_filter.count()):
             data = self.source_filter.itemData(i)
             if self._is_separator(i):
                 continue
 
             # Count games for this filter
-            count = self._count_games_for_filter(data)
+            if data and data.startswith(FILTER_PLATFORM_PREFIX):
+                count = per_platform.get(data.removeprefix(FILTER_PLATFORM_PREFIX), 0)
+            else:
+                count = self._count_games_for_filter(data)
             base_label = self._get_base_label(i, data)
             self.source_filter.setItemText(i, f"{base_label} ({count})")
 
@@ -283,6 +311,9 @@ class Sidebar(QFrame):
             return [g for g in self.games if lo <= g.best_rank <= hi]
         if filter_data in SOURCES:
             return [g for g in self.games if filter_data in g.source_ids]
+        if filter_data and filter_data.startswith(FILTER_PLATFORM_PREFIX):
+            platform = filter_data.removeprefix(FILTER_PLATFORM_PREFIX)
+            return [g for g in self.games if platform in self._platforms(g)]
         return []
 
     def _count_games_for_filter(self, filter_data: str | None) -> int:
@@ -297,6 +328,8 @@ class Sidebar(QFrame):
         """Installed games -> the storages they're on."""
         self._installed_games = set(installed)
         self._game_storages = dict(installed)
+        self._game_platforms.clear()  # A copy's platform folder tells a game's platform
+        self._update_filter_counts()
         self._refresh_item_roles()
 
     def set_remote_places(self, places: dict[str, set[str]]):
@@ -403,6 +436,9 @@ class Sidebar(QFrame):
             games = sorted(self.games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
         elif source_filter in _RANK_FILTERS:
             games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
+        elif source_filter and source_filter.startswith(FILTER_PLATFORM_PREFIX):
+            # A platform's games, as Most Sources orders them
+            games = sorted(self._filter_games(source_filter), key=lambda g: (-g.source_count, g.name.lower()))
         elif source_filter:
             # Filter by source, excluding fallen-off games (curr_rank == -1)
             filtered = [(g, g.get_ranking(source_filter)) for g in self.games]

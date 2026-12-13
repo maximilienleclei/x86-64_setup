@@ -98,6 +98,33 @@ SYSTEM_PLATFORMS = {
 Location = tuple[str, str]
 
 
+def game_platforms(platform: str, system: str, copies: list[Location]) -> set[str]:
+    """The platforms a game is for, by name ("PlayStation 2"): its games.tsv Platform, else those of its
+    copies' platform folders, else its System's (both of a system's two, Dolphin's GameCube and Wii);
+    a System this has none for is its own."""
+    if platform:
+        return {platform}
+    found = {folder.split(" ", 1)[-1] for folder, _ in copies}
+    return found or set(SYSTEM_PLATFORMS.get(system) or {system})
+
+
+_platform_dates: dict[str, str] | None = None
+
+
+def platform_dates() -> dict[str, str]:
+    """Each platform's date ("Nintendo GameCube" -> "20010914"), from the platform folders' names in the
+    library (one small folder on the home disk, listed once)."""
+    global _platform_dates
+    if _platform_dates is None:
+        _platform_dates = {}
+        for entry in _list(CLOUD_CONTENT):
+            folder = _platform_of(entry.name)
+            if folder:
+                date, name = folder.split(" ", 1)
+                _platform_dates[name] = date
+    return _platform_dates
+
+
 def _platform_of(name: str) -> str | None:
     """'19851120 Windows' / 'play#digital#content#19851120 Windows' -> '19851120 Windows'."""
     m = _PLATFORM_RE.search(name)

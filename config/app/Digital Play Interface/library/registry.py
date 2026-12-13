@@ -56,6 +56,7 @@ class Game:
     # several games share that name (DOOM 1993 and 2016); set by build_games
     save_name: str = ""
     system: str = ""        # games.tsv System column (emulator/platform)
+    platform: str = ""      # games.tsv Platform column ("Nintendo GameCube": its platform folder's name, undated)
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
     follows: str = ""       # games.tsv Follows column: name of the previous title in the series
     source: str = ""        # games.tsv Source column (a Web Browser game's URL)
@@ -315,6 +316,7 @@ def build_games(
             rankings=rankings,
             name=name,
             system=(row.get("System") or "").strip(),
+            platform=(row.get("Platform") or "").strip(),
             release_date=(row.get("Date") or "").strip(),
             follows=(row.get("Follows") or "").strip(),
             source=(row.get("Source") or "").strip(),
