@@ -133,8 +133,9 @@ class GameItemDelegate(QStyledItemDelegate):
         places = index.data(STORAGES_ROLE) or ()
         squares_x = icon_x + ICON_SIZE + STORAGE_GAP
         cell = STORAGE_SQUARE + STORAGE_SPACING
+        # One grid for both columns (the longest centred on the icon), so their squares line up row by row
+        squares_top = y_center - (max(len(c) for c in self._slot_columns) * cell - STORAGE_SPACING) // 2
         for c, column in enumerate(self._slot_columns):
-            squares_top = y_center - (len(column) * cell - STORAGE_SPACING) // 2
             for i, (slot, color) in enumerate(column):
                 if slot in places:
                     painter.fillRect(squares_x + c * cell, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
