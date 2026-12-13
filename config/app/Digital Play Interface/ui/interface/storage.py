@@ -88,6 +88,19 @@ class StorageService(QObject):
 
     # --- jobs ---
 
+    def torrent_install(self, game: Game, loc: storage.Location) -> bool:
+        """A game whose Source is a torrent: this machine's qBittorrent downloads it (with the torrents it
+        goes with) into the place, then seeds it."""
+        hashes = qbittorrent.group(game.torrent_hash)
+        return self._start(game, f"Downloading to {loc.name}", lambda p, c: qbittorrent.download(hashes, loc.path, p, c),
+                           done=f"Downloaded to {loc.name}")
+
+    def remote_torrent(self, game: Game, loc: "devices.RemoteLocation") -> bool:
+        """The same with that machine's qBittorrent."""
+        args = ["torrent", str(loc.path), *qbittorrent.group(game.torrent_hash)]
+        return self._start(game, f"Downloading on {loc.name}", lambda p, c: devices.remote(loc.host, args, p, c),
+                           done=f"Downloaded on {loc.name}", remote=True)
+
     def install(self, game: Game, loc: storage.Location) -> bool:
         """With the game's Steam account (games.tsv). Not logged in to it yet (no
         cached credentials): the login terminal opens, then the install goes on."""

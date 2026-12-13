@@ -32,7 +32,7 @@ from .hero import (
 )
 from .download_label import DownloadLabel
 from .icon import (
-    SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_DOWNLOAD, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -378,7 +378,7 @@ class GameDetail(QScrollArea):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
-        downloaded now), with where it comes from (source "proton" / "steam": its logo)
+        downloaded now), with where it comes from (source "proton" / "steam" / "torrent": its logo)
         and "Download" on the left, its size on the right once known (size_loading:
         being asked, a ring spins there): download_label.DownloadLabel, painted over it."""
         self._game_playable = playable and not running
@@ -386,7 +386,7 @@ class GameDetail(QScrollArea):
         self._install = install
         if install:
             # Its own label (text, logo on the right, the ring) painted over it: no text nor icon of its own
-            icon = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM}.get(source)
+            icon = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_DOWNLOAD}.get(source)
             if icon != self._download_icon:
                 self._download_icon = icon
                 self._download_qicon = svg_icon(icon) if icon else QIcon()
@@ -394,7 +394,7 @@ class GameDetail(QScrollArea):
             self.download_label.show()
             self.play_btn.setIcon(QIcon())
             self.play_btn.setText("")
-            where = {"proton": "Proton Drive", "steam": "Steam"}.get(source)
+            where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent"}.get(source)
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:

@@ -478,3 +478,20 @@ def test_a_line_between_the_machines_homes_and_the_drives(app, other_machine):
     panel.reload_locations()
     assert [loc.name for loc in panel._locations] == ["A", "B", "Desktop", "NVMe_SSD_1000GB"]
     assert panel.table.separator_row == 3
+
+
+def test_a_torrent_game_is_downloaded_by_qbittorrent_here_or_on_another_machine(app, other_machine):
+    import shutil
+    from play import config
+    panel, service, desktop, calls, monkeypatch = other_machine
+    monkeypatch.setattr(service, "torrent_install", lambda *args: calls.append(("torrent_install", *args)))
+    monkeypatch.setattr(service, "remote_torrent", lambda *args: calls.append(("remote_torrent", *args)))
+    shutil.rmtree(panel._locations[0].path / "Game")
+    config._scanned = {}
+    panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="ab" * 20))
+    assert panel.needs_install() and panel.install_source() == "torrent" and not panel.install_size_loading()
+    panel._select(1)
+    panel.install()
+    panel._select(2)  # Another machine: its qBittorrent
+    panel.install()
+    assert [c[0] for c in calls] == ["torrent_install", "remote_torrent"] and calls[1][2] is panel._locations[2]

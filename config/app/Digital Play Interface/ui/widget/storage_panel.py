@@ -23,6 +23,8 @@ reads Download then (needs_install(), install()):
     Proton Drive row selected: Proton Drive syncs it to this machine again
   - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
     (install_location()), logging in to the game's own account first if needed.
+  - a torrent (games.tsv Source its infohash): to the selected row, by that machine's qBittorrent,
+    laid out as in the qBittorrent that has it (play.qbittorrent.download()).
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
 one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
 Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
@@ -431,11 +433,16 @@ class StoragePanel(QWidget):
         return proton_sync.cloud_path(self.game.normalized_title) if self.game and not self._here() else None
 
     def needs_install(self) -> bool:
-        """Nowhere here, but in Proton Drive (not synced to this machine) or a games.tsv
-        "Steam (APPID, account)" Windows game: Play reads Download."""
-        steam = bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
-                     and self.game.system == "Windows")
-        return bool(self.game and not self._here() and (self._cloud_path() or steam))
+        """Nowhere here, but in Proton Drive (not synced to this machine), a games.tsv
+        "Steam (APPID, account)" Windows game or a torrent (Source its infohash): Play reads Download."""
+        return bool(self.game and not self._here() and (self._cloud_path() or self._steam() or self._torrent()))
+
+    def _steam(self) -> bool:
+        return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
+                    and self.game.system == "Windows")
+
+    def _torrent(self) -> bool:
+        return bool(self.game and self.game.torrent_hash and not self.game.windows_only)
 
     def install_location(self) -> "storage.Location | None":
         """Where Download puts the game: the selected row, if it can hold it and hasn't it (another
@@ -453,24 +460,29 @@ class StoragePanel(QWidget):
         return None
 
     def _remote_installs(self, row: int) -> bool:
-        """Download can put the game there: a Steam game anywhere (its steamcmd), one in Proton Drive in
-        its Home only (its Proton Drive)."""
+        """Download can put the game there: a Steam game or a torrent anywhere (its steamcmd, its qBittorrent),
+        one in Proton Drive in its Home only (its Proton Drive)."""
         source = self.install_source()
-        return source == "steam" or (source == "proton" and self._locations[row].drive is None)
+        return source in ("steam", "torrent") or (source == "proton" and self._locations[row].drive is None)
 
     def install(self):
         """Play reading Download: a game in Proton Drive straight onto the selected drive, or
         synced by Proton Drive to this machine again (Proton Drive row, or none, selected); a Steam
-        one: steamcmd."""
+        one: steamcmd; a torrent: qBittorrent (that machine's)."""
         loc = self.install_location()
         if loc is None or self.service is None:
             return
         cloud = self._cloud_path()
-        if isinstance(loc, devices.RemoteLocation):  # Another machine's: its Proton Drive (its Home), or its steamcmd
-            if cloud is not None:
+        torrent = self.install_source() == "torrent"
+        if isinstance(loc, devices.RemoteLocation):  # Another machine's: its Proton Drive (its Home), steamcmd, qBittorrent
+            if torrent:
+                self.service.remote_torrent(self.game, loc)
+            elif cloud is not None:
                 self.service.remote_download(self.game, loc, cloud)
             else:
                 self.service.remote_install(self.game, loc)
+        elif torrent:
+            self.service.torrent_install(self.game, loc)
         elif cloud is not None and loc.storage == "proton":
             self.service.proton_download(self.game, cloud)
         elif cloud is not None:
@@ -584,10 +596,12 @@ class StoragePanel(QWidget):
         return self._size_text(copy)
 
     def install_source(self) -> str | None:
-        """Where Download gets the game: "proton", "steam" (None: no Download)."""
+        """Where Download gets the game: "proton", "steam", "torrent" (None: no Download)."""
         if not self.needs_install():
             return None
-        return "proton" if self._cloud_path() is not None else "steam"
+        if self._cloud_path() is not None:
+            return "proton"
+        return "steam" if self._steam() else "torrent"
 
     def install_size(self) -> int | None:
         """The size of what Download gets (None: not known yet)."""
@@ -600,7 +614,8 @@ class StoragePanel(QWidget):
 
     def install_size_loading(self) -> bool:
         """Its size isn't known yet, and the sweep that finds it is running (play.size_sweep)."""
-        return self.install_source() is not None and self.install_size() is None and size_sweep.SWEEPING.is_set()
+        return (self.install_source() in ("proton", "steam") and self.install_size() is None
+                and size_sweep.SWEEPING.is_set())
 
     def _measure(self, paths: list[Path]):
         """Size of each copy, measured off the main thread (HDDs are slow)."""

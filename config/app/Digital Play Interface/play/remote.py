@@ -16,23 +16,28 @@ Actions:
   delete <path>                  Delete a game (never one Proton Drive has)
   prepare <folder>               Make a hidden folder a copy goes in (play.devices.copy_to)
   finish <in the folder> <path>  The copy is complete: it gets its name
+  torrent <platform folder> <hash>...   Download torrents there with this machine's qBittorrent (play/qbittorrent.py)
   forget-login <account>         Drop steamcmd's saved login of an account (the login terminal then asks the password)
   publish                        Publish this machine's status
 """
 
 import json
 import os
+import signal
 import sys
 import threading
 from pathlib import Path
 
 import paths
-from play import devices, proton_sync, scan, storage
+from play import devices, proton_sync, qbittorrent, scan, storage
 from save import proton_drive
 
 
 def say(**message):
-    print(json.dumps(message, ensure_ascii=False), flush=True)
+    try:
+        print(json.dumps(message, ensure_ascii=False), flush=True)
+    except OSError:  # The machine that asked is gone (its ssh closed): the job still undoes what it did
+        pass
 
 
 def _place(folder: Path) -> bool:
@@ -66,7 +71,7 @@ def run(args: list[str]) -> str:
         raise storage.JobError("This machine is on the layout before (Proton Drive's folder in ~/cloud): rebuild it first")
     action, rest = args[0], args[1:]
     progress = lambda fraction, text: say(progress=fraction, text=text)  # noqa: E731
-    cancel = threading.Event()
+    cancel = _CANCEL
     if action == "download":
         game = _game(rest[0], library=True)
         proton_sync.download(game, progress, cancel)
@@ -100,6 +105,12 @@ def run(args: list[str]) -> str:
         os.rename(copy, dest)
         copy.parent.rmdir()
         return str(dest)
+    if action == "torrent":
+        folder = Path(os.path.abspath(rest[0]))
+        if not _place(folder) and not _place_to_be(folder):
+            raise storage.JobError(f"Not a platform folder of this machine: {folder}")
+        qbittorrent.download([h.lower() for h in rest[1:]], folder, progress, cancel)
+        return str(folder)
     if action == "forget-login":
         storage.forget_login(rest[0])
         return ""
@@ -108,7 +119,18 @@ def run(args: list[str]) -> str:
     raise storage.JobError(f"No such action: {action}")
 
 
+# Set when the machine that asked goes (its ssh closed: SIGHUP) or this is stopped: the job undoes what it did
+_CANCEL = threading.Event()
+
+
+def _place_to_be(folder: Path) -> bool:
+    """A platform folder not made yet in this machine's library (a download makes it)."""
+    return folder.parent == paths.CLOUD_CONTENT and scan._platform_of(folder.name) is not None
+
+
 def main(args: list[str]) -> int:
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda *_: _CANCEL.set())
     code = 0
     try:
         say(done=run(args))

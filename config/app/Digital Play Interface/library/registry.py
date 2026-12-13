@@ -83,6 +83,13 @@ class Game:
         return m.group(2) if m else None
 
     @property
+    def torrent_hash(self) -> str | None:
+        """games.tsv Source a torrent's infohash (40 hex digits): downloadable with qBittorrent
+        (play/qbittorrent.py)."""
+        source = self.source.strip().lower()
+        return source if _TORRENT_SOURCE.fullmatch(source) else None
+
+    @property
     def windows_only(self) -> bool:
         """games.tsv Source "Windows Steam (APPID)" or "Battle.net": doesn't run here
         (shown red, Play and Setup greyed out)."""
@@ -217,6 +224,7 @@ def _names_year(entry: dict, key: str, row: dict) -> bool:
 
 # games.tsv Source of a Steam game: "Steam (2280, account_b)" (app id, account)
 _STEAM_SOURCE = re.compile(r"Steam \((\d+)(?:,\s*([^)\s]+))?\)")
+_TORRENT_SOURCE = re.compile(r"[0-9a-f]{40}")
 
 
 def _steam_id(row: dict) -> int | None:

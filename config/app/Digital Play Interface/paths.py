@@ -20,6 +20,12 @@ CLOUD_ROOT = _FORMER_CLOUD_ROOT if (_FORMER_CLOUD_ROOT / "consume").is_dir() els
 # game a machine adds to it stays there, never uploaded (x86-64_setup's proton_drive_frozen)
 HOME_IS_PROTON_DRIVE = CLOUD_ROOT == HOME
 QBITTORRENT_MOVES = HOME / "app/qBittorrent/moves"  # play/qbittorrent.py: a note per moved game, for this machine's qBittorrent
+# Each machine's qBittorrent keeps its torrents (<hash>.torrent and <hash>.fastresume) in <this>/<host>, in Proton
+# Drive (x86-64_setup's config/app/qBittorrent/qBittorrent.sh): a download here ports another machine's (play/qbittorrent.py)
+QBITTORRENT_STATE = CLOUD_ROOT / "consume/app/qBittorrent"
+QBITTORRENT_LAUNCHER = "/usr/local/bin/x86-64-setup-qbittorrent"  # Its sandboxed launcher (x86-64_setup)
+# Its web interface's password, new at each start (x86-64_setup's forwarded_port.py writes it)
+QBITTORRENT_PASSWORD = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "x86-64-setup-qbittorrent"
 
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"
@@ -77,6 +83,8 @@ INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't ru
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
 ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
 LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
+# Torrents downloaded together (play/qbittorrent.py): [[infohash, ...], ...] (the MAME ROMs and CHDs)
+TORRENT_GROUPS = INTERFACE_DATA / "torrent_groups.json"
 EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
 ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online (play/online.py): the rest offline
 # Sizes of the games Download could get (play/size_sweep.py), found once and kept for good: here, as
