@@ -56,16 +56,23 @@ def _resume(names: list[str], save: str, **more) -> dict:
             b"qBt-savePath": save.encode(), b"save_path": save.encode(), b"qBt-downloadPath": b"", **more}
 
 
+def _torrent(names: list[str], length: int = 10) -> bytes:
+    return bencode.encode({b"info": {b"name": b"Release", b"files": [
+        {b"length": length, b"path": [p.encode() for p in n.split("/")]} for n in names]}})
+
+
 def test_a_ported_fastresume_downloads_into_the_hidden_folder_and_never_an_extra(tmp_path):
     resume = _resume(["Game/game.exe", "zZzZz/Game/crack.exe"], "/desktop/path")
+    resume[b"file_priority"] = [0, 0]  # Its files deleted on the desktop: none wanted there
+    files = qbittorrent.names(_torrent(["Release/game.exe", "Release/crack.exe"]), resume)
     save = tmp_path / "19851120 Windows"
     hidden = qbittorrent.hidden_folder(save, H1)
-    d = qbittorrent.ported(resume, save, hidden)
+    d = qbittorrent.ported(resume, files, save, hidden)
     assert b"pieces" not in d and b"piece_priority" not in d  # It checks and downloads: nothing of the desktop's
     assert d[b"qBt-savePath"] == str(save).encode() and d[b"qBt-downloadPath"] == d[b"save_path"] == str(hidden).encode()
     assert hidden.parent == save and hidden.name.startswith(".")  # Hidden: never shows as a game
     assert d[b"file_priority"] == [1, 0] and (d[b"paused"], d[b"auto_managed"]) == (0, 1)
-    assert d[b"total_uploaded"] == 0 and qbittorrent.ported(resume, save, hidden, keep_stats=True)[b"total_uploaded"] == 99
+    assert d[b"total_uploaded"] == 0 and qbittorrent.ported(resume, files, save, hidden, keep_stats=True)[b"total_uploaded"] == 99
     assert d[b"mapped_files"] == resume[b"mapped_files"]  # The desktop's layout
 
 
@@ -109,7 +116,7 @@ class FakeClient:
 def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place(tmp_path, monkeypatch):
     state = tmp_path / "qBittorrent"
     (state / "desktop").mkdir(parents=True)
-    (state / "desktop" / f"{H1}.torrent").write_bytes(b"d4:infod4:name4:Gameee")
+    (state / "desktop" / f"{H1}.torrent").write_bytes(_torrent(["Game/game.exe"]))
     (state / "desktop" / f"{H1}.fastresume").write_bytes(bencode.encode(_resume(["Game/game.exe"], "/x")))
     monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
     monkeypatch.setattr(storage, "this_host", lambda: "legion")
@@ -122,7 +129,7 @@ def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place
     texts = []
     qbittorrent.download([H1], place, lambda f, t: texts.append(t), threading.Event())
     own = bencode.decode((state / "legion" / f"{H1}.fastresume").read_bytes())
-    assert (state / "legion" / f"{H1}.torrent").read_bytes() == b"d4:infod4:name4:Gameee"
+    assert (state / "legion" / f"{H1}.torrent").read_bytes() == _torrent(["Game/game.exe"])
     assert own[b"qBt-savePath"] == str(place).encode() and b"pieces" not in own and started
     assert any(t.startswith("qBittorrent: ") for t in texts) and "Moving into place..." in texts
     assert ("torrents/setDownloadPath", {"id": H1, "path": ""}) in client.calls  # Done: no hidden folder any more
@@ -131,7 +138,7 @@ def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place
 def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tmp_path, monkeypatch):
     state = tmp_path / "qBittorrent"
     (state / "desktop").mkdir(parents=True)
-    (state / "desktop" / f"{H1}.torrent").write_bytes(b"de")
+    (state / "desktop" / f"{H1}.torrent").write_bytes(_torrent(["Game/game.exe"]))
     (state / "desktop" / f"{H1}.fastresume").write_bytes(bencode.encode(_resume(["Game/game.exe"], "/x")))
     monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
     monkeypatch.setattr(storage, "this_host", lambda: "legion")
@@ -144,3 +151,64 @@ def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tm
     with pytest.raises(storage.Cancelled):
         qbittorrent.download([H1], place, lambda f, t: None, cancel)
     assert ("torrents/delete", {"hashes": H1, "deleteFiles": "true"}) in client.calls
+
+
+def test_a_torrents_size_is_every_file_but_the_extras_and_is_found_from_a_machine_that_has_it(tmp_path, monkeypatch):
+    resume = _resume(["Game/game.exe", "zZzZz/Game/crack.exe"], "/x")
+    resume[b"file_priority"] = [0, 0]
+    torrent = _torrent(["Release/game.exe", "Release/crack.exe"], length=7)
+    assert qbittorrent.wanted_size(torrent, bencode.encode(resume)) == 7
+    state = tmp_path / "qBittorrent"
+    (state / "desktop").mkdir(parents=True)
+    (state / "desktop" / f"{H1}.torrent").write_bytes(torrent)
+    (state / "desktop" / f"{H1}.fastresume").write_bytes(bencode.encode(resume))
+    monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
+    monkeypatch.setattr(qbittorrent, "_machines", lambda: ["desktop"])
+    assert qbittorrent.fetch_sizes([H1]) == {H1: 7}
+    assert qbittorrent.size([H1]) == 7 and qbittorrent.size([H1, H2]) is None  # One not known yet: no size
+
+
+def _own_torrent(state: Path, host: str, h: str, save: Path, files: list[str]):
+    own = state / host
+    own.mkdir(parents=True, exist_ok=True)
+    (own / f"{h}.torrent").write_bytes(_torrent([f"Release/{f}" for f in files]))
+    resume = _resume(files, str(save))
+    (own / f"{h}.fastresume").write_bytes(bencode.encode(resume))
+    return own
+
+
+@pytest.mark.parametrize("host", ["desktop", "legion"])
+def test_deleting_a_torrent_games_last_copy_empties_its_torrent_on_the_desktop_and_removes_it_elsewhere(
+        tmp_path, monkeypatch, host):
+    state = tmp_path / "qBittorrent"
+    windows = tmp_path / "19851120 Windows"
+    monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
+    monkeypatch.setattr(storage, "this_host", lambda: host)
+    monkeypatch.setattr(qbittorrent, "connect", lambda: None)  # Closed: its BT_backup
+    own = _own_torrent(state, host, H1, windows, ["Game/game.exe", "zZzZz/Game/x"])
+    _own_torrent(state, host, H2, tmp_path, [f"{ARCADE}/dkong.zip", f"{ARCADE}/galaxian.zip"])  # A pack
+    qbittorrent.forget(windows / "Game")
+    qbittorrent.forget(tmp_path / ARCADE / "dkong.zip")
+    pack = bencode.decode((own / f"{H2}.fastresume").read_bytes())
+    assert pack[b"file_priority"] == [0, 1]  # Its other games still wanted
+    if host == "desktop":  # Kept, emptied, stopped
+        kept = bencode.decode((own / f"{H1}.fastresume").read_bytes())
+        assert kept[b"file_priority"] == [0, 0] and kept[b"paused"] == 1 and b"pieces" not in kept
+    else:
+        assert not (own / f"{H1}.fastresume").exists() and not (own / f"{H1}.torrent").exists()
+
+
+def test_deleting_through_a_running_qbittorrent(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
+    windows = tmp_path / "19851120 Windows"
+
+    class Live(FakeClient):
+        def json(self, route, **fields):
+            if route == "torrents/info":
+                return [{"hash": H1, "name": "Game", "save_path": str(windows)}]
+            return [{"index": 0, "name": "Game/game.exe", "priority": 1}, {"index": 1, "name": "zZzZz/Game/x", "priority": 0}]
+    client = Live({})
+    monkeypatch.setattr(qbittorrent, "connect", lambda: client)
+    qbittorrent.forget(windows / "Game")
+    assert client.calls == [("torrents/filePrio", {"hash": H1, "id": "0", "priority": "0"}),
+                            ("torrents/delete", {"hashes": H1, "deleteFiles": "false"})]

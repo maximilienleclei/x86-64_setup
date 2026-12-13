@@ -27,6 +27,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     from play.storage import SizeCache
     monkeypatch.setattr("play.proton_sync.SIZES", SizeCache(tmp_path / "proton_sizes.json"))
     monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))
+    monkeypatch.setattr("play.qbittorrent.SIZES", SizeCache(tmp_path / "torrent_sizes.json"))
     monkeypatch.setattr("paths.STEAMCMD_HOME", tmp_path / "steamcmd-home")  # Not the real logins
     monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)
     monkeypatch.setattr("play.launch.INHIBIT", ("no-inhibit-in-tests",))  # Not found: games start bare

@@ -152,7 +152,10 @@ class StorageService(QObject):
             # A launch config into the deleted copy now points to another copy, if any
             others = [Path(x) for _, x in get_install_locations(game.normalized_title) if Path(x) != path]
             storage.relocate_configs(path, others[0] if others else None)
-            qbittorrent.record_delete(path, others)  # Its torrent, if it had this copy, takes one that's left
+            if others:
+                qbittorrent.record_delete(path, others)  # Its torrent, if it had this copy, takes one that's left
+            else:
+                qbittorrent.forget(path)  # The last one: its torrent emptied (the desktop) or removed
         loc = storage.location_of(path)
         where = loc.name if loc else str(path.parent)
         return self._start(game, f"Deleting from {where}", run, done=f"Deleted from {where}")

@@ -63,6 +63,8 @@ def _stub_side_effects():
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
     from play import proton_sync
     proton_sync.SIZES = storage.SizeCache(TMP / "proton_sizes.json")
+    from play import qbittorrent
+    qbittorrent.SIZES = storage.SizeCache(TMP / "torrent_sizes.json")
     scan.save_cache = lambda *args, **kwargs: None
     hooks.HOOKS_DIR = TMP / "no-hooks"  # None of the personal hooks in data/hooks/ runs
     window.LAST_PLAYED_MARKER = TMP / "last_played"

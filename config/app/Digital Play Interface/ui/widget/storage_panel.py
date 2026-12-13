@@ -53,7 +53,7 @@ from PyQt6.QtWidgets import (
 
 import paths
 from library import Game
-from play import devices, proton_sync, scan, size_sweep, storage
+from play import devices, proton_sync, qbittorrent, scan, size_sweep, storage
 from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
@@ -610,12 +610,13 @@ class StoragePanel(QWidget):
             return proton_sync.cloud_size(self._cloud_path())
         if source == "steam":
             return storage.STEAM_SIZES.get(str(self.game.steam_app_id))
+        if source == "torrent":
+            return qbittorrent.size(qbittorrent.group(self.game.torrent_hash))
         return None
 
     def install_size_loading(self) -> bool:
         """Its size isn't known yet, and the sweep that finds it is running (play.size_sweep)."""
-        return (self.install_source() in ("proton", "steam") and self.install_size() is None
-                and size_sweep.SWEEPING.is_set())
+        return self.install_source() is not None and self.install_size() is None and size_sweep.SWEEPING.is_set()
 
     def _measure(self, paths: list[Path]):
         """Size of each copy, measured off the main thread (HDDs are slow)."""

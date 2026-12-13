@@ -90,6 +90,13 @@ def run(args: list[str]) -> str:
         if game.is_relative_to(paths.CLOUD_CONTENT) and proton_drive.in_cloud(proton_drive.rel(game)):
             raise storage.JobError(f"{game.name} is in Proton Drive: unsync it instead (deleting it would delete it everywhere)")
         storage.delete_game(game, progress)
+        platform = scan._platform_of(game.parent.name) or scan.WINDOWS
+        others = [loc.path / game.name for loc in storage.locations(platform)
+                  if loc.holds and loc.path != game.parent and (loc.path / game.name).exists()]
+        if others:
+            qbittorrent.record_delete(game, others)  # Its torrent, if it had this copy, takes one that's left
+        else:
+            qbittorrent.forget(game)  # The last one here: its torrent emptied (the desktop) or removed
         return str(game)
     if action == "prepare":
         folder = _game(rest[0], partial=True)

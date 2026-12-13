@@ -32,7 +32,7 @@ from .hero import (
 )
 from .download_label import DownloadLabel
 from .icon import (
-    SVG_DOWNLOAD, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -386,7 +386,7 @@ class GameDetail(QScrollArea):
         self._install = install
         if install:
             # Its own label (text, logo on the right, the ring) painted over it: no text nor icon of its own
-            icon = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_DOWNLOAD}.get(source)
+            icon = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT}.get(source)
             if icon != self._download_icon:
                 self._download_icon = icon
                 self._download_qicon = svg_icon(icon) if icon else QIcon()

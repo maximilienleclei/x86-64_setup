@@ -10,7 +10,13 @@ is in zZzZz/ (extras, other games of a pack). A torrent whose files are platform
 Arcade/dkong.zip": the MAME packs) is saved in the folder that holds the platform folders, any other
 in the platform folder. Torrents downloaded together: paths.TORRENT_GROUPS (both MAME packs). While
 it downloads, qBittorrent keeps the files in a hidden folder there (its download path) and moves them
-into place once complete: a half-downloaded game never shows as installed. Blocking: worker threads.
+into place once complete: a half-downloaded game never shows as installed. It gets every file of the
+torrent but those in zZzZz/, whatever was wanted before (a torrent whose files were deleted wants none);
+its size (Download shows it): SIZES, found once by play.size_sweep (fetch_sizes()). Blocking: worker threads.
+
+Deleted. The last copy of a torrent game on a machine deleted (forget()): the torrent's files there are no
+longer wanted; one left with nothing wanted is kept, stopped, on the desktop (KEEPS_TORRENTS: to download
+again), removed from another machine's qBittorrent. A copy left on the machine: its torrent takes it (notes).
 
 Notes. One JSON file per move ({"src": ..., "dest": ...}) in ~/app/qBittorrent/moves/:
 this machine's qBittorrent (each machine has its own torrents) is pointed at the
@@ -19,12 +25,15 @@ and the note deleted. Every move gets a note: only qBittorrent knows whether a
 torrent had files there.
 """
 
+import io
 import json
 import logging
 import os
+import shlex
 import shutil
 import socket
 import subprocess
+import tarfile
 import threading
 import time
 import urllib.error
@@ -150,13 +159,29 @@ def shutdown(client: Client, on_progress: Progress, cancel: threading.Event):
             raise Cancelled()
 
 
+_groups: tuple[float, list] | None = None  # (The file's mtime, its groups): read again when it changes
+
+
+def _read_groups(groups_file: Path) -> list:
+    global _groups
+    try:
+        mtime = groups_file.stat().st_mtime
+    except OSError:
+        return []
+    if _groups is None or _groups[0] != mtime or groups_file != paths.TORRENT_GROUPS:
+        try:
+            groups = json.loads(groups_file.read_text())
+        except (OSError, ValueError):
+            groups = []
+        if groups_file != paths.TORRENT_GROUPS:
+            return groups
+        _groups = (mtime, groups)
+    return _groups[1]
+
+
 def group(torrent_hash: str, groups_file: Path | None = None) -> list[str]:
     """The torrents downloaded with this one (paths.TORRENT_GROUPS), itself first."""
-    try:
-        groups = json.loads((groups_file or paths.TORRENT_GROUPS).read_text())
-    except (OSError, ValueError):
-        groups = []
-    for hashes in groups:
+    for hashes in _read_groups(groups_file or paths.TORRENT_GROUPS):
         hashes = [h.lower() for h in hashes]
         if torrent_hash in hashes:
             return [torrent_hash] + [h for h in hashes if h != torrent_hash]
@@ -188,10 +213,11 @@ def hidden_folder(save: Path, torrent_hash: str) -> Path:
     return storage.partial_path(save / f"qBittorrent {torrent_hash[:8]}")
 
 
-def ported(resume: dict, save: Path, download: Path, keep_stats: bool = False) -> dict:
+def ported(resume: dict, files: list[tuple[str, int, bool]], save: Path, download: Path, keep_stats: bool = False) -> dict:
     """A fastresume for a download into save: downloaded first in download, started, with nothing of what was
-    downloaded before (it downloads, checking what is there), never an extra. keep_stats: this machine's own
-    (its upload counts stay; another machine's start from nothing)."""
+    downloaded before (it downloads, checking what is there), every file wanted but the extras (whatever was
+    wanted before: a torrent whose files were deleted has none). files: names(). keep_stats: this machine's
+    own (its upload counts stay; another machine's start from nothing)."""
     d = dict(resume)
     for key in (b"pieces", b"unfinished", b"piece_priority", b"peers", b"peers6", b"banned_peers", b"banned_peers6",
                 b"verified"):
@@ -204,17 +230,189 @@ def ported(resume: dict, save: Path, download: Path, keep_stats: bool = False) -
                 b"total_uploaded", b"last_download", b"last_upload", b"last_seen_complete"):
         if key in d and not (keep_stats and key in (b"total_downloaded", b"total_uploaded", b"active_time")):
             d[key] = 0
-    names = _mapped_names(d)
-    priorities = list(d.get(b"file_priority") or [])
-    for i, name in enumerate(names):
-        if i < len(priorities) and _is_extra(name):
-            priorities[i] = 0
-    d[b"file_priority"] = priorities
+    before = list(d.get(b"file_priority") or [])
+    d[b"file_priority"] = [0 if pad or _is_extra(name) else max(1, before[i] if i < len(before) else 1)
+                           for i, (name, _, pad) in enumerate(files)]
     return d
 
 
 def _mapped_names(resume: dict) -> list[str]:
     return [n.decode("utf-8", "replace") for n in resume.get(b"mapped_files") or []]
+
+
+# --- Deleted ---
+
+KEEPS_TORRENTS = "desktop"  # The machine whose qBittorrent keeps every torrent (the layouts the others port): emptied
+
+
+def forget(path: Path):
+    """The last copy of a game on this machine deleted (path: its folder or file): the files a torrent had there
+    are no longer wanted; a torrent left with nothing wanted is stopped (the desktop: kept, emptied, to
+    download again) or removed (another machine). Through qBittorrent if it runs, else in its BT_backup.
+    Blocking: a job's thread. Never fails the delete."""
+    try:
+        client = connect()
+        if client is not None:
+            _forget_live(client, path)
+        else:
+            _forget_saved(path)
+    except (OSError, urllib.error.URLError, bencode.BencodeError, ValueError, KeyError) as e:
+        log.warning(f"qBittorrent not told of the deleted {path}: {e}")
+
+
+def _inside(file: Path, path: Path) -> bool:
+    return file == path or file.is_relative_to(path)
+
+
+def _forget_live(client: Client, path: Path):
+    keep = storage.this_host() == KEEPS_TORRENTS
+    for t in client.json("torrents/info"):
+        save = Path(t["save_path"])
+        if not (_inside(path, save) or _inside(save, path)):
+            continue
+        files = client.json("torrents/files", hash=t["hash"])
+        gone = [f["index"] for f in files if _inside(save / f["name"], path)]
+        if not gone:
+            continue
+        log.info(f"qBittorrent: {t['name']}: {len(gone)} file(s) deleted with {path.name}")
+        client.call("torrents/filePrio", hash=t["hash"], id="|".join(map(str, gone)), priority="0")
+        if any(f["priority"] > 0 and f["index"] not in gone and not _is_extra(f["name"]) for f in files):
+            continue  # It still has others (a pack); extras never count
+        if keep:
+            client.call("torrents/stop", hashes=t["hash"])
+            client.call("torrents/recheck", hashes=t["hash"])  # (Its files are gone: not "missing", just none)
+        else:
+            client.call("torrents/delete", hashes=t["hash"], deleteFiles="false")
+
+
+def _forget_saved(path: Path):
+    keep = storage.this_host() == KEEPS_TORRENTS
+    own = paths.QBITTORRENT_STATE / storage.this_host()
+    for resume_file in own.glob("*.fastresume"):
+        torrent_file = resume_file.with_suffix(".torrent")
+        resume = bencode.decode(resume_file.read_bytes())
+        save = Path(resume.get(b"qBt-savePath", b"").decode("utf-8", "replace"))
+        if not str(save) or not (_inside(path, save) or _inside(save, path)) or not torrent_file.is_file():
+            continue
+        files = names(torrent_file.read_bytes(), resume)
+        gone = {i for i, (name, _, _) in enumerate(files) if _inside(save / name, path)}
+        if not gone:
+            continue
+        log.info(f"qBittorrent (closed): {resume_file.stem[:8]}: {len(gone)} file(s) deleted with {path.name}")
+        before = list(resume.get(b"file_priority") or [])
+        priorities = [0 if i in gone else (before[i] if i < len(before) else 1) for i in range(len(files))]
+        if any(p > 0 and not _is_extra(files[i][0]) for i, p in enumerate(priorities)):  # (Extras never count)
+            resume[b"file_priority"] = priorities
+            _write(resume_file, bencode.encode(resume))
+        elif keep:
+            resume[b"file_priority"] = [0] * len(files)
+            resume.pop(b"pieces", None)
+            resume[b"paused"], resume[b"auto_managed"] = 1, 0
+            _write(resume_file, bencode.encode(resume))
+        else:
+            resume_file.unlink()
+            torrent_file.unlink(missing_ok=True)
+
+
+# --- Sizes ---
+
+SIZES = storage.SizeCache(paths.TORRENT_SIZES)  # Infohash -> what its Download gets (play.size_sweep finds them)
+
+
+def size(hashes: list[str]) -> int | None:
+    """What downloading these torrents gets (None: one isn't known yet)."""
+    sizes = [SIZES.get(h) for h in hashes]
+    return None if any(s is None for s in sizes) else sum(sizes)
+
+
+def _files(info: dict) -> list[tuple[str, int, bool]]:
+    """A torrent's files in libtorrent's order: (name, length, a pad file)."""
+    if b"files" in info:
+        return [("/".join(p.decode("utf-8", "replace") for p in f[b"path"]), f[b"length"], b"p" in f.get(b"attr", b""))
+                for f in info[b"files"]]
+    if b"length" in info:
+        return [(info[b"name"].decode("utf-8", "replace"), info[b"length"], False)]
+    out = []  # A v2-only torrent: its file tree
+
+    def walk(tree: dict, prefix: list[str]):
+        for name, node in tree.items():
+            if b"" in node:
+                out.append(("/".join(prefix + [name.decode("utf-8", "replace")]), node[b""][b"length"], False))
+            else:
+                walk(node, prefix + [name.decode("utf-8", "replace")])
+    walk(info.get(b"file tree", {}), [])
+    return out
+
+
+def names(torrent: bytes, resume: dict) -> list[tuple[str, int, bool]]:
+    """A torrent's files as they're laid out: (name, renamed as the fastresume says; length; a pad file)."""
+    mapped = _mapped_names(resume)
+    return [(mapped[i] if i < len(mapped) and mapped[i] else name, length, pad)
+            for i, (name, length, pad) in enumerate(_files(bencode.decode(torrent)[b"info"]))]
+
+
+def wanted_size(torrent: bytes, resume: bytes) -> int:
+    """What a download of this torrent gets: every file but the extras (ported())."""
+    return sum(length for name, length, pad in names(torrent, bencode.decode(resume)) if not pad and not _is_extra(name))
+
+
+def _machines() -> list[str]:
+    """The machines whose qBittorrent keeps its torrents in Proton Drive, the desktop first."""
+    from save import proton_drive
+    found = set()
+    try:
+        found |= {e.name for e in os.scandir(paths.QBITTORRENT_STATE) if e.is_dir()}
+    except OSError:
+        pass
+    try:
+        found |= {m for m, is_dir, _ in proton_drive.children(proton_drive.rel(paths.QBITTORRENT_STATE)) if is_dir}
+    except proton_drive.ProtonDriveError:
+        pass
+    return sorted(found, key=lambda m: (m != "desktop", m))
+
+
+def fetch_sizes(hashes: list[str]) -> dict[str, int]:
+    """Find what each torrent's download gets (kept in SIZES) from a machine whose qBittorrent has it: its files
+    here if Proton Drive keeps them, else over SSH (one call a machine). Blocking: off the UI thread."""
+    from play import devices
+    found: dict[str, int] = {}
+    for machine in _machines():
+        rest = [h for h in hashes if h not in found]
+        if not rest:
+            break
+        folder = paths.QBITTORRENT_STATE / machine
+        files = {}
+        for h in rest:
+            try:
+                files[h] = ((folder / f"{h}.torrent").read_bytes(), (folder / f"{h}.fastresume").read_bytes())
+            except OSError:
+                pass
+        remote = [h for h in rest if h not in files]
+        if remote and machine != storage.this_host():
+            there = devices.REMOTE_HOME / folder.relative_to(paths.CLOUD_ROOT)
+            names = " ".join(shlex.quote(f"{h}.{ext}") for h in remote for ext in ("torrent", "fastresume"))
+            try:
+                r = subprocess.run([*devices.SSH, machine, f"cd {shlex.quote(str(there))} && tar cf - --ignore-failed-read {names} 2>/dev/null"],
+                                   capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+                got = {}
+                with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+                    for member in tar.getmembers():
+                        stream = tar.extractfile(member)
+                        if stream is not None:
+                            got[member.name] = stream.read()
+                for h in remote:
+                    if f"{h}.torrent" in got and f"{h}.fastresume" in got:
+                        files[h] = (got[f"{h}.torrent"], got[f"{h}.fastresume"])
+            except (OSError, subprocess.TimeoutExpired, tarfile.TarError):
+                pass  # Off, or nothing there: another machine, or the next sweep
+        for h, (torrent, resume) in files.items():
+            try:
+                found[h] = wanted_size(torrent, resume)
+            except (bencode.BencodeError, KeyError, TypeError) as e:
+                log.warning(f"Can't read the torrent {h[:8]} of {machine}: {e}")
+                continue
+            SIZES.set(h, found[h])
+    return found
 
 
 def _holder(torrent_hash: str) -> str | None:
@@ -289,12 +487,13 @@ def _prepare(hashes: list[str], platform_folder: Path, on_progress: Progress, ca
             torrent, raw = foreign[h]
             _write(own / f"{h}.torrent", torrent)
         else:
-            raw = (own / f"{h}.fastresume").read_bytes()
+            torrent, raw = (own / f"{h}.torrent").read_bytes(), (own / f"{h}.fastresume").read_bytes()
         resume = bencode.decode(raw)
-        save = save_path(platform_folder, _mapped_names(resume))
+        files = names(torrent, resume)
+        save = save_path(platform_folder, [name for name, _, pad in files if not pad])
         saves[h] = save
         _write(own / f"{h}.fastresume",
-               bencode.encode(ported(resume, save, hidden_folder(save, h), keep_stats=h not in foreign)))
+               bencode.encode(ported(resume, files, save, hidden_folder(save, h), keep_stats=h not in foreign)))
     return saves, list(foreign)
 
 

@@ -1,7 +1,8 @@
 """Sizes of every game of games.tsv that Download could get, found once and kept for good.
 
 Proton Drive: each game of the content folder that games.tsv has, here or not (one kept here
-can be unsynced later). Steam: each games.tsv "Steam (APPID, account)" Windows game. One that is
+can be unsynced later). Steam: each games.tsv "Steam (APPID, account)" Windows game. A torrent: each
+games.tsv game whose Source is an infohash, and the torrents it goes with. One that is
 known is never asked again; one that couldn't be found is asked at the next sweep. A sweep runs
 when the interface opens and when games.tsv changes (ui.interface.size_sweep), off the UI
 thread. Plain Python (no Qt)."""
@@ -11,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-from play import proton_sync, scan, storage
+from play import proton_sync, qbittorrent, scan, storage
 from save import proton_drive
 
 log = logging.getLogger("play.size_sweep")
@@ -39,6 +40,11 @@ def proton_paths(games) -> list[Path]:
     """Every games.tsv game's folder or file in Proton Drive's content folder, each once."""
     found = scan.Matcher(games).match_all(proton_sync.scan_content())
     return sorted({Path(path) for locations in found.values() for _, path in locations})
+
+
+def torrent_hashes(games) -> list[str]:
+    """The torrents Download gets (each game's, and those it goes with), each once."""
+    return sorted({h for g in games if g.torrent_hash and not g.windows_only for h in qbittorrent.group(g.torrent_hash)})
 
 
 def missing(games) -> tuple[list[Path] | None, list[int]]:
@@ -78,6 +84,11 @@ def sweep(games, on_size: Callable[[], None] = lambda: None,
                     break
                 if storage.fetch_steam_sizes(ids[start:start + STEAM_BATCH], account):
                     on_size()
+        torrents = [h for h in torrent_hashes(games) if not qbittorrent.SIZES.known(h)]
+        if torrents and not stop():
+            log.info(f"Finding the size of {len(torrents)} torrent(s)")
+            if qbittorrent.fetch_sizes(torrents):
+                on_size()
         return proton is not None
     finally:
         SWEEPING.clear()
