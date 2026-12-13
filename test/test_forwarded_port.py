@@ -52,7 +52,7 @@ class ForwardedPortTests(unittest.TestCase):
     def test_nicotine_gets_the_port_and_qbittorrent_lets_go_of_it(self) -> None:
         with TemporaryDirectory() as directory:
             config = Path(directory) / "config"
-            config.write_text("[server]\nportrange = (2234, 2234)\nlogin = a\n")
+            config.write_text("[server]\nportrange = (2234, 2234)\nlogin = a\nupnp = True\n")
             with (
                 patch.object(ports, "forwarded_port", return_value=4000),
                 patch.object(ports, "set_qbittorrent_port") as set_port,
@@ -62,7 +62,7 @@ class ForwardedPortTests(unittest.TestCase):
             ):
                 ports.prepare_nicotine(config)
             set_port.assert_called_once_with(ports.DEFAULT_PORT)
-            self.assertEqual(config.read_text(), "[server]\nportrange=(4000, 4000)\nlogin = a\n")
+            self.assertEqual(config.read_text(), "[server]\nportrange=(4000, 4000)\nlogin = a\nupnp=False\n")
 
     def test_nicotine_starts_disconnected_at_login_only(self) -> None:
         with TemporaryDirectory() as directory:

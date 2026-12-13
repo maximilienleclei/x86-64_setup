@@ -186,6 +186,8 @@ def prepare_nicotine(config: Path, at_login: bool = False) -> None:
     elif connects.exists():
         connects.unlink()
         text = set_key(text, "server", "auto_connect_startup", "True")
+    # Its port is the VPN's: no UPnP router there, only a warning at each connection.
+    text = set_key(text, "server", "upnp", "False")
     port = forwarded_port()
     if port is not None:
         if not at_login:
