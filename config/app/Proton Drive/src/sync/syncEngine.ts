@@ -4697,7 +4697,7 @@ export class ProtonDriveSyncEngine {
                 this.onlineOnlyCrawlDue = true; // Changes may have been missed anywhere, online-only folders included
             }
             this.fullPassFor(`Proton Drive sent ${event.type}`);
-            await this.reconcileNow();
+            this.passForEvent();
             return;
         }
 
@@ -4743,9 +4743,20 @@ export class ProtonDriveSyncEngine {
             if (!event.parentNodeUid) {
                 this.fullPassFor('no folder given for it');
             }
-            // Trigger incremental reconcile
-            await this.reconcileNow();
+            this.passForEvent();
         }
+    }
+
+    // A pass an event needs, started and not waited for. Proton Drive's events come in one after another, each once the
+    // one before it is handled: an event that waited for its pass, an hour or more on a big drive, held up all those after
+    // it, which the walk would otherwise sync between two of its folders (see yieldToChanges), and this computer fell that
+    // far behind. The pass is under way as soon as this returns (reconcileRunning), so the next events find it running.
+    // Its own failure is the pass's (logged, and tried again, see schedulePassRetry), as it was the event's
+    private passForEvent(): void {
+        void this.reconcileNow().catch((error: unknown) => {
+            this.loseConsistency();
+            this.logger.warn(`A full sync for a change in Proton Drive failed; the next one picks it up: ${error}`);
+        });
     }
 
     // A node is gone from Proton Drive (deleted, or moved to its trash), with everything in it: a file cut short (#300) held

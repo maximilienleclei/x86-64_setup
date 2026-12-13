@@ -118,6 +118,11 @@ describe('changes that come while a pass walks everything', () => {
             editRemote,
             settle,
             passHeldAtB,
+            // The next pass, however it starts, held at B's listing: resolves once it is there
+            holdNextPassAtB: () => {
+                gated = true;
+                return reachedB;
+            },
             release: () => release(),
             onC: (fn: () => Promise<void> | void) => (whenC = fn),
         };
@@ -209,5 +214,38 @@ describe('changes that come while a pass walks everything', () => {
         // Once while the walk was in B, and once between B and C; not again between C, D and E
         expect(tries.slice(0, 2)).toEqual([false, true]);
         expect(tries.filter((t) => t).length).toBe(1);
+    });
+
+    // An event that needs a pass started it and waited for all of it, and the next events with it: Proton Drive's events
+    // came in one after another, so none came while a pass ran, an hour or more on a big drive, for the walk to sync
+    // between two folders. The pass is started, and the events go on coming in
+    test('an event that needs a full pass starts it without holding up the events after it', async () => {
+        const d = await synced();
+        const atB = d.holdNextPassAtB();
+        const node = d.nodes.get(d.uid('A/a.txt'))!;
+        // No folder given: a pass decides (see handleRemoteDriveEventNow)
+        const first = d.fire({
+            type: DriveEventType.NodeUpdated,
+            nodeUid: node.uid,
+            parentNodeUid: undefined,
+            isTrashed: false,
+            isShared: false,
+            treeEventScopeId: 'scope-main',
+            eventId: 'evt-1',
+        } as unknown as DriveEvent);
+        await atB;
+        const done = await Promise.race([first.then(() => 'handled'), Bun.sleep(200).then(() => 'still waiting')]);
+        expect(done).toBe('handled');
+        // The next one comes in while the pass is in B, and is synced between B and C
+        let downloadedBeforeC = null as boolean | null;
+        d.onC(async () => {
+            downloadedBeforeC ??= await d.exists('A/new.txt');
+        });
+        d.add('A/new.txt', 'new');
+        await d.event('A/new.txt', 'evt-2');
+        d.release();
+        await d.settle();
+        expect(downloadedBeforeC).toBe(true);
+        expect(await readFile(d.at('A/new.txt'), 'utf8')).toBe('new');
     });
 });

@@ -48,6 +48,7 @@ import { localFiles } from './helpers/localFiles';
 import { makeMockDrive } from './helpers/mockDrive';
 import { makeMockNode } from './helpers/mockNodes';
 import { uploadAtOnce } from './helpers/engineOptions';
+import { passOver } from './helpers/passOver';
 
 // What an engine can be given beyond its SDK, events, auth, database and logger
 type EngineOptions = NonNullable<ConstructorParameters<typeof ProtonDriveSyncEngine>[5]>;
@@ -1130,6 +1131,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
                 log.length = 0;
                 await fire({ type, treeEventScopeId: 'scope-main', eventId: 'evt-r17' } as DriveEvent);
+                await passOver(engine);
 
                 expect(listings()).toEqual(['', 'Other']);
                 expect(engine.remoteIndex.getByPath('Other/new.txt')).not.toBeNull();
@@ -1307,7 +1309,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await engine.start();
             const local = (relPath: string) => path.join(stateDb.getSettings().syncDir, relPath);
             const event = (type: DriveEventType, uid: string, eventId: string) =>
-                drive.fire({ type, nodeUid: uid, parentNodeUid: drive.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId } as DriveEvent);
+                drive
+                    .fire({ type, nodeUid: uid, parentNodeUid: drive.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId } as DriveEvent)
+                    .then(() => passOver(engine));
             // An edit here, uploaded by a pass (as the watcher's would be)
             const editHere = async (content: string) => {
                 await writeFile(local('Docs/a.txt'), content);
@@ -1422,15 +1426,17 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             const local = (relPath: string) => path.join(stateDb.getSettings().syncDir, relPath);
             const event = (type: DriveEventType.NodeCreated | DriveEventType.NodeUpdated, relPath: string, eventId: string) => {
                 const node = drive.nodes.get(drive.uid(relPath))!;
-                return drive.fire({
-                    type,
-                    nodeUid: node.uid,
-                    parentNodeUid: node.parentUid!,
-                    isTrashed: false,
-                    isShared: false,
-                    treeEventScopeId: 'scope-main',
-                    eventId,
-                } as DriveEvent);
+                return drive
+                    .fire({
+                        type,
+                        nodeUid: node.uid,
+                        parentNodeUid: node.parentUid!,
+                        isTrashed: false,
+                        isShared: false,
+                        treeEventScopeId: 'scope-main',
+                        eventId,
+                    } as DriveEvent)
+                    .then(() => passOver(engine));
             };
             // A new version of a file in Proton Drive
             const editRemote = (relPath: string, content: string) => {
@@ -1536,11 +1542,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         // A move or rename made in Proton Drive (by another computer) is followed on its own, as a pass follows it: the
         // local copy moves, with its records, and nothing comes down again; no pass over everything
-        const moveRemote = (d: Awaited<ReturnType<typeof setup>>, relPath: string, to: { parent?: string; name?: string }) => {
+        const moveRemote = async (d: Awaited<ReturnType<typeof setup>>, relPath: string, to: { parent?: string; name?: string }) => {
             const node = d.nodes.get(d.uid(relPath))!;
             if (to.parent !== undefined) (node as any).parentUid = d.uid(to.parent);
             if (to.name !== undefined) (node as any).name = { ok: true, value: to.name };
-            return d.fire({ type: DriveEventType.NodeUpdated, nodeUid: node.uid, parentNodeUid: node.parentUid!, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: `evt-${relPath}` } as DriveEvent);
+            await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: node.uid, parentNodeUid: node.parentUid!, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: `evt-${relPath}` } as DriveEvent);
+            await passOver(d.engine);
         };
         // What was done since the setup's own downloads
         const activity = () => {
@@ -1658,7 +1665,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             };
             const pass = d.engine.reconcileNow();
             d.add('Docs/new.txt', 'new');
-            await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
+            const node = d.nodes.get(d.uid('Docs/new.txt'))!;
+            // Fired as it comes, not waiting for the pass, which is held
+            await d.fire({ type: DriveEventType.NodeCreated, nodeUid: node.uid, parentNodeUid: node.parentUid!, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
             expect(d.listings()).toEqual([]); // nothing on its own yet
             expect(d.engine.recordCleanStop()).toBe(false); // waiting: only a pass would see it after a stop now
             release();
@@ -4905,6 +4914,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                         treeEventScopeId: 'scope-main',
                         eventId: 'evt-moved',
                     });
+                    await passOver(d.engine);
                 }
 
                 expect(await readFile(d.local('Archive/a.txt'), 'utf8')).toBe('a');
@@ -8860,6 +8870,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.engine.start();
             expect(d.listed).toEqual([]);
             await d.fire({ type: DriveEventType.TreeRefresh, treeEventScopeId: 'scope-main', eventId: 'evt-9' } as DriveEvent);
+            await passOver(d.engine);
             expect(d.listed.length).toBeGreaterThan(0);
         });
 
