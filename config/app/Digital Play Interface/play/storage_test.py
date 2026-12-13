@@ -226,6 +226,17 @@ def test_steam_install_needs_login(tmp_path, monkeypatch):
     assert not dest.exists() and not storage.partial_path(dest).exists()  # Nothing left
 
 
+def test_steam_install_with_its_saved_login_refused_needs_login(tmp_path, monkeypatch):
+    """As steamcmd says it when Steam revoked the saved login (the account logged in again elsewhere)."""
+    fake = tmp_path / "steamcmd"
+    fake.write_text("#!/bin/sh\nprintf 'Logging in using cached credentials.\\n"
+                    "Logging in user '\\''user'\\'' [U:1:1] to Steam Public...\\033[0mERROR (Access Denied)\\n'\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    with pytest.raises(storage.NotLoggedIn):  # (The login terminal opens, then the install goes on)
+        storage.steam_install(105600, tmp_path / "games" / "Terraria", "user", lambda f, t: None, threading.Event())
+
+
 def test_steam_install_failing_half_way_is_resumed(tmp_path, monkeypatch):
     fake = tmp_path / "steamcmd"
     fake.write_text(

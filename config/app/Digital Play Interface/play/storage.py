@@ -566,6 +566,9 @@ def steam_login(account: str, on_progress: Progress, cancel: threading.Event):
 
 
 _STEAM_PROGRESS = re.compile(r"Update state \(0x[0-9a-fA-F]+\) ([^,]+), progress: ([\d.]+) \((\d+) / (\d+)\)")
+# Its saved login refused ("Logging in user 'x' [U:1:...] to Steam Public...ERROR (Access Denied)": revoked, as
+# when the account logged in again on another machine, or expired): it needs logging in again
+_STEAM_LOGIN_REFUSED = re.compile(r"^Logging in user .*(ERROR|FAILED) \((Access Denied|Expired|Invalid Password)")
 _STEAM_FAIL = re.compile(r"^(ERROR!.*|FAILED.*|.*Invalid Password.*|Login Failure.*)$")
 
 
@@ -588,7 +591,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
             text = f"{what.capitalize()}: {format_size(done)} / {format_size(total)}" if total else what.capitalize()
             on_progress(pct / 100, text)
             state["downloaded"] = state["downloaded"] or done > 0
-        elif "Cached credentials not found" in line or "password:" in line.lower():
+        elif "Cached credentials not found" in line or "password:" in line.lower() or _STEAM_LOGIN_REFUSED.search(line):
             state["login"] = True
         elif line.startswith("Success!"):
             state["success"] = True
