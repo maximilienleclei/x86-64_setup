@@ -13,7 +13,7 @@ list reads in release order.
 Each device gets its own playlists, of the games it has: those the desktop sends (the
 library's .stignore, SENT_IGNORES) that its own include list lets through (AArch64_setup's
 library/<device>.stignore), in the synced RetroArch folder's PLAYLISTS/<device>/, one per
-platform ("1994-12-03 PlayStation.lpl"), which the device's RetroArch reads (its
+platform, named as its library folder ("19941203 PlayStation.lpl"), which the device's RetroArch reads (its
 playlist_directory: AArch64_setup's retroarch.md). Each game names the device's path to its
 file and the device's core that plays it (games.tsv System). A playlist is written only when
 it changes, and one this wrote whose platform the device no longer has is deleted; anything
@@ -38,8 +38,9 @@ log = logging.getLogger("play.android_playlists")
 CHECKOUT = Path(__file__).resolve().parents[4]  # x86-64_setup
 # Where Syncthing writes what each device has (/usr/local/share: x86-64_setup's setup_syncthing)
 SENT_IGNORES = Path("/usr/local/share/x86-64-setup/syncthing/content.stignore")
-# The playlists this writes: "YYYY-MM-DD <platform>.lpl" (others in the folder are the device's own)
-_OURS = re.compile(r"^\d{4}-\d{2}-\d{2} .+\.lpl$")
+# The playlists this writes: "YYYYMMDD <platform>.lpl", as the library's folders (others in the folder
+# are the device's own; "YYYY-MM-DD <platform>.lpl" is how they were named before: deleted too)
+_OURS = re.compile(r"^(?:\d{8}|\d{4}-\d{2}-\d{2}) .+\.lpl$")
 
 
 @dataclass(frozen=True)
@@ -226,14 +227,13 @@ def playlists(device: Device, entries: list[Entry], allows, to_view) -> dict[str
         stored = to_view(e.content)
         if not (allows(to_view(e.entry)) and allows(stored)):
             continue
-        date, name = e.platform.split(" ", 1)
-        by_platform.setdefault(f"{dashed(date)} {name}", []).append({
+        by_platform.setdefault(e.platform, []).append({
             "path": f"{device.library}/{stored}",
             "label": e.label,
             "core_path": device.core(e.system),
             "core_name": e.system,
             "crc32": "DETECT",
-            "db_name": f"{dashed(date)} {name}.lpl",
+            "db_name": f"{e.platform}.lpl",
         })
     result = {}
     for playlist, items in by_platform.items():

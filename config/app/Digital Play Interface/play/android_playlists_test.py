@@ -97,8 +97,8 @@ def test_entries_are_the_sent_games_a_core_plays(tmp_path):
 def test_a_device_gets_its_own_games_by_date_with_its_paths_and_cores(tmp_path):
     entries = ap.library_entries(_library(tmp_path), GAMES, SENT)
     lists = ap.playlists(ap.Device(user=25), entries, DEVICE_LIST.allows, _view)
-    assert set(lists) == {"1983-07-15 Family Computer.lpl", "1971-11-01 Arcade.lpl"}
-    nes = json.loads(lists["1983-07-15 Family Computer.lpl"])
+    assert set(lists) == {"19830715 Family Computer.lpl", "19711101 Arcade.lpl"}
+    nes = json.loads(lists["19830715 Family Computer.lpl"])
     assert [i["label"] for i in nes["items"]] == [
         "1986-05-27 Dragon Quest", "1987-01-14 Zelda II: The Adventure of Link", "Homebrew"]
     zelda = nes["items"][1]
@@ -106,19 +106,22 @@ def test_a_device_gets_its_own_games_by_date_with_its_paths_and_cores(tmp_path):
                              "19830715 Family Computer/Zelda II∶ The Adventure of Link.nes")
     assert zelda["core_path"] == "/data/user/25/com.retroarch.aarch64/cores/mesen_libretro_android.so"
     assert nes["sort_mode"] == 2
-    arcade = json.loads(lists["1971-11-01 Arcade.lpl"])
+    arcade = json.loads(lists["19711101 Arcade.lpl"])
     assert [i["label"] for i in arcade["items"]] == ["1981-07-09 Donkey Kong"]
     assert arcade["items"][0]["core_path"].endswith("/mamearcade_libretro_android.so")
 
 
 def test_only_what_changed_is_written_and_only_ours_are_deleted(tmp_path):
     folder = tmp_path / "s9"
-    assert ap.write_playlists(folder, {"1983-07-15 Family Computer.lpl": b"a"}) == ["1983-07-15 Family Computer.lpl"]
+    folder.mkdir()
+    (folder / "1983-07-15 Family Computer.lpl").write_text("named as before")
+    assert ap.write_playlists(folder, {"19830715 Family Computer.lpl": b"a"}) == [
+        "19830715 Family Computer.lpl", "1983-07-15 Family Computer.lpl"]
     (folder / "content_history.lpl").write_text("the device's own")
-    assert ap.write_playlists(folder, {"1983-07-15 Family Computer.lpl": b"a"}) == []
-    assert ap.write_playlists(folder, {"1994-12-03 PlayStation.lpl": b"b"}) == [
-        "1994-12-03 PlayStation.lpl", "1983-07-15 Family Computer.lpl"]
-    assert sorted(p.name for p in folder.iterdir()) == ["1994-12-03 PlayStation.lpl", "content_history.lpl"]
+    assert ap.write_playlists(folder, {"19830715 Family Computer.lpl": b"a"}) == []
+    assert ap.write_playlists(folder, {"19941203 PlayStation.lpl": b"b"}) == [
+        "19941203 PlayStation.lpl", "19830715 Family Computer.lpl"]
+    assert sorted(p.name for p in folder.iterdir()) == ["19941203 PlayStation.lpl", "content_history.lpl"]
 
 
 def test_every_device_has_an_include_list_beside_this_repository():
