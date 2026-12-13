@@ -30,7 +30,7 @@ from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
     uses_setup, saves_folders as emulator_saves_folders,
 )
-from play import scan as install_scan
+from play import devices, proton_sync, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -221,6 +221,8 @@ class MainWindow(QMainWindow):
         # What this machine has, for the other machines' storage panels (play.devices); theirs, here
         self.install_watcher.updated.connect(lambda *_: self.storage_service.publish_soon())
         self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
+        # The sidebar's squares of the other machines: again when one of them says what it has
+        self.storage_service.devices_changed.connect(self._refresh_remote_places)
         self.storage_service.watch_devices()
         self.install_watcher.start()
         # The size of every game Download could get: found once, kept for good (Download shows it)
@@ -549,9 +551,23 @@ class MainWindow(QMainWindow):
     def _set_installed_games(self, installed: dict[str, list[str]]):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
+        self._refresh_remote_places()  # (A copy here gives the game's folder name)
         self._refresh_play_button()
         if self._selected_game:
             self.game_detail.refresh_storage()  # Where it is now (or in Proton Drive)
+
+    def _refresh_remote_places(self):
+        """Where each game is on the other machines (the sidebar's squares), found by the names its folder
+        may have: its copies' here, Proton Drive's, its games.tsv name."""
+        names = {}
+        for game in self.games:
+            title = game.normalized_title
+            found = {game.name.replace("/", "-")} | {Path(p).name for _, p in get_install_locations(title)}
+            cloud = proton_sync.cloud_path(title)
+            if cloud is not None:
+                found.add(cloud.name)
+            names[title] = found
+        self.sidebar.set_remote_places(devices.places(names))
 
     def _playable(self, game: Game) -> bool:
         return (game.normalized_title in self._installed_games and _launchable(game)

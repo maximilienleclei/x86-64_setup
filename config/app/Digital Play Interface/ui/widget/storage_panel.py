@@ -8,8 +8,8 @@ today's layout; this machine's only, play.storage.locations(), on the one before
 order on every machine, those that can't hold the platform greyed out (space shown, never a
 destination): every machine's Home first (a line under them), named after it, its name and space bar in that machine's
 colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
-their bar in the storage's colour (as the sidebar's squares); the space left, and the size of this
-game's copy there.
+their name and bar in the storage's colour (theme.STORAGE_COLORS; the sidebar's squares use the
+same colours), the space left, and the size of this game's copy there.
 The panel fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. Under it, buttons
 acting on the selected row:
@@ -42,7 +42,7 @@ from enum import Enum
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRect, QRectF, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
@@ -66,8 +66,8 @@ ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel 
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
-DIMMED_HOST_OPACITY = 0.45  # A greyed-out row's machine name
-HOST_ROLE = Qt.ItemDataRole.UserRole + 1  # On a row's name: (its machine's name as shown, its colour)
+DIMMED_NAME_OPACITY = 0.45  # A greyed-out row's name
+NAME_COLOR_ROLE = Qt.ItemDataRole.UserRole + 1  # On a row's name: its colour (its bar's)
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -153,17 +153,16 @@ class SpaceBar(QWidget):
 
 class _HoverDelegate(QStyledItemDelegate):
     """Paints the storage table's hovered row (unless it's the selected one) under its cells, and a
-    row's machine name in its colour."""
+    row's name in its bar's colour (faded on a greyed-out row)."""
 
     def paint(self, painter, option, index):
         table = self.parent()
         if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, _HOVER)
-        host = index.data(HOST_ROLE)
-        if not host:
+        color = index.data(NAME_COLOR_ROLE)
+        if not color:
             super().paint(painter, option, index)
             return
-        title, color = host
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
         text = opt.text
@@ -173,25 +172,12 @@ class _HoverDelegate(QStyledItemDelegate):
         rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
         margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, opt.widget) + 1  # As Qt's own text
         rect = rect.adjusted(margin, 0, -margin, 0)
-        start = text.index(title)
-        head, rest = text[:start], text[start + len(title):]
-        metrics = opt.fontMetrics
-        dimmed = not index.flags() & Qt.ItemFlag.ItemIsEnabled
         painter.save()
         painter.setFont(opt.font)
-        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        x = rect.left() + metrics.horizontalAdvance(head)
-        title_rect = QRect(x, rect.top(), rect.right() - x, rect.height())
-        painter.setOpacity(DIMMED_HOST_OPACITY if dimmed else 1.0)
+        painter.setOpacity(DIMMED_NAME_OPACITY if not index.flags() & Qt.ItemFlag.ItemIsEnabled else 1.0)
         painter.setPen(QColor(color))
-        painter.drawText(title_rect, flags, metrics.elidedText(title, Qt.TextElideMode.ElideRight, title_rect.width()))
-        x += metrics.horizontalAdvance(title)
-        if rest and x < rect.right():
-            painter.setOpacity(1.0)
-            painter.setPen(index.data(Qt.ItemDataRole.ForegroundRole).color()
-                           if index.data(Qt.ItemDataRole.ForegroundRole) is not None else QColor(TEXT))
-            rest_rect = QRect(x, rect.top(), rect.right() - x, rect.height())
-            painter.drawText(rest_rect, flags, metrics.elidedText(rest, Qt.TextElideMode.ElideRight, rest_rect.width()))
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                         opt.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width()))
         painter.restore()
 
 
@@ -361,13 +347,12 @@ class StoragePanel(QWidget):
         self.table.separator_row = next((row for row, loc in enumerate(self._locations)
                                          if devices.drive_name(loc) is not None), -1)
         for row, loc in enumerate(self._locations):
-            # A machine's Home: its name and bar in that machine's colour; a drive: its bar in the storage's
-            # (no square)
+            # Its name and bar in its colour: a machine's Home that machine's, a drive the storage's (no square)
             home = bool(loc.host) and devices.drive_name(loc) is None
             color = host_color(loc.host) if home else STORAGE_COLORS.get(loc.storage, "")
             name = QTableWidgetItem(f" {loc.name}")  # A space from the edge
-            if home:
-                name.setData(HOST_ROLE, (storage.host_title(loc.host), host_color(loc.host)))
+            if color:
+                name.setData(NAME_COLOR_ROLE, color)
             self.table.setItem(row, T.NAME, name)
             self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)
             bar = SpaceBar(color)

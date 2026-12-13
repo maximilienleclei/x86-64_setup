@@ -215,15 +215,41 @@ def others() -> list[Device]:
 
 # The other machines answering SSH now (refresh_online(), in a worker thread)
 ONLINE: set[str] = set()
+_seen: set[tuple[str, str]] = set()  # The other machines' statuses refresh_online() last saw (host, updated)
 
 
 def refresh_online() -> bool:
-    """Ask each other machine (blocking: a few seconds each, at most). Whether ONLINE changed."""
-    now = {d.host for d in others() if reachable(d.host)}
-    changed = now != ONLINE
+    """Ask each other machine (blocking: a few seconds each, at most). Whether ONLINE changed, or what
+    one of them says it has (Proton Drive brought its new status)."""
+    found = others()
+    now = {d.host for d in found if reachable(d.host)}
+    seen = {(d.host, d.updated) for d in found}
+    changed = now != ONLINE or seen != _seen
     ONLINE.clear()
     ONLINE.update(now)
+    _seen.clear()
+    _seen.update(seen)
     return changed
+
+
+def places(names: dict[str, set[str]]) -> dict[str, set[str]]:
+    """Where games are on the other machines, as they last said: names (a game -> the names its
+    folder or file may have) -> the game's places there: "home:<host>" (a Home), or a plugged-in
+    drive's storage label (the sidebar's squares, ui/theme.py)."""
+    index: dict[str, set[str]] = {}  # A folder (or file) name -> its places
+    for device in others():
+        for key in device.games:
+            index.setdefault(key.split("/", 1)[-1], set()).add(f"home:{device.host}")
+        for drive in device.drives:
+            if drive.mounted:
+                for key in drive.games:
+                    index.setdefault(key.split("/", 1)[-1], set()).add(drive.storage)
+    result = {}
+    for title, game_names in names.items():
+        found = set().union(*(index.get(n, ()) for n in game_names))
+        if found:
+            result[title] = found
+    return result
 
 
 @dataclass(frozen=True)

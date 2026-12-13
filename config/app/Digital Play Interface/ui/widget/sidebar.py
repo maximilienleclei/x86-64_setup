@@ -14,7 +14,8 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from ..theme import SOURCES, get_source_name, TEXT, ACCENT, set_style
+from play.storage import this_host
+from ..theme import SOURCES, get_source_name, TEXT, ACCENT, HOME_LABELS, home_slot, set_style
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     CONFIGURED_ROLE, INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -106,7 +107,9 @@ class Sidebar(QFrame):
         self._game_icons: dict[int, QIcon] = {}
         self._configured_games: set[str] = set()
         self._installed_games: set[str] = set()
-        self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels
+        self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
+        self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
+        self._home = home_slot(this_host())  # This machine's Home's square
         self._incompatible_games: set[str] = set()
         self._current_source_filter: str | None = None
         # Icons of the rows on screen are asked for once scrolling has stopped this long
@@ -296,6 +299,17 @@ class Sidebar(QFrame):
         self._game_storages = dict(installed)
         self._refresh_item_roles()
 
+    def set_remote_places(self, places: dict[str, set[str]]):
+        """Games -> where they are on the other machines (their squares: play.devices.places())."""
+        if places != self._remote_places:
+            self._remote_places = places
+            self._refresh_item_roles()
+
+    def _places(self, title: str) -> frozenset[str] | None:
+        """The squares of a game: this machine's storages (its Home's for the library), the other machines'."""
+        local = {self._home if label in HOME_LABELS else label for label in self._game_storages.get(title, ())}
+        return frozenset(local | self._remote_places.get(title, set())) or None
+
     def set_incompatible_games(self, incompatible: set[str]):
         self._incompatible_games = incompatible
         self._refresh_item_roles()
@@ -322,7 +336,7 @@ class Sidebar(QFrame):
         title = game.normalized_title
         item.setData(CONFIGURED_ROLE, title in self._configured_games)
         item.setData(INSTALLED_ROLE, title in self._installed_games)
-        item.setData(STORAGES_ROLE, self._game_storages.get(title))
+        item.setData(STORAGES_ROLE, self._places(title))
         item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
 
     def _refresh_item_roles(self):

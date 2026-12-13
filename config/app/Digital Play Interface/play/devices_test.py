@@ -224,3 +224,23 @@ def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
     assert remote.main(["prepare", str(usb / ".Hades.partial")]) == 1  # Unplugged
     assert remote.main(["unsync", str(nvme / "Hades")]) == 1  # Proton Drive's games are in the library only
     assert remote.main(["delete", str(nvme)]) == 1
+
+
+def test_where_games_are_on_the_other_machines_for_the_sidebars_squares(home, monkeypatch):
+    desktop = devices.Device("desktop", devices.LAYOUT, "1", 1, 1, {f"{WINDOWS}/Teardown": 1}, (
+        _drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Elden Ring": 5}),
+        _drive("USB_HDD_2000GB", "ehdd", False)))
+    deck = devices.Device("deck", devices.LAYOUT, "1", 1, 1, {f"{WINDOWS}/Teardown": 1}, ())
+    monkeypatch.setattr(devices, "others", lambda: [deck, desktop])
+    names = {"teardown": {"Teardown"}, "elden ring": {"Elden Ring", "ELDEN RING"}, "hades": {"Hades"}}
+    assert devices.places(names) == {"teardown": {"home:deck", "home:desktop"}, "elden ring": {"nvme"}}
+
+
+def test_a_new_status_from_another_machine_is_a_change(home, monkeypatch):
+    status = {"updated": "1"}
+    monkeypatch.setattr(devices, "others", lambda: [devices.Device("desktop", devices.LAYOUT, status["updated"], 1, 1)])
+    monkeypatch.setattr(devices, "_seen", set())
+    assert devices.refresh_online()  # (Seen for the first time)
+    assert not devices.refresh_online()
+    status["updated"] = "2"  # Proton Drive brought what it says now
+    assert devices.refresh_online()

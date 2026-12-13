@@ -17,13 +17,14 @@ TEXT_INCOMPATIBLE = "#c05050"
 ACCENT = "#a0a0a0"
 BORDER = "#383838"
 
-# Install storage squares in the sidebar (play.scan.STORAGES labels)
+# Each storage's colour (play.scan.STORAGES labels, in their order): a drive's row in the storage panel, its
+# square in the sidebar. "main" and "proton": the layout before's Home rows
 STORAGE_COLORS = {
     "main": "#c83232",  # Red
     "proton": "#4a78e8",  # Blue
     "nvme": "#34a534",  # Green
-    "ssd240": "#2bb5b5",  # Teal
     "ssd480": "#d4c227",  # Yellow
+    "ssd240": "#2bb5b5",  # Teal
     "hdd": "#9b5ad2",   # Purple
     "ehdd": "#e0559c",  # Pink
 }
@@ -41,6 +42,21 @@ HOST_COLORS = {
 def host_color(host: str) -> str:
     """A machine's colour (one not listed: the text's)."""
     return HOST_COLORS.get(host, TEXT)
+
+
+# The sidebar's squares (ui/widget/game_row.py): where a game is, on any machine, as the storage panel's rows:
+# a column of the machines' Homes ("home:<host>"), then one of the drives (their storage label)
+HOME_SLOTS = [f"home:{host}" for host in HOST_COLORS]
+DRIVE_SLOTS = [label for label in STORAGE_COLORS if label not in ("main", "proton")]
+HOME_LABELS = ("main", "proton")  # Storage labels that are a machine's Home (today's layout: "proton")
+
+
+def home_slot(host: str) -> str:
+    return f"home:{host}"
+
+
+def slot_color(slot: str) -> str:
+    return host_color(slot.removeprefix("home:")) if slot.startswith("home:") else STORAGE_COLORS.get(slot, TEXT)
 
 
 # Button colors (matching old detail_buttons.py)

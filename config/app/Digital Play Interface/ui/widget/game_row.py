@@ -17,7 +17,7 @@ from ..theme import (
     SOURCES, get_source_color,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
     BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
-    SIDEBAR_ICON_SIZE, STORAGE_COLORS,
+    SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, slot_color,
 )
 
 ICON_SIZE = SIDEBAR_ICON_SIZE
@@ -31,8 +31,8 @@ DOTS_DATE_GAP = 6  # Between the rank dots and the date
 HIGHLIGHT_FADE_START = 0.25  # Row highlights fade out linearly from this fraction of the row...
 HIGHLIGHT_FADE_END = 0.75  # ...to nothing at this one (transparent beyond)
 NAME_GAP = 4  # Between the storage squares and the name
-STORAGE_SQUARE = 3  # Install storage squares, stacked in a column right of the icon...
-STORAGE_SPACING = 1  # ...one fixed slot per storage (7 squares: about the icon's height)
+STORAGE_SQUARE = 3  # Where the game is: squares in two columns right of the icon (the machines' Homes, the drives)...
+STORAGE_SPACING = 1  # ...one fixed slot per place (5 squares at most a column: under the icon's height)
 STORAGE_GAP = 3  # Between the icon and the squares
 MARQUEE_GAP = 40  # px between the end of the name and its next copy
 
@@ -40,7 +40,7 @@ MARQUEE_GAP = 40  # px between the end of the name and its next copy
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
-STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # Storage labels the game is installed on
+STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # The places the game is in (theme.HOME_SLOTS, DRIVE_SLOTS)
 
 
 class GameItemDelegate(QStyledItemDelegate):
@@ -52,7 +52,8 @@ class GameItemDelegate(QStyledItemDelegate):
         self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
         # Made once: paint() runs for every row on screen, on every repaint
         self._source_brushes = {s: QBrush(QColor(get_source_color(s))) for s in self._source_order}
-        self._storage_colors = [(label, QColor(color)) for label, color in STORAGE_COLORS.items()]
+        self._slot_columns = [[(slot, QColor(slot_color(slot))) for slot in column]
+                              for column in (HOME_SLOTS, DRIVE_SLOTS)]
         self._sidebar_focused = True
         # Selected row whose name scrolls (marquee): game id and current scroll offset
         self.marquee_game_id: int | None = None
@@ -128,18 +129,19 @@ class GameItemDelegate(QStyledItemDelegate):
         if icon and not icon.isNull():
             icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
 
-        # Install storage squares: one fixed slot per storage, top to bottom
-        storages = index.data(STORAGES_ROLE) or ()
+        # Where the game is: one fixed slot per place, top to bottom, the machines' Homes then the drives
+        places = index.data(STORAGES_ROLE) or ()
         squares_x = icon_x + ICON_SIZE + STORAGE_GAP
         cell = STORAGE_SQUARE + STORAGE_SPACING
-        squares_top = y_center - (len(self._storage_colors) * cell - STORAGE_SPACING) // 2
-        for i, (label, color) in enumerate(self._storage_colors):
-            if label in storages:
-                painter.fillRect(squares_x, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
+        for c, column in enumerate(self._slot_columns):
+            squares_top = y_center - (len(column) * cell - STORAGE_SPACING) // 2
+            for i, (slot, color) in enumerate(column):
+                if slot in places:
+                    painter.fillRect(squares_x + c * cell, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
 
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
-        text_x = squares_x + STORAGE_SQUARE + NAME_GAP
+        text_x = squares_x + len(self._slot_columns) * cell - STORAGE_SPACING + NAME_GAP
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         text_width = painter.fontMetrics().horizontalAdvance(text)
         if game.id == self.marquee_game_id and text_width > text_rect.width():
@@ -176,7 +178,7 @@ class GameItemDelegate(QStyledItemDelegate):
         dots_width = DOTS_PER_ROW * (DOT_SIZE + DOT_SPACING) + DOT_MARGIN
         date_width = metrics.horizontalAdvance(DATE_WIDTH_SAMPLE)
         return (dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE
-                + STORAGE_GAP + STORAGE_SQUARE + NAME_GAP)
+                + STORAGE_GAP + 2 * (STORAGE_SQUARE + STORAGE_SPACING) - STORAGE_SPACING + NAME_GAP)
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         return QSize(option.rect.width(), ICON_SIZE + 8)
