@@ -16,6 +16,11 @@ set -euo pipefail
 host=${1:?usage: x86-64-setup-remote-screen <host>}
 password=$(cat /etc/x86-64-setup/krdp_password)
 
+# Its screens on first (config/app/KRdp/wake_screens.sh): waking them during
+# the connection ends it. Not reachable over SSH: connect all the same.
+ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" x86-64-setup-wake-screens \
+    </dev/null >/dev/null 2>&1 || true
+
 # The tailnet name (MagicDNS): the servers listen on the tailnet only.
 exec sdl-freerdp3 /args-from:stdin < <(printf '%s\n' \
     "/v:$host" "/u:$USER" "/p:$password" \

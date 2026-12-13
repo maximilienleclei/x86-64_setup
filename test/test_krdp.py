@@ -82,6 +82,19 @@ class KrdpServerTests(unittest.TestCase):
                         entry.read_text(),
                     )
 
+    def test_client_wakes_the_remote_screens_first(self) -> None:
+        with fake_build() as build:
+            services.setup_krdp_server("max", "legion")
+
+            wake = build.path("/usr/local/bin/x86-64-setup-wake-screens")
+            self.assertTrue(wake.stat().st_mode & 0o111)
+            self.assertIn("--dpms on", wake.read_text())
+            client = build.read("/usr/local/bin/x86-64-setup-remote-screen")
+            self.assertLess(
+                client.index('"$host" x86-64-setup-wake-screens'),
+                client.index("exec sdl-freerdp3"),
+            )
+
     def test_nothing_without_the_shared_password(self) -> None:
         self.password.unlink()
         with fake_build() as build:

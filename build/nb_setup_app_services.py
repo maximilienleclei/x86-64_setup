@@ -272,6 +272,7 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
     for script, command in (
         ("krdp_server.sh", "x86-64-setup-krdp-server"),
         ("remote_screen.sh", "x86-64-setup-remote-screen"),
+        ("wake_screens.sh", "x86-64-setup-wake-screens"),
     ):
         copy_project_file(
             f"config/app/KRdp/{script}", build_path(f"/usr/local/bin/{command}"), mode=0o755
