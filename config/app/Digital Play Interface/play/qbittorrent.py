@@ -523,20 +523,29 @@ def _remove_empty(folder: Path):
 def download(hashes: list[str], platform_folder: Path, on_progress: Progress, cancel: threading.Event):
     """Download torrents into a place (its platform folder) with this machine's qBittorrent; back once
     their files are in place. Only the desktop's keeps them (KEEPS_TORRENTS: it seeds); another machine's
-    removes them then, the files staying. Cancelled: stopped, what was downloaded deleted (a ported torrent
-    removed)."""
+    removes them then, the files staying, and closes again if the download started it. Cancelled: stopped,
+    what was downloaded deleted (a ported torrent removed)."""
+    keeps = storage.this_host() == KEEPS_TORRENTS
+    was_running = connect() is not None
     saves, foreign = _prepare(hashes, platform_folder, on_progress, cancel)
     client = start(on_progress, cancel)
     try:
-        _follow(client, hashes, saves, on_progress, cancel)
-    except Cancelled:
-        on_progress(None, "Removing what was downloaded...")
-        _cancel(client, foreign, [h for h in hashes if h not in foreign], saves)
-        raise
-    _finish(client, hashes, saves)
-    if storage.this_host() != KEEPS_TORRENTS:
-        on_progress(None, "Removing the torrent from qBittorrent...")
-        client.call("torrents/delete", hashes="|".join(hashes), deleteFiles="false")
+        try:
+            _follow(client, hashes, saves, on_progress, cancel)
+        except Cancelled:
+            on_progress(None, "Removing what was downloaded...")
+            _cancel(client, foreign, [h for h in hashes if h not in foreign], saves)
+            raise
+        _finish(client, hashes, saves)
+        if not keeps:
+            on_progress(None, "Removing the torrent from qBittorrent...")
+            client.call("torrents/delete", hashes="|".join(hashes), deleteFiles="false")
+    finally:
+        if not keeps and not was_running:  # Started for this download: closed again
+            try:
+                shutdown(client, on_progress, threading.Event())
+            except JobError as e:
+                log.warning(f"qBittorrent not closed: {e}")
 
 
 def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progress: Progress, cancel: threading.Event):

@@ -126,6 +126,8 @@ def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place
     started = []
     monkeypatch.setattr(qbittorrent, "connect", lambda: None)  # Not running: nothing to close
     monkeypatch.setattr(qbittorrent, "start", lambda p, c: started.append(True) or client)
+    closed = []
+    monkeypatch.setattr(qbittorrent, "shutdown", lambda c, p, cancel: closed.append(c))
     texts = []
     qbittorrent.download([H1], place, lambda f, t: texts.append(t), threading.Event())
     own = bencode.decode((state / "legion" / f"{H1}.fastresume").read_bytes())
@@ -134,6 +136,7 @@ def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place
     assert any(t.startswith("qBittorrent: ") for t in texts) and "Moving into place..." in texts
     assert ("torrents/setDownloadPath", {"id": H1, "path": ""}) in client.calls  # Done: no hidden folder any more
     assert client.calls[-1] == ("torrents/delete", {"hashes": H1, "deleteFiles": "false"})  # Not the desktop: removed, files kept
+    assert closed == [client]  # Started for this download: closed again
 
 
 def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tmp_path, monkeypatch):
@@ -147,11 +150,14 @@ def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tm
     client = FakeClient({H1: place})
     monkeypatch.setattr(qbittorrent, "connect", lambda: None)
     monkeypatch.setattr(qbittorrent, "start", lambda p, c: client)
+    closed = []
+    monkeypatch.setattr(qbittorrent, "shutdown", lambda c, p, cancel: closed.append(c))
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(storage.Cancelled):
         qbittorrent.download([H1], place, lambda f, t: None, cancel)
     assert ("torrents/delete", {"hashes": H1, "deleteFiles": "true"}) in client.calls
+    assert closed == [client]  # Started for it: closed again, cancelled too
 
 
 def test_a_torrents_size_is_every_file_but_the_extras_and_is_found_from_a_machine_that_has_it(tmp_path, monkeypatch):
@@ -227,3 +233,19 @@ def test_the_desktop_keeps_a_downloaded_torrent_to_seed_it(tmp_path, monkeypatch
     monkeypatch.setattr(qbittorrent, "start", lambda p, c: client)
     qbittorrent.download([H1], place, lambda f, t: None, threading.Event())
     assert not any(route == "torrents/delete" for route, _ in client.calls)
+
+
+def test_a_qbittorrent_that_was_already_running_stays_open(tmp_path, monkeypatch):
+    state = tmp_path / "qBittorrent"
+    _own_torrent(state, "legion", H1, tmp_path / "x", ["Game/game.exe"])
+    monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
+    monkeypatch.setattr(qbittorrent, "POLL_S", 0)
+    place = tmp_path / "19851120 Windows"
+    client = FakeClient({H1: place})
+    monkeypatch.setattr(qbittorrent, "connect", lambda: client)  # Open already (closed to add the torrent, started again)
+    monkeypatch.setattr(qbittorrent, "start", lambda p, c: client)
+    closed = []
+    monkeypatch.setattr(qbittorrent, "shutdown", lambda c, p, cancel: closed.append(c))
+    qbittorrent.download([H1], place, lambda f, t: None, threading.Event())
+    assert closed == [client]  # Only the close that let the torrent in: not closed again at the end
