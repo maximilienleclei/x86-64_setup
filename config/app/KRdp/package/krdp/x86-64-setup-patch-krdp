@@ -6,7 +6,7 @@ patch_root=/usr/share/x86-64-setup/krdp
 config_file=/etc/x86-64-setup/krdp.conf
 state_file=/var/lib/arch-setup/krdp.state
 lock_file=/run/lock/x86-64-setup-krdp.lock
-patch_file="$patch_root/krdp-no-tray-icon.patch"
+patch_file="$patch_root/krdp.patch"
 pkgbuild_template="$patch_root/PKGBUILD.in"
 
 log() {
@@ -126,7 +126,7 @@ cleanup() {
 trap cleanup EXIT
 
 /usr/bin/install -d -m 0755 "$workdir"
-/usr/bin/install -m 0644 "$patch_file" "$workdir/krdp-no-tray-icon.patch"
+/usr/bin/install -m 0644 "$patch_file" "$workdir/krdp.patch"
 /usr/bin/sed \
     -e "s/@PKGVER@/$source_pkgver/g" \
     -e "s/@PKGREL@/$target_pkgrel/g" \

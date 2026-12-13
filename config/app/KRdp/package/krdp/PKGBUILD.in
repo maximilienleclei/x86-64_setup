@@ -9,12 +9,12 @@ depends=(freerdp glibc kcmutils kconfig kcoreaddons kcrash kguiaddons ki18n kiri
 makedepends=(extra-cmake-modules plasma-wayland-protocols)
 groups=(plasma)
 source=("https://download.kde.org/stable/plasma/${pkgver}/krdp-${pkgver}.tar.xz"
-        'krdp-no-tray-icon.patch')
+        'krdp.patch')
 sha256sums=('@SOURCE_SHA256@'
             '@PATCH_SHA256@')
 
 prepare() {
-  patch -d "krdp-${pkgver}" -p1 < "$srcdir/krdp-no-tray-icon.patch"
+  patch -d "krdp-${pkgver}" -p1 < "$srcdir/krdp.patch"
 }
 
 build() {

@@ -9,7 +9,11 @@
 # - its TLS certificate, made once in ~/.local/share/krdpserver (persisted),
 #   is the same at every boot, so a client trusts it once;
 # - the portal's pre-authorization: a connection needs no "Allow remote
-#   control?" answer on this screen.
+#   control?" answer on this screen;
+# - it streams the main screen alone, not all of them side by side: --monitor
+#   asks the portal for one stream per screen, and the patched KRDP
+#   (package/krdp/krdp.patch) picks the main one's at each connection (the
+#   index, the first screen, only if KWin named none).
 set -euo pipefail
 
 password_file=/etc/x86-64-setup/krdp_password
@@ -44,5 +48,5 @@ if [ -z "$address" ]; then
     exit 1
 fi
 
-exec /usr/bin/krdpserver --address "$address" \
+exec /usr/bin/krdpserver --address "$address" --monitor 0 \
     --username "$USER" --password "$(cat "$password_file")"

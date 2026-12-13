@@ -66,9 +66,12 @@ _PATCHED_PACKAGES = (
     # only says the server runs and offers Quit; it does nothing when clicked,
     # and Plasma can only move it into the tray's overflow, not hide it. The
     # patch leaves it out; System Settings' Remote Desktop page stops the server.
+    # It also streams the main screen alone (krdp_server.sh's --monitor): the
+    # one KWin puts first, looked up at each connection, as screens are turned
+    # on and off (desktop's display-* commands) and change order when they wake.
     PatchedPackage(
         "krdp",
-        "krdp-no-tray-icon.patch",
+        "krdp.patch",
         ("extra-cmake-modules", "plasma-wayland-protocols"),
     ),
     PatchedPackage(

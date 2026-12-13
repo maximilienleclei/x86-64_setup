@@ -1,6 +1,7 @@
 #!/bin/bash
-# Show and control another machine's screen (its KRDP server): the whole of
-# it, whatever its resolution, scaled into a 1280x720 window. Signed in with
+# Show and control another machine's main screen (its KRDP server, which
+# streams that one alone), whatever its resolution, scaled into a 1280x720
+# window. Signed in with
 # the password the machines share: no login to type.
 # Usage: x86-64-setup-remote-screen <host>
 #

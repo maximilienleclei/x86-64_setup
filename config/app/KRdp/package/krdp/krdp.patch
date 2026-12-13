@@ -1,0 +1,157 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 559f604..40c6550 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -56,9 +56,8 @@ set_package_properties(Qt6Keychain PROPERTIES
+                                    URL "https://github.com/frankosterfeld/qtkeychain"
+ 				   TYPE REQUIRED)
+ 
+-if(BUILD_PLASMA_SESSION)
+-    find_package(PlasmaWaylandProtocols REQUIRED)
+-endif()
++# x86-64_setup: also for the output order (src/PortalSession.cpp).
++find_package(PlasmaWaylandProtocols REQUIRED)
+ 
+ find_package(Systemd 254 QUIET)
+ set_package_properties(Systemd PROPERTIES TYPE OPTIONAL PURPOSE "If available, used by KCM to integrate with systemd to enable/disable the service and show logs")
+diff --git a/server/SessionController.cpp b/server/SessionController.cpp
+index ea7f331..e3b411a 100644
+--- a/server/SessionController.cpp
++++ b/server/SessionController.cpp
+@@ -103,19 +103,9 @@ SessionController::SessionController(KRdp::Server *server, SessionType sessionTy
+     , m_sessionType(sessionType)
+ {
+     connect(m_server, &KRdp::Server::newConnectionCreated, this, &SessionController::onNewConnection);
+-    // Status notification item
+-    m_sni = new KStatusNotifierItem(u"krdpserver"_s, this);
+-    auto menu = new QMenu(u"quitMenu"_s);
+-    // Disable default quit button since it has confirmation dialog
+-    m_sni->setStandardActionsEnabled(false);
+-    m_sni->setTitle(i18n("RDP Server"));
+-    m_sni->setIconByName(u"preferences-system-network-remote"_s);
+-    m_sni->setStatus(KStatusNotifierItem::Passive);
+-    auto quitAction = new QAction(i18n("Quit"), menu);
+-    quitAction->setIcon(QIcon::fromTheme(QStringLiteral("application-exit")));
+-    connect(quitAction, &QAction::triggered, this, &SessionController::stopFromSNI);
+-    menu->addAction(quitAction);
+-    m_sni->setContextMenu(menu);
++    // x86-64_setup: no tray icon. It only said the server runs and offered Quit;
++    // System Settings' Remote Desktop page stops the server.
++    m_sni = nullptr;
+ }
+ 
+ SessionController::~SessionController() noexcept
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index d50ac72..456d733 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -14,6 +14,13 @@ if (BUILD_PLASMA_SESSION)
+     target_sources(KRdp PRIVATE screencasting.cpp PlasmaScreencastV1Session.cpp)
+ endif()
+ 
++# x86-64_setup: KWin's output order, for the main screen (PortalSession.cpp).
++qt6_generate_wayland_protocol_client_sources(KRdp
++    PRIVATE_CODE
++    FILES
++        ${PLASMA_WAYLAND_PROTOCOLS_DIR}/kde-output-order-v1.xml
++)
++
+ target_sources(KRdp PRIVATE
+     AbstractSession.cpp
+     Clipboard.cpp
+diff --git a/src/PortalSession.cpp b/src/PortalSession.cpp
+index 4c15f2a..76a1f75 100644
+--- a/src/PortalSession.cpp
++++ b/src/PortalSession.cpp
+@@ -10,12 +10,16 @@
+ #include <KConfigGroup>
+ #include <KSharedConfig>
+ 
++#include <QWaylandClientExtensionTemplate>
++
+ #include "EiConnection.h"
+ #include "PortalSession_p.h"
+ #include "krdp_logging.h"
+ #include "xdp_dbus_remotedesktop_interface.h"
+ #include "xdp_dbus_screencast_interface.h"
+ 
++#include "qwayland-kde-output-order-v1.h"
++
+ using namespace Qt::StringLiterals;
+ 
+ namespace KRdp
+@@ -102,6 +106,48 @@ public:
+     std::unique_ptr<EiConnection> eiConnection;
+ };
+ 
++// x86-64_setup: KWin's order of the outputs (kde_output_order_v1), first
++// the main screen, as the compositor last announced it.
++class KRDP_NO_EXPORT OutputOrder : public QWaylandClientExtensionTemplate<OutputOrder>, public QtWayland::kde_output_order_v1
++{
++public:
++    OutputOrder()
++        : QWaylandClientExtensionTemplate<OutputOrder>(1)
++    {
++        initialize();
++    }
++
++    QStringList order;
++
++protected:
++    void kde_output_order_v1_output(const QString &outputName) override
++    {
++        if (m_done) {
++            m_pending.clear();
++            m_done = false;
++        }
++        m_pending.append(outputName);
++    }
++
++    void kde_output_order_v1_done() override
++    {
++        order = m_pending;
++        m_done = true;
++    }
++
++private:
++    QStringList m_pending;
++    bool m_done = false;
++};
++
++// Made with the first session, so that the list is known by the time a
++// session's streams arrive; it lives as long as the process.
++static OutputOrder *outputOrder()
++{
++    static OutputOrder *const instance = new OutputOrder;
++    return instance;
++}
++
+ QString createHandleToken()
+ {
+     return QStringLiteral("krdp%1").arg(QRandomGenerator::global()->generate());
+@@ -118,6 +164,7 @@ PortalSession::PortalSession()
+         qCWarning(KRDP) << "Could not connect to Freedesktop Remote Desktop Portal";
+         return;
+     }
++    outputOrder();
+ }
+ 
+ PortalSession::~PortalSession()
+@@ -258,6 +305,17 @@ void KRdp::PortalSession::onSessionStarted(uint code, const QVariantMap &result)
+         auto reply = QDBusReply<QDBusUnixFileDescriptor>(*watcher);
+         if (reply.isValid()) {
+             auto streamIndex = activeStream().value_or(0);
++            // x86-64_setup: one stream per screen (--monitor): the main
++            // screen's, whichever it is now, its index otherwise.
++            const auto order = outputOrder()->order;
++            if (activeStream().has_value() && !order.isEmpty()) {
++                for (int i = 0; i < streams.size(); ++i) {
++                    if (streams.at(i).map.value(u"mapping_id"_s).toString() == order.first()) {
++                        streamIndex = i;
++                        break;
++                    }
++                }
++            }
+             if (streamIndex < 0 || streamIndex >= streams.size()) {
+                 qCWarning(KRDP) << "Requested monitor index out of range, using first monitor";
+                 setActiveStream(0);

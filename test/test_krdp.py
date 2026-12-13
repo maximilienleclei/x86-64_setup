@@ -44,6 +44,7 @@ class KrdpServerTests(unittest.TestCase):
             self.assertIn("dev tailscale0", text)
             self.assertIn('--address "$address"', text)
             self.assertIn("kde-authorized true remote-desktop org.kde.krdpserver", text)
+            self.assertIn("--monitor 0", text)
             self.assertEqual(
                 build.read("/etc/x86-64-setup/krdp_password"), self.password.read_text()
             )

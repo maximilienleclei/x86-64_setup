@@ -252,7 +252,7 @@ KRDP_PASSWORD = PROJECT_ROOT / "private/secrets/krdp_password"
 
 def setup_krdp_server(username: str, hostname: HostName) -> None:
     """KRDP, Plasma's RDP server: each machine views and controls the others'
-    screens at 720p (FreeRDP's client, config/app/KRdp/remote_screen.sh), over the
+    main screen at 720p (FreeRDP's client, config/app/KRdp/remote_screen.sh), over the
     tailnet only.
 
     The server starts with the desktop session and accepts the user with a
@@ -295,7 +295,7 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
         ("Autostart", "true"),
         # The stream's quality ceiling (KRDP adapts below it; its default is
         # 75): lighter to encode for the slower machines, which stream their
-        # whole screen whatever the client's 720p window.
+        # main screen whatever the client's 720p window.
         ("Quality", "50"),
         ("Certificate", f"{certificates}/krdp.crt"),
         ("CertificateKey", f"{certificates}/krdp.key"),
