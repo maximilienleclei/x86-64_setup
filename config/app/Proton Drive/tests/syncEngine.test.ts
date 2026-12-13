@@ -1166,8 +1166,73 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             });
 
             expect(engine.remoteIndex.getByPath('Other/Deep/new.txt')).not.toBeNull();
-            // Just that folder: neither a crawl of the rest nor a pass, as nothing of it is here (see syncOneRemoteChange)
-            expect(listings()).toEqual(['Other/Deep']);
+            // Nothing listed: neither a crawl nor a pass, as nothing of it is here (see syncOneRemoteChange), nor its
+            // folder, which may hold thousands (see indexChangeInOnlineOnlyFolder)
+            expect(listings()).toEqual([]);
+        });
+
+        // An event in a folder that isn't here is of one item: the index takes that item as Proton Drive has it now,
+        // without listing the folder. A big folder uploaded elsewhere sends thousands, each of which listed all of it
+        describe('a change in a folder that is not here updates the index from that item alone', () => {
+            const changed = async (d: ReturnType<typeof setup>, relPath: string, type = DriveEventType.NodeUpdated) => {
+                const node = d.nodes.get(d.uid(relPath)) ?? [...d.nodes.values()].find((n) => n.uid === d.uid(relPath))!;
+                d.log.length = 0;
+                await d.fire({
+                    type,
+                    nodeUid: node.uid,
+                    parentNodeUid: node.parentUid!,
+                    isTrashed: false,
+                    isShared: false,
+                    treeEventScopeId: 'scope-main',
+                    eventId: `evt-${relPath}`,
+                } as DriveEvent);
+            };
+
+            test('a file renamed there is found at its new name', async () => {
+                const d = setup();
+                d.add('Other/Deep/x.txt', 'x');
+                await d.engine.start();
+                await d.sdk.renameNode(d.uid('Other/Deep/x.txt'), 'y.txt');
+                await changed(d, 'Other/Deep/x.txt');
+                expect(d.engine.remoteIndex.getByPath('Other/Deep/x.txt')).toBeNull();
+                expect(d.engine.remoteIndex.getByPath('Other/Deep/y.txt')?.uid).toBe(d.uid('Other/Deep/x.txt'));
+                expect(d.listings()).toEqual([]);
+            });
+
+            test('a folder renamed there takes what is in it along', async () => {
+                const d = setup();
+                d.add('Other/Deep/x.txt', 'x');
+                await d.engine.start();
+                await d.sdk.renameNode(d.uid('Other/Deep'), 'Deeper');
+                await changed(d, 'Other/Deep');
+                expect(d.engine.remoteIndex.getByPath('Other/Deeper/x.txt')?.uid).toBe(d.uid('Other/Deep/x.txt'));
+                expect(d.engine.remoteIndex.getByPath('Other/Deep')).toBeNull();
+                expect(d.listings()).toEqual([]);
+            });
+
+            test('a new version there is the one the index has', async () => {
+                const d = setup();
+                d.add('Other/Deep/x.txt', 'x');
+                await d.engine.start();
+                const old = d.nodes.get(d.uid('Other/Deep/x.txt'))!;
+                d.nodes.set(old.uid, makeMockNode({ uid: old.uid, parentUid: old.parentUid, nameStr: 'x.txt', type: NodeType.File, content: 'longer x' }));
+                await changed(d, 'Other/Deep/x.txt');
+                expect(d.engine.remoteIndex.getByPath('Other/Deep/x.txt')?.size).toBe('longer x'.length);
+                expect(d.listings()).toEqual([]);
+            });
+
+            test('a file moved there from elsewhere is found there, and gone from where it was', async () => {
+                const d = setup();
+                d.add('Other/Deep/x.txt', 'x');
+                d.add('Other/Else/keep.txt', 'k');
+                await d.engine.start();
+                for await (const _ of d.sdk.moveNodes([d.uid('Other/Deep/x.txt')], d.uid('Other/Else'))) {
+                    // moved
+                }
+                await changed(d, 'Other/Deep/x.txt');
+                expect(d.engine.remoteIndex.getByPath('Other/Deep/x.txt')).toBeNull();
+                expect(d.engine.remoteIndex.getByPath('Other/Else/x.txt')?.uid).toBe(d.uid('Other/Deep/x.txt'));
+            });
         });
     });
 
@@ -1577,7 +1642,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             d.log.length = 0;
             d.add('Away/y.txt', 'y');
             await d.event(DriveEventType.NodeCreated, 'Away/y.txt', 'evt-1');
-            expect(d.listings()).toEqual(['Away']);
+            expect(d.listings()).toEqual([]); // Not even its folder (see indexChangeInOnlineOnlyFolder)
             expect(d.engine.remoteIndex.getByPath('Away/y.txt')).not.toBeNull();
             expect(await stat(d.local('Away/y.txt')).catch(() => null)).toBeNull();
         });

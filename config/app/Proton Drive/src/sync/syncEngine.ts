@@ -4726,7 +4726,7 @@ export class ProtonDriveSyncEngine {
             }
 
             if (event.parentNodeUid) {
-                await this.indexChangeInOnlineOnlyFolder(event.parentNodeUid);
+                await this.indexChangeInOnlineOnlyFolder(event.parentNodeUid, event.nodeUid);
                 const outcome = await this.syncOneRemoteChange(event.nodeUid, event.parentNodeUid);
                 if (outcome === 'done') {
                     return;
@@ -5440,9 +5440,13 @@ export class ProtonDriveSyncEngine {
     }
 
     // The sync pass lists only the folders on this computer, and the crawl of the others runs only now and then, so a
-    // change inside a folder that isn't here re-lists just that folder for the index: an item added in the cloud can
-    // then be pinned at once. Hidden folders are never listed.
-    private async indexChangeInOnlineOnlyFolder(parentUid: string): Promise<void> {
+    // change inside a folder that isn't here goes into the index at once: an item added in the cloud can then be pinned
+    // at once. Only that item is looked at, as Proton Drive has it now (the SDK's cache, which the event has just brought
+    // up to date), and recorded where it is, what was in it going along when it moved or was renamed: its folder is not
+    // listed. A folder uploaded elsewhere sends an event for each of its thousands of files, and listing all of it for
+    // each one took longer than the events took to come: this computer fell days behind Proton Drive's events, and
+    // so behind the edits made elsewhere, which only they bring. Hidden folders are never looked at.
+    private async indexChangeInOnlineOnlyFolder(parentUid: string, nodeUid: string): Promise<void> {
         const parent = this.index.getByUid(parentUid);
         if (
             !parent ||
@@ -5454,10 +5458,25 @@ export class ProtonDriveSyncEngine {
             return;
         }
         try {
-            const node = await this.sdk.getNode(parentUid);
-            this.recordListing(node, parent.relPath, await listFolderChildren(this.sdk, node));
+            const node = await this.sdk.getNode(nodeUid);
+            if (node.trashTime) {
+                this.indexWrite(() => this.index.removeSubtree(node.uid));
+                return;
+            }
+            // Moved on since, to another folder: it is recorded there if the index has that folder, else it is only
+            // taken out of this one (its next event, or the next crawl, says where it is)
+            const at = node.parentUid === parentUid ? parent : node.parentUid ? this.index.getByUid(node.parentUid) : null;
+            const entry = at?.type === 'folder' && !this.skipsName(node, at.relPath) ? entryFromNode(node, at.relPath) : null;
+            this.indexWrite(() => {
+                if (entry === null) {
+                    this.index.removeSubtree(node.uid); // A Doc, a name never synced, or a folder not indexed
+                } else {
+                    this.index.upsert(entry);
+                }
+            });
+            this.givenUpMoves.delete(node.uid);
         } catch (error: unknown) {
-            this.logger.warn(`Could not list ${parent.relPath} for the remote index: ${error}`);
+            this.logger.warn(`Could not record a change in ${parent.relPath} in the remote index: ${error}`);
         }
     }
 
