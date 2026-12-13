@@ -67,10 +67,10 @@ class Device:
 # Syncthing's device names (x86-64_setup's private/secrets/syncthing_devices.json), each with its
 # include list AArch64_setup/library/<name>.stignore (its README lists the same paths)
 DEVICES = {
-    "s9": Device(blanks=3),
-    "s10": Device(blanks=3),
+    "s9": Device(blanks=5),
+    "s10": Device(blanks=5),
     "tablet": Device(),
-    "phone": Device(user=25, blanks=3),
+    "phone": Device(user=25, blanks=5),
     "tv": Device(package="com.retroarch"),
 }
 # games.tsv System -> the core's name on Android, where it isn't the PCs' (AArch64_setup's retroarch.md)
