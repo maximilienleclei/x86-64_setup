@@ -28,12 +28,13 @@ STORAGE_COLORS = {
     "ehdd": "#e0559c",  # Pink
 }
 
-# Each machine's name in the storage panel (play.devices: every machine's places)
+# Each machine's Home in the storage panel (play.devices: every machine's places): its name and space bar.
+# None of the drives' STORAGE_COLORS but "main" and "proton" (the layout before's Home rows, never beside these)
 HOST_COLORS = {
-    "deck": "#ff8a65",     # Coral
-    "desktop": "#ffb74d",  # Amber
-    "legion": "#81c784",   # Mint
-    "macbook": "#64b5f6",  # Sky
+    "deck": "#ef8a2a",     # Orange
+    "desktop": "#c83232",  # Red
+    "legion": "#4a78e8",   # Blue
+    "macbook": "#c8c8c8",  # Silver
 }
 
 

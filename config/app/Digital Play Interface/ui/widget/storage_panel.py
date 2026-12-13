@@ -6,9 +6,10 @@ for the game's platform folder (Windows, or e.g. PlayStation for an emulated gam
 play.storage.game_platform()): every machine's Home and drives (play.devices.locations(), on
 today's layout; this machine's only, play.storage.locations(), on the one before), in the same
 order on every machine, those that can't hold the platform greyed out (space shown, never a
-destination): its name (its machine's, in that machine's colour, theme.HOST_COLORS, then its
-drive's), a bar of how full its drive is (in the storage's colour, as the sidebar's squares; a
-Home's blue), the space left, and the size of this game's copy there.
+destination): every machine's Home first, named after it, its name and space bar in that machine's
+colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
+their bar in the storage's colour (as the sidebar's squares); the space left, and the size of this
+game's copy there.
 The panel fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. Under it, buttons
 acting on the selected row:
@@ -169,6 +170,8 @@ class _HoverDelegate(QStyledItemDelegate):
         style = opt.widget.style() if opt.widget else QApplication.style()
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
         rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, opt.widget) + 1  # As Qt's own text
+        rect = rect.adjusted(margin, 0, -margin, 0)
         start = text.index(title)
         head, rest = text[:start], text[start + len(title):]
         metrics = opt.fontMetrics
@@ -345,11 +348,12 @@ class StoragePanel(QWidget):
         self.table.setRowCount(len(self._locations))
         self._bars: list[SpaceBar] = []
         for row, loc in enumerate(self._locations):
-            # Another machine's Home: a Home, blue like this one's (not one of the sidebar's storages)
-            color = STORAGE_COLORS.get("proton" if loc.storage == "remote" else loc.storage, "")
-            # The storage's colour is its space bar's (no square)
+            # A machine's Home: its name and bar in that machine's colour; a drive: its bar in the storage's
+            # (no square)
+            home = bool(loc.host) and devices.drive_name(loc) is None
+            color = host_color(loc.host) if home else STORAGE_COLORS.get(loc.storage, "")
             name = QTableWidgetItem(f" {loc.name}")  # A space from the edge
-            if loc.host:  # Its machine's name in that machine's colour
+            if home:
                 name.setData(HOST_ROLE, (storage.host_title(loc.host), host_color(loc.host)))
             self.table.setItem(row, T.NAME, name)
             self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)

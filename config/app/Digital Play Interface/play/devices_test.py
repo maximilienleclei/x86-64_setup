@@ -184,24 +184,24 @@ def _drive(name, storage_label, mounted=True, games=None):
                          {WINDOWS: f"{root}/{WINDOWS}"} if mounted else {}, mounted, games or {})
 
 
-def test_every_machines_places_in_the_same_order_and_a_plugged_in_drive_on_its_machine_only(home, tmp_path,
-                                                                                            monkeypatch):
+def test_every_machines_homes_first_then_each_drive_once_whichever_machine_it_is_in(home, tmp_path, monkeypatch):
     mnt = tmp_path / "mnt"
     (mnt / "USB_HDD_2000GB").mkdir(parents=True)  # Its mount point here, unplugged
     monkeypatch.setattr(scan, "MNT", mnt)
     here = [storage.Location("Legion", "proton", paths.CLOUD_CONTENT / WINDOWS, paths.CLOUD_CONTENT, True, "legion"),
-            storage.Location("Legion USB_HDD_2000GB", "ehdd", mnt / "USB_HDD_2000GB", mnt / "USB_HDD_2000GB", True,
-                             "legion")]
+            storage.Location("USB_HDD_2000GB", "ehdd", mnt / "USB_HDD_2000GB", mnt / "USB_HDD_2000GB", True, "legion")]
     desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (
-        _drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Celeste": 5}), _drive("USB_HDD_2000GB", "ehdd")))
+        _drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Celeste": 5}), _drive("SATA_HDD_8000GB", "hdd"),
+        _drive("USB_HDD_2000GB", "ehdd")))
     macbook = devices.Device("macbook", devices.LAYOUT, "", 1, 1, {}, (_drive("USB_HDD_2000GB", "ehdd", False),))
     deck = devices.Device("deck", devices.LAYOUT, "", 1, 1, {}, ())
     monkeypatch.setattr(devices, "others", lambda: [deck, desktop, macbook])
     places = devices.locations(WINDOWS, here)
-    assert [p.name for p in places] == ["Deck", "Desktop", "Desktop NVMe_SSD_1000GB", "Desktop USB_HDD_2000GB",
-                                        "Legion", "Macbook"]
-    assert [p.host for p in places] == ["deck", "desktop", "desktop", "desktop", "legion", "macbook"]
-    nvme = places[2]
+    assert [p.name for p in places] == ["Deck", "Desktop", "Legion", "Macbook",
+                                        "NVMe_SSD_1000GB", "SATA_HDD_8000GB", "USB_HDD_2000GB"]
+    assert [p.host for p in places] == ["deck", "desktop", "legion", "macbook", "desktop", "desktop", "desktop"]
+    assert [devices.drive_name(p) for p in places[:4]] == [None] * 4
+    nvme = places[4]
     assert nvme.path == Path(f"/home/max/mnt/NVMe_SSD_1000GB/{WINDOWS}") and nvme.size("Celeste") == 5
     assert nvme.space() == storage.Space(10**12, 10**11) and not nvme.available  # Offline
     monkeypatch.setattr(devices, "ONLINE", {"desktop"})
@@ -210,8 +210,9 @@ def test_every_machines_places_in_the_same_order_and_a_plugged_in_drive_on_its_m
     # Plugged in nowhere: here (this machine has a mount point for it), once
     desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (_drive("USB_HDD_2000GB", "ehdd", False),))
     monkeypatch.setattr(devices, "others", lambda: [desktop, macbook])
-    assert [p.name for p in devices.locations(WINDOWS, here)] == ["Desktop", "Legion", "Legion USB_HDD_2000GB",
-                                                                  "Macbook"]
+    places = devices.locations(WINDOWS, here)
+    assert [p.name for p in places] == ["Desktop", "Legion", "Macbook", "USB_HDD_2000GB"]
+    assert places[-1] is here[1]
 
 
 def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):

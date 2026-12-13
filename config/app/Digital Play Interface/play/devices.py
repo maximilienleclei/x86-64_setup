@@ -4,7 +4,8 @@ On today's layout (paths.HOME_IS_PROTON_DRIVE) the game library is in each machi
 (paths.CLOUD_CONTENT): the games Proton Drive keeps there, and those the machine added itself, which
 stay on it. Some machines have drives too (~/mnt: the desktop's, the USB HDD of whichever has it).
 The storage panel shows every machine's places (locations()), in the same order on each machine:
-by machine name, each one's Home (named after it), then its drives.
+every machine's Home (named after it) by machine name, then the drives, each once, by its own name
+(play.scan.STORAGES order), whichever machine it is in.
 
 Each machine publishes what it has (publish()): consume/play/digital/devices/<host>.json in Proton
 Drive, which every machine keeps (x86-64_setup's proton_drive_always): its layout, its home's space,
@@ -258,27 +259,31 @@ def _remote_locations(device: Device, platform: str) -> list[tuple[RemoteLocatio
     for drive in device.drives:
         folder = drive.folder(platform)
         root = Path(drive.root) if drive.root else scan.MNT / drive.name
-        loc = RemoteLocation(f"{title} {drive.name}", drive.storage, folder or root, root, folder is not None or not drive.mounted,
+        loc = RemoteLocation(drive.name, drive.storage, folder or root, root, folder is not None or not drive.mounted,
                              device.host, device, drive, platform)
         result.append((loc, drive.mounted))
     return result
 
 
+def drive_name(loc: storage.Location) -> str | None:
+    """The drive a location is (its mount point's name; None: a machine's Home, or Proton Drive)."""
+    if isinstance(loc, RemoteLocation):
+        return loc.drive.name if loc.drive is not None else None
+    return storage._location_name(loc.root) if loc.root.is_relative_to(scan.MNT) else None
+
+
 def locations(platform: str, here: list[storage.Location]) -> list[storage.Location]:
-    """Every machine's places for a platform's games, the same order on each machine: by machine name,
-    this one's (here: play.storage.locations()) where its name puts it. A drive plugged in on a machine
-    is shown there only (the USB HDD); one plugged in nowhere, once: here if this machine has a mount
-    point for it, else on the first machine that has one."""
+    """Every machine's places for a platform's games, the same order on each machine: every machine's
+    Home by machine name (this one's from here: play.storage.locations()), then the drives in
+    play.scan.STORAGES order, each once whichever machine it is in: where it is plugged in (the USB
+    HDD), or if plugged in nowhere, here if this machine has a mount point for it, else in the first
+    machine that has one."""
     me = this_host()
     rows: dict[str, list[tuple[storage.Location, bool]]] = {
         me: [(loc, not loc.root.is_relative_to(scan.MNT) or storage._mounted(loc.root)) for loc in here]}
     for device in others():
         rows[device.host] = _remote_locations(device, platform)
-
-    def drive_of(loc: storage.Location) -> str | None:
-        if isinstance(loc, RemoteLocation):
-            return loc.drive.name if loc.drive is not None else None
-        return storage._location_name(loc.root) if loc.root.is_relative_to(scan.MNT) else None
+    drive_of = drive_name
 
     hosts = sorted(rows)
     plugged: dict[str, set[str]] = {}
@@ -300,7 +305,12 @@ def locations(platform: str, here: list[storage.Location]) -> list[storage.Locat
         holders = has_point[name]
         return host == (me if me in holders else holders[0])
 
-    return [loc for host in hosts for loc, mounted in rows[host] if shown(host, loc, mounted)]
+    homes = [loc for host in hosts for loc, _ in rows[host] if drive_of(loc) is None]
+    order = list(scan.STORAGES)
+    drives = [loc for host in hosts for loc, mounted in rows[host]
+              if drive_of(loc) is not None and shown(host, loc, mounted)]
+    drives.sort(key=lambda loc: order.index(loc.storage) if loc.storage in order else len(order))  # (Stable)
+    return homes + drives
 
 
 _publishing = threading.Lock()

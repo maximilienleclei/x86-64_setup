@@ -65,7 +65,7 @@ def host_title(host: str) -> str:
 
 @dataclass(frozen=True)
 class Location:
-    name: str      # Shown in the UI: its machine's name (its Home), with a drive's ("Desktop NVMe_SSD_1000GB"), or "Proton Drive"
+    name: str      # Shown in the UI: its machine's name (its Home: "Desktop"), a drive's ("NVMe_SSD_1000GB"), or "Proton Drive"
     storage: str   # play.scan.STORAGES label (colour)
     path: Path     # The platform folder (may not exist yet: created on first use)
     root: Path     # play.scan root it belongs to
@@ -176,12 +176,9 @@ def _location_name(root: Path) -> str:
 
 
 def _shown_name(root: Path) -> str:
-    """A location's name in the UI: this machine's name, with its drive's ("Legion USB_HDD_2000GB")."""
+    """A location's name in the UI: this machine's name for its Home ("Legion"), a drive's own ("USB_HDD_2000GB")."""
     name = _location_name(root)
-    if name == "Proton Drive":
-        return name
-    host = host_title(this_host())
-    return host if name == "Home" else f"{host} {name}"
+    return host_title(this_host()) if name == "Home" else name
 
 
 def _host_of(root: Path) -> str:
