@@ -242,7 +242,9 @@ def _mapped_names(resume: dict) -> list[str]:
 
 # --- Deleted ---
 
-KEEPS_TORRENTS = "desktop"  # The machine whose qBittorrent keeps every torrent (the layouts the others port): emptied
+# The one machine whose qBittorrent keeps torrents (the layouts the others port; it seeds): a download elsewhere
+# removes its torrent once complete; a deleted game's torrent is emptied here, removed elsewhere
+KEEPS_TORRENTS = "desktop"
 
 
 def forget(path: Path):
@@ -520,7 +522,9 @@ def _remove_empty(folder: Path):
 
 def download(hashes: list[str], platform_folder: Path, on_progress: Progress, cancel: threading.Event):
     """Download torrents into a place (its platform folder) with this machine's qBittorrent; back once
-    their files are in place. Cancelled: stopped, what was downloaded deleted (a ported torrent removed)."""
+    their files are in place. Only the desktop's keeps them (KEEPS_TORRENTS: it seeds); another machine's
+    removes them then, the files staying. Cancelled: stopped, what was downloaded deleted (a ported torrent
+    removed)."""
     saves, foreign = _prepare(hashes, platform_folder, on_progress, cancel)
     client = start(on_progress, cancel)
     try:
@@ -530,6 +534,9 @@ def download(hashes: list[str], platform_folder: Path, on_progress: Progress, ca
         _cancel(client, foreign, [h for h in hashes if h not in foreign], saves)
         raise
     _finish(client, hashes, saves)
+    if storage.this_host() != KEEPS_TORRENTS:
+        on_progress(None, "Removing the torrent from qBittorrent...")
+        client.call("torrents/delete", hashes="|".join(hashes), deleteFiles="false")
 
 
 def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progress: Progress, cancel: threading.Event):

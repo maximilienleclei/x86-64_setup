@@ -133,6 +133,7 @@ def test_a_download_ports_another_machines_torrent_and_follows_it_until_in_place
     assert own[b"qBt-savePath"] == str(place).encode() and b"pieces" not in own and started
     assert any(t.startswith("qBittorrent: ") for t in texts) and "Moving into place..." in texts
     assert ("torrents/setDownloadPath", {"id": H1, "path": ""}) in client.calls  # Done: no hidden folder any more
+    assert client.calls[-1] == ("torrents/delete", {"hashes": H1, "deleteFiles": "false"})  # Not the desktop: removed, files kept
 
 
 def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tmp_path, monkeypatch):
@@ -212,3 +213,17 @@ def test_deleting_through_a_running_qbittorrent(tmp_path, monkeypatch):
     qbittorrent.forget(windows / "Game")
     assert client.calls == [("torrents/filePrio", {"hash": H1, "id": "0", "priority": "0"}),
                             ("torrents/delete", {"hashes": H1, "deleteFiles": "false"})]
+
+
+def test_the_desktop_keeps_a_downloaded_torrent_to_seed_it(tmp_path, monkeypatch):
+    state = tmp_path / "qBittorrent"
+    _own_torrent(state, "desktop", H1, tmp_path / "x", ["Game/game.exe"])
+    monkeypatch.setattr(paths, "QBITTORRENT_STATE", state)
+    monkeypatch.setattr(storage, "this_host", lambda: "desktop")
+    monkeypatch.setattr(qbittorrent, "POLL_S", 0)
+    place = tmp_path / "19851120 Windows"
+    client = FakeClient({H1: place})
+    monkeypatch.setattr(qbittorrent, "connect", lambda: None)
+    monkeypatch.setattr(qbittorrent, "start", lambda p, c: client)
+    qbittorrent.download([H1], place, lambda f, t: None, threading.Event())
+    assert not any(route == "torrents/delete" for route, _ in client.calls)
