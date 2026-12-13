@@ -12,7 +12,7 @@
 set -euo pipefail
 name=${1:?device name (phone-<profile ID>, s9, legion...)}
 [[ $name =~ ^[a-z0-9-]+$ ]] || { echo "bad name: $name" >&2; exit 1; }
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # RSA-3072: P-256 is likely weakened (256-bit curves, the NSA's post-quantum
