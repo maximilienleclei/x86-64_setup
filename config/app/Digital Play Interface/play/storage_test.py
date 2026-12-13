@@ -315,8 +315,9 @@ def test_only_this_hosts_drives_listed(tmp_path, monkeypatch):
     (mnt / "USB_HDD_2000GB").mkdir(parents=True)  # This host's, unplugged: its empty mount point
     monkeypatch.setattr(scan, "MNT", mnt)
     monkeypatch.setattr(scan, "ROOTS", [mnt / "SATA_HDD_8000GB" / "play#digital#content", mnt / "USB_HDD_2000GB"])
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
     locs = storage.locations()
-    assert [l.name for l in locs] == ["USB_HDD_2000GB"]
+    assert [(l.name, l.host) for l in locs] == [("Legion USB_HDD_2000GB", "legion")]
     assert locs[0].holds and not locs[0].available and storage.space(locs[0]) is None
 
 

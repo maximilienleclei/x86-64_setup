@@ -2,10 +2,13 @@
 tables'): where a game is, free space everywhere, copy / move / delete.
 
 A table like the rank and backup tables (without a title row), one row per location
-for the game's platform folder (play.storage.locations(platform): Windows, or e.g.
-PlayStation for an emulated game; play.storage.game_platform()) - every drive, those
-that can't hold the platform greyed out (space shown, never a destination): its name, a bar of how full its drive is (in the storage's colour,
-as the sidebar's squares), the space left, and the size of this game's copy there.
+for the game's platform folder (Windows, or e.g. PlayStation for an emulated game;
+play.storage.game_platform()): every machine's Home and drives (play.devices.locations(), on
+today's layout; this machine's only, play.storage.locations(), on the one before), in the same
+order on every machine, those that can't hold the platform greyed out (space shown, never a
+destination): its name (its machine's, in that machine's colour, theme.HOST_COLORS, then its
+drive's), a bar of how full its drive is (in the storage's colour, as the sidebar's squares; a
+Home's blue), the space left, and the size of this game's copy there.
 The panel fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. Under it, buttons
 acting on the selected row:
@@ -38,11 +41,11 @@ from enum import Enum
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRect, QRectF, QTimer
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+    QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import paths
@@ -52,7 +55,7 @@ from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..theme import (
-    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS,
+    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
 )
 from .info_table import InfoTable
@@ -62,6 +65,8 @@ ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel 
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
+DIMMED_HOST_OPACITY = 0.45  # A greyed-out row's machine name
+HOST_ROLE = Qt.ItemDataRole.UserRole + 1  # On a row's name: (its machine's name as shown, its colour)
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -145,13 +150,45 @@ class SpaceBar(QWidget):
 
 
 class _HoverDelegate(QStyledItemDelegate):
-    """Paints the storage table's hovered row (unless it's the selected one) under its cells."""
+    """Paints the storage table's hovered row (unless it's the selected one) under its cells, and a
+    row's machine name in its colour."""
 
     def paint(self, painter, option, index):
         table = self.parent()
         if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, _HOVER)
-        super().paint(painter, option, index)
+        host = index.data(HOST_ROLE)
+        if not host:
+            super().paint(painter, option, index)
+            return
+        title, color = host
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        start = text.index(title)
+        head, rest = text[:start], text[start + len(title):]
+        metrics = opt.fontMetrics
+        dimmed = not index.flags() & Qt.ItemFlag.ItemIsEnabled
+        painter.save()
+        painter.setFont(opt.font)
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        x = rect.left() + metrics.horizontalAdvance(head)
+        title_rect = QRect(x, rect.top(), rect.right() - x, rect.height())
+        painter.setOpacity(DIMMED_HOST_OPACITY if dimmed else 1.0)
+        painter.setPen(QColor(color))
+        painter.drawText(title_rect, flags, metrics.elidedText(title, Qt.TextElideMode.ElideRight, title_rect.width()))
+        x += metrics.horizontalAdvance(title)
+        if rest and x < rect.right():
+            painter.setOpacity(1.0)
+            painter.setPen(index.data(Qt.ItemDataRole.ForegroundRole).color()
+                           if index.data(Qt.ItemDataRole.ForegroundRole) is not None else QColor(TEXT))
+            rest_rect = QRect(x, rect.top(), rect.right() - x, rect.height())
+            painter.drawText(rest_rect, flags, metrics.elidedText(rest, Qt.TextElideMode.ElideRight, rest_rect.width()))
+        painter.restore()
 
 
 class StorageTable(InfoTable):
@@ -311,7 +348,10 @@ class StoragePanel(QWidget):
             # Another machine's Home: a Home, blue like this one's (not one of the sidebar's storages)
             color = STORAGE_COLORS.get("proton" if loc.storage == "remote" else loc.storage, "")
             # The storage's colour is its space bar's (no square)
-            self.table.setItem(row, T.NAME, QTableWidgetItem(f" {loc.name}"))  # A space from the edge
+            name = QTableWidgetItem(f" {loc.name}")  # A space from the edge
+            if loc.host:  # Its machine's name in that machine's colour
+                name.setData(HOST_ROLE, (storage.host_title(loc.host), host_color(loc.host)))
+            self.table.setItem(row, T.NAME, name)
             self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)
             bar = SpaceBar(color)
             self.table.setCellWidget(row, T.BAR, bar)
@@ -323,14 +363,15 @@ class StoragePanel(QWidget):
         self.table.rows_changed()
 
     def _platform_locations(self, platform: str) -> list:
-        """This machine's places for the platform, then (today's layout) each other machine's Home."""
+        """Every machine's places for the platform (the layout before: this machine's only)."""
         if platform not in self._locations_by_platform:
-            others = devices.locations(platform) if paths.HOME_IS_PROTON_DRIVE else []
-            self._locations_by_platform[platform] = storage.locations(platform) + others
+            here = storage.locations(platform)
+            self._locations_by_platform[platform] = (devices.locations(platform, here) if paths.HOME_IS_PROTON_DRIVE
+                                                     else here)
         return self._locations_by_platform[platform]
 
     def _remote(self, row: int) -> bool:
-        """Another machine's Home."""
+        """Another machine's Home or drive."""
         return 0 <= row < len(self._locations) and isinstance(self._locations[row], devices.RemoteLocation)
 
     def _names(self) -> set[str]:
@@ -400,11 +441,17 @@ class StoragePanel(QWidget):
         if not self.needs_install():
             return None
         row = self.selected_row()
-        if self._selectable(row) and not (self._remote(row) and self.install_source() is None):
+        if self._selectable(row) and not (self._remote(row) and not self._remote_installs(row)):
             return self._locations[row]
         if self._cloud_path() is not None:
             return next((loc for loc in self._locations if loc.storage == "proton"), None)
         return None
+
+    def _remote_installs(self, row: int) -> bool:
+        """Download can put the game there: a Steam game anywhere (its steamcmd), one in Proton Drive in
+        its Home only (its Proton Drive)."""
+        source = self.install_source()
+        return source == "steam" or (source == "proton" and self._locations[row].drive is None)
 
     def install(self):
         """Play reading Download: a game in Proton Drive straight onto the selected drive, or
@@ -414,7 +461,7 @@ class StoragePanel(QWidget):
         if loc is None or self.service is None:
             return
         cloud = self._cloud_path()
-        if isinstance(loc, devices.RemoteLocation):  # Another machine's Home: its Proton Drive, or its steamcmd
+        if isinstance(loc, devices.RemoteLocation):  # Another machine's: its Proton Drive (its Home), or its steamcmd
             if cloud is not None:
                 self.service.remote_download(self.game, loc, cloud)
             else:
@@ -469,8 +516,8 @@ class StoragePanel(QWidget):
                 self._copies[row] = copy
         names = self._names()
         for row, loc in enumerate(self._locations):  # Another machine's: what it said it has
-            if self._remote(row):
-                name = next((n for n in sorted(names) if loc.device.size(loc.path.name, n) is not None), None)
+            if self._remote(row) and loc.holds:
+                name = next((n for n in sorted(names) if loc.size(n) is not None), None)
                 if name is not None:
                     self._copies[row] = loc.path / name
         for row, loc in enumerate(self._locations):
@@ -528,7 +575,7 @@ class StoragePanel(QWidget):
 
     def _row_size_text(self, row: int, copy: Path) -> str:
         if self._remote(row):  # As that machine said
-            return storage.format_size(self._locations[row].device.size(copy.parent.name, copy.name))
+            return storage.format_size(self._locations[row].size(copy.name))
         return self._size_text(copy)
 
     def install_source(self) -> str | None:
@@ -587,7 +634,7 @@ class StoragePanel(QWidget):
             there = copy is not None
             # In Proton Drive: off this machine only (deleting it here would delete it everywhere). A game this
             # machine added to its Home (today's layout: never uploaded) is deleted as on any drive. Another
-            # machine's Home: the same, judged by where the game is in Proton Drive.
+            # machine's Home: the same, judged by where the game is in Proton Drive (its drives: deleted).
             unsync = there and loc.storage in ("proton", "remote") and self._in_cloud(self._cloud_twin(row, copy))
             # On a row without the game, copying (or moving, when it's in one place only)
             # takes it straight from where it is (copy: the fastest source). Between this machine and

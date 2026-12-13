@@ -243,7 +243,9 @@ def test_red_game_has_every_row_greyed_out(app, setup):
     assert [panel._can_use(r) for r in range(2)] == [True, True]
 
 
-def test_proton_row_greyed_out_unless_the_game_is_there(app, setup):
+def test_proton_row_greyed_out_unless_the_game_is_there(app, setup, monkeypatch):
+    import paths
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # The layout before: Proton Drive's own row
     panel, service, a, b = setup
     locs = [Location("D", "proton", a, a), Location("B", "hdd", b, b)]
     panel._locations = locs
@@ -390,6 +392,7 @@ def other_machine(app, setup, monkeypatch):
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
     monkeypatch.setattr(devices, "others", lambda: [desktop])
     monkeypatch.setattr(devices, "ONLINE", {"desktop"})
+    monkeypatch.setattr(storage, "this_host", lambda: "deck")  # This machine's rows first (by name)
     calls = []
     for name in ("copy_to_device", "copy_from_device", "remote_remove", "remote_download", "remote_install"):
         monkeypatch.setattr(service, name, lambda *args, n=name, **kw: calls.append((n, *args, *kw.values())))
@@ -399,7 +402,7 @@ def other_machine(app, setup, monkeypatch):
 
 def test_another_machines_home_is_a_row_to_copy_the_game_to(app, other_machine):
     panel, service, desktop, calls, _ = other_machine
-    assert [loc.name for loc in panel._locations] == ["A", "B", "desktop"]
+    assert [loc.name for loc in panel._locations] == ["A", "B", "Desktop"]
     assert panel.table.item(2, 2).text() == storage.format_size(500 * 10**9)  # Its space, as it said
     panel._select(2)
     assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]

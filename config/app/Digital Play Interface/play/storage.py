@@ -24,6 +24,7 @@ import select
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import json
 import threading
@@ -53,13 +54,23 @@ class Cancelled(JobError):
 
 # --- Locations ---
 
+def this_host() -> str:
+    return socket.gethostname()
+
+
+def host_title(host: str) -> str:
+    """A machine's name as shown ("Desktop")."""
+    return host.capitalize()
+
+
 @dataclass(frozen=True)
 class Location:
-    name: str      # Shown in the UI: drive name, "Home" or "Proton Drive"
+    name: str      # Shown in the UI: its machine's name (its Home), with a drive's ("Desktop NVMe_SSD_1000GB"), or "Proton Drive"
     storage: str   # play.scan.STORAGES label (colour)
     path: Path     # The platform folder (may not exist yet: created on first use)
     root: Path     # play.scan root it belongs to
     holds: bool = True  # Can hold the platform's games (else listed for its space only; path = root)
+    host: str = ""  # The machine it is on ("": none, Proton Drive of the layout before)
 
     @property
     def available(self) -> bool:
@@ -94,6 +105,16 @@ def _makes_platform_folders(root: Path) -> bool:
     """A folder of platform folders by its name (Proton Drive's content/, the home and HDD
     game folders): a missing platform folder can be made in it."""
     return root.name in ("content", scan._CONTENT_MARKER, "play#digital#content")
+
+
+def can_make_platform_folders(root: Path) -> bool:
+    """A root that holds platform folders, any of which can be made in it (not a platform folder itself)."""
+    if scan._platform_of(root.name):
+        return False
+    entries = scan._list(root)
+    if any(e.name.startswith(scan._CONTENT_MARKER + "#") for e in entries):
+        return False
+    return any(e.name == scan._CONTENT_MARKER for e in entries) or _makes_platform_folders(root)
 
 
 def _platform_folder(root: Path, platform: str = scan.WINDOWS) -> Path | None:
@@ -154,6 +175,19 @@ def _location_name(root: Path) -> str:
     return "Home"  # This disk: the library in the home (today's layout), or its own games folder (before)
 
 
+def _shown_name(root: Path) -> str:
+    """A location's name in the UI: this machine's name, with its drive's ("Legion USB_HDD_2000GB")."""
+    name = _location_name(root)
+    if name == "Proton Drive":
+        return name
+    host = host_title(this_host())
+    return host if name == "Home" else f"{host} {name}"
+
+
+def _host_of(root: Path) -> str:
+    return "" if _location_name(root) == "Proton Drive" else this_host()
+
+
 def locations(platform: str = scan.WINDOWS) -> list[Location]:
     """Every scan root, in play.scan.STORAGES order (as the sidebar's squares), as a place for a platform's games:
     its folder of that platform, or (holds False) the root itself, listed for its
@@ -168,11 +202,12 @@ def locations(platform: str = scan.WINDOWS) -> list[Location]:
         if not root.is_relative_to(scan.MNT) and root != paths.CLOUD_CONTENT and not root.is_dir():
             continue  # The home's games folder of the layout before, on a machine with today's
         if not _mounted(root):  # Unplugged drive: can't tell what it holds
-            result.append(Location(_location_name(root), scan.storage_of(root) or "", root, root))
+            result.append(Location(_shown_name(root), scan.storage_of(root) or "", root, root, True, _host_of(root)))
             continue
         folder = _platform_folder(root, platform)
         holds = folder is not None
-        result.append(Location(_location_name(root), scan.storage_of(root) or "", folder or root, root, holds))
+        result.append(Location(_shown_name(root), scan.storage_of(root) or "", folder or root, root, holds,
+                               _host_of(root)))
     order = list(scan.STORAGES)  # The sidebar's squares' order
     result.sort(key=lambda loc: order.index(loc.storage) if loc.storage in order else len(order))
     return result

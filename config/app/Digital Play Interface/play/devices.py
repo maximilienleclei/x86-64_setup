@@ -1,14 +1,17 @@
-"""The other machines' Homes: what each one has of the game library, and jobs on it.
+"""Every machine's places: what each one has of the game library, and jobs on another one.
 
 On today's layout (paths.HOME_IS_PROTON_DRIVE) the game library is in each machine's home
 (paths.CLOUD_CONTENT): the games Proton Drive keeps there, and those the machine added itself, which
-stay on it. The storage panel shows a row for each machine's Home.
+stay on it. Some machines have drives too (~/mnt: the desktop's, the USB HDD of whichever has it).
+The storage panel shows every machine's places (locations()), in the same order on each machine:
+by machine name, each one's Home (named after it), then its drives.
 
 Each machine publishes what it has (publish()): consume/play/digital/devices/<host>.json in Proton
 Drive, which every machine keeps (x86-64_setup's proton_drive_always): its layout, its home's space,
-the games in its Home and their sizes. Another machine's row shows what it had when it last
-published, even while it is off; publish() runs when this interface starts, after each job and
-after each rescan of the drives, and on a machine where a job runs (play/remote.py).
+the games in its Home and their sizes, and the same for each of its drives. Another machine's rows
+show what it had when it last published, even while it is off; publish() runs when this interface
+starts, after each job and after each rescan of the drives, and on a machine where a job runs
+(play/remote.py).
 
 One answering SSH is online (reachable(); x86-64_setup's machines reach each other on the tailnet,
 each knowing the others' keys). A job there runs this interface's play/remote.py on it (remote()),
@@ -24,7 +27,6 @@ import logging
 import os
 import shlex
 import shutil
-import socket
 import subprocess
 import tempfile
 import threading
@@ -33,7 +35,7 @@ from datetime import datetime
 from pathlib import Path
 
 import paths
-from play import storage
+from play import scan, storage
 from play.storage import Cancelled, JobError, Progress, format_size
 
 log = logging.getLogger("play.devices")
@@ -50,7 +52,27 @@ GIB = 1 << 30
 
 
 def this_host() -> str:
-    return socket.gethostname()
+    return storage.this_host()
+
+
+@dataclass(frozen=True)
+class Drive:
+    """One of a machine's drives (its ~/mnt mount point), as it said."""
+    name: str  # Its mount point's name ("NVMe_SSD_1000GB")
+    storage: str  # play.scan.STORAGES label (colour)
+    mounted: bool = False  # Plugged in (else nothing else is known)
+    total: int = 0
+    free: int = 0
+    root: str = ""  # Its play.scan root there
+    folders: dict[str, str] = field(default_factory=dict)  # Platform -> its folder there
+    makes: bool = False  # A missing platform folder can be made in it (play.storage.can_make_platform_folders)
+    games: dict[str, int] = field(default_factory=dict)  # "<platform>/<name>" -> bytes
+
+    def folder(self, platform: str) -> Path | None:
+        """Its folder of a platform (None: it can't hold that platform's games)."""
+        if platform in self.folders:
+            return Path(self.folders[platform])
+        return Path(self.root) / platform if self.makes and self.root else None
 
 
 @dataclass(frozen=True)
@@ -61,6 +83,7 @@ class Device:
     total: int  # Its home's disk
     free: int
     games: dict[str, int] = field(default_factory=dict)  # "<platform>/<name>" -> bytes
+    drives: tuple[Drive, ...] = ()
 
     @property
     def usable(self) -> bool:
@@ -96,18 +119,71 @@ def _home_games(previous: dict[str, int]) -> dict[str, int]:
     return games
 
 
+def _drives(previous: tuple[Drive, ...]) -> tuple[Drive, ...]:
+    """This machine's drives (those it has a mount point for), in play.scan.STORAGES order: each one's
+    space and games (a size known from the last publish is kept)."""
+    known = {d.name: d.games for d in previous}
+    drives = []
+    platforms = None
+    for root in scan.ROOTS:
+        if not root.is_relative_to(scan.MNT):
+            continue
+        name = storage._location_name(root)
+        if not (scan.MNT / name).is_dir():
+            continue  # Not this machine's
+        label = scan.storage_of(root) or ""
+        try:
+            usage = shutil.disk_usage(root) if storage._mounted(root) and root.is_dir() else None
+        except OSError:
+            usage = None
+        if usage is None:
+            drives.append(Drive(name, label))
+            continue
+        platforms = storage.platforms() if platforms is None else platforms
+        folders = {}
+        for platform in platforms:
+            folder = storage._platform_folder(root, platform)
+            if folder is not None and folder.is_dir():
+                folders[platform] = str(folder)
+        before = known.get(name, {})
+        games = {}
+        for platform, _, path in scan.scan_root(root):
+            key = f"{platform}/{Path(path).name}"
+            games[key] = before[key] if key in before else storage.folder_size(path)
+        drives.append(Drive(name, label, True, usage.total, usage.free, str(root), folders,
+                            storage.can_make_platform_folders(root), games))
+    order = list(scan.STORAGES)
+    drives.sort(key=lambda d: order.index(d.storage) if d.storage in order else len(order))
+    return tuple(drives)
+
+
 def _status_file(host: str) -> Path:
     return STATUS_DIR / f"{host}.json"
 
 
+def _drive(data: dict) -> Drive:
+    return Drive(str(data["name"]), str(data.get("storage", "")), bool(data.get("mounted")), int(data.get("total", 0)),
+                 int(data.get("free", 0)), str(data.get("root", "")),
+                 {str(k): str(v) for k, v in (data.get("folders") or {}).items()}, bool(data.get("makes")),
+                 {str(k): int(v) for k, v in (data.get("games") or {}).items()})
+
+
 def _device(data: dict) -> Device:
     return Device(data["host"], int(data.get("layout", 1)), data.get("updated", ""), int(data.get("total", 0)),
-                  int(data.get("free", 0)), {str(k): int(v) for k, v in (data.get("games") or {}).items()})
+                  int(data.get("free", 0)), {str(k): int(v) for k, v in (data.get("games") or {}).items()},
+                  tuple(_drive(d) for d in data.get("drives") or ()))
+
+
+def _drive_dict(drive: Drive) -> dict:
+    return {"name": drive.name, "storage": drive.storage, "mounted": drive.mounted, "total": drive.total,
+            "free": drive.free, "root": drive.root, "folders": dict(sorted(drive.folders.items())),
+            "makes": drive.makes, "games": dict(sorted(drive.games.items()))}
 
 
 def _as_dict(device: Device) -> dict:
     return {"host": device.host, "layout": device.layout, "updated": device.updated, "total": device.total,
-            "free": device.free, "games": dict(sorted(device.games.items()))}
+            "free": device.free, "games": dict(sorted(device.games.items())),
+            "drives": [_drive_dict(d) for d in device.drives]}
 
 
 def read(host: str) -> Device | None:
@@ -151,30 +227,97 @@ def refresh_online() -> bool:
 
 @dataclass(frozen=True)
 class RemoteLocation(storage.Location):
-    """Another machine's Home, as a row of the storage panel (play.storage.Location's fields: its
-    platform folder there for path and root)."""
+    """Another machine's Home or drive, as a row of the storage panel (play.storage.Location's fields:
+    its platform folder there for path, its host's name for host)."""
     device: Device | None = None
+    drive: Drive | None = None  # None: its Home
+    platform: str = ""
 
     @property
     def available(self) -> bool:
-        return self.device is not None and self.device.usable and self.device.host in ONLINE
+        return (self.device is not None and self.device.usable and self.device.host in ONLINE
+                and (self.drive is None or self.drive.mounted))
 
     def space(self) -> "storage.Space | None":
-        """Its home's, as it last said."""
+        """Its disk's, as it last said."""
+        if self.drive is not None:
+            return storage.Space(self.drive.total, self.drive.free) if self.drive.mounted and self.drive.total else None
         return storage.Space(self.device.total, self.device.free) if self.device and self.device.total else None
 
+    def size(self, name: str) -> int | None:
+        """The size of its copy of a game (None: it has none), as it last said."""
+        games = self.drive.games if self.drive is not None else self.device.games
+        return games.get(f"{self.platform}/{name}")
 
-def locations(platform: str) -> list[RemoteLocation]:
-    """Each other machine's Home, for a platform's games."""
-    return [RemoteLocation(d.host, "remote", d.library(platform), d.library(platform), True, d) for d in others()]
+
+def _remote_locations(device: Device, platform: str) -> list[tuple[RemoteLocation, bool]]:
+    """Another machine's Home and drives for a platform's games, each with whether it is plugged in."""
+    title = storage.host_title(device.host)
+    home = device.library(platform)
+    result = [(RemoteLocation(title, "remote", home, home, True, device.host, device, None, platform), True)]
+    for drive in device.drives:
+        folder = drive.folder(platform)
+        root = Path(drive.root) if drive.root else scan.MNT / drive.name
+        loc = RemoteLocation(f"{title} {drive.name}", drive.storage, folder or root, root, folder is not None or not drive.mounted,
+                             device.host, device, drive, platform)
+        result.append((loc, drive.mounted))
+    return result
+
+
+def locations(platform: str, here: list[storage.Location]) -> list[storage.Location]:
+    """Every machine's places for a platform's games, the same order on each machine: by machine name,
+    this one's (here: play.storage.locations()) where its name puts it. A drive plugged in on a machine
+    is shown there only (the USB HDD); one plugged in nowhere, once: here if this machine has a mount
+    point for it, else on the first machine that has one."""
+    me = this_host()
+    rows: dict[str, list[tuple[storage.Location, bool]]] = {
+        me: [(loc, not loc.root.is_relative_to(scan.MNT) or storage._mounted(loc.root)) for loc in here]}
+    for device in others():
+        rows[device.host] = _remote_locations(device, platform)
+
+    def drive_of(loc: storage.Location) -> str | None:
+        if isinstance(loc, RemoteLocation):
+            return loc.drive.name if loc.drive is not None else None
+        return storage._location_name(loc.root) if loc.root.is_relative_to(scan.MNT) else None
+
+    hosts = sorted(rows)
+    plugged: dict[str, set[str]] = {}
+    has_point: dict[str, list[str]] = {}
+    for host in hosts:
+        for loc, mounted in rows[host]:
+            name = drive_of(loc)
+            if name is not None:
+                has_point.setdefault(name, []).append(host)
+                if mounted:
+                    plugged.setdefault(name, set()).add(host)
+
+    def shown(host: str, loc: storage.Location, mounted: bool) -> bool:
+        name = drive_of(loc)
+        if name is None or mounted:
+            return True
+        if name in plugged:
+            return False  # Plugged in on another machine: shown there
+        holders = has_point[name]
+        return host == (me if me in holders else holders[0])
+
+    return [loc for host in hosts for loc, mounted in rows[host] if shown(host, loc, mounted)]
 
 
 _publishing = threading.Lock()
 
 
+def _same(a: Device, b: Device) -> bool:
+    """The same but for when it was said (spaces by the GiB: Proton Drive uploads each write)."""
+    def key(d: Device):
+        return (d.layout, d.games, d.total // GIB, d.free // GIB,
+                [(x.name, x.storage, x.mounted, x.total // GIB, x.free // GIB, x.root, x.folders, x.makes, x.games)
+                 for x in d.drives])
+    return key(a) == key(b)
+
+
 def publish() -> Device | None:
-    """Write this machine's status if it changed (its space only counts by the GiB: Proton Drive
-    uploads each write). Blocking (measures new games): off the UI thread. None: couldn't."""
+    """Write this machine's status if it changed. Blocking (measures new games): off the UI thread.
+    None: couldn't."""
     with _publishing:
         host = this_host()
         before = read(host)
@@ -184,17 +327,16 @@ def publish() -> Device | None:
         except OSError:
             return before
         games = _home_games(before.games if before else {}) if layout >= LAYOUT else {}
-        if (before and before.layout == layout and before.games == games and before.total // GIB == usage.total // GIB
-                and before.free // GIB == usage.free // GIB):
+        drives = _drives(before.drives if before else ())
+        device = Device(host, layout, datetime.now().isoformat(timespec="seconds"), usage.total, usage.free, games,
+                        drives)
+        if before and _same(before, device):
             return before
-        device = Device(host, layout, datetime.now().isoformat(timespec="seconds"), usage.total, usage.free, games)
         try:
             STATUS_DIR.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=STATUS_DIR, prefix=f".{host}.", suffix=".tmp")
             with os.fdopen(fd, "w") as f:
-                json.dump({"host": device.host, "layout": device.layout, "updated": device.updated,
-                           "total": device.total, "free": device.free, "games": dict(sorted(games.items()))}, f,
-                          indent=1, ensure_ascii=False)
+                json.dump(_as_dict(device), f, indent=1, ensure_ascii=False)
             os.replace(tmp, _status_file(host))
         except OSError as e:
             log.warning(f"Couldn't publish this machine's games: {e}")
@@ -243,9 +385,11 @@ def remote(host: str, args: list[str], on_progress: Progress, cancel: threading.
             result["login"] = bool(message.get("login"))
         elif "status" in message:
             try:
-                _fresh[host] = _device(message["status"])
+                device = _device(message["status"])
             except (KeyError, TypeError, ValueError):
-                pass
+                return
+            if device.host == host:  # (Never another machine's, under its name)
+                _fresh[host] = device
 
     code = storage._run([*SSH, host, remote_command(*args)], on_line, cancel)
     if cancel.is_set():
@@ -253,7 +397,7 @@ def remote(host: str, args: list[str], on_progress: Progress, cancel: threading.
     if result["login"]:
         raise NotLoggedIn(result["error"] or "Not logged in")
     if code != 0 or result["error"]:
-        raise JobError(f"On {host}: {result['error'] or f'it stopped (exit code {code})'}")
+        raise JobError(f"On {storage.host_title(host)}: {result['error'] or f'it stopped (exit code {code})'}")
     return result["done"] or ""
 
 
@@ -265,7 +409,7 @@ def login_command(host: str, account: str) -> list[str]:
 
 def login(host: str, account: str, on_progress: Progress, cancel: threading.Event):
     """Open the terminal and wait until it's closed."""
-    storage.wait_for_terminal(login_command(host, account), f"Log in to {account} on {host} in the terminal...",
+    storage.wait_for_terminal(login_command(host, account), f"Log in to {account} on {storage.host_title(host)} in the terminal...",
                               on_progress, cancel)
 
 
@@ -286,34 +430,39 @@ def _rsync(source: str, target: str, size: int, on_progress: Progress, cancel: t
         raise JobError(f"rsync failed (exit code {code})")
 
 
-def copy_to(host: str, src: Path, device: Device, platform: str, on_progress: Progress,
-            cancel: threading.Event) -> Path:
-    """Copy a game (folder or file) of this machine into that machine's library: written under a
-    hidden name, which it gets once complete (play/remote.py finish). Returns its path there."""
+def copy_to(src: Path, loc: RemoteLocation, on_progress: Progress, cancel: threading.Event) -> Path:
+    """Copy a game (folder or file) of this machine to another machine's place (its Home or a drive):
+    written under a hidden name, which it gets once complete (play/remote.py finish). Returns its path
+    there."""
+    host, device = loc.host, loc.device
     if not device.usable:
-        raise JobError(f"{host} is on the layout before: not yet")
-    dest = device.library(platform) / src.name
-    if device.size(platform, src.name) is not None:
-        raise JobError(f"Already on {host}")
+        raise JobError(f"{loc.name} is on the layout before: not yet")
+    if not loc.holds:
+        raise JobError(f"{loc.name} can't hold these games")
+    dest = loc.path / src.name
+    if loc.size(src.name) is not None:
+        raise JobError(f"Already on {loc.name}")
     size = storage.folder_size(src)
-    if size > device.free:
-        raise JobError(f"Not enough space on {host}: needs {format_size(size)}, {format_size(device.free)} free")
+    space = loc.space()
+    if space is not None and size > space.free:
+        raise JobError(f"Not enough space on {loc.name}: needs {format_size(size)}, {format_size(space.free)} free")
     container = storage.partial_path(dest)  # The game goes in it, then out of it under its name once complete
-    on_progress(None, f"Copying to {host}...")
+    on_progress(None, f"Copying to {loc.name}...")
     remote(host, ["prepare", str(container)], on_progress, cancel)
     _rsync(str(src), f"{host}:{container}/", size, on_progress, cancel)  # (rsync protects a remote path's spaces itself)
     remote(host, ["finish", str(container / src.name), str(dest)], on_progress, cancel)
     return dest
 
 
-def copy_from(host: str, device: Device, platform: str, name: str, dest_loc: "storage.Location",
+def copy_from(src_loc: RemoteLocation, name: str, dest_loc: "storage.Location",
               on_progress: Progress, cancel: threading.Event) -> Path:
-    """Copy a game of that machine into a location here (hidden name until complete)."""
-    src = device.library(platform) / name
+    """Copy a game of another machine's place into a location here (hidden name until complete)."""
+    host = src_loc.host
+    src = src_loc.path / name
     dest = dest_loc.path / name
     if dest.exists():
         raise JobError(f"Already there: {dest}")
-    size = device.size(platform, name) or 0
+    size = src_loc.size(name) or 0
     dest_loc.path.mkdir(parents=True, exist_ok=True)
     if size > shutil.disk_usage(dest_loc.path).free:
         raise JobError("Not enough space here")

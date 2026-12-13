@@ -28,6 +28,20 @@ STORAGE_COLORS = {
     "ehdd": "#e0559c",  # Pink
 }
 
+# Each machine's name in the storage panel (play.devices: every machine's places)
+HOST_COLORS = {
+    "deck": "#ff8a65",     # Coral
+    "desktop": "#ffb74d",  # Amber
+    "legion": "#81c784",   # Mint
+    "macbook": "#64b5f6",  # Sky
+}
+
+
+def host_color(host: str) -> str:
+    """A machine's colour (one not listed: the text's)."""
+    return HOST_COLORS.get(host, TEXT)
+
+
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"

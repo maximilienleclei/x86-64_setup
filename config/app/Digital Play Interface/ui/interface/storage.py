@@ -1,5 +1,5 @@
 """Storage jobs (install a Windows game / copy / move / delete any game), one at a time, here or
-on another machine (play.devices: its Home, over SSH).
+on another machine (play.devices: its Home or a drive, over SSH).
 
 Runs play.storage operations in a daemon thread; progress and the result come
 back as signals (queued to the main thread). A job keeps running when the
@@ -144,45 +144,45 @@ class StorageService(QObject):
         where = loc.name if loc else str(path.parent)
         return self._start(game, f"Deleting from {where}", run, done=f"Deleted from {where}")
 
-    # --- jobs on another machine (its Home) ---
+    # --- jobs on another machine (its Home or a drive) ---
 
     def remote_download(self, game: Game, loc: "devices.RemoteLocation", cloud: Path) -> bool:
-        """A game in Proton Drive kept on that machine (downloaded there by its own Proton Drive)."""
+        """A game in Proton Drive kept on that machine (downloaded there by its own Proton Drive): its Home only."""
         there = devices.REMOTE_HOME / proton_drive.rel(cloud)
         return self._start(game, f"Downloading on {loc.name}", lambda p, c: devices.remote(
-            loc.name, ["download", str(there)], p, c), done=f"Downloaded on {loc.name}", remote=True)
+            loc.host, ["download", str(there)], p, c), done=f"Downloaded on {loc.name}", remote=True)
 
     def remote_install(self, game: Game, loc: "devices.RemoteLocation") -> bool:
         """A Steam game installed there by its steamcmd; not logged in there yet: the login terminal
         (here, ssh -t there) opens, then the install goes on."""
         account = game.steam_account
-        args = ["steam", str(game.steam_app_id), account, loc.path.name, _folder_name(game)]
+        args = ["steam", str(game.steam_app_id), account, str(loc.path / _folder_name(game))]
 
         def run(p, c):
             try:
-                devices.remote(loc.name, args, p, c)
+                devices.remote(loc.host, args, p, c)
             except devices.NotLoggedIn:
-                devices.login(loc.name, account, p, c)
+                devices.login(loc.host, account, p, c)
                 try:
-                    devices.remote(loc.name, args, p, c)
+                    devices.remote(loc.host, args, p, c)
                 except devices.NotLoggedIn as e:
                     raise storage.JobError(f"{e}: Download again to log in")
         return self._start(game, f"Downloading on {loc.name}", run, done=f"Downloaded on {loc.name}", remote=True)
 
     def copy_to_device(self, game: Game, src: Path, loc: "devices.RemoteLocation") -> bool:
-        return self._start(game, f"Copying to {loc.name}", lambda p, c: devices.copy_to(
-            loc.name, src, loc.device, loc.path.name, p, c), done=f"Copied to {loc.name}", remote=True)
+        return self._start(game, f"Copying to {loc.name}", lambda p, c: devices.copy_to(src, loc, p, c),
+                           done=f"Copied to {loc.name}", remote=True)
 
     def copy_from_device(self, game: Game, src: "devices.RemoteLocation", name: str, loc: storage.Location) -> bool:
-        return self._start(game, f"Copying from {src.name}", lambda p, c: devices.copy_from(
-            src.name, src.device, src.path.name, name, loc, p, c), done=f"Copied to {loc.name}")
+        return self._start(game, f"Copying from {src.name}", lambda p, c: devices.copy_from(src, name, loc, p, c),
+                           done=f"Copied to {loc.name}")
 
     def remote_remove(self, game: Game, loc: "devices.RemoteLocation", path: Path, unsync: bool) -> bool:
         """Off that machine: unsynced (a game Proton Drive has stays in it), else deleted."""
         action = "unsync" if unsync else "delete"
         verb = "Unsyncing" if unsync else "Deleting"
         return self._start(game, f"{verb} from {loc.name}", lambda p, c: devices.remote(
-            loc.name, [action, str(path)], p, c), done=f"{'Unsynced' if unsync else 'Deleted'} from {loc.name}",
+            loc.host, [action, str(path)], p, c), done=f"{'Unsynced' if unsync else 'Deleted'} from {loc.name}",
             remote=True)
 
     def cancel(self):

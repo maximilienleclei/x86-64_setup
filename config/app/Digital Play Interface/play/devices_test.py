@@ -11,7 +11,10 @@ from pathlib import Path
 import pytest
 
 import paths
-from play import devices, remote, storage
+from play import devices, remote, scan, storage
+
+REAL_DRIVES = devices._drives  # (conftest.py replaces it for every test)
+WINDOWS = "19851120 Windows"
 
 
 @pytest.fixture
@@ -24,7 +27,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "CLOUD_CONTENT", library)
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
     monkeypatch.setattr(devices, "STATUS_DIR", tmp_path / "consume/play/digital/devices")
-    monkeypatch.setattr(devices, "this_host", lambda: "legion")
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
     return tmp_path
 
 
@@ -49,12 +52,16 @@ def test_this_machine_publishes_its_home_games_once_and_again_when_they_change(h
 
 def test_a_machine_on_the_layout_before_says_so_and_is_never_used(home, monkeypatch):
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)
-    monkeypatch.setattr(devices, "this_host", lambda: "deck")
+    monkeypatch.setattr(storage, "this_host", lambda: "deck")
     devices.publish()
     deck = devices.read("deck")
     assert deck.layout == 1 and not deck.usable
     with pytest.raises(storage.JobError):
-        devices.copy_to("deck", home, deck, "19851120 Windows", lambda f, t: None, threading.Event())
+        devices.copy_to(home, _home_of(deck), lambda f, t: None, threading.Event())
+
+
+def _home_of(device: devices.Device, platform: str = WINDOWS) -> devices.RemoteLocation:
+    return devices._remote_locations(device, platform)[0][0]
 
 
 def _fake_ssh(tmp_path: Path, monkeypatch) -> list[list[str]]:
@@ -81,10 +88,23 @@ def _fake_ssh(tmp_path: Path, monkeypatch) -> list[list[str]]:
     return calls
 
 
+def _other_machine(home: Path, tmp_path: Path, monkeypatch):
+    """remote.py there runs with the other machine's paths: this test's, which a script gives it (and
+    publishes nothing)."""
+    other = tmp_path / "other_machine.py"
+    other.write_text(
+        "import sys\nfrom pathlib import Path\nimport paths\n"
+        f"paths.CLOUD_ROOT = paths.HOME = Path({str(home)!r})\n"
+        f"paths.CLOUD_CONTENT = Path({str(paths.CLOUD_CONTENT)!r})\npaths.HOME_IS_PROTON_DRIVE = True\n"
+        "from play import devices, remote\ndevices.publish = lambda: None\nsys.exit(remote.main(sys.argv[1:]))\n")
+    monkeypatch.setattr(devices, "remote_command", lambda *args: " ".join(shlex.quote(a) for a in (
+        "env", f"PYTHONPATH={devices.REMOTE_INTERFACE}", sys.executable, str(other), *args)))
+
+
 def test_a_job_there_reports_its_progress_and_its_error(home, tmp_path, monkeypatch):
     _fake_ssh(tmp_path, monkeypatch)
-    # The other machine's interface knows nothing of this test's paths: what it answers is its own
-    with pytest.raises(storage.JobError, match="On desktop"):
+    _other_machine(home, tmp_path, monkeypatch)
+    with pytest.raises(storage.JobError, match="On Desktop"):
         devices.remote("desktop", ["no-such-action"], lambda f, t: None, threading.Event())
 
 
@@ -118,16 +138,8 @@ def test_a_copy_to_another_machine_and_back(home, tmp_path, monkeypatch):
     _put(source / "data/level.dat", "level")
     device = devices.Device("desktop", devices.LAYOUT, "", 10**12, 10**12, {})
     monkeypatch.setattr(devices, "REMOTE_HOME", home)
-    # remote.py there runs with the other machine's paths: this test's, which a script gives it
-    other = tmp_path / "other_machine.py"
-    other.write_text(
-        "import sys\nfrom pathlib import Path\nimport paths\n"
-        f"paths.CLOUD_ROOT = paths.HOME = Path({str(home)!r})\n"
-        f"paths.CLOUD_CONTENT = Path({str(paths.CLOUD_CONTENT)!r})\npaths.HOME_IS_PROTON_DRIVE = True\n"
-        "from play import devices, remote\ndevices.publish = lambda: None\nsys.exit(remote.main(sys.argv[1:]))\n")
-    monkeypatch.setattr(devices, "remote_command", lambda *args: " ".join(shlex.quote(a) for a in (
-        "env", f"PYTHONPATH={devices.REMOTE_INTERFACE}", sys.executable, str(other), *args)))
-    dest = devices.copy_to("desktop", source, device, "19851120 Windows", lambda f, t: None, threading.Event())
+    _other_machine(home, tmp_path, monkeypatch)
+    dest = devices.copy_to(source, _home_of(device), lambda f, t: None, threading.Event())
     assert dest == paths.CLOUD_CONTENT / "19851120 Windows/Overcooked"
     assert (dest / "data/level.dat").read_text() == "level"
     assert not list((paths.CLOUD_CONTENT / "19851120 Windows").glob(".*"))  # No hidden copy left
@@ -135,6 +147,79 @@ def test_a_copy_to_another_machine_and_back(home, tmp_path, monkeypatch):
     back = tmp_path / "back/19851120 Windows"
     loc = storage.Location("SSD", "nvme", back, back.parent)
     device = devices.Device("desktop", devices.LAYOUT, "", 10**12, 10**12, {"19851120 Windows/Overcooked": 9})
-    copied = devices.copy_from("desktop", device, "19851120 Windows", "Overcooked", loc, lambda f, t: None,
-                               threading.Event())
+    copied = devices.copy_from(_home_of(device), "Overcooked", loc, lambda f, t: None, threading.Event())
     assert (copied / "oc.exe").read_text() == "game" and not list(back.glob(".*"))
+
+
+@pytest.fixture
+def drives(home, tmp_path, monkeypatch):
+    """This machine's drives: an NVMe holding Windows games (a marker names its platform), plugged
+    in, and the USB HDD's mount point, unplugged."""
+    mnt = tmp_path / "mnt"
+    nvme, usb = mnt / "NVMe_SSD_1000GB", mnt / "USB_HDD_2000GB"
+    usb.mkdir(parents=True)
+    _put(nvme / f"consume#play#digital#content#{WINDOWS}", "")
+    _put(nvme / "Celeste/c.exe", "123")
+    monkeypatch.setattr(scan, "MNT", mnt)
+    monkeypatch.setattr(scan, "ROOTS", [paths.CLOUD_CONTENT, nvme, usb])
+    monkeypatch.setattr(scan, "STORAGES", {"proton": [paths.CLOUD_CONTENT], "nvme": [nvme], "ehdd": [usb]})
+    monkeypatch.setattr(storage, "_mounted", lambda root: root != usb)
+    monkeypatch.setattr(devices, "_drives", REAL_DRIVES)
+    return nvme, usb
+
+
+def test_this_machine_publishes_its_drives_and_their_games(drives):
+    nvme, usb = drives
+    devices.publish()
+    published = devices.read("legion").drives
+    assert [(d.name, d.storage, d.mounted) for d in published] == [
+        ("NVMe_SSD_1000GB", "nvme", True), ("USB_HDD_2000GB", "ehdd", False)]
+    assert published[0].games == {f"{WINDOWS}/Celeste": 3} and published[0].total > 0
+    assert published[0].folder(WINDOWS) == nvme and published[0].folder("19941203 PlayStation") is None
+
+
+def _drive(name, storage_label, mounted=True, games=None):
+    root = f"/home/max/mnt/{name}"
+    return devices.Drive(name, storage_label, mounted, 10**12 if mounted else 0, 10**11 if mounted else 0, root,
+                         {WINDOWS: f"{root}/{WINDOWS}"} if mounted else {}, mounted, games or {})
+
+
+def test_every_machines_places_in_the_same_order_and_a_plugged_in_drive_on_its_machine_only(home, tmp_path,
+                                                                                            monkeypatch):
+    mnt = tmp_path / "mnt"
+    (mnt / "USB_HDD_2000GB").mkdir(parents=True)  # Its mount point here, unplugged
+    monkeypatch.setattr(scan, "MNT", mnt)
+    here = [storage.Location("Legion", "proton", paths.CLOUD_CONTENT / WINDOWS, paths.CLOUD_CONTENT, True, "legion"),
+            storage.Location("Legion USB_HDD_2000GB", "ehdd", mnt / "USB_HDD_2000GB", mnt / "USB_HDD_2000GB", True,
+                             "legion")]
+    desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (
+        _drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Celeste": 5}), _drive("USB_HDD_2000GB", "ehdd")))
+    macbook = devices.Device("macbook", devices.LAYOUT, "", 1, 1, {}, (_drive("USB_HDD_2000GB", "ehdd", False),))
+    deck = devices.Device("deck", devices.LAYOUT, "", 1, 1, {}, ())
+    monkeypatch.setattr(devices, "others", lambda: [deck, desktop, macbook])
+    places = devices.locations(WINDOWS, here)
+    assert [p.name for p in places] == ["Deck", "Desktop", "Desktop NVMe_SSD_1000GB", "Desktop USB_HDD_2000GB",
+                                        "Legion", "Macbook"]
+    assert [p.host for p in places] == ["deck", "desktop", "desktop", "desktop", "legion", "macbook"]
+    nvme = places[2]
+    assert nvme.path == Path(f"/home/max/mnt/NVMe_SSD_1000GB/{WINDOWS}") and nvme.size("Celeste") == 5
+    assert nvme.space() == storage.Space(10**12, 10**11) and not nvme.available  # Offline
+    monkeypatch.setattr(devices, "ONLINE", {"desktop"})
+    assert nvme.available
+
+    # Plugged in nowhere: here (this machine has a mount point for it), once
+    desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (_drive("USB_HDD_2000GB", "ehdd", False),))
+    monkeypatch.setattr(devices, "others", lambda: [desktop, macbook])
+    assert [p.name for p in devices.locations(WINDOWS, here)] == ["Desktop", "Legion", "Legion USB_HDD_2000GB",
+                                                                  "Macbook"]
+
+
+def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
+    nvme, usb = drives
+    monkeypatch.setattr(remote.devices, "publish", lambda: None)
+    assert remote.main(["delete", str(nvme / "Celeste")]) == 0
+    assert not (nvme / "Celeste").exists()
+    assert remote.main(["prepare", str(nvme / ".Hades.partial")]) == 0  # (The drive root is its Windows folder)
+    assert remote.main(["prepare", str(usb / ".Hades.partial")]) == 1  # Unplugged
+    assert remote.main(["unsync", str(nvme / "Hades")]) == 1  # Proton Drive's games are in the library only
+    assert remote.main(["delete", str(nvme)]) == 1
