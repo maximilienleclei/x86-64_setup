@@ -437,8 +437,9 @@ class Sidebar(QFrame):
         elif source_filter in _RANK_FILTERS:
             games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
         elif source_filter and source_filter.startswith(FILTER_PLATFORM_PREFIX):
-            # A platform's games, as Most Sources orders them
-            games = sorted(self._filter_games(source_filter), key=lambda g: (-g.source_count, g.name.lower()))
+            # A platform's games by release, as Release Date orders them
+            games = sorted(self._filter_games(source_filter),
+                           key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
         elif source_filter:
             # Filter by source, excluding fallen-off games (curr_rank == -1)
             filtered = [(g, g.get_ranking(source_filter)) for g in self.games]
