@@ -1,4 +1,5 @@
 import threading
+import zlib
 from pathlib import Path
 
 import pytest
@@ -235,6 +236,19 @@ def test_steam_install_with_its_saved_login_refused_needs_login(tmp_path, monkey
     monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
     with pytest.raises(storage.NotLoggedIn):  # (The login terminal opens, then the install goes on)
         storage.steam_install(105600, tmp_path / "games" / "Terraria", "user", lambda f, t: None, threading.Event())
+
+
+def test_the_login_terminal_forgets_the_accounts_saved_login_first(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage.paths, "STEAMCMD_HOME", tmp_path)
+    config = tmp_path / ".steam/config/config.vdf"
+    config.parent.mkdir(parents=True)
+    other = format(zlib.crc32(b"other"), "x") + "1"
+    config.write_text('"InstallConfigStore"\n{\n\t"ConnectCache"\n\t{\n'
+                      f'\t\t"ec0006bb1"\t\t"refused-token"\n\t\t"{other}"\t\t"its-token"\n\t}}\n}}\n')
+    monkeypatch.setattr(storage, "wait_for_terminal", lambda *args: None)
+    storage.steam_login("unknow2502", lambda f, t: None, threading.Event())  # (CRC32 of it: ec0006bb, then 1)
+    text = config.read_text()
+    assert "refused-token" not in text and "its-token" in text and text.count("{") == text.count("}")
 
 
 def test_steam_install_failing_half_way_is_resumed(tmp_path, monkeypatch):

@@ -29,6 +29,7 @@ import subprocess
 import json
 import threading
 import time
+import zlib
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
@@ -559,9 +560,29 @@ def wait_for_terminal(command: list[str], text: str, on_progress: Progress, canc
                 raise Cancelled()
 
 
+def forget_login(account: str):
+    """Drop steamcmd's saved login of an account (its config.vdf ConnectCache entry, named after the
+    account's CRC32): one Steam refused ("Access Denied": revoked, as when the account logged in again on
+    another machine) would be offered again by the login terminal, which then never asks the password."""
+    config = paths.STEAMCMD_HOME / ".steam/config/config.vdf"
+    key = f'"{zlib.crc32(account.encode()):x}1"'
+    try:
+        lines = config.read_text().splitlines(keepends=True)
+    except OSError:
+        return
+    kept = [line for line in lines if not line.strip().startswith(key)]
+    if len(kept) != len(lines):
+        tmp = config.with_name(f".{config.name}.tmp")
+        tmp.write_text("".join(kept))
+        os.replace(tmp, config)
+        log.info(f"Forgot steamcmd's saved login of {account}")
+
+
 def steam_login(account: str, on_progress: Progress, cancel: threading.Event):
-    """Open the login terminal and wait until it's closed (cancel: close it)."""
+    """Open the login terminal (asking the password: a saved login is forgotten first) and wait until it's
+    closed (cancel: close it)."""
     with STEAMCMD_LOCK:
+        forget_login(account)
         wait_for_terminal(login_command(account), f"Log in to {account} in the terminal...", on_progress, cancel)
 
 

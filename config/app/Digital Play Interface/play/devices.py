@@ -444,7 +444,9 @@ def login_command(host: str, account: str) -> list[str]:
 
 
 def login(host: str, account: str, on_progress: Progress, cancel: threading.Event):
-    """Open the terminal and wait until it's closed."""
+    """Open the terminal (asking the password: its saved login there is forgotten first) and wait until it's
+    closed."""
+    remote(host, ["forget-login", account], on_progress, cancel)
     storage.wait_for_terminal(login_command(host, account), f"Log in to {account} on {storage.host_title(host)} in the terminal...",
                               on_progress, cancel)
 

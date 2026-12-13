@@ -16,6 +16,7 @@ Actions:
   delete <path>                  Delete a game (never one Proton Drive has)
   prepare <folder>               Make a hidden folder a copy goes in (play.devices.copy_to)
   finish <in the folder> <path>  The copy is complete: it gets its name
+  forget-login <account>         Drop steamcmd's saved login of an account (the login terminal then asks the password)
   publish                        Publish this machine's status
 """
 
@@ -99,6 +100,9 @@ def run(args: list[str]) -> str:
         os.rename(copy, dest)
         copy.parent.rmdir()
         return str(dest)
+    if action == "forget-login":
+        storage.forget_login(rest[0])
+        return ""
     if action == "publish":
         return ""
     raise storage.JobError(f"No such action: {action}")
