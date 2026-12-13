@@ -1218,8 +1218,8 @@ export class ProtonDriveSyncEngine {
     // changes since the stop come from its events, resumed from where they were (each scope's latest event id, kept on
     // disk), and this computer's from a look at the records, one stat each. Only when nothing is in doubt: the account
     // checked online, nothing missing,
-    // held, waiting or failed, and an event id kept for the drive. A file missing or a folder new here sends it to the pass
-    // (their handling is the pass's), as does anything else it can't tell; edited and new files go as the watcher's do.
+    // held, waiting or failed, and an event id kept for the drive. A file missing sends it to the pass (its handling is the
+    // pass's), as does anything else it can't tell; edited and new files, and new folders, go as the watcher's do.
     // Events that report changes missed (TreeRefresh, FastForward) start a pass as ever, and the pass on the timer comes
     // as ever. Whether it caught up (false: the caller walks everything).
     private async fastStart(root: NodeEntity): Promise<boolean> {
@@ -1272,8 +1272,8 @@ export class ProtonDriveSyncEngine {
     }
 
     // The files changed or new here since the stop, as the watcher would have reported them, from the records and a
-    // stat of each (no listing of Proton Drive). When something else changed (a recorded item gone, a new folder, one
-    // turned into the other) or can't be told, what it was, as a string: the pass deals with it.
+    // stat of each (no listing of Proton Drive), new folders among them. When something else changed (a recorded item
+    // gone, one turned into the other) or can't be told, what it was, as a string: the pass deals with it.
     private async changedSinceStop(): Promise<string[] | string> {
         const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
         const recorded = new Map(this.stateDb.getAllItems().map((item) => [item.localRelPath, item]));
@@ -1294,7 +1294,9 @@ export class ProtonDriveSyncEngine {
                 changed.push(relPath);
             }
         }
-        // What it found the pass must deal with, or null
+        // What it found the pass must deal with, or null. A folder new here is reported with all that is in it, a folder
+        // before what it holds, as the watcher reports one made while it runs: the folder is made in Proton Drive (or
+        // the one of that name there taken) and its files uploaded, as they would have been had the daemon run
         const walk = async (dirRel: string): Promise<string | null> => {
             const entries = await readdir(this.localPath(dirRel), { withFileTypes: true }).catch(() => null);
             if (entries === null) {
@@ -1312,7 +1314,7 @@ export class ProtonDriveSyncEngine {
                 }
                 if (entry.isDirectory()) {
                     if (!recorded.has(relPath)) {
-                        return `${relPath} is a folder new here`; // The pass makes it in Proton Drive
+                        changed.push(relPath);
                     }
                     const found = await walk(relPath);
                     if (found !== null) {

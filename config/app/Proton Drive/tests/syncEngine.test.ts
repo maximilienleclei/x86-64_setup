@@ -8740,12 +8740,43 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.walkedFor()).toEqual(['This start walks everything: Docs/b.txt is gone here']);
         });
 
-        test('a folder made here while stopped is the pass\'s to make: everything is walked', async () => {
+        // Apps make folders while the daemon is stopped (at a login, before it runs): made in Proton Drive as the watcher
+        // would have, with all that is in them, rather than walking everything
+        test('a folder made here while stopped, with what is in it, is made in Proton Drive without a walk', async () => {
             const d = await syncedThenStopped();
-            await mkdir(d.local('New'));
+            await mkdir(d.local('New/Empty'), { recursive: true });
+            await mkdir(d.local('Docs/Sub/Deeper'), { recursive: true });
+            await writeFile(d.local('New/x.txt'), 'x');
+            await writeFile(d.local('Docs/Sub/Deeper/y.txt'), 'y');
+            const many = Array.from({ length: 12 }, (_, i) => `New/Many/f${i}.txt`); // reported together, a few at a time
+            await mkdir(d.local('New/Many'));
+            for (const rel of many) await writeFile(d.local(rel), rel);
             await d.engine.start();
-            expect(d.listed.length).toBeGreaterThan(0);
-            expect(d.walkedFor()).toEqual(['This start walks everything: New is a folder new here']);
+            for (let i = 0; i < 400 && [...many, 'Docs/Sub/Deeper/y.txt'].some((rel) => stateDb.getItemByPath(rel)?.syncStatus !== 'synced'); i++) await Bun.sleep(5);
+            await settled(d.engine);
+            expect(d.walkedFor()).toEqual([]);
+            expect(d.listed).not.toContain(d.root.uid);
+            for (const rel of ['New', 'New/Empty', 'New/Many', 'Docs/Sub', 'Docs/Sub/Deeper']) {
+                expect(stateDb.getItemByPath(rel)).toMatchObject({ type: 'folder', syncStatus: 'synced' });
+            }
+            expect(d.calls.uploads.sort()).toEqual(['Docs/Sub/Deeper/y.txt', ...many, 'New/x.txt'].sort());
+            const names = [...d.nodes.values()].map((n: any) => (n.name.ok ? n.name.value : ''));
+            for (const name of ['New', 'Empty', 'Many', 'Sub', 'Deeper']) {
+                expect(names.filter((n) => n === name)).toHaveLength(1); // each made once, not once per report
+            }
+            expect(stateDb.getMeta('fastStarts')).toBe('1');
+        });
+
+        test('a folder made here while stopped that Proton Drive got meanwhile is taken as it is, not made twice', async () => {
+            const d = await syncedThenStopped();
+            d.add('Docs/Same/z.txt', 'z');
+            await mkdir(d.local('Docs/Same'));
+            await d.engine.start();
+            for (let i = 0; i < 200 && stateDb.getItemByPath('Docs/Same')?.syncStatus !== 'synced'; i++) await Bun.sleep(5);
+            await settled(d.engine);
+            const names = [...d.nodes.values()].map((n: any) => (n.name.ok ? n.name.value : ''));
+            expect(names.filter((n) => n === 'Same')).toHaveLength(1);
+            expect(stateDb.getItemByPath('Docs/Same')?.nodeUid).toBe(d.uid('Docs/Same'));
         });
 
         test('without an event id kept for the drive, everything is walked', async () => {
