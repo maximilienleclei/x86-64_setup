@@ -9,7 +9,7 @@ the game's state: incompatible (red) / installed / configured / neither.
 paint() runs for every row on screen at every repaint: keep it cheap.
 """
 
-from PyQt6.QtCore import Qt, QSize, QRect, QRectF
+from PyQt6.QtCore import Qt, QPointF, QSize, QRect, QRectF
 from PyQt6.QtGui import QPainter, QColor, QBrush, QLinearGradient
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 
@@ -135,10 +135,8 @@ class GameItemDelegate(QStyledItemDelegate):
         cell = STORAGE_SQUARE + STORAGE_SPACING
         # One grid for both columns (the longest centred on the icon), so their squares line up row by row
         squares_top = y_center - (max(len(c) for c in self._slot_columns) * cell - STORAGE_SPACING) // 2
-        for c, column in enumerate(self._slot_columns):
-            for i, (slot, color) in enumerate(column):
-                if slot in places:
-                    painter.fillRect(squares_x + c * cell, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
+        if any(slot in places for column in self._slot_columns for slot, _ in column):
+            self._paint_squares(painter, places, squares_x, squares_top)
 
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
@@ -172,6 +170,31 @@ class GameItemDelegate(QStyledItemDelegate):
         transparent.setAlpha(0)
         gradient.setColorAt(1, transparent)
         painter.fillRect(rect, gradient)
+
+    def _paint_squares(self, painter: QPainter, places, x: int, y: int):
+        """The squares from (x, y), in whole screen pixels: the interface is drawn stretched
+        (ScaledHost), by a factor that isn't a whole number in most windows, which would make the
+        squares and their gaps a pixel bigger or smaller from one to the next, with blurred edges.
+        Every square the same size, every gap the same, from the same (rounded) corner."""
+        transform = painter.deviceTransform()
+        inverse, invertible = transform.inverted()
+        if not invertible:
+            return
+        sx, sy = transform.m11(), transform.m22()
+        origin = transform.map(QPointF(x, y))
+        size_x, size_y = max(1, round(STORAGE_SQUARE * sx)), max(1, round(STORAGE_SQUARE * sy))
+        step_x = size_x + max(1, round(STORAGE_SPACING * sx))
+        step_y = size_y + max(1, round(STORAGE_SPACING * sy))
+        left, top = round(origin.x()), round(origin.y())
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        for c, column in enumerate(self._slot_columns):
+            for i, (slot, color) in enumerate(column):
+                if slot in places:
+                    # Whole screen pixels, drawn through the painter's own transform (its clipping stays right)
+                    device = QRectF(left + c * step_x, top + i * step_y, size_x, size_y)
+                    painter.fillRect(inverse.mapRect(device), color)
+        painter.restore()
 
     @staticmethod
     def name_offset(metrics) -> int:
