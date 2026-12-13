@@ -597,6 +597,23 @@ def setup_pi_remote() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
+def setup_adb_tunnel() -> None:
+    """adb Tunnel's relay (config/app/adb Tunnel/): the Pixel's adb on the
+    desktop's localhost:15555, reached through the phone's adb Tunnel app
+    (AArch64_setup), whatever profile is in front. It uses Clipboard Sync's
+    certificates, so it needs setup_clipboard_sync()'s files; whose it accepts:
+    ~/app/adb Tunnel/devices.
+    """
+    copy_project_file(
+        "config/app/adb Tunnel/adb_tunnel.py",
+        build_path("/usr/local/bin/x86-64-setup-adb-tunnel"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-adb-tunnel.service"
+    copy_project_file(f"config/app/adb Tunnel/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 CLIPBOARD_SYNC_DEVICES = PROJECT_ROOT / "private/secrets/clipboard_sync_devices"
 
 

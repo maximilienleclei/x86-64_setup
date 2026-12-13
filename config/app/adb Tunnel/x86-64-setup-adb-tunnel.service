@@ -1,0 +1,21 @@
+[Unit]
+Description=adb Tunnel's relay: the Pixel's adb on this desktop's localhost:15555
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-adb-tunnel
+Restart=always
+RestartSec=5
+# It only relays bytes: it reads the certificates and its device list, and
+# writes nothing.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target

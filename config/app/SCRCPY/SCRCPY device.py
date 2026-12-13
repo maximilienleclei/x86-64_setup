@@ -12,8 +12,9 @@ The link is chosen in this order:
    devices announce by mDNS (adb's tcpip mode and wireless debugging), then
    every address on the network with adb's port open (the Pixel's address
    changes with the profile in front, and mDNS can still give the old one);
-3. the Pixel's reverse tunnel, away from home: `tunnel` in its Acode
-   profile carries its adb port to this computer's localhost:15555;
+3. the Pixel's tunnel, wherever it is: its adb Tunnel app (profile 20)
+   carries its adb port to the desktop's localhost:15555 (config/app/adb
+   Tunnel/);
 4. any other connection adb still has.
 
 Devices are recognised by the model adb reports, so no address or serial

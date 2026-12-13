@@ -70,11 +70,12 @@ def n_setup_apps(
         services.setup_jellyfin_proxy()
         services.setup_clipboard_sync(username)
         services.setup_pi_remote()
+        services.setup_adb_tunnel()
         services.setup_media_ranking_export()
     else:
         services.setup_clipboard_sync_client(username, hostname)
     # The hub is the host of the branch above: Headscale, Jellyfin, Syncthing, the
-    # hubs of Clipboard Sync and Pi Remote
+    # hubs of Clipboard Sync and Pi Remote, adb Tunnel's relay
     post_install_check.install_post_install_check(
         hostname, hub=hostname == "desktop", llm_direct_link=llm_direct_link
     )
