@@ -8,6 +8,8 @@ On top of what it was built from, it adds:
 - per-item remote sync: a single change in Proton Drive is applied on its own, without a full pass, a move or rename
   included (the local copy follows it, with everything in it);
 - rare full passes: the timer walks everything only when the events may have missed something, or once a night (4:00);
+- nothing waits for a full pass: between two folders of its walk, the changes in Proton Drive that came meanwhile are
+  synced, and the renames and moves made here are sent;
 - starts without a full pass: a shutdown or reboot stops a pass at its next item, and the next start catches up from
   Proton Drive's events, unless something was left half done;
 - event polling every 30 s (as Proton asks of third-party apps), varied a little so machines drift apart;

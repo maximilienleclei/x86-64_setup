@@ -508,6 +508,9 @@ export class ProtonDriveSyncEngine {
     // Changes in Proton Drive that came while a pass (or a pin's download) was running, by node: each synced on its own
     // once it is over (see syncOneRemoteChange), instead of another pass over everything
     private readonly quickAfterPass = new Map<string, string>();
+    // Those of them a sync pass already let through between two folders of its walk (see yieldToChanges) that are still
+    // waiting (they needed a pass, say): each is tried once a walk, unless a new event of it comes in
+    private readonly triedDuringWalk = new Set<string>();
     private readonly fullPassLoggedAt = new Map<string, number>(); // By reason
     private readonly nothingLoggedAt = new Map<string, number>(); // By reason
     // Full sync passes since start(). Folders that aren't on this computer are listed for the remote index only on
@@ -2274,12 +2277,14 @@ export class ProtonDriveSyncEngine {
             const remoteMap = new Map<string, NodeEntity>();
             const onlineOnly: OnlineOnlyFolder[] = [];
             const failed: SyncFailure[] = [];
-            // Its walk fetches listings ahead: renames and moves made here wait for it to be over (see replayRemoteOps), and
-            // any other change this engine makes to Proton Drive meanwhile makes those fetched before it unused
+            // Its walk fetches listings ahead: renames and moves made here, and changes in Proton Drive, wait for it to be
+            // between two folders (see yieldToChanges), and any change this engine makes to Proton Drive meanwhile makes
+            // those fetched before it unused
             this.passGone = [];
             await this.observingLocal((since) =>
                 this.reconcileDirectoryIncremental(root, '', remoteMap, this.stateDb.getSettings(), since, onlineOnly, failed, {
                     fetchAhead: true,
+                    yieldToChanges: true,
                 }),
             );
             if (this.shuttingDown) {
@@ -2348,6 +2353,7 @@ export class ProtonDriveSyncEngine {
             });
         } finally {
             this.passGone = null; // What a pass cut short found gone is looked at again by the next one
+            this.triedDuringWalk.clear();
             this.reconcileRunning = false;
             // Also after a pass that failed or was cut short: what is missing is looked at here, not in the pass
             try {
@@ -4684,6 +4690,7 @@ export class ProtonDriveSyncEngine {
                         this.logger.info('Changes in Proton Drive wait for the sync going on, then sync on their own');
                     }
                     this.quickAfterPass.set(event.nodeUid, event.parentNodeUid);
+                    this.triedDuringWalk.delete(event.nodeUid); // Changed again: tried again between two folders
                     return;
                 }
             }
@@ -5237,11 +5244,12 @@ export class ProtonDriveSyncEngine {
         return 'done';
     }
 
-    private async syncOneRemoteChange(uid: string, parentUid: string): Promise<'done' | 'busy' | 'pass'> {
+    // duringWalk: let through by a sync pass between two folders of its walk (see yieldToChanges), which it is not busy for
+    private async syncOneRemoteChange(uid: string, parentUid: string, duringWalk = false): Promise<'done' | 'busy' | 'pass'> {
         if (!this.quickRemoteChanges) {
             return 'pass';
         }
-        if (this.reconcileRunning || this.syncingFolders.size > 0) {
+        if ((this.reconcileRunning && !duringWalk) || this.syncingFolders.size > 0) {
             return 'busy';
         }
         // Proton Drive holds it as the record says: in the folder recorded, by the name recorded, with the content
@@ -5278,7 +5286,7 @@ export class ProtonDriveSyncEngine {
         try {
             const parentNode = await this.sdk.getNode(parentUid);
             const children = await listFolderChildren(this.sdk, parentNode);
-            if (this.reconcileRunning || this.syncingFolders.size > 0) {
+            if ((this.reconcileRunning && !duringWalk) || this.syncingFolders.size > 0) {
                 return 'busy';
             }
             if (!this.recordListing(parentNode, parentRel, children)) {
@@ -5420,13 +5428,91 @@ export class ProtonDriveSyncEngine {
     }
 
     // Drive changes asked for while a sync pass runs (replayAfterPass) are sent from its crawl of online-only folders,
-    // before the next listing, rather than once the whole crawl is over (#235). Nothing of the pass is under way then:
-    // its walk is over, and no listing is on its way.
+    // before the next listing, rather than once the whole crawl is over (#235), and the changes in Proton Drive that came
+    // meanwhile are synced (see yieldToChanges). Nothing of the pass is under way then: its walk is over, and no listing
+    // is on its way.
     private async replayAskedDuringPass(): Promise<void> {
+        await this.yieldToChanges();
+    }
+
+    // Between two folders of a sync pass's walk, or two listings of its crawl of online-only folders: the renames and
+    // moves made here meanwhile are sent to Proton Drive (replayAfterPass), and the changes in Proton Drive that came
+    // meanwhile (quickAfterPass) are synced each on its own, as they would be once the pass is over. A full walk of a big
+    // drive takes an hour or more, which they would otherwise wait for. Nothing of the walk is under way then: the new
+    // files it is still downloading or uploading are waited for first, no folder's items are being looked at (each
+    // folder's are, all of them, before its subfolders are gone into), and a listing fetched ahead of it is unused once
+    // anything has changed in Proton Drive (see freshListingAhead). A change that can't be synced on its own, and one of
+    // an item the walk found gone from here (decided once it has walked everything, see passGone), waits for the pass to
+    // be over, as before. Whether anything was done, so that the walk looks again at where the folder it goes into is.
+    private async yieldToChanges(downloads?: WalkDownloads): Promise<boolean> {
+        const waiting = () =>
+            [...this.quickAfterPass].filter(([uid]) => !this.triedDuringWalk.has(uid) && !this.foundGoneByPass(uid));
+        if (this.stopped || this.shuttingDown || (!this.replayAfterPass && waiting().length === 0)) {
+            return false;
+        }
+        await downloads?.settled();
         if (this.replayAfterPass) {
             this.replayAfterPass = false;
             await this.runReplay();
         }
+        const changes = waiting();
+        if (changes.length > 0) {
+            this.logger.info(`Syncing ${changes.length} change(s) in Proton Drive that came while a sync pass walks everything`);
+        }
+        for (const [uid, parentUid] of changes) {
+            const settings = this.stateDb.getSettings();
+            if (this.stopped || this.shuttingDown || settings.paused || !this.auth.isLoggedIn()) {
+                break; // Left waiting, as when the pass is over
+            }
+            if (this.quickAfterPass.get(uid) !== parentUid || this.triedDuringWalk.has(uid) || this.foundGoneByPass(uid)) {
+                continue; // Changed meanwhile: as it is now, in its turn
+            }
+            this.quickAfterPass.delete(uid);
+            const handling = {};
+            this.handlingChanges.set(handling, [uid, parentUid]);
+            try {
+                const outcome = await this.tracked(() => this.syncOneRemoteChange(uid, parentUid, true));
+                if (outcome !== 'done' && !this.quickAfterPass.has(uid)) {
+                    this.quickAfterPass.set(uid, parentUid); // Looked at again once the pass is over, as before
+                    this.triedDuringWalk.add(uid);
+                }
+            } catch (error: unknown) {
+                this.loseConsistency();
+                this.catchUpPending = false;
+                this.logger.warn(`Could not sync a change in Proton Drive during a pass; the next full sync picks it up: ${error}`);
+            } finally {
+                this.handlingChanges.delete(handling);
+            }
+        }
+        return true;
+    }
+
+    // Whether a change in Proton Drive is of an item the sync pass under way found gone from here, or in a folder it found
+    // so: what that means is decided once it has walked everything (see settleGoneDuringPass)
+    private foundGoneByPass(uid: string): boolean {
+        if (this.passGone === null || this.passGone.length === 0) {
+            return false;
+        }
+        const relPath = this.stateDb.getItemByNodeUid(uid)?.localRelPath;
+        return this.passGone.some((gone) => gone.remoteNode.uid === uid || (relPath !== undefined && isWithin(relPath, gone.relPath)));
+    }
+
+    // Where a folder a walk is about to go into is now, after changes went between two of its folders (see
+    // yieldToChanges): where its record has it, if it is a folder here. null if it has none, or nothing is there: it is
+    // then not walked, and the next pass walks everything
+    private async walkedFolderNow(uid: string): Promise<string | null> {
+        const record = this.stateDb.getItemByNodeUid(uid);
+        const here =
+            record?.type === 'folder' &&
+            (await lstat(this.localPath(record.localRelPath)).then(
+                (st) => st.isDirectory(),
+                () => false,
+            ));
+        if (!here) {
+            this.loseConsistency();
+            return null;
+        }
+        return record.localRelPath;
     }
 
     // The files held as cut short, held from uploading until the user decides (#300), in the order they
@@ -8967,7 +9053,9 @@ export class ProtonDriveSyncEngine {
         since: number,
         onlineOnly: OnlineOnlyFolder[],
         failed: SyncFailure[] = [],
-        walk: { fetchAhead: boolean; fetched?: ListingAhead; downloads?: WalkDownloads } = { fetchAhead: false },
+        walk: { fetchAhead: boolean; fetched?: ListingAhead; downloads?: WalkDownloads; yieldToChanges?: boolean } = {
+            fetchAhead: false,
+        },
     ): Promise<void> {
         walk.downloads?.throwIfFailed();
         const liveSettings = this.stateDb.getSettings();
@@ -9239,34 +9327,49 @@ export class ProtonDriveSyncEngine {
         }
 
         await this.intoSubfolders(subFoldersToRecurse, walk.fetchAhead, async (sub, fetched) => {
+            // Between two folders, what came meanwhile goes first. It may have moved this one, renamed it, or taken it
+            // away: it is then walked where its record has it now, or not at all (see walkedFolderNow)
+            let relPath = sub.relPath;
+            if (walk.yieldToChanges && (await this.yieldToChanges(walk.downloads))) {
+                remoteMap.clear(); // What it holds of the folders walked may be out of date: each is looked up again
+                const now = await this.walkedFolderNow(sub.node.uid);
+                if (now !== relPath && sub.newlyCreated) {
+                    this.clearPendingUpload(relPath);
+                }
+                if (now === null) {
+                    return;
+                }
+                relPath = now;
+            }
             const nextSettings = this.stateDb.getSettings();
             if (nextSettings.paused || this.shuttingDown) {
                 return 'stop';
             }
             if (
-                matchesIgnorePatterns(sub.relPath, nextSettings.ignorePatterns) ||
-                this.policy.hiddenBy(sub.relPath)?.hide === 'hidden'
+                matchesIgnorePatterns(relPath, nextSettings.ignorePatterns) ||
+                this.policy.hiddenBy(relPath)?.hide === 'hidden'
             ) {
                 if (sub.newlyCreated) {
-                    this.clearPendingUpload(sub.relPath);
+                    this.clearPendingUpload(relPath);
                 }
                 return;
             }
             try {
-                await this.reconcileDirectoryIncremental(sub.node, sub.relPath, remoteMap, nextSettings, since, onlineOnly, failed, {
+                await this.reconcileDirectoryIncremental(sub.node, relPath, remoteMap, nextSettings, since, onlineOnly, failed, {
                     fetchAhead: walk.fetchAhead,
                     fetched,
                     downloads: walk.downloads,
+                    yieldToChanges: walk.yieldToChanges,
                 });
             } catch (error: unknown) {
-                this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
+                this.itemFailed(relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                 return;
             } finally {
                 if (sub.newlyCreated && !this.stateDb.getSettings().paused) {
-                    this.clearPendingUpload(sub.relPath);
+                    this.clearPendingUpload(relPath);
                 }
             }
-            this.forgetFailure(sub.relPath);
+            this.forgetFailure(relPath);
         });
     }
 
