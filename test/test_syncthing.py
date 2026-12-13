@@ -320,7 +320,8 @@ class SyncthingTests(unittest.TestCase):
             # Sent with RetroArch's folder: its ignore file leaves only the devices' own playlists out
             ignores = (PROJECT_ROOT / "config/app/Syncthing/RetroArch.stignore").read_text().splitlines()
             self.assertIn("/playlists", ignores)
-            self.assertFalse([line for line in ignores if "device_playlists" in line])
+            self.assertFalse([line for line in ignores if "device_playlists" in line
+                              and not line.endswith(("/logs", "/builtin")) and not line.startswith("//")])
 
     def test_tray_starts_with_the_session_and_keeps_its_settings(self) -> None:
         with fake_build() as build:

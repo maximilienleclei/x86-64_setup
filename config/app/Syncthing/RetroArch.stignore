@@ -10,6 +10,10 @@
 .proton-drive-tmp-*
 (?d).nomedia
 /playlists
+// In the desktop's playlists (device_playlists/<device>/: the Digital Play Interface's
+// play/android_playlists.py), what RetroArch keeps beside them: its play-time logs and its own lists
+/device_playlists/*/logs
+/device_playlists/*/builtin
 /logs
 /temp
 /downloads
