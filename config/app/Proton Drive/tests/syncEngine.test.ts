@@ -8694,9 +8694,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 yield* list(parent);
             };
             d.calls.uploads.length = 0;
+            const infos: string[] = [];
+            (d.logger as any).info = (message: string) => infos.push(message);
             const engine = make();
             const local = (rel: string) => path.join(engine.localRoot(), rel);
-            return { ...d, engine, local, listed, recorded, make };
+            const walkedFor = () => infos.filter((m) => m.startsWith('This start walks everything: '));
+            return { ...d, engine, local, listed, recorded, make, walkedFor };
         };
         const settled = async (engine: ProtonDriveSyncEngine) => {
             for (let i = 0; i < 50 && !(engine as any).idleForMove(); i++) await Bun.sleep(5);
@@ -8707,6 +8710,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.recorded).toBe(true);
             await d.engine.start();
             expect(d.listed).toEqual([]);
+            expect(d.walkedFor()).toEqual([]);
             expect(d.engine.getStatus().state).toBe('idle');
             expect(stateDb.getMeta('cleanStop')).toBeNull(); // taken: a crash now leaves none
         });
@@ -8733,6 +8737,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await rm(d.local('Docs/b.txt'));
             await d.engine.start();
             expect(d.listed.length).toBeGreaterThan(0);
+            expect(d.walkedFor()).toEqual(['This start walks everything: Docs/b.txt is gone here']);
         });
 
         test('a folder made here while stopped is the pass\'s to make: everything is walked', async () => {
@@ -8740,12 +8745,14 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await mkdir(d.local('New'));
             await d.engine.start();
             expect(d.listed.length).toBeGreaterThan(0);
+            expect(d.walkedFor()).toEqual(['This start walks everything: New is a folder new here']);
         });
 
         test('without an event id kept for the drive, everything is walked', async () => {
             const d = await syncedThenStopped({ cursor: false });
             await d.engine.start();
             expect(d.listed.length).toBeGreaterThan(0);
+            expect(d.walkedFor()).toEqual(["This start walks everything: no event id is kept for Proton Drive's changes"]);
         });
 
         test('events reporting changes missed walk everything, as ever', async () => {

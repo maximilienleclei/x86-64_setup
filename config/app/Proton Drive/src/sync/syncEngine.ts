@@ -1229,19 +1229,27 @@ export class ProtonDriveSyncEngine {
             this.logger.info(`${FAST_STARTS_BETWEEN_WALKS} starts in a row caught up from Proton Drive's events: this one walks everything`);
             return false;
         }
-        if (
-            !scope ||
-            this.filesGone(true) ||
-            this.journal.hasPending() ||
-            this.stateDb.hasFailedItems() || // Failed before the stop: a walk tries them again
-            this.stateDb.getMeta(PIN_ROOT_ON_FIRST_SYNC) === '1' ||
-            !(await this.eventsManager.hasCursor?.(scope))
-        ) {
+        // Why the start walks everything, told in the log: a walk takes long, and nothing else says why it came
+        const walk = (reason: string) => {
+            this.logger.info(`This start walks everything: ${reason}`);
             return false;
+        };
+        if (!scope) {
+            return walk("Proton Drive gave no event scope for the drive");
+        } else if (this.filesGone(true)) {
+            return walk('files recorded as synced are missing from the folder');
+        } else if (this.journal.hasPending()) {
+            return walk('a change to Proton Drive begun before the stop is still to be finished');
+        } else if (this.stateDb.hasFailedItems()) {
+            return walk('items failed before the stop: a walk tries them again');
+        } else if (this.stateDb.getMeta(PIN_ROOT_ON_FIRST_SYNC) === '1') {
+            return walk('the first sync, which keeps everything on this computer, is still to come');
+        } else if (!(await this.eventsManager.hasCursor?.(scope))) {
+            return walk("no event id is kept for Proton Drive's changes");
         }
         const changed = await this.changedSinceStop();
-        if (changed === null) {
-            return false;
+        if (typeof changed === 'string') {
+            return walk(changed);
         }
         await this.eventsManager.subscribeDriveScope(scope);
         this.index.setRoot(root.uid);
@@ -1264,9 +1272,9 @@ export class ProtonDriveSyncEngine {
     }
 
     // The files changed or new here since the stop, as the watcher would have reported them, from the records and a
-    // stat of each (no listing of Proton Drive). Null when something else changed (a recorded item gone, a new folder,
-    // one turned into the other) or can't be told: the pass deals with it.
-    private async changedSinceStop(): Promise<string[] | null> {
+    // stat of each (no listing of Proton Drive). When something else changed (a recorded item gone, a new folder, one
+    // turned into the other) or can't be told, what it was, as a string: the pass deals with it.
+    private async changedSinceStop(): Promise<string[] | string> {
         const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
         const recorded = new Map(this.stateDb.getAllItems().map((item) => [item.localRelPath, item]));
         const changed: string[] = [];
@@ -1275,17 +1283,22 @@ export class ProtonDriveSyncEngine {
                 continue;
             }
             const st = await lstat(this.localPath(relPath)).catch(() => null);
-            if (!st || st.isSymbolicLink() || st.isDirectory() !== (record.type === 'folder')) {
-                return null;
+            if (!st) {
+                return `${relPath} is gone here`;
+            } else if (st.isSymbolicLink()) {
+                return `${relPath} is a link now`;
+            } else if (st.isDirectory() !== (record.type === 'folder')) {
+                return `${relPath} is a ${st.isDirectory() ? 'folder' : 'file'} now`;
             }
             if (st.isFile() && changedSinceRecord(st, record)) {
                 changed.push(relPath);
             }
         }
-        const walk = async (dirRel: string): Promise<boolean> => {
+        // What it found the pass must deal with, or null
+        const walk = async (dirRel: string): Promise<string | null> => {
             const entries = await readdir(this.localPath(dirRel), { withFileTypes: true }).catch(() => null);
             if (entries === null) {
-                return false;
+                return `${dirRel || 'the synced folder'} could not be read`;
             }
             for (const entry of entries) {
                 const relPath = dirRel ? `${dirRel}/${entry.name}` : entry.name;
@@ -1298,16 +1311,20 @@ export class ProtonDriveSyncEngine {
                     continue;
                 }
                 if (entry.isDirectory()) {
-                    if (!recorded.has(relPath) || !(await walk(relPath))) {
-                        return false; // A folder new here: the pass makes it in Proton Drive
+                    if (!recorded.has(relPath)) {
+                        return `${relPath} is a folder new here`; // The pass makes it in Proton Drive
+                    }
+                    const found = await walk(relPath);
+                    if (found !== null) {
+                        return found;
                     }
                 } else if (entry.isFile() && !recorded.has(relPath)) {
                     changed.push(relPath);
                 }
             }
-            return true;
+            return null;
         };
-        return (await walk('')) ? changed : null;
+        return (await walk('')) ?? changed;
     }
 
     // A clean stop recorded (recordCleanStop) less than FAST_START_MAX_AGE_MS ago. One older, or whose time can't be
