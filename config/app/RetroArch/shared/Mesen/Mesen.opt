@@ -1,3 +1,6 @@
 # The 8 lines at the top and bottom a TV of the time hid (the core shows them: garbage in many games)
 mesen_overscan_up = "8px"
 mesen_overscan_down = "8px"
+# Disk System games: the side the game asks for goes in by itself (no FlipPad or pad button flips the disk;
+# without it, a game that wants side B stops at "A-B SIDE ERR.07")
+mesen_fdsautoinsertdisk = "enabled"
