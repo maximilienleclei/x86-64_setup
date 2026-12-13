@@ -86,7 +86,7 @@ class MainWindow(QMainWindow):
     _sync_status_changed = pyqtSignal(SyncStatus)
     _sync_busy_changed = pyqtSignal(object)  # frozenset: what Proton Drive is transferring now
 
-    def __init__(self):
+    def __init__(self, fullscreen: bool = False):
         super().__init__()
         log.info("Initializing main window")
 
@@ -123,7 +123,7 @@ class MainWindow(QMainWindow):
         self._upload_check.timeout.connect(self._check_uploads)
         self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
-        self._setup_window()
+        self._setup_window(fullscreen)
         self._setup_ui()
         self._connect_signals()
         self._load_games()
@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
 
         log.info("Main window initialized")
 
-    def _setup_window(self):
+    def _setup_window(self, fullscreen: bool = False):
         self.setWindowTitle("Digital Play Interface")
         # No system title bar: window buttons, moving and resizing are built in
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
@@ -142,6 +142,8 @@ class MainWindow(QMainWindow):
             self.showFullScreen()
         else:
             self.resize(1400, 900)
+            if fullscreen:  # Asked for (--fullscreen): maximized underneath, as F11 does
+                self.setWindowState(Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen)
         # Theme is applied at app level in apply_theme()
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
         QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen)

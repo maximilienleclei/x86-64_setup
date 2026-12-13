@@ -53,10 +53,11 @@ class SteamButtonTests(unittest.TestCase):
             (Path(proc) / "34/cmdline").write_bytes(b"/home/max/app/Digital Play Interface/venv/bin/python\0main.py\0")
             self.assertTrue(steam_button.interface_running(Path(proc)))
 
-    def test_the_launch_is_the_menu_entrys(self) -> None:
+    def test_the_launch_is_the_menu_entrys_fullscreen(self) -> None:
         entry = (ROOT / "config/home/.local/share/applications/DigitalPlayInterface.desktop").read_text()
         exec_line = next(line for line in entry.splitlines() if line.startswith("Exec="))
         self.assertEqual(exec_line, f'Exec={steam_button.LAUNCH[0]} "{steam_button.LAUNCH[1]}"')
+        self.assertEqual(steam_button.LAUNCH[2:], ["--fullscreen"])
 
     def test_only_the_deck_runs_it_with_its_session(self) -> None:
         import build.lg_watch_deck_steam_button as step

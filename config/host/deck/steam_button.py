@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""The Deck's Steam button opens the Digital Play Interface when it isn't open already; View + Menu (Select +
+"""The Deck's Steam button opens the Digital Play Interface, fullscreen, when it isn't open already; View + Menu (Select +
 Start) closes the window in front, as every other controller's Start + Select does
 (config/service/controller_close/controller_close.py, which leaves the Deck's own controls to this).
 
@@ -24,7 +24,7 @@ SELECT_BUTTON = (9, 0x10)  # View (hid-steam: BTN_SELECT)
 START_BUTTON = (9, 0x40)  # Menu (hid-steam: BTN_START)
 CLOSE_WINDOW = ["/usr/local/bin/x86-64-setup-controller-close", "close"]
 INTERFACE = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
-LAUNCH = ["/usr/bin/bash", f"{INTERFACE}/run.sh"]
+LAUNCH = ["/usr/bin/bash", f"{INTERFACE}/run.sh", "--fullscreen"]
 SETTLE_SECONDS = 5  # After a launch, presses are ignored while the interface starts
 RETRY_SECONDS = 5
 

@@ -12,13 +12,16 @@ log = logging.getLogger("main")
 
 
 def main():
+    # --fullscreen: the window opens fullscreen (the Deck's Steam button starts it so)
+    fullscreen = "--fullscreen" in sys.argv[1:]
+
     from ui.app import create_app
     from ui.window import MainWindow
 
     log.info("Starting Digital Play Interface")
 
     app = create_app()
-    window = MainWindow()
+    window = MainWindow(fullscreen=fullscreen)
     window.show()
 
     sys.exit(app.exec())
