@@ -6589,6 +6589,10 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             };
             const pass = d.engine.reconcileNow();
             await inside; // the pass has read its listing and records, and waits on 0.txt
+            // The user resolves it in a later millisecond than its record was written, as one always does (it is shown
+            // to them only once written): the pass tells a record written since by its time (see handleFileConflict)
+            const seenAt = stateDb.getItemByPath('a.txt')!.updatedAt;
+            while (Date.now() <= seenAt) await Bun.sleep(1);
             await d.engine.resolveConflictManually(d.conflict.id, 'keep-local');
             // A real download serves the revision the pass saw: the cloud's version from before the user's choice
             const node = d.nodes.get(d.uid('a.txt'))!;
@@ -9947,7 +9951,10 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
             engine.availability.setPin(drive.root.uid, 'pinned', false);
             await engine.start();
-            const now = Number(stateDb.getMeta('lastFullPass')) + 60_000;
+            // At midday, an hour after a full pass: no night in between, whatever the time it runs at (its hour of
+            // checks would otherwise take in FULL_PASS_HOUR o'clock when run in the hour before it)
+            stateDb.setMeta('lastFullPass', String(at(12, 11)));
+            const now = at(12, 12);
             (engine as any).markPendingUpload('a.txt');
             const listings = spyOn(drive.sdk, 'iterateFolderChildren');
             await engine.reconcileOnTimer(now);
