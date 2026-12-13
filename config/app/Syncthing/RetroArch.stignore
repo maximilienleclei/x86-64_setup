@@ -16,8 +16,7 @@
 /thumbnails
 /screenshots
 // The shader presets: each device's own, the best ones its GPU holds full speed with (the
-// S9's Mark III and arcade only with zfast-crt-curvature; the Sony TV shows a black Game Gear
-// game with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
+// Sony TV shows a black Game Gear game with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
 // Proton Drive; each Android device's are in AArch64_setup
 /config/**.slangp
 // The OpenGL presets (.glslp): RetroArch's GL driver, which Android's N64 core (GLideN64) needs, loads
@@ -26,6 +25,10 @@
 // The DS games' picture area (a content folder override): each device's own, both screens
 // placed above its controller (the 8BitDo FlipPad covers a phone's lower part)
 /config/melonDS DS/20041121 Nintendo DS.cfg
+// The vertical arcade games' picture area (game overrides): each phone's own, placed above its
+// controller; the arcade's shared override, MAME.cfg, still syncs
+!/config/MAME/MAME.cfg
+/config/MAME/*.cfg
 // The DS and 3DS games' screen layout (content folder options): each device's own, for its screen
 /config/melonDS DS/20041121 Nintendo DS.opt
 /config/Azahar/20110226 Nintendo 3DS.opt
