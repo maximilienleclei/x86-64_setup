@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -218,11 +219,46 @@ ONLINE: set[str] = set()
 _seen: set[tuple[str, str]] = set()  # The other machines' statuses refresh_online() last saw (host, updated)
 
 
+# How fast each other machine sends to this one (MB/s), measured once a session when it first answers
+LINK_MBPS: dict[str, float] = {}
+LINK_SAMPLE = 32_000_000  # Bytes streamed to measure it (a second or less)
+DEFAULT_LINK_MBPS = 50.0  # A link not measured (between two other machines)
+
+
+def measure_link(host: str) -> float | None:
+    """MB/s from that machine to this one: a stream of zeros over SSH, timed. Blocking."""
+    start = time.monotonic()
+    try:
+        r = subprocess.run([*SSH, host, f"head -c {LINK_SAMPLE} /dev/zero"], capture_output=True, timeout=60,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    elapsed = time.monotonic() - start
+    if r.returncode != 0 or len(r.stdout) != LINK_SAMPLE or elapsed <= 0:
+        return None
+    return LINK_SAMPLE / 1e6 / elapsed
+
+
+def link_speed(a: str, b: str) -> float | None:
+    """MB/s between two machines (None: the same one, no network)."""
+    if a == b:
+        return None
+    me = this_host()
+    if me in (a, b):
+        return LINK_MBPS.get(b if a == me else a, DEFAULT_LINK_MBPS)
+    return min(LINK_MBPS.get(a, DEFAULT_LINK_MBPS), LINK_MBPS.get(b, DEFAULT_LINK_MBPS))
+
+
 def refresh_online() -> bool:
-    """Ask each other machine (blocking: a few seconds each, at most). Whether ONLINE changed, or what
-    one of them says it has (Proton Drive brought its new status)."""
+    """Ask each other machine (blocking: a few seconds each, at most); measure the link to one answering for
+    the first time. Whether ONLINE changed, or what one of them says it has (Proton Drive brought its new status)."""
     found = others()
     now = {d.host for d in found if reachable(d.host)}
+    for host in now - set(LINK_MBPS):
+        speed = measure_link(host)
+        if speed is not None:
+            LINK_MBPS[host] = speed
+            log.info(f"{host} sends at {speed:.0f} MB/s")
     seen = {(d.host, d.updated) for d in found}
     changed = now != ONLINE or seen != _seen
     ONLINE.clear()
@@ -495,12 +531,17 @@ def copy_to(src: Path, loc: RemoteLocation, on_progress: Progress, cancel: threa
 def copy_from(src_loc: RemoteLocation, name: str, dest_loc: "storage.Location",
               on_progress: Progress, cancel: threading.Event) -> Path:
     """Copy a game of another machine's place into a location here (hidden name until complete)."""
-    host = src_loc.host
-    src = src_loc.path / name
+    return fetch(src_loc.host, src_loc.path / name, src_loc.size(name) or 0, dest_loc, on_progress, cancel)
+
+
+def fetch(host: str, src: Path, size: int, dest_loc: "storage.Location", on_progress: Progress,
+          cancel: threading.Event) -> Path:
+    """Copy a game (src, its path on that machine; size: its bytes) of another machine into a location here
+    (hidden name until complete). Returns its path here."""
+    name = src.name
     dest = dest_loc.path / name
     if dest.exists():
         raise JobError(f"Already there: {dest}")
-    size = src_loc.size(name) or 0
     dest_loc.path.mkdir(parents=True, exist_ok=True)
     if size > shutil.disk_usage(dest_loc.path).free:
         raise JobError("Not enough space here")

@@ -495,3 +495,56 @@ def test_a_torrent_game_is_downloaded_by_qbittorrent_here_or_on_another_machine(
     panel._select(2)  # Another machine: its qBittorrent
     panel.install()
     assert [c[0] for c in calls] == ["torrent_install", "remote_torrent"] and calls[1][2] is panel._locations[2]
+
+
+def test_downloads_sources_are_the_service_then_the_places_that_have_it_fastest_first(app, other_machine):
+    """The game nowhere here, Steam's and on the desktop's Home: Download's buttons are Steam's, then the
+    desktop's dot (its colour); one pressed copies from there (nothing more for a Steam game)."""
+    import shutil
+    from play import config, devices
+    panel, service, desktop, calls, monkeypatch = other_machine
+    has_it = devices.Device("desktop", devices.LAYOUT, "", 10**12, 10**12, {"19851120 Windows/Game": 1234})
+    monkeypatch.setattr(devices, "others", lambda: [has_it])
+    monkeypatch.setattr(service, "copy_in", lambda *args, **kw: calls.append(("copy_in", *args, kw)))
+    shutil.rmtree(panel._locations[0].path / "Game")
+    config._scanned = {}
+    panel.reload_locations()
+    panel._select(1)
+    sources = panel.download_sources()
+    from ui.theme import host_color
+    assert [(s.kind, s.row) for s in sources] == [("steam", -1), ("copy", 2)]
+    assert sources[1].color == host_color("desktop") and sources[1].size == 1234 and panel.download_size() == 1234
+    panel.start_download(sources[1])
+    game, src_loc, src, dest, flags = calls[-1][1:]
+    assert src_loc is panel._locations[2] and src.name == "Game" and dest is panel._locations[1]
+    assert flags == {"keep_in_proton": False, "adopt": None}
+
+
+def test_a_proton_drive_game_goes_into_a_home_only_from_another_home(app, other_machine):
+    from pathlib import Path
+    panel, service, desktop, calls, monkeypatch = other_machine
+    monkeypatch.setattr(panel, "_cloud_path", lambda: Path("/cloud/19851120 Windows/Game"))
+    monkeypatch.setattr(panel, "_is_home", lambda loc: loc.name in ("B", "Desktop"))
+    panel._copies = {0: panel._locations[0].path / "Game", 2: Path("/home/max/consume/x/Game")}
+    kinds = [(s.kind, s.row) for s in panel._sources_for(1)]  # Into B, a Home: not from A (a drive), from the desktop's
+    assert ("copy", 0) not in kinds and ("copy", 2) in kinds and kinds[0] == ("proton", -1)
+    monkeypatch.setattr(panel, "_is_home", lambda loc: loc.name == "Desktop")
+    assert ("copy", 0) in [(s.kind, s.row) for s in panel._sources_for(1)]  # Onto a drive: from anywhere
+
+
+def test_a_link_is_measured_from_this_machine_and_guessed_between_two_others(monkeypatch):
+    from play import devices, storage
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
+    monkeypatch.setattr(devices, "LINK_MBPS", {"desktop": 200.0})
+    assert devices.link_speed("legion", "legion") is None  # The same machine: a disk's speed only
+    assert devices.link_speed("desktop", "legion") == 200.0
+    assert devices.link_speed("deck", "macbook") == devices.DEFAULT_LINK_MBPS
+
+
+def test_proton_drive_says_what_still_waits_to_upload(monkeypatch):
+    from save import proton_drive
+    answer = '{"total": 1, "busyWith": null, "items": [{"path": "consume/c/Game/save.dat", "status": null}]}'
+    monkeypatch.setattr(proton_drive, "protondrive", lambda *args, **kw: answer)
+    assert proton_drive.pending("consume/c/Game") and not proton_drive.pending("consume/c/Other")
+    monkeypatch.setattr(proton_drive, "protondrive", lambda *args, **kw: '{"total": 300, "items": []}')
+    assert proton_drive.pending("consume/c/Other")  # More than it lists: can't tell, taken as yes

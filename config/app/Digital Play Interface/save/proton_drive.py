@@ -98,6 +98,16 @@ def is_ready() -> bool:
     return STATE_DB.is_file() and (paths.CLOUD_ROOT / "consume").is_dir()
 
 
+def pending(relative: str) -> bool:
+    """Something of this path (a game) still waits to reach Proton Drive (an edit not uploaded yet). Not
+    knowing (more waiting than it lists): taken as yes."""
+    answer = json.loads(protondrive("status", "--pending", "--json"))
+    items = answer.get("items") or []
+    if any(i.get("path") == relative or str(i.get("path", "")).startswith(relative + "/") for i in items):
+        return True
+    return int(answer.get("total") or 0) > len(items)
+
+
 def rel(path: Path) -> str:
     """A path in paths.CLOUD_ROOT as Proton Drive names it ('' for the root)."""
     try:

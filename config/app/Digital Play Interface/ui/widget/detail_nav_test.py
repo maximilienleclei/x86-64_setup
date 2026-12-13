@@ -300,9 +300,8 @@ def test_main_buttons_share_the_span(detail):
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase
     d.play_btn.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))  # As the interface's (Hack)
-    size_x, _, logo, word, _ = label._layout()
-    assert logo.left() == 12 and word > logo.right()  # The logo, then "Download", on the left
-    assert word + d.play_btn.fontMetrics().horizontalAdvance("Download") < size_x  # The size apart, on the right
+    size_x, _, room, right, _ = label._layout()
+    assert room.left() == 0 and right < size_x  # The sources on the left, the size apart, on the right
 
 
 def test_wifi_button_online_per_game(detail, monkeypatch):
@@ -341,29 +340,41 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     assert d._focused_btn is not d.online_btn  # Greyed out: skipped
 
 
-def test_play_reads_install_for_a_game_that_is_nowhere(detail):
+def test_download_is_a_button_per_source_then_cancel_then_play(detail):
+    """A game that is nowhere: a blue button per source (a logo, or a place's dot), the size apart; one
+    pressed: they merge into Cancel (filled as the job goes); the game there: Play."""
     d = detail
     first = _games()[0]
     _start(d, first)
-    played, installed = [], []
+    played, chosen, cancelled = [], [], []
     d.play_requested.connect(played.append)
-    d.install_requested.connect(installed.append)
-    d.set_game_playable(True, install=True)
-    assert d.download_label.isVisible() and d.play_btn.isEnabled()
-    from ui.theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER
-    d._clear_button_highlight()
-    assert INSTALL_BUTTON_BLUE in d.play_btn.styleSheet()        # Steam's blue
+    d.download_chosen.connect(lambda game, i: chosen.append((game, i)))
+    d.download_cancel.connect(cancelled.append)
+    label = d.download_label
+    d.set_game_playable(True, install=True, size=12_000_000_000, sources=[("steam", ""), ("copy", "#c83232")])
+    assert label.isVisible() and label.count() == 2 and d.play_btn.isEnabled()
+    from ui.theme import DOWNLOAD_HOST_STYLE
     d._set_focus_button(d.play_btn)
-    assert INSTALL_BUTTON_BLUE_HOVER in d.play_btn.styleSheet()  # Focused: plain hover colour
-    assert not d._play_glow.active                               # No animation
+    assert d.play_btn.styleSheet() == DOWNLOAD_HOST_STYLE and not d._play_glow.active  # Its buttons are the label's
+    rects = label._rects()
+    assert abs(rects[0].width() - rects[1].width()) < 0.01 and rects[1].right() < label._layout()[0]
+    d.play_btn.click()  # Enter / A: the source the focus is on
+    assert chosen == [(first, 0)]
+    assert d.focus_next_button() and d._focused_btn is d.play_btn  # Right: the next source, still Play's
+    d.activate_focused()
+    assert chosen == [(first, 0), (first, 1)]
+    d.focus_next_button()  # Past the last: on to Change Art
+    assert d._focused_btn is d.change_cover_btn
+    d.set_game_playable(False, install=True, sources=[("steam", "")], job=0.45)  # Its download running
+    assert label.count() == 1 and d.play_btn.isEnabled()
+    label.activate()
+    assert cancelled == [first] and len(chosen) == 2
+    d.set_game_playable(False, install=True)  # No place, no source: greyed out
+    assert not d.play_btn.isEnabled()
+    d.set_game_playable(True)  # There: Play
+    assert d.play_btn.text() == "Play" and not label.isVisible()
     d.play_btn.click()
-    assert installed == [first] and played == []
-    d.set_game_playable(False, install=True)   # No row picked yet
-    assert d.download_label.isVisible() and not d.play_btn.isEnabled()
-    d.set_game_playable(True)                  # Installed
-    assert d.play_btn.text() == "Play"
-    d.play_btn.click()
-    assert played == [first] and installed == [first]
+    assert played == [first]
 
 
 def test_download_shows_where_from_and_its_size(detail):

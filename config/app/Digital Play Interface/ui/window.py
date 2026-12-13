@@ -259,6 +259,11 @@ class MainWindow(QMainWindow):
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.install_requested.connect(self._on_install)
+        # Download's buttons: a source pressed (the panel's, as shown), Cancel; its fill follows the job
+        self._download_sources: list = []
+        self.game_detail.download_chosen.connect(self._on_download_chosen)
+        self.game_detail.download_cancel.connect(lambda game: self.storage_service.cancel())
+        self.storage_service.progress.connect(self._on_storage_progress)
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.storage_panel.set_service(self.storage_service)
         # Play reads Download for a Steam game that is nowhere: to the selected row
@@ -580,13 +585,18 @@ class MainWindow(QMainWindow):
         if not game:
             return
         panel = self.game_detail.storage_panel
-        if panel.game is game and panel.needs_install():
-            # Download: from Proton Drive, or to the storage panel's selected row (one job at a time),
-            # with where it comes from and its size
+        job = self.storage_service.job
+        this_job = job is not None and job.game.normalized_title == game.normalized_title
+        if panel.game is game and (panel.needs_install() or this_job):
+            # Download: a button per source (Proton Drive / Steam / qBittorrent, then the places that have it), to
+            # the storage panel's selected row (one job at a time), the size; its job running: Cancel
+            sources = panel.download_sources()
+            self._download_sources = sources
+            shown = sources or panel.download_preview()  # No place picked: what there would be, greyed out
             self.game_detail.set_game_playable(
-                panel.install_location() is not None and self.storage_service.job is None, install=True,
-                source=panel.install_source(), size=panel.install_size(),
-                size_loading=panel.install_size_loading())
+                bool(sources) and job is None, install=True, size=panel.download_size(),
+                size_loading=panel.install_size_loading(),
+                sources=[(s.kind, s.color) for s in shown], job=job.fraction if this_job else False)
             return
         running = self.game_runner.running_title
         # Not while it's being installed / moved / deleted, nor while its saves
@@ -597,6 +607,15 @@ class MainWindow(QMainWindow):
             self._playable(game) and running is None and not storage_busy and not saves_busy,
             running=running == game.normalized_title,
         )
+
+    def _on_download_chosen(self, game: Game, index: int):
+        panel = self.game_detail.storage_panel
+        if game is panel.game and 0 <= index < len(self._download_sources) and self.storage_service.job is None:
+            panel.start_download(self._download_sources[index])
+
+    def _on_storage_progress(self, job):
+        if self._selected_game and job.game.normalized_title == self._selected_game.normalized_title:
+            self.game_detail.set_download_progress(job.fraction)
 
     def _on_install(self, game: Game):
         """Play reading Download: Proton Drive syncs it again (a game in Proton Drive, not synced

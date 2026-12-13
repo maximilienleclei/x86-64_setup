@@ -24,7 +24,7 @@ from play.storage import format_size
 from save.proton_drive import SyncStatus
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
-    INSTALL_BTN_STYLE_FOCUSED, get_play_button_style, set_style,
+    INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, get_play_button_style, set_style,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
@@ -71,7 +71,9 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
-    install_requested = pyqtSignal(Game)  # Play reading Download (a Steam game that is nowhere)
+    install_requested = pyqtSignal(Game)  # (Unused: Download's sources say which, download_chosen)
+    download_chosen = pyqtSignal(Game, int)  # One of Download's sources pressed (its index)
+    download_cancel = pyqtSignal(Game)  # Download's Cancel pressed (the job running for this game)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
 
     def __init__(self, parent=None):
@@ -84,8 +86,7 @@ class GameDetail(QScrollArea):
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
-        self._download_icon: str | None = None  # Download's logo (SVG): where the game comes from
-        self._download_qicon = QIcon()
+        self._source_icons: dict[str | None, QIcon] = {}  # Download's logos (Proton Drive, Steam, qBittorrent), made once
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -136,6 +137,9 @@ class GameDetail(QScrollArea):
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
         self.download_label = DownloadLabel(self.play_btn)  # Play's label while it's a Download button
+        self.download_label.chosen.connect(lambda i: self.current_game and self.download_chosen.emit(self.current_game, i))
+        self.download_label.cancel_requested.connect(
+            lambda: self.current_game and self.download_cancel.emit(self.current_game))
         self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused or hovered
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
@@ -374,7 +378,8 @@ class GameDetail(QScrollArea):
         self._ensure_focus_valid()
 
     def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
-                          source: str | None = None, size: int | None = None, size_loading: bool = False):
+                          source: str | None = None, size: int | None = None, size_loading: bool = False,
+                          sources: list[tuple[str, str]] | None = None, job: float | None | bool = False):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
@@ -385,25 +390,26 @@ class GameDetail(QScrollArea):
         self._game_running = running
         self._install = install
         if install:
-            # Its own label (text, logo on the right, the ring) painted over it: no text nor icon of its own
-            icon = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT}.get(source)
-            if icon != self._download_icon:
-                self._download_icon = icon
-                self._download_qicon = svg_icon(icon) if icon else QIcon()
-            self.download_label.set_content(self._download_qicon, size, size_loading)
+            # Its own buttons (a source each: a logo, or a place's dot), the size and the ring painted over it
+            if sources is None:
+                sources = [(source, "")] if source else []
+            shown = [self._source_icon(kind) if kind != "copy" else color for kind, color in sources]
+            self.download_label.set_sources(shown, size, size_loading, enabled=playable, job=job)
             self.download_label.show()
             self.play_btn.setIcon(QIcon())
             self.play_btn.setText("")
-            where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent"}.get(source)
+            where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent"}.get(
+                sources[0][0] if len(sources) == 1 else None)
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
-                                     if where else "Download")
+                                     if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
             self.download_label.hide()
             if self.play_btn.icon().isNull():
                 self.play_btn.setIcon(svg_icon(SVG_PLAY))
             self.play_btn.setText("Playing" if running else "Play")
             self.play_btn.setToolTip("")
-        self.play_btn.setEnabled(self._game_playable)
+        # Download: enabled while it has buttons (they grey themselves out), so they get the mouse
+        self.play_btn.setEnabled(self._game_playable or (install and (bool(sources) or job is not False)))
         if not self._play_glow.active:
             set_style(self.play_btn, self._play_style())
         self._ensure_focus_valid()
@@ -444,9 +450,23 @@ class GameDetail(QScrollArea):
         """What is happening to the game's saves now (None: nothing; the backup table's top row)."""
         self.backup_section.set_live(status, machine)
 
+    def _source_icon(self, kind: str) -> QIcon:
+        svg = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT}.get(kind)
+        if svg not in self._source_icons:
+            self._source_icons[svg] = svg_icon(svg) if svg else QIcon()
+        return self._source_icons[svg]
+
+    def set_download_progress(self, fraction: float | None):
+        """The download running for this game: its Cancel button's fill."""
+        self.download_label.set_progress(fraction)
+
     def _on_play_clicked(self):
-        if self.current_game:
-            (self.install_requested if self._install else self.play_requested).emit(self.current_game)
+        if not self.current_game:
+            return
+        if self._install:
+            self.download_label.activate()  # (Enter / A: the source the focus is on, or Cancel)
+        else:
+            self.play_requested.emit(self.current_game)
 
     def _show_online(self, online: bool):
         """A green wifi (online) or a red crossed-out one (offline, greyed-out button too)."""
@@ -555,6 +575,10 @@ class GameDetail(QScrollArea):
             if btn in self._extra_button_styles:
                 style, focused_style = self._extra_button_styles[btn]
                 set_style(btn, focused_style if focused else style)
+            elif btn is self.play_btn and self._install:
+                self._play_glow.stop()
+                set_style(btn, DOWNLOAD_HOST_STYLE)  # Its buttons are painted (and lit) by the label
+                self.download_label.set_focused(focused)
             elif btn is self.play_btn:
                 if (focused or self._play_hovered) and self._game_playable and not self._install:
                     self._play_glow.start()  # Animates the button's style itself
@@ -609,6 +633,8 @@ class GameDetail(QScrollArea):
         if self._in_storage_panel():
             self.storage_panel.nav_right()
             return True
+        if self._focused_btn is self.play_btn and self._install and self.download_label.move(1):
+            return True  # The next of Download's sources
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
         if 0 <= i < len(row) - 1:
@@ -621,6 +647,8 @@ class GameDetail(QScrollArea):
         of a row."""
         if self._in_storage_panel():
             return self.storage_panel.nav_left()
+        if self._focused_btn is self.play_btn and self._install and self.download_label.move(-1):
+            return True  # The previous of Download's sources
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
         if i > 0:

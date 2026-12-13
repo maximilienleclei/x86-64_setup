@@ -223,7 +223,7 @@ def ported(resume: dict, files: list[tuple[str, int, bool]], save: Path, downloa
                 b"verified"):
         d.pop(key, None)
     d[b"qBt-savePath"] = str(save).encode()
-    d[b"qBt-downloadPath"] = str(download).encode()
+    d[b"qBt-downloadPath"] = b"" if download == save else str(download).encode()  # (The same: none)
     d[b"save_path"] = str(download).encode()  # (libtorrent's: where the files are now)
     d[b"paused"], d[b"auto_managed"], d[b"seed_mode"] = 0, 1, 0
     for key in (b"completed_time", b"finished_time", b"seeding_time", b"active_time", b"total_downloaded",
@@ -464,11 +464,12 @@ def _fetch(machine: str, name: str) -> bytes:
         proton_sync._keep(path, False)
 
 
-def _prepare(hashes: list[str], platform_folder: Path, on_progress: Progress, cancel: threading.Event
-             ) -> tuple[dict[str, Path], list[str]]:
+def _prepare(hashes: list[str], platform_folder: Path, on_progress: Progress, cancel: threading.Event,
+             hidden: bool = True) -> tuple[dict[str, Path], list[str]]:
     """The torrents into this machine's qBittorrent, ready to download into the place: its own rewritten,
     another machine's ported (qBittorrent closed meanwhile: it reads them when it starts). Their save paths,
-    and those that were another machine's."""
+    and those that were another machine's. hidden: downloaded into a hidden folder first (else in place:
+    the files are there already, adopt())."""
     own = paths.QBITTORRENT_STATE / storage.this_host()
     foreign = {}  # Hash -> (its .torrent, its fastresume), from the machine that has it
     for h in hashes:
@@ -495,7 +496,8 @@ def _prepare(hashes: list[str], platform_folder: Path, on_progress: Progress, ca
         save = save_path(platform_folder, [name for name, _, pad in files if not pad])
         saves[h] = save
         _write(own / f"{h}.fastresume",
-               bencode.encode(ported(resume, files, save, hidden_folder(save, h), keep_stats=h not in foreign)))
+               bencode.encode(ported(resume, files, save, hidden_folder(save, h) if hidden else save,
+                                     keep_stats=h not in foreign)))
     return saves, list(foreign)
 
 
@@ -546,6 +548,15 @@ def download(hashes: list[str], platform_folder: Path, on_progress: Progress, ca
                 shutdown(client, on_progress, threading.Event())
             except JobError as e:
                 log.warning(f"qBittorrent not closed: {e}")
+
+
+def adopt(hashes: list[str], platform_folder: Path, on_progress: Progress, cancel: threading.Event):
+    """A torrent game copied into a place (from another machine): this machine's qBittorrent takes its torrents
+    there, checks the files and seeds them (what isn't there, it downloads). The desktop's only (KEEPS_TORRENTS)."""
+    saves, _ = _prepare(hashes, platform_folder, on_progress, cancel, hidden=False)
+    client = start(on_progress, cancel)
+    on_progress(None, "qBittorrent is checking the files...")
+    _follow(client, hashes, saves, on_progress, cancel)
 
 
 def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progress: Progress, cancel: threading.Event):

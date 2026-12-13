@@ -93,6 +93,10 @@ INSTALL_BTN_STYLE = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, INSTALL_BUTT
 INSTALL_BTN_STYLE_FOCUSED = INSTALL_BTN_STYLE.replace(
     f"background-color: {INSTALL_BUTTON_BLUE};", f"background-color: {INSTALL_BUTTON_BLUE_HOVER};", 1)
 
+# The Play button while Download's buttons cover it (download_label.DownloadLabel paints them): no background of its own
+DOWNLOAD_HOST_STYLE = INSTALL_BTN_STYLE.replace(f"background-color: {INSTALL_BUTTON_BLUE_HOVER};", "background-color: transparent;").replace(
+    f"background-color: {INSTALL_BUTTON_BLUE};", "background-color: transparent;")
+
 PLAY_BTN_STYLE_DISABLED = f"""
     QPushButton {{
         background-color: {SETUP_BUTTON_GREY};

@@ -201,6 +201,47 @@ class StorageService(QObject):
             loc.host, [action, str(path)], p, c), done=f"{'Unsynced' if unsync else 'Deleted'} from {loc.name}",
             remote=True)
 
+    def copy_in(self, game: Game, src_loc: storage.Location, src: Path, dest_loc: storage.Location,
+                keep_in_proton: bool = False, adopt: list[str] | None = None) -> bool:
+        """Download from a place that has the game (Download's dots): a copy from it, here or between machines
+        (the destination pulls it when neither is this one), then what makes the copy what the download would
+        have been. keep_in_proton: a Proton Drive game into a Home, copied from another Home (identical to
+        Proton Drive's: nothing waits to upload there, checked first), then kept there (its Proton Drive finds
+        the files there: nothing downloads). adopt: a torrent game onto the desktop, its qBittorrent takes it."""
+        src_remote = isinstance(src_loc, devices.RemoteLocation)
+        dest_remote = isinstance(dest_loc, devices.RemoteLocation)
+
+        def run(p, c):
+            if keep_in_proton:
+                p(None, "Checking it's all in Proton Drive...")
+                if src_remote:
+                    devices.remote(src_loc.host, ["pending", str(src)], p, c)
+                elif proton_drive.pending(proton_drive.rel(src)):
+                    raise storage.JobError(f"{src.name} still has changes uploading to Proton Drive: try again in a moment")
+            if src_remote and dest_remote:
+                size = src_loc.size(src.name) or 0
+                there = Path(devices.remote(dest_loc.host, ["pull", src_loc.host, str(src), str(size), str(dest_loc.path)],
+                                            p, c))
+            elif src_remote:
+                there = devices.copy_from(src_loc, src.name, dest_loc, p, c)
+            elif dest_remote:
+                there = devices.copy_to(src, dest_loc, p, c)
+            else:
+                there = storage.copy(src, dest_loc, p, c)
+            if keep_in_proton:
+                if dest_remote:
+                    devices.remote(dest_loc.host, ["download", str(there)], p, c)
+                else:
+                    proton_sync.download(there, p, c)
+            if adopt:
+                if dest_remote:
+                    devices.remote(dest_loc.host, ["adopt", str(dest_loc.path), *adopt], p, c)
+                else:
+                    qbittorrent.adopt(adopt, dest_loc.path, p, c)
+            return there
+        return self._start(game, f"Copying from {src_loc.name}", run, done=f"Copied to {dest_loc.name}",
+                           remote=src_remote or dest_remote)
+
     def cancel(self):
         self._cancel.set()
 
