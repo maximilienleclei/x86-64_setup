@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -163,6 +163,34 @@ describe('a file made here in a hidden folder', () => {
 
     test('so does one saved there while the daemon was down, once it starts', async () => {
         const { drive, engine } = await hidden(true, () => write('Music/New Album/01.flac', 'track 1'));
+        await shownAndUploaded(drive, engine, ['Music/New Album/01.flac']);
+    });
+
+    // An album moved in whole (from a download's own temporary folder, say): its folder appears with all it holds
+    // already in it, which raises no event of its own
+    for (const restart of [false, true]) {
+        test(`a folder moved in with files in it shows it, and they upload${restart ? ', by a daemon started with it hidden' : ''}`, async () => {
+            const { drive, engine } = await hidden(restart);
+            if (restart) await engine.reconcileNow();
+            const outside = path.join(tempDir, 'incomplete/New Album');
+            await mkdir(path.join(outside, 'CD 1'), { recursive: true });
+            await writeFile(path.join(outside, 'cover.jpg'), 'cover');
+            await writeFile(path.join(outside, 'CD 1/01.flac'), 'track 1');
+            await mkdir(path.join(home, 'Music'), { recursive: true });
+            await rename(outside, path.join(home, 'Music/New Album'));
+            await shownAndUploaded(drive, engine, ['Music/New Album/cover.jpg', 'Music/New Album/CD 1/01.flac']);
+        });
+    }
+
+    test('so does a hidden folder moved back in whole, its files made here', async () => {
+        const { drive, engine } = await hidden(true);
+        await engine.reconcileNow();
+        await rm(path.join(home, 'Music'), { recursive: true, force: true });
+        await Bun.sleep(700);
+        const outside = path.join(tempDir, 'incomplete/Music');
+        await mkdir(path.join(outside, 'New Album'), { recursive: true });
+        await writeFile(path.join(outside, 'New Album/01.flac'), 'track 1');
+        await rename(outside, path.join(home, 'Music'));
         await shownAndUploaded(drive, engine, ['Music/New Album/01.flac']);
     });
 
