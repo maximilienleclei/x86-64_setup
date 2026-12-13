@@ -1,3 +1,4 @@
+import json
 import os
 import shlex
 from pathlib import Path
@@ -259,6 +260,27 @@ def install_native_cli_tools(username: str) -> None:
     _remove_codex_installer_path(username)
     chroot_user("python3 /usr/local/lib/x86-64-setup-pi/pi.py --install-runtime", username)
 
+
+
+def setup_claude_code_settings(username: str) -> None:
+    """Set Claude Code's settings of config/app/Claude Code/settings.json in its settings file
+    (~/app/Claude Code/.claude/settings.json); those it set itself (/config) stay."""
+    settings_dir = user_home(username) / "app/Claude Code/.claude"
+    settings_path = settings_dir / "settings.json"
+    settings = json.loads(settings_path.read_text()) if settings_path.is_file() else {}
+    _merge_json(settings, json.loads(read_project_file("config/app/Claude Code/settings.json")))
+    write_file(settings_path, json.dumps(settings, indent=2) + "\n")
+    chroot(f"chown {username}:{username} {shlex.quote(f'/home/{username}/app/Claude Code/.claude')} "
+           f"{shlex.quote(f'/home/{username}/app/Claude Code/.claude/settings.json')}")
+
+
+def _merge_json(base: dict, over: dict) -> None:
+    """Set every key of ``over`` in ``base``, objects merged key by key (``over`` wins)."""
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            _merge_json(base[key], value)
+        else:
+            base[key] = value
 
 _PROTON_SETUP = "/usr/local/lib/x86-64-setup-proton/setup.sh"
 

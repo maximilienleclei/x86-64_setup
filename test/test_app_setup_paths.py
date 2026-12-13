@@ -1,4 +1,5 @@
 import importlib
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -374,6 +375,29 @@ class AppSetupPathTests(unittest.TestCase):
                 ),
                 2,
             )
+
+    def test_claude_code_settings_are_set_without_losing_its_own(self) -> None:
+        with fake_build() as build:
+            settings_dir = build.home("max") / "app/Claude Code/.claude"
+            settings_dir.mkdir(parents=True)
+            (settings_dir / "settings.json").write_text(
+                '{"theme": "dark", "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000, "other": 1}}}'
+            )
+
+            app_data.setup_claude_code_settings("max")
+
+            settings = json.loads((settings_dir / "settings.json").read_text())
+            self.assertEqual(settings["theme"], "dark")
+            self.assertEqual(
+                settings["modelSettings"]["claude-opus-5-5"], {"autoCompactWindow": 1000000, "other": 1}
+            )
+
+    def test_claude_code_settings_are_made_when_missing(self) -> None:
+        with fake_build() as build:
+            app_data.setup_claude_code_settings("max")
+
+            settings = build.home("max") / "app/Claude Code/.claude/settings.json"
+            self.assertIn('"autoCompactWindow": 1000000', settings.read_text())
 
     def test_sandboxed_qt_apps_get_breeze_dark_kdeglobals(self) -> None:
         with TemporaryDirectory() as temporary:
