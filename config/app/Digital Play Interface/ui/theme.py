@@ -34,7 +34,7 @@ HOST_COLORS = {
     "deck": "#ef8a2a",     # Orange
     "desktop": "#c83232",  # Red
     "legion": "#4a78e8",   # Blue
-    "macbook": "#c8c8c8",  # Silver
+    "macbook": "#a9744f",  # Brown
 }
 
 
