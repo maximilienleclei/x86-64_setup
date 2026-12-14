@@ -1,13 +1,17 @@
-"""The sidebar's filter, under the search box: three kinds of choices, one under the other.
+"""The sidebar's filter: three kinds of choices, in two FilterBars.
 
-    [Sources] [Top 5] [5-10] [10-25] [25-50] [A-Z] [Date]     what to list, in what order: one always chosen
-    (icon) (icon) (icon) ...                                  a platform: its games only (none chosen: all)
-    (o) (o) (o) ...                                           a source: its ranking (none chosen: every source)
+Under the search box, one line under the other:
+    [Date] [A-Z] [#Sources] [#Top 5]      what to list, in what order: one always chosen
+    (o) (o) (o) ...                       a source: its ranking (none chosen: every source)
+Down the window's left edge, a column (PlatformBar):
+    (icon)                                a platform: its games only (none chosen: all)
+    (icon)
+    ...
 
 The platforms are RetroArch's menu icons (its "monochrome" theme, retroarch-assets-xmb), in
-release order; a source is a circle in its colour (the one of the rank dots in each game's
-row). A chosen platform or source chosen again lets it go. The sidebar applies the three
-together (Sidebar._rebuild_list). Driven by the mouse (a click; a name on hover) or the
+release order, as big as the column's height lets them; a source is a circle in its colour (the
+one of the rank dots in each game's row). A chosen platform or source chosen again lets it go.
+The sidebar applies the three together (Sidebar._filter_games). Driven by the mouse (a click; a name on hover) or the
 controller (a cursor moved cell to cell: move(), activate(); ui/input/navigation.py).
 """
 
@@ -15,39 +19,31 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from ..theme import ACCENT, TEXT, TEXT_SECONDARY, get_source_color, get_source_name
 
 FILTER_TOP_5 = "__top_5__"
-FILTER_TOP_5_10 = "__top_5_10__"
-FILTER_TOP_10_25 = "__top_10_25__"
-FILTER_TOP_25_50 = "__top_25_50__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
 # The first line: (label, key); None: the games on most sources first
 ORDERS = [
-    ("Sources", None),
-    ("Top 5", FILTER_TOP_5),
-    ("5-10", FILTER_TOP_5_10),
-    ("10-25", FILTER_TOP_10_25),
-    ("25-50", FILTER_TOP_25_50),
-    ("A-Z", FILTER_ALPHABETICAL),
     ("Date", FILTER_DATE),
+    ("A-Z", FILTER_ALPHABETICAL),
+    ("#Sources", None),
+    ("#Top 5", FILTER_TOP_5),
 ]
 RANK_RANGES = {  # A rank filter -> (min_rank, max_rank)
     FILTER_TOP_5: (1, 5),
-    FILTER_TOP_5_10: (6, 10),
-    FILTER_TOP_10_25: (11, 25),
-    FILTER_TOP_25_50: (26, 50),
 }
 
 RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")
-# A platform (its library folder's name, without the date) -> its RetroArch icon, and a number drawn on it
-# where RetroArch has none of its own (the one of the platform before). Windows: drawn (WINDOWS_ICON).
+# A platform (its library folder's name, without the date) -> its RetroArch icon, and its number, drawn on it
+# (a family's consoles look alike); one RetroArch has no icon of its own for has the one before's
+# (PlayStation 5, Switch 2). Windows: drawn (WINDOWS_ICON).
 PLATFORM_ICONS = {
-    "Arcade": ("MAME", ""),
+    "Arcade": ("FBNeo - Arcade Games", ""),  # (A cabinet; MAME's own is its name)
     "Family Computer": ("Nintendo - Family Computer Disk System", ""),
     "Sega Mark III": ("Sega - Master System - Mark III", ""),
     "Mega Drive": ("Sega - Mega Drive - Genesis", ""),
@@ -55,24 +51,24 @@ PLATFORM_ICONS = {
     "Sega Game Gear": ("Sega - Game Gear", ""),
     "Super Famicom": ("Nintendo - Super Nintendo Entertainment System", ""),
     "PC Engine Super CD-ROM²": ("NEC - PC Engine CD - TurboGrafx-CD", ""),
-    "PlayStation": ("Sony - PlayStation", ""),
-    "Nintendo 64": ("Nintendo - Nintendo 64", ""),
+    "PlayStation": ("Sony - PlayStation", "1"),
+    "Nintendo 64": ("Nintendo - Nintendo 64", "64"),
     "Game Boy Color": ("Nintendo - Game Boy Color", ""),
     "Sega Dreamcast": ("Sega - Dreamcast", ""),
-    "PlayStation 2": ("Sony - PlayStation 2", ""),
+    "PlayStation 2": ("Sony - PlayStation 2", "2"),
     "Game Boy Advance": ("Nintendo - Game Boy Advance", ""),
     "Nintendo GameCube": ("Nintendo - GameCube", ""),
     "Xbox": ("Microsoft - Xbox", ""),
     "Nintendo DS": ("Nintendo - Nintendo DS", ""),
     "PlayStation Portable": ("Sony - PlayStation Portable", ""),
-    "Xbox 360": ("Microsoft - Xbox 360", ""),
-    "PlayStation 3": ("Sony - PlayStation 3", ""),
+    "Xbox 360": ("Microsoft - Xbox 360", "360"),
+    "PlayStation 3": ("Sony - PlayStation 3", "3"),
     "Nintendo Wii": ("Nintendo - Wii", ""),
     "Nintendo 3DS": ("Nintendo - Nintendo 3DS", ""),
     "Nintendo Wii U": ("Nintendo - Wii U", ""),
-    "PlayStation 4": ("Sony - PlayStation 4", ""),
-    "Xbox One": ("Microsoft - Xbox One", ""),
-    "Nintendo Switch": ("Nintendo - Switch", ""),
+    "PlayStation 4": ("Sony - PlayStation 4", "4"),
+    "Xbox One": ("Microsoft - Xbox One", "1"),
+    "Nintendo Switch": ("Nintendo - Switch", "1"),
     "PlayStation 5": ("Sony - PlayStation 4", "5"),
     "Nintendo Switch 2": ("Nintendo - Switch", "2"),
     "Android": ("Google - Android (Misc)", ""),
@@ -81,8 +77,8 @@ WINDOWS_ICON = "Windows"
 
 ORDER_HEIGHT = 20  # The first line's buttons
 ORDER_FONT_PX = 11
-PLATFORM_CELL = 34  # A platform's square (its icon inside, PLATFORM_PADDING from its edges)
-PLATFORM_PADDING = 4
+PLATFORM_CELL = 34  # A platform's square at most (its icon inside, PLATFORM_PADDING of it from its edges)
+PLATFORM_PADDING = 0.12
 SOURCE_CELL = 18  # A source's square (its circle inside)
 SOURCE_DOT = 10
 SPACING = 3  # Between two cells of a line
@@ -97,11 +93,13 @@ class Cell:
     kind: str  # "order", "platform" or "source"
     value: str | None
     rect: QRectF
-    line: int  # Its line (the platforms take several)
+    line: int  # Its line (in the platforms' column, each one its own)
 
 
 class FilterBar(QWidget):
+    """The choices of some kinds ("order", "source"; "platform": PlatformBar), each kind in lines."""
     changed = pyqtSignal()
+    VERTICAL = False
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -119,8 +117,8 @@ class FilterBar(QWidget):
 
     # --- contents ---
 
-    def set_choices(self, platforms: list[str], sources: list[str]):
-        """The platforms (in their order) and sources there are."""
+    def set_choices(self, platforms: list[str] = (), sources: list[str] = ()):
+        """The platforms (in their order) and sources there are (a PlatformBar: platforms only)."""
         self._platforms, self._sources = list(platforms), list(sources)
         if self.platform not in self._platforms:
             self.platform = None
@@ -194,6 +192,9 @@ class FilterBar(QWidget):
     # --- layout ---
 
     def _layout(self):
+        if self.VERTICAL:
+            self._layout_column()
+            return
         width = self.width()
         cells = []
         y = 0.0
@@ -203,16 +204,6 @@ class FilterBar(QWidget):
             cells.append(Cell("order", key, QRectF(i * (order_width + SPACING), y, order_width, ORDER_HEIGHT), line))
         y += ORDER_HEIGHT + LINE_SPACING
         line += 1
-        per_line = max(1, int((width + SPACING) // (PLATFORM_CELL + SPACING)))
-        for i, platform in enumerate(self._platforms):
-            if i and i % per_line == 0:
-                y += PLATFORM_CELL + SPACING
-                line += 1
-            x = (i % per_line) * (PLATFORM_CELL + SPACING)
-            cells.append(Cell("platform", platform, QRectF(x, y, PLATFORM_CELL, PLATFORM_CELL), line))
-        if self._platforms:
-            y += PLATFORM_CELL + LINE_SPACING
-            line += 1
         per_line = max(1, int((width + SPACING) // (SOURCE_CELL + SPACING)))
         for i, source in enumerate(self._sources):
             if i and i % per_line == 0:
@@ -230,12 +221,29 @@ class FilterBar(QWidget):
             self.setFixedHeight(height)
         self.update()
 
+    def _layout_column(self):
+        """The platforms one under the other, from the top, each as big as the height lets it
+        (PLATFORM_CELL at most), centred across the width."""
+        n = len(self._platforms)
+        cell = min(PLATFORM_CELL, self.width(), (self.height() - SPACING * (n - 1)) / n if n else PLATFORM_CELL)
+        x = (self.width() - cell) / 2
+        self._cells = [Cell("platform", platform, QRectF(x, i * (cell + SPACING), cell, cell), i)
+                       for i, platform in enumerate(self._platforms)]
+        if self._cursor is not None and self._cursor >= len(self._cells):
+            self._cursor = None
+        self.update()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if event.oldSize().width() != event.size().width():
+        if event.oldSize() != event.size():
             self._layout()
 
     # --- painting ---
+
+    def _order_font(self) -> QFont:
+        font = QFont(self.font())
+        font.setPixelSize(ORDER_FONT_PX)
+        return font
 
     def _icon(self, platform: str) -> QPixmap | None:
         if platform not in self._icons:
@@ -251,8 +259,7 @@ class FilterBar(QWidget):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            font = QFont(self.font())
-            font.setPixelSize(ORDER_FONT_PX)
+            font = self._order_font()
             for i, cell in enumerate(self._cells):
                 chosen = self._chosen(cell)
                 p.setOpacity(1.0)
@@ -280,7 +287,8 @@ class FilterBar(QWidget):
                     p.drawEllipse(cell.rect.center(), SOURCE_DOT / 2, SOURCE_DOT / 2)
 
     def _paint_platform(self, p: QPainter, cell: Cell):
-        inner = cell.rect.adjusted(PLATFORM_PADDING, PLATFORM_PADDING, -PLATFORM_PADDING, -PLATFORM_PADDING)
+        pad = cell.rect.width() * PLATFORM_PADDING
+        inner = cell.rect.adjusted(pad, pad, -pad, -pad)
         if cell.value == WINDOWS_ICON:  # Four panes
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor("white"))
@@ -302,18 +310,19 @@ class FilterBar(QWidget):
             return
         p.drawPixmap(inner, icon, QRectF(icon.rect()))
         number = PLATFORM_ICONS.get(cell.value, ("", ""))[1]
-        if number:  # Its number, bottom right, on a dark disc
-            r = 5.5
-            centre = QPointF(cell.rect.right() - r - 1, cell.rect.bottom() - r - 1)
+        if number:  # Its number, bottom right, on a dark pill as wide as it needs
+            r = cell.rect.width() * 0.16
+            font = QFont(self.font())
+            font.setPixelSize(max(6, round(r * 1.6)))
+            font.setBold(True)
+            width = max(2 * r, QFontMetricsF(font).horizontalAdvance(number) + r)
+            badge = QRectF(cell.rect.right() - width, cell.rect.bottom() - 2 * r, width, 2 * r)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(20, 20, 20, 220))
-            p.drawEllipse(centre, r, r)
-            font = QFont(self.font())
-            font.setPixelSize(9)
-            font.setBold(True)
+            p.drawRoundedRect(badge, r, r)
             p.setFont(font)
             p.setPen(QColor("white"))
-            p.drawText(QRectF(centre.x() - r, centre.y() - r, 2 * r, 2 * r), Qt.AlignmentFlag.AlignCenter, number)
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, number)
 
     # --- mouse ---
 
@@ -336,3 +345,18 @@ class FilterBar(QWidget):
                 QToolTip.showText(event.globalPos(), name if count is None else f"{name} ({count})", self)
             return True
         return super().event(event)
+
+
+class PlatformBar(FilterBar):
+    """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN)."""
+    VERTICAL = True
+
+    def set_lit(self, lit: bool, from_below: bool = False):
+        """The controller's focus on it: its cursor on the chosen platform, else the first."""
+        self._lit = lit
+        if lit and self._cells:
+            self._cursor = next((i for i, c in enumerate(self._cells) if c.value == self.platform), 0)
+        self.update()
+
+
+PLATFORM_COLUMN = 30  # The platforms' column's width

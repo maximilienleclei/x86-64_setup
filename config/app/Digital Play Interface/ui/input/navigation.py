@@ -31,6 +31,7 @@ class SidebarZone(Enum):
     SEARCH = auto()
     FILTER = auto()
     LIST = auto()
+    PLATFORMS = auto()  # The platforms' column, down the left edge
 
 
 class NavigationManager(QObject):
@@ -42,7 +43,8 @@ class NavigationManager(QObject):
              line: the d-pad moves it cell to cell, A chooses; up from its first line), then
              the search box (A starts typing; Enter/Down/B leave it).  Right from
              search, or from the filter's last cell of a line, goes to the window buttons (Left
-             from Minimize comes back).
+             from Minimize comes back). Left from the search box or the filter's first cell
+             enters the platforms' column (up/down, A chooses; Right or B back to the list).
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
@@ -238,6 +240,7 @@ class NavigationManager(QObject):
         self._sidebar_zone = zone
         if self._sidebar:
             self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER, from_below)
+            self._sidebar.set_platforms_highlighted(zone == SidebarZone.PLATFORMS)
             self._sidebar.set_search_highlighted(zone == SidebarZone.SEARCH)
             if old == SidebarZone.SEARCH and self._sidebar_list:
                 self._sidebar_list.setFocus()  # Done typing: keys back to navigation
@@ -298,6 +301,8 @@ class NavigationManager(QObject):
         elif self._sidebar_zone == SidebarZone.FILTER:
             if not (self._sidebar and self._sidebar.filter_bar.move(-1, 0)):
                 self._set_sidebar_zone(SidebarZone.SEARCH)
+        elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
+            self._sidebar.platform_bar.move(-1, 0)
         # SEARCH + UP: do nothing (already at top)
 
     def _nav_down(self):
@@ -314,6 +319,9 @@ class NavigationManager(QObject):
         elif self._sidebar_zone == SidebarZone.FILTER:
             if not (self._sidebar and self._sidebar.filter_bar.move(1, 0)):
                 self._set_sidebar_zone(SidebarZone.LIST)
+        elif self._sidebar_zone == SidebarZone.PLATFORMS:
+            if self._sidebar:
+                self._sidebar.platform_bar.move(1, 0)
         else:
             self._scroll_sidebar(1)
 
@@ -365,6 +373,8 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
                 self._sidebar.filter_bar.activate()
+            elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
+                self._sidebar.platform_bar.activate()
             elif self._sidebar_zone == SidebarZone.SEARCH and self._sidebar:
                 box = self._sidebar.search_box
                 if box.hasFocus():
@@ -392,7 +402,10 @@ class NavigationManager(QObject):
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
             self._jump_to_top()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
-            self._sidebar.filter_bar.move(0, -1)
+            if not self._sidebar.filter_bar.move(0, -1):
+                self._set_sidebar_zone(SidebarZone.PLATFORMS)
+        elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.SEARCH:
+            self._set_sidebar_zone(SidebarZone.PLATFORMS)
 
     def _jump_to_top(self):
         """Left in the game list: scroll back up to the first game at a constant
@@ -427,6 +440,8 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)
+            elif self._sidebar_zone == SidebarZone.PLATFORMS:
+                self._set_sidebar_zone(SidebarZone.LIST)
             elif self._sidebar_zone == SidebarZone.FILTER and self._sidebar and self._sidebar.filter_bar.move(0, 1):
                 pass  # The filter's next cell
             elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):

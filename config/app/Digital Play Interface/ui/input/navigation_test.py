@@ -220,3 +220,23 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
     _key(win, Qt.Key.Key_Left)  # From Minimize
     assert nav.current_focus == FocusPanel.SIDEBAR
     assert nav._sidebar_zone == SidebarZone.SEARCH
+
+
+def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.platform_bar.set_choices(platforms=["PlayStation", "PlayStation 2"])
+    sidebar.search_box.clear()
+    nav.set_focus(FocusPanel.SIDEBAR)
+    nav._set_sidebar_zone(SidebarZone.SEARCH)
+    _key(win, Qt.Key.Key_Left)
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS
+    _key(win, Qt.Key.Key_Down)
+    _key(win, Qt.Key.Key_Return)
+    assert sidebar.platform_bar.platform == "PlayStation 2"
+    _key(win, Qt.Key.Key_Return)  # Again: every platform
+    assert sidebar.platform_bar.platform is None
+    _key(win, Qt.Key.Key_Right)
+    assert nav._sidebar_zone == SidebarZone.LIST

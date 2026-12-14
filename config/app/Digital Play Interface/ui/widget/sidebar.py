@@ -18,7 +18,7 @@ from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
 from ..theme import SOURCES, ACCENT, HOME_LABELS, home_slot, set_style
-from .filter_bar import FilterBar, FILTER_ALPHABETICAL, FILTER_DATE, RANK_RANGES
+from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     CONFIGURED_ROLE, INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -82,8 +82,20 @@ class Sidebar(QFrame):
             f"#sidebar QLineEdit:focus {{ border-color: {ACCENT}; }}"
         )
 
-        layout = QVBoxLayout(self)
-        # The list (with its scrollbar) hugs the window's left edge more closely
+        # The platforms' column down the window's left edge, then the rest
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.platform_bar = PlatformBar()
+        self.platform_bar.setFixedWidth(PLATFORM_COLUMN)
+        self.platform_bar.changed.connect(self._rebuild_list)
+        platform_column = QVBoxLayout()
+        platform_column.setContentsMargins(0, 8, 0, 8)
+        platform_column.addWidget(self.platform_bar)
+        outer.addLayout(platform_column)
+        layout = self._content = QVBoxLayout()
+        outer.addLayout(layout, 1)
+        # The list (with its scrollbar) hugs the platforms' column more closely
         # than the search box and filter, which are indented by FIELD_INDENT
         layout.setContentsMargins(LIST_LEFT_MARGIN, 8, 8, 0)
         layout.setSpacing(8)
@@ -168,8 +180,9 @@ class Sidebar(QFrame):
         and sources."""
         dates = platform_dates()
         platforms = {p for g in self.games for p in self._platforms(g)}
-        self.filter_bar.set_choices(
-            sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())), list(SOURCES))
+        self.platform_bar.set_choices(
+            platforms=sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())))
+        self.filter_bar.set_choices(sources=list(SOURCES))
 
     def _platforms(self, game: Game) -> set[str]:
         """Its platforms (play.scan.game_platforms), worked out once per change of what is installed."""
@@ -196,9 +209,9 @@ class Sidebar(QFrame):
         metrics = self.game_list.fontMetrics()
         longest = max((metrics.horizontalAdvance(g.name) for g in self.games), default=0)
         longest = min(longest, NAME_MAX_WIDTH)
-        margins = self.layout().contentsMargins()
+        margins = self._content.contentsMargins()
         width = (
-            margins.left() + margins.right()
+            PLATFORM_COLUMN + margins.left() + margins.right()
             + 2 * self.game_list.frameWidth()
             + self.list_scrollbar.sizeHint().width()
             + GameItemDelegate.name_offset(metrics) + longest + NAME_END_PADDING
@@ -214,14 +227,16 @@ class Sidebar(QFrame):
             for source in game.source_ids:
                 counts["source", source] = counts.get(("source", source), 0) + 1
         self.filter_bar.set_counts(counts)
+        self.platform_bar.set_counts(counts)
 
     def _filter_games(self) -> list[Game]:
         """The games the filter lets through, in its order: of its platform (any if none), ranked by its
         source (any if none); its first line's choice orders them, or keeps a range of ranks."""
         f = self.filter_bar
         games = self.games
-        if f.platform is not None:
-            games = [g for g in games if f.platform in self._platforms(g)]
+        platform = self.platform_bar.platform
+        if platform is not None:
+            games = [g for g in games if platform in self._platforms(g)]
         if f.source is not None:
             games = [g for g in games if f.source in g.source_ids]  # (Not one it fell off)
 
@@ -327,6 +342,9 @@ class Sidebar(QFrame):
             self.search_box.blockSignals(True)
             self.search_box.clear()
             self.search_box.blockSignals(False)
+            self.platform_bar.blockSignals(True)
+            self.platform_bar.reset()
+            self.platform_bar.blockSignals(False)
             if not self.filter_bar.reset():  # (Rebuilds the list when it changes)
                 self._rebuild_list()
         self.select_game(game)
@@ -404,7 +422,7 @@ class Sidebar(QFrame):
 
     def cycle_filter(self, delta: int):
         """The next (+1) / previous (-1) platform (the shoulder buttons); none chosen before the first."""
-        self.filter_bar.step_platform(delta)
+        self.platform_bar.step_platform(delta)
 
     def _on_item_clicked(self, item: QListWidgetItem):
         game = item.data(Qt.ItemDataRole.UserRole)
@@ -444,3 +462,7 @@ class Sidebar(QFrame):
     def set_filter_highlighted(self, highlighted: bool, from_below: bool = False):
         """Controller focus on the filter: its cursor shown (on its last line when come from the list)."""
         self.filter_bar.set_lit(highlighted, from_below)
+
+    def set_platforms_highlighted(self, highlighted: bool):
+        """Controller focus on the platforms' column: its cursor shown."""
+        self.platform_bar.set_lit(highlighted)

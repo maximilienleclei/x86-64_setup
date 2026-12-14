@@ -50,12 +50,12 @@ def test_the_platform_filter_follows_games_tsvs_platform_then_the_copies_then_th
     try:
         sidebar.set_games(games)
         # By release (their folders' dates), one without a folder last
-        assert sidebar.filter_bar._platforms == ["Nintendo GameCube", "Nintendo Wii", "Family Computer"]
-        sidebar.filter_bar.choose("platform", "Nintendo Wii")
+        assert sidebar.platform_bar._platforms == ["Nintendo GameCube", "Nintendo Wii", "Family Computer"]
+        sidebar.platform_bar.choose("platform", "Nintendo Wii")
         sidebar.filter_bar.choose("order", sidebar_module.FILTER_DATE)  # Its games by release
         shown = [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
         assert shown == ["F-Zero GX", "Wii Play"]
-        sidebar.filter_bar.choose("platform", "Nintendo Wii")  # Chosen again: every platform
+        sidebar.platform_bar.choose("platform", "Nintendo Wii")  # Chosen again: every platform
         assert sidebar.game_list.count() == 4
     finally:
         sidebar.deleteLater()
@@ -86,16 +86,16 @@ def test_the_filter_combines_its_order_platform_and_source(app, monkeypatch):
         assert shown() == ["Hades", "Okami", "Celeste", "Shadow of the Colossus"]  # On most sources first
         f.choose("order", FILTER_TOP_5)
         assert shown() == ["Hades", "Okami"]  # Best rank 1-5, on any source
-        f.choose("platform", "PlayStation 2")
+        sidebar.platform_bar.choose("platform", "PlayStation 2")
         assert shown() == ["Okami"]
         f.choose("source", "steamdb_avg_rating")
         assert shown() == []  # Okami is 40th there
-        f.choose("platform", "PlayStation 2")  # Every platform again
+        sidebar.platform_bar.choose("platform", "PlayStation 2")  # Every platform again
         assert shown() == ["Hades"]
         f.choose("order", None)
         assert shown() == ["Hades", "Celeste", "Okami"]  # That source's ranking
         sidebar.reveal_game(games[1])  # Not shown: the filter lets everything through again
-        assert (f.order, f.platform, f.source) == (None, None, None) and len(shown()) == 4
+        assert (f.order, sidebar.platform_bar.platform, f.source) == (None, None, None) and len(shown()) == 4
     finally:
         sidebar.deleteLater()
         app.processEvents()
