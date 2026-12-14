@@ -300,9 +300,12 @@ def test_main_buttons_share_the_span(detail):
     assert d.play_btn.width() >= download_width(d.play_btn)
     assert d.change_cover_btn.width() >= d.change_cover_btn.sizeHint().width()
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
-    assert d._span == max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
-                          d.online_btn.width() + 2 * BUTTON_SPACING + d.prev_title_btn.sizeHint().width()
-                          + d.next_title_btn.sizeHint().width(), StoragePanel.needed_width())
+    assert 0 <= d._span - max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
+                          d.online_btn.width() + 2 * BUTTON_SPACING + 2 * max(d.prev_title_btn.sizeHint().width(),
+                                                                              d.next_title_btn.sizeHint().width()),
+                          StoragePanel.needed_width()) < 6  # (Rounded up: the buttons below exactly as wide)
+    assert d.prev_title_btn.width() == d.next_title_btn.width()
+    assert d.online_btn.width() + 2 * BUTTON_SPACING + 2 * d.prev_title_btn.width() == d._span
     d.set_game_playable(True, install=True, source="proton", size=33_554_432)
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase
