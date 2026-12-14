@@ -39,6 +39,24 @@ class SessionSystemConfigurationTests(unittest.TestCase):
                 plasma_basics._setup_plasma_basics("max", "desktop")
             self.assertIn(night + "General --key Source -- Times", build.chroot_commands)
 
+    def test_the_translucent_panel_theme_is_installed_and_used(self) -> None:
+        theme = "usr/share/plasma/desktoptheme/breeze-translucent-panel"
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+            root = build.root / theme
+            background = (root / "translucent/widgets/panel-background.svg").read_text()
+            self.assertEqual((root / "widgets/panel-background.svg").read_text(), background)
+            self.assertIn("opacity:0.4;fill:currentColor", background)
+            self.assertNotIn("opacity:0.85", background)
+            # The solid panel next to a maximized window stays Breeze's.
+            self.assertFalse((root / "solid").exists())
+            self.assertIn("[AdaptiveTransparency]\nenabled=true", (root / "plasmarc").read_text())
+            self.assertIn('"Id": "breeze-translucent-panel"', (root / "metadata.json").read_text())
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file plasmarc --group Theme --key name breeze-translucent-panel",
+            build.chroot_commands,
+        )
+
     def test_disables_idle_screen_locking(self) -> None:
         with fake_build() as build:
             plasma_settings._disable_idle_screen_lock("max")

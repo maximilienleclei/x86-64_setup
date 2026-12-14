@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Description": "Breeze with a more translucent panel",
+        "Id": "breeze-translucent-panel",
+        "License": "LGPL",
+        "Name": "Breeze, translucent panel",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "5.0"
+}

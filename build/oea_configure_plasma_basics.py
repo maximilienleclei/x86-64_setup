@@ -1,10 +1,22 @@
 import json
 
-from util.shell import PROJECT_ROOT, HostName, chroot
+from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file
 
 # {"latitude": .., "longitude": ..}: where Night Light takes sunset and
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
 LOCATION = PROJECT_ROOT / "private/secrets/location.json"
+
+# Breeze with a more translucent panel when no window is maximized
+# (config/system/Plasma/translucent_panel/).
+TRANSLUCENT_PANEL_THEME = "breeze-translucent-panel"
+_TRANSLUCENT_PANEL_FILES = (
+    ("metadata.json", "metadata.json"),
+    ("plasmarc", "plasmarc"),
+    # Plasma looks in translucent/ first while compositing, in widgets/ otherwise.
+    # The solid panel (solid/) is Breeze's.
+    ("panel-background.svg", "translucent/widgets/panel-background.svg"),
+    ("panel-background.svg", "widgets/panel-background.svg"),
+)
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -53,6 +65,8 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General "
         "--key ColorScheme BreezeDark"
     )
+
+    _install_translucent_panel_theme(username)
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).
@@ -148,6 +162,17 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc "
         "--group General --key LastSeenVersion 999.0.0"
+    )
+
+
+def _install_translucent_panel_theme(username: str) -> None:
+    """Install the Plasma theme whose panel is more translucent, and use it."""
+    theme = build_path(f"/usr/share/plasma/desktoptheme/{TRANSLUCENT_PANEL_THEME}")
+    for source, destination in _TRANSLUCENT_PANEL_FILES:
+        copy_project_file(f"config/system/Plasma/translucent_panel/{source}", theme / destination)
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file plasmarc "
+        f"--group Theme --key name {TRANSLUCENT_PANEL_THEME}"
     )
 
 
