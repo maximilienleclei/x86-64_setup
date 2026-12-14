@@ -73,7 +73,9 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             plasma_basics._setup_plasma_basics("max", "desktop")
             root = build.root / script
             self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
-            self.assertIn("const TRANSLUCENT = 0.8;", (root / "contents/code/main.js").read_text())
+            main = (root / "contents/code/main.js").read_text()
+            self.assertIn("const TRANSLUCENT = 0.8;", main)
+            self.assertIn("const OVER_A_WINDOW = 0.95;", main)
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
             "--key x86-64-setup-translucent-windowsEnabled true",

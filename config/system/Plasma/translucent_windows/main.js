@@ -1,8 +1,9 @@
 // Every application window, all of it (menu bar, tabs, contents), is
-// translucent over the wallpaper only: solid when maximized, full screen, or
-// when another window is under it, so no window is ever seen through another,
-// as the panel turns solid when a window touches it.
+// translucent: solid when maximized or full screen, and only faintly
+// translucent when another window is under it, so the one below barely shows
+// through.
 const TRANSLUCENT = 0.8;
+const OVER_A_WINDOW = 0.95;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
 // Application windows only: dialogs, menus and the like stay solid.
@@ -48,9 +49,12 @@ function updateAll() {
         if (!isTranslucent(window)) {
             continue;
         }
-        const solid = window.fullScreen || window.maximizeMode === MAXIMIZE_FULL
-            || windowUnder(window, stack);
-        const opacity = solid ? 1 : TRANSLUCENT;
+        let opacity = TRANSLUCENT;
+        if (window.fullScreen || window.maximizeMode === MAXIMIZE_FULL) {
+            opacity = 1;
+        } else if (windowUnder(window, stack)) {
+            opacity = OVER_A_WINDOW;
+        }
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }
