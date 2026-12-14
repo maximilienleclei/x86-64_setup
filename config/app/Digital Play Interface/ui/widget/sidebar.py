@@ -1,4 +1,4 @@
-"""Sidebar with search, source filter, and game list.
+"""Sidebar with search, the filter (filter_bar.FilterBar: what, which platform, which source) and the game list.
 
 Each row of the list is painted by game_row.GameItemDelegate, from the row's
 item: its game (UserRole), icon, and the *_ROLE data set in _set_item_roles.
@@ -9,7 +9,7 @@ import math
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QTimer, QElapsedTimer
 from PyQt6.QtGui import QPixmap, QIcon
 from PyQt6.QtWidgets import (
-    QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QComboBox,
+    QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QHBoxLayout, QScrollBar, QWidget,
 )
 
@@ -17,7 +17,8 @@ from library import Game
 from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
-from ..theme import SOURCES, get_source_name, TEXT, ACCENT, HOME_LABELS, home_slot, set_style
+from ..theme import SOURCES, ACCENT, HOME_LABELS, home_slot, set_style
+from .filter_bar import FilterBar, FILTER_ALPHABETICAL, FILTER_DATE, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     CONFIGURED_ROLE, INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -30,7 +31,7 @@ MARQUEE_SPEED = 40  # px/s
 MARQUEE_START_PAUSE_MS = 300  # Still once selected, then loops without stopping
 MARQUEE_DEFAULT_HZ = 60.0  # If the screen's refresh rate is unknown
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
-FIELD_WIDTH_SHARE = 0.575  # Search box and filter width, fraction of their row (half, +15%)
+FIELD_WIDTH_SHARE = 0.575  # Search box width, fraction of its row (half, +15%)
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
 SCROLLBAR_HANDLE = "#6a6a6a"
 SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
@@ -38,52 +39,8 @@ FIELD_BACKGROUND = "rgba(45, 45, 45, 80)"  # Search box and filter (theme: opaqu
 FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 140)"  # Controller-highlighted (theme: opaque #383838)
 FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes don't change)
 
-# Search box / filter while they have the controller's focus
+# Search box while it has the controller's focus
 _SEARCH_LIT_STYLE = f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; border: 1px solid {ACCENT}; }}"
-_FILTER_LIT_STYLE = f"""
-                QComboBox {{
-                    combobox-popup: 0;
-                    background-color: {FIELD_BACKGROUND_LIT};
-                    color: {TEXT};
-                    border: 1px solid {ACCENT};
-                    padding: 8px;
-                    border-radius: 4px;
-                }}
-                QComboBox::drop-down {{ border: none; width: 24px; }}
-                QComboBox::down-arrow {{ margin-right: 8px; }}
-            """
-
-# Filter key constants
-FILTER_TOP_5 = "__top_5__"
-FILTER_TOP_5_10 = "__top_5_10__"
-FILTER_TOP_10_25 = "__top_10_25__"
-FILTER_TOP_25_50 = "__top_25_50__"
-FILTER_ALPHABETICAL = "__alphabetical__"
-FILTER_DATE = "__date__"
-FILTER_SEPARATOR_PREFIX = "__separator"  # Item data of the filter's separator rows (not selectable)
-FILTER_PLATFORM_PREFIX = "__platform__:"  # + a platform's name ("PlayStation 2"): its games (play.scan.game_platforms)
-
-# Maps rank filter keys to (min_rank, max_rank) ranges
-_RANK_FILTERS = {
-    FILTER_TOP_5: (1, 5),
-    FILTER_TOP_5_10: (6, 10),
-    FILTER_TOP_10_25: (11, 25),
-    FILTER_TOP_25_50: (26, 50),
-}
-
-
-class DropDownComboBox(QComboBox):
-    """ComboBox whose popup drops down below it.
-
-    `combobox-popup: 0` (in the stylesheet) makes Qt place the list below the box
-    itself. Fusion's default centres the list on the current item, which on Wayland
-    (window position unknown to Qt) got clamped/cropped when not fullscreen. Moving
-    the popup after showing it doesn't work on Wayland either.
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setMaxVisibleItems(40)
 
 
 class Sidebar(QFrame):
@@ -91,17 +48,6 @@ class Sidebar(QFrame):
 
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)
-
-    # Fixed filter indices (before the sources)
-    _FIXED_FILTERS = [
-        ("Most Sources", None),
-        ("Top 5", FILTER_TOP_5),
-        ("Top 5-10", FILTER_TOP_5_10),
-        ("Top 10-25", FILTER_TOP_10_25),
-        ("Top 25-50", FILTER_TOP_25_50),
-        ("A-Z", FILTER_ALPHABETICAL),
-        ("Release Date", FILTER_DATE),
-    ]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -115,7 +61,6 @@ class Sidebar(QFrame):
         self._home = home_slot(this_host())  # This machine's Home's oval
         self._incompatible_games: set[str] = set()
         self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
-        self._current_source_filter: str | None = None
         # Icons of the rows on screen are asked for once scrolling has stopped this long
         self._scroll_timer = QTimer(self)
         self._scroll_timer.setSingleShot(True)
@@ -132,8 +77,8 @@ class Sidebar(QFrame):
             # Lighter handle than the theme's, so it reads over the hero
             f"#sidebar QScrollBar::handle:vertical {{ background-color: {SCROLLBAR_HANDLE}; }}"
             f"#sidebar QScrollBar::handle:vertical:hover {{ background-color: {SCROLLBAR_HANDLE_HOVER}; }}"
-            # Search box and filter: see-through, so the hero shows through them too
-            f"#sidebar QLineEdit, #sidebar QComboBox {{ background-color: {FIELD_BACKGROUND}; border-color: {FIELD_BORDER}; }}"
+            # Search box: see-through, so the hero shows through it too
+            f"#sidebar QLineEdit {{ background-color: {FIELD_BACKGROUND}; border-color: {FIELD_BORDER}; }}"
             f"#sidebar QLineEdit:focus {{ border-color: {ACCENT}; }}"
         )
 
@@ -149,11 +94,13 @@ class Sidebar(QFrame):
         self.search_box.textChanged.connect(self._rebuild_list)
         layout.addLayout(self._indented(self.search_box))
 
-        # Source filter
-        self.source_filter = DropDownComboBox()
-        self._populate_filter_dropdown()
-        self.source_filter.currentIndexChanged.connect(self._on_filter_changed)
-        layout.addLayout(self._indented(self.source_filter))
+        # Filter: the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH)
+        self.filter_bar = FilterBar()
+        self.filter_bar.changed.connect(self._rebuild_list)
+        filter_row = QHBoxLayout()
+        filter_row.setContentsMargins(FIELD_INDENT, 0, 0, 0)
+        filter_row.addWidget(self.filter_bar)
+        layout.addLayout(filter_row)
 
         # Game list
         self.game_list = QListWidget()
@@ -216,30 +163,13 @@ class Sidebar(QFrame):
         bar.setSizePolicy(size_policy)
         bar.setVisible(maximum > minimum)
 
-    def _populate_filter_dropdown(self):
-        """Populate the filter dropdown with fixed filters and sources."""
-        self.source_filter.clear()
-
-        # Fixed filters
-        for label, value in self._FIXED_FILTERS:
-            self.source_filter.addItem(label, value)
-
-        # Separator-like items (disabled), then a section's filters: platforms (by release, as their folders'
-        # names; those without a folder last, A-Z), sources
-        self._add_heading("Platforms")
+    def _set_filter_choices(self):
+        """The filter's platforms (by release, as their folders' names; those without a folder last, A-Z)
+        and sources."""
         dates = platform_dates()
         platforms = {p for g in self.games for p in self._platforms(g)}
-        for platform in sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())):
-            self.source_filter.addItem(platform, FILTER_PLATFORM_PREFIX + platform)
-        self._add_heading("Sources")
-
-        # Source filters
-        for source_id in SOURCES.keys():
-            self.source_filter.addItem(get_source_name(source_id), source_id)
-
-    def _add_heading(self, name: str):
-        self.source_filter.addItem(f"── {name} ──", f"{FILTER_SEPARATOR_PREFIX}_{name.lower()}__")
-        self.source_filter.model().item(self.source_filter.count() - 1).setEnabled(False)
+        self.filter_bar.set_choices(
+            sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())), list(SOURCES))
 
     def _platforms(self, game: Game) -> set[str]:
         """Its platforms (play.scan.game_platforms), worked out once per change of what is installed."""
@@ -254,7 +184,7 @@ class Sidebar(QFrame):
         self.games = games
         self._game_icons.clear()
         self._game_platforms.clear()
-        self._populate_filter_dropdown()
+        self._set_filter_choices()
 
         self._rebuild_list()
         self._update_filter_counts()
@@ -276,49 +206,40 @@ class Sidebar(QFrame):
         self.setFixedWidth(width)
 
     def _update_filter_counts(self):
-        """Update game counts in dropdown labels."""
-        per_platform = {}  # (Counted at once: one pass over the games, not one per platform)
+        """Each platform's and source's number of games (the filter's tooltips)."""
+        counts: dict[tuple[str, str], int] = {}
         for game in self.games:
             for platform in self._platforms(game):
-                per_platform[platform] = per_platform.get(platform, 0) + 1
-        for i in range(self.source_filter.count()):
-            data = self.source_filter.itemData(i)
-            if self._is_separator(i):
-                continue
+                counts["platform", platform] = counts.get(("platform", platform), 0) + 1
+            for source in game.source_ids:
+                counts["source", source] = counts.get(("source", source), 0) + 1
+        self.filter_bar.set_counts(counts)
 
-            # Count games for this filter
-            if data and data.startswith(FILTER_PLATFORM_PREFIX):
-                count = per_platform.get(data.removeprefix(FILTER_PLATFORM_PREFIX), 0)
-            else:
-                count = self._count_games_for_filter(data)
-            base_label = self._get_base_label(i, data)
-            self.source_filter.setItemText(i, f"{base_label} ({count})")
+    def _filter_games(self) -> list[Game]:
+        """The games the filter lets through, in its order: of its platform (any if none), ranked by its
+        source (any if none); its first line's choice orders them, or keeps a range of ranks."""
+        f = self.filter_bar
+        games = self.games
+        if f.platform is not None:
+            games = [g for g in games if f.platform in self._platforms(g)]
+        if f.source is not None:
+            games = [g for g in games if f.source in g.source_ids]  # (Not one it fell off)
 
-    def _get_base_label(self, index: int, data) -> str:
-        """Get the base label for a filter option (without count)."""
-        if index < len(self._FIXED_FILTERS):
-            return self._FIXED_FILTERS[index][0]
-        elif data in SOURCES:
-            return get_source_name(data)
-        return self.source_filter.itemText(index).split(" (")[0]
-
-    def _filter_games(self, filter_data: str | None) -> list[Game]:
-        """Return games matching a filter (unsorted)."""
-        if filter_data in (None, FILTER_ALPHABETICAL, FILTER_DATE):
-            return list(self.games)
-        if filter_data in _RANK_FILTERS:
-            lo, hi = _RANK_FILTERS[filter_data]
-            return [g for g in self.games if lo <= g.best_rank <= hi]
-        if filter_data in SOURCES:
-            return [g for g in self.games if filter_data in g.source_ids]
-        if filter_data and filter_data.startswith(FILTER_PLATFORM_PREFIX):
-            platform = filter_data.removeprefix(FILTER_PLATFORM_PREFIX)
-            return [g for g in self.games if platform in self._platforms(g)]
-        return []
-
-    def _count_games_for_filter(self, filter_data: str | None) -> int:
-        """Count how many games match a filter."""
-        return len(self._filter_games(filter_data))
+            def rank(g: Game) -> int:
+                return g.get_ranking(f.source).rank
+        else:
+            def rank(g: Game) -> int:
+                return g.best_rank
+        if f.order in RANK_RANGES:
+            lo, hi = RANK_RANGES[f.order]
+            return sorted((g for g in games if lo <= rank(g) <= hi), key=lambda g: (rank(g), g.name.lower()))
+        if f.order == FILTER_ALPHABETICAL:
+            return sorted(games, key=lambda g: g.name.lower())
+        if f.order == FILTER_DATE:  # Oldest first; undated games last
+            return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
+        if f.source is not None:  # Its ranking
+            return sorted(games, key=lambda g: (rank(g), g.name.lower()))
+        return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
 
     def set_configured_games(self, configured: set[str]):
         self._configured_games = configured
@@ -329,6 +250,7 @@ class Sidebar(QFrame):
         self._installed_games = set(installed)
         self._game_storages = dict(installed)
         self._game_platforms.clear()  # A copy's platform folder tells a game's platform
+        self._set_filter_choices()
         self._update_filter_counts()
         self._refresh_item_roles()
 
@@ -405,10 +327,7 @@ class Sidebar(QFrame):
             self.search_box.blockSignals(True)
             self.search_box.clear()
             self.search_box.blockSignals(False)
-            if self.source_filter.currentIndex() != 0:
-                self.source_filter.setCurrentIndex(0)  # Rebuilds via _on_filter_changed
-            if game.id not in self._game_items:
-                self._current_source_filter = self.source_filter.currentData()
+            if not self.filter_bar.reset():  # (Rebuilds the list when it changes)
                 self._rebuild_list()
         self.select_game(game)
 
@@ -426,28 +345,7 @@ class Sidebar(QFrame):
         self.game_list.clear()
 
         query = self.search_box.text().lower().strip()
-        source_filter = self._current_source_filter
-
-        # Filter and sort
-        if source_filter == FILTER_ALPHABETICAL:
-            games = sorted(self.games, key=lambda g: g.name.lower())
-        elif source_filter == FILTER_DATE:
-            # Oldest first (games.tsv order); undated games last
-            games = sorted(self.games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
-        elif source_filter in _RANK_FILTERS:
-            games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
-        elif source_filter and source_filter.startswith(FILTER_PLATFORM_PREFIX):
-            # A platform's games by release, as Release Date orders them
-            games = sorted(self._filter_games(source_filter),
-                           key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
-        elif source_filter:
-            # Filter by source, excluding fallen-off games (curr_rank == -1)
-            filtered = [(g, g.get_ranking(source_filter)) for g in self.games]
-            filtered = [(g, r) for g, r in filtered if r and r.curr_rank != -1]
-            filtered.sort(key=lambda x: x[1].rank)
-            games = [g for g, _ in filtered]
-        else:
-            games = sorted(self.games, key=lambda g: (-g.source_count, g.name.lower()))
+        games = self._filter_games()
 
         for game in games:
             if query and query not in game.normalized_title and query not in game.name.lower():
@@ -504,30 +402,9 @@ class Sidebar(QFrame):
 
     # --- filter ---
 
-    def _is_separator(self, index: int) -> bool:
-        data = self.source_filter.itemData(index)
-        return isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX)
-
-    def filter_index_after(self, index: int, delta: int) -> int | None:
-        """The filter delta (+1 / -1) steps from index, skipping separators.
-        None: there's none that way."""
-        index += delta
-        while 0 <= index < self.source_filter.count() and self._is_separator(index):
-            index += delta
-        return index if 0 <= index < self.source_filter.count() else None
-
     def cycle_filter(self, delta: int):
-        """Switch to the next (+1) / previous (-1) filter, if there's one."""
-        index = self.filter_index_after(self.source_filter.currentIndex(), delta)
-        if index is not None:
-            self.source_filter.setCurrentIndex(index)
-
-    def _on_filter_changed(self, index: int):
-        if self._is_separator(index):
-            return
-        data = self.source_filter.currentData()
-        self._current_source_filter = data
-        self._rebuild_list()
+        """The next (+1) / previous (-1) platform (the shoulder buttons); none chosen before the first."""
+        self.filter_bar.step_platform(delta)
 
     def _on_item_clicked(self, item: QListWidgetItem):
         game = item.data(Qt.ItemDataRole.UserRole)
@@ -564,5 +441,6 @@ class Sidebar(QFrame):
         """Controller/keyboard focus on the search box (A/Enter to type)."""
         set_style(self.search_box, _SEARCH_LIT_STYLE if highlighted else "")
 
-    def set_filter_highlighted(self, highlighted: bool):
-        set_style(self.source_filter, _FILTER_LIT_STYLE if highlighted else "")
+    def set_filter_highlighted(self, highlighted: bool, from_below: bool = False):
+        """Controller focus on the filter: its cursor shown (on its last line when come from the list)."""
+        self.filter_bar.set_lit(highlighted, from_below)

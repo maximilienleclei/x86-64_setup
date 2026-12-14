@@ -49,16 +49,53 @@ def test_the_platform_filter_follows_games_tsvs_platform_then_the_copies_then_th
     sidebar = sidebar_module.Sidebar()
     try:
         sidebar.set_games(games)
-        f = sidebar.source_filter
-        items = [f.itemText(i) for i in range(f.count())]
-        platforms = items[items.index("── Platforms ──") + 1:items.index("── Sources ──")]
         # By release (their folders' dates), one without a folder last
-        assert platforms == ["Nintendo GameCube (2)", "Nintendo Wii (2)", "Family Computer (1)"]
-        wii = sidebar._filter_games(sidebar_module.FILTER_PLATFORM_PREFIX + "Nintendo Wii")
-        assert sorted(g.title for g in wii) == ["F-Zero GX", "Wii Play"]
-        sidebar.source_filter.setCurrentIndex(items.index("Nintendo Wii (2)"))  # Its games by release
+        assert sidebar.filter_bar._platforms == ["Nintendo GameCube", "Nintendo Wii", "Family Computer"]
+        sidebar.filter_bar.choose("platform", "Nintendo Wii")
+        sidebar.filter_bar.choose("order", sidebar_module.FILTER_DATE)  # Its games by release
         shown = [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
         assert shown == ["F-Zero GX", "Wii Play"]
+        sidebar.filter_bar.choose("platform", "Nintendo Wii")  # Chosen again: every platform
+        assert sidebar.game_list.count() == 4
+    finally:
+        sidebar.deleteLater()
+        app.processEvents()
+
+
+def test_the_filter_combines_its_order_platform_and_source(app, monkeypatch):
+    from library.registry import Game, Ranking
+    from play import scan
+    from ui.widget import sidebar as sidebar_module
+    from ui.widget.filter_bar import FILTER_TOP_5
+    monkeypatch.setattr(scan, "_platform_dates", {"PlayStation 2": "20000304", "Windows": "19851120"})
+
+    def game(i, title, system, ranks):
+        return Game(id=i, title=title, name=title, normalized_title=title.lower(), system=system,
+                    rankings=[Ranking(source, rank) for source, rank in ranks.items()])
+    games = [game(1, "Okami", "PCSX2", {"hltb_avg_rating": 3, "steamdb_avg_rating": 40}),
+             game(2, "Shadow of the Colossus", "PCSX2", {"hltb_avg_rating": 8}),
+             game(3, "Hades", "Windows", {"hltb_avg_rating": 1, "steamdb_avg_rating": 2}),
+             game(4, "Celeste", "Windows", {"steamdb_avg_rating": 9})]
+    sidebar = sidebar_module.Sidebar()
+    try:
+        sidebar.set_games(games)
+        f = sidebar.filter_bar
+
+        def shown():
+            return [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
+        assert shown() == ["Hades", "Okami", "Celeste", "Shadow of the Colossus"]  # On most sources first
+        f.choose("order", FILTER_TOP_5)
+        assert shown() == ["Hades", "Okami"]  # Best rank 1-5, on any source
+        f.choose("platform", "PlayStation 2")
+        assert shown() == ["Okami"]
+        f.choose("source", "steamdb_avg_rating")
+        assert shown() == []  # Okami is 40th there
+        f.choose("platform", "PlayStation 2")  # Every platform again
+        assert shown() == ["Hades"]
+        f.choose("order", None)
+        assert shown() == ["Hades", "Celeste", "Okami"]  # That source's ranking
+        sidebar.reveal_game(games[1])  # Not shown: the filter lets everything through again
+        assert (f.order, f.platform, f.source) == (None, None, None) and len(shown()) == 4
     finally:
         sidebar.deleteLater()
         app.processEvents()

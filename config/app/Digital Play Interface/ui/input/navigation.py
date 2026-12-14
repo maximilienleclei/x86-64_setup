@@ -38,14 +38,15 @@ class NavigationManager(QObject):
     Enter = A, Escape = B).
 
     SIDEBAR: d-pad up/down scrolls the game list, left scrolls back to its top.
-             At the top of the list, up moves focus to the Filter dropdown, then
+             At the top of the list, up moves focus to the filter (its cursor on its last
+             line: the d-pad moves it cell to cell, A chooses; up from its first line), then
              the search box (A starts typing; Enter/Down/B leave it).  Right from
-             search/filter goes to the window buttons (Left from Minimize comes back).  A on Filter
-             opens the popup; up/down scrolls it; A selects; B cancels.
+             search, or from the filter's last cell of a line, goes to the window buttons (Left
+             from Minimize comes back).
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
-    Global:  B returns to SIDEBAR list, shoulders cycle filters. No controller combo quits the
+    Global:  B returns to SIDEBAR list, shoulders cycle the filter's platforms. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
 
@@ -66,9 +67,6 @@ class NavigationManager(QObject):
         self._sidebar = None   # Sidebar widget — has highlight helpers
         self._detail = None    # GameDetail — has focus_*_button helpers
 
-        # Dropdown popup state
-        self._filter_popup_open = False
-        self._filter_popup_index = 0
 
         # Scroll-settle: while the user is holding a direction on the sidebar
         # we delay loading the full game detail until they stop.
@@ -158,8 +156,6 @@ class NavigationManager(QObject):
 
     def _keyboard_applies(self, key) -> bool:
         app = QApplication.instance()
-        if self._filter_popup_open:
-            return True  # Our own filter popup handling (same as with the d-pad)
         if self._nav_dialog() is not None:
             focus = focus_widget()
             # Left/Right stay with a text field being typed in
@@ -237,10 +233,11 @@ class NavigationManager(QObject):
         if zone == self._sidebar_zone:
             return
         old = self._sidebar_zone
+        from_below = old == SidebarZone.LIST
         log.debug("sidebar zone: %s -> %s", old.name, zone.name)
         self._sidebar_zone = zone
         if self._sidebar:
-            self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER)
+            self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER, from_below)
             self._sidebar.set_search_highlighted(zone == SidebarZone.SEARCH)
             if old == SidebarZone.SEARCH and self._sidebar_list:
                 self._sidebar_list.setFocus()  # Done typing: keys back to navigation
@@ -252,9 +249,8 @@ class NavigationManager(QObject):
     def _on_action(self, action: GamepadAction):
         if self._suspended:
             return
-        log.debug("action: %s  panel=%s  zone=%s  scrolling=%s  popup=%s",
-                  action.name, self._panel.name, self._sidebar_zone.name,
-                  self._scrolling, self._filter_popup_open)
+        log.debug("action: %s  panel=%s  zone=%s  scrolling=%s",
+                  action.name, self._panel.name, self._sidebar_zone.name, self._scrolling)
 
         # A dialog taking navigation actions (e.g. Change Art) gets them all
         dialog = self._nav_dialog()
@@ -266,11 +262,6 @@ class NavigationManager(QObject):
         # Any other input stops the scroll back to the top (Left keeps it going)
         if action != GamepadAction.LEFT:
             self._stop_scroll_to_top()
-
-        # If filter popup is open, intercept navigation
-        if self._filter_popup_open:
-            self._handle_filter_popup(action)
-            return
 
         _dispatch = {
             GamepadAction.UP:         self._nav_up,
@@ -305,7 +296,8 @@ class NavigationManager(QObject):
             else:
                 self._scroll_sidebar(-1)
         elif self._sidebar_zone == SidebarZone.FILTER:
-            self._set_sidebar_zone(SidebarZone.SEARCH)
+            if not (self._sidebar and self._sidebar.filter_bar.move(-1, 0)):
+                self._set_sidebar_zone(SidebarZone.SEARCH)
         # SEARCH + UP: do nothing (already at top)
 
     def _nav_down(self):
@@ -320,7 +312,8 @@ class NavigationManager(QObject):
         if self._sidebar_zone == SidebarZone.SEARCH:
             self._set_sidebar_zone(SidebarZone.FILTER)
         elif self._sidebar_zone == SidebarZone.FILTER:
-            self._set_sidebar_zone(SidebarZone.LIST)
+            if not (self._sidebar and self._sidebar.filter_bar.move(1, 0)):
+                self._set_sidebar_zone(SidebarZone.LIST)
         else:
             self._scroll_sidebar(1)
 
@@ -370,8 +363,8 @@ class NavigationManager(QObject):
 
     def _on_select(self):
         if self._panel == FocusPanel.SIDEBAR:
-            if self._sidebar_zone == SidebarZone.FILTER:
-                self._open_filter_popup()
+            if self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
+                self._sidebar.filter_bar.activate()
             elif self._sidebar_zone == SidebarZone.SEARCH and self._sidebar:
                 box = self._sidebar.search_box
                 if box.hasFocus():
@@ -383,45 +376,6 @@ class NavigationManager(QObject):
                 self._sidebar_list.setFocus()  # Clicked into the search box: Enter finishes typing
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.activate_focused()
-
-    # --- filter popup ---
-
-    def _open_filter_popup(self):
-        if not self._sidebar:
-            return
-        combo = self._sidebar.source_filter
-        self._filter_popup_index = combo.currentIndex()
-        combo.showPopup()
-        self._filter_popup_open = True
-        log.debug("filter popup opened at index %d", self._filter_popup_index)
-
-    def _close_filter_popup(self, apply: bool):
-        if not self._sidebar:
-            return
-        combo = self._sidebar.source_filter
-        if apply:
-            combo.setCurrentIndex(self._filter_popup_index)
-            log.debug("filter popup: selected index %d", self._filter_popup_index)
-        combo.hidePopup()
-        self._filter_popup_open = False
-
-    def _handle_filter_popup(self, action: GamepadAction):
-        if not self._sidebar:
-            return
-        combo = self._sidebar.source_filter
-
-        if action in (GamepadAction.UP, GamepadAction.DOWN):
-            delta = -1 if action == GamepadAction.UP else 1
-            index = self._sidebar.filter_index_after(self._filter_popup_index, delta)
-            if index is not None:
-                self._filter_popup_index = index
-                combo.view().setCurrentIndex(combo.model().index(index, 0))
-
-        elif action == GamepadAction.SELECT:
-            self._close_filter_popup(apply=True)
-
-        elif action == GamepadAction.BACK:
-            self._close_filter_popup(apply=False)
 
     # --- detail navigation ---
 
@@ -437,6 +391,8 @@ class NavigationManager(QObject):
                     self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
             self._jump_to_top()
+        elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
+            self._sidebar.filter_bar.move(0, -1)
 
     def _jump_to_top(self):
         """Left in the game list: scroll back up to the first game at a constant
@@ -471,6 +427,8 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)
+            elif self._sidebar_zone == SidebarZone.FILTER and self._sidebar and self._sidebar.filter_bar.move(0, 1):
+                pass  # The filter's next cell
             elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
                 # Top of the sidebar -> window buttons in the top-right corner
                 self.set_focus(FocusPanel.DETAIL)

@@ -163,7 +163,10 @@ def test_search_box_reachable_with_arrows(ui):
     lst.setCurrentRow(0)
     _key(win, Qt.Key.Key_Up)
     assert nav._sidebar_zone == SidebarZone.FILTER
-    _key(win, Qt.Key.Key_Up)
+    for _ in range(10):  # Up the filter's lines, then out of it
+        _key(win, Qt.Key.Key_Up)
+        if nav._sidebar_zone != SidebarZone.FILTER:
+            break
     assert nav._sidebar_zone == SidebarZone.SEARCH
     _key(win, Qt.Key.Key_Return)  # Start typing
     assert sidebar.search_box.hasFocus()
@@ -208,7 +211,10 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
     for zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
         nav.set_focus(FocusPanel.SIDEBAR)
         nav._set_sidebar_zone(zone)
-        _key(win, Qt.Key.Key_Right)
+        for _ in range(40):  # (The filter: along its line first)
+            _key(win, Qt.Key.Key_Right)
+            if nav.current_focus == FocusPanel.DETAIL:
+                break
         assert nav.current_focus == FocusPanel.DETAIL
         assert detail._focused_btn is window_btns[0]
     _key(win, Qt.Key.Key_Left)  # From Minimize
