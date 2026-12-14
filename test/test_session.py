@@ -47,13 +47,13 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             background = (root / "translucent/widgets/panel-background.svg").read_text()
             self.assertEqual((root / "widgets/panel-background.svg").read_text(), background)
             # As translucent as the windows, with no edge line.
-            self.assertIn("opacity:0.9;fill:currentColor", background)
+            self.assertIn("opacity:0.8;fill:currentColor", background)
             self.assertNotIn("opacity:0.85", background)
             self.assertNotIn('style="opacity:0.5"', background)
             # Popups, the start menu among them, are as translucent.
             popup = (root / "translucent/dialogs/background.svg").read_text()
             self.assertEqual((root / "dialogs/background.svg").read_text(), popup)
-            self.assertIn("opacity:0.9;fill:currentColor", popup)
+            self.assertIn("opacity:0.8;fill:currentColor", popup)
             self.assertNotIn("opacity:0.85", popup)
             # The solid panel, when a window touches it, stays Breeze's.
             self.assertFalse((root / "solid").exists())
@@ -73,7 +73,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             plasma_basics._setup_plasma_basics("max", "desktop")
             root = build.root / script
             self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
-            self.assertIn("const TRANSLUCENT = 0.9;", (root / "contents/code/main.js").read_text())
+            self.assertIn("const TRANSLUCENT = 0.8;", (root / "contents/code/main.js").read_text())
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
             "--key x86-64-setup-translucent-windowsEnabled true",

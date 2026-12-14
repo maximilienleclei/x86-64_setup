@@ -2,7 +2,7 @@
 // translucent over the wallpaper only: solid when maximized, full screen, or
 // when another window is under it, so no window is ever seen through another,
 // as the panel turns solid when a window touches it.
-const TRANSLUCENT = 0.9;
+const TRANSLUCENT = 0.8;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
 // Application windows only: dialogs, menus and the like stay solid.
