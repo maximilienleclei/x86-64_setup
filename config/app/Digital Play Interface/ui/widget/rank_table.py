@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidgetItem
 
 from library import Game
-from ..theme import get_shown_source_name, get_source_color, TEXT_SECONDARY
+from ..theme import SOURCES, get_shown_source_name, get_source_color, TEXT_SECONDARY
 from .info_table import InfoTable
 
 SOURCE_COLUMN = 2
@@ -50,8 +50,9 @@ class _SourceDelegate(QStyledItemDelegate):
 class RankingsTable(InfoTable):
     """Table displaying game rankings across all sources.
 
-    Columns: Change, Rank, Source (in that order). The rows share the table's
-    whole height, down to the bottom (a game without rankings: one blank row).
+    Columns: Change, Rank, Source (in that order). One row a source, always the same, in the order of
+    SOURCES (that of the dots): a source the game isn't ranked by is a blank row. The rows share the
+    table's whole height, down to the bottom.
     """
 
     HIGHLIGHT = False  # Information only: never focused (controller) nor lit (hover)
@@ -66,16 +67,12 @@ class RankingsTable(InfoTable):
     def set_game(self, game: Game | None):
         self.setRowCount(0)
 
-        if not game or not game.rankings:
-            self.set_empty_row()
-            self.rows_changed()
-            return
-
-        # Sort by rank, putting fallen-off games (-1) at the bottom
-        rankings = sorted(game.rankings, key=lambda r: (r.curr_rank == -1, r.curr_rank if r.curr_rank != -1 else 0))
-        self.setRowCount(len(rankings))
-
-        for row, ranking in enumerate(rankings):
+        by_source = {r.source: r for r in (game.rankings if game else [])}
+        self.setRowCount(len(SOURCES))  # Each source in its own row: blank where the game has none
+        for row, source in enumerate(SOURCES):
+            ranking = by_source.get(source)
+            if ranking is None:
+                continue
             # Column 1: Rank
             rank_text = "—" if ranking.curr_rank == -1 else f"#{ranking.curr_rank}"
             rank_item = QTableWidgetItem(rank_text)

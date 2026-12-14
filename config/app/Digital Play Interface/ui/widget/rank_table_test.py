@@ -54,3 +54,20 @@ def test_the_names_are_on_one_line(app):
 def test_the_table_capitalizes_the_names_and_spaces_their_commas(name, shown):
     from ui.theme import shown_name
     assert shown_name(name) == shown
+
+
+def test_each_source_has_its_own_row_blank_where_the_game_has_none(app):
+    from ui.theme import SOURCES, get_shown_source_name
+    table = RankingsTable()
+    table.set_game(Game(id=1, title="A", normalized_title="a", system="Windows",
+                        rankings=[Ranking("steam250_custom_top", 3), Ranking("backloggd_avg_rating", 9)]))
+    assert table.rowCount() == len(SOURCES)
+    keys = list(SOURCES)
+    for row, source in enumerate(keys):
+        item = table.item(row, 2)
+        if source in ("steam250_custom_top", "backloggd_avg_rating"):
+            assert item.text() == get_shown_source_name(source)
+        else:
+            assert item is None and table.item(row, 0) is None and table.item(row, 1) is None
+    table.set_game(Game(id=2, title="B", normalized_title="b", system="Windows"))
+    assert table.rowCount() == len(SOURCES) and all(table.item(r, 2) is None for r in range(len(SOURCES)))
