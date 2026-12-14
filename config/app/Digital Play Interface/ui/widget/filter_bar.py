@@ -540,7 +540,7 @@ class SourceBar(FilterBar):
     ORDERS_LINE = False
 
 
-CURRENT_BAR_WIDTH = 2  # The shown game's platform: a bar this wide on each edge of its cell
+CURRENT_BAR_WIDTH = 1  # The shown game's platform: a bar this wide on each edge of its cell
 CURRENT_BAR_INSET = 0  # From the cell's edges (the logo is 2 PLATFORM_PADDING of its height in)
 CURRENT_BAR_HEIGHT = 0.7 * (1 - 2 * PLATFORM_PADDING)  # Of the cell's height, centred: 70% of the logo's
 
@@ -575,7 +575,7 @@ class PlatformBar(FilterBar):
                     for x in (cell.rect.left() + CURRENT_BAR_INSET,
                               cell.rect.right() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH):
                         bar = QRectF(x, top, CURRENT_BAR_WIDTH, height)
-                        p.drawRoundedRect(bar, CURRENT_BAR_WIDTH / 2, CURRENT_BAR_WIDTH / 2)
+                        p.drawRect(bar)  # (Square ends)
 
     def set_lit(self, lit: bool, from_below: bool = False):
         """The controller's focus on it: its cursor on the chosen platform, else the first."""
