@@ -41,7 +41,7 @@ _BTN_BASE = """
 def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", font=16):
     normal = _BTN_BASE.format(bg="rgba(0, 0, 0, 90)", border="none",
                               hover=hover, pressed=pressed, font=font)
-    focused = _BTN_BASE.format(bg="rgba(64, 64, 64, 0.9)", border="2px solid white",
+    focused = _BTN_BASE.format(bg=hover, border="none",  # No outline: as when hovered
                                hover=hover, pressed=pressed, font=font)
     return normal, focused
 
