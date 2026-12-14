@@ -89,7 +89,7 @@ SOURCE_DOT = 10
 SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
 LINE_SPACING = 6  # Between two lines
-TIP_GAP = 5  # A source's name: this far right of its dot, centred on it (the dots after it hidden)
+TIP_GAP = 5  # A source's name: this far right (or left) of its dot, centred on it (the dots under it hidden)
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
 # The cursor (controller or mouse) on a cell: lighter still, no outline (as the buttons' hover)
@@ -466,7 +466,11 @@ class FilterBar(QWidget):
         self._tip.setText(get_shown_source_name(cell.value))
         self._tip.adjustSize()
         center = cell.rect.center()
-        at = QPointF(center.x() + SOURCE_DOT / 2 + TIP_GAP, center.y() - self._tip.height() / 2)
+        if self._tip_on_left(cell):
+            x = center.x() - SOURCE_DOT / 2 - TIP_GAP - self._tip.width()
+        else:
+            x = center.x() + SOURCE_DOT / 2 + TIP_GAP
+        at = QPointF(x, center.y() - self._tip.height() / 2)
         self._tip.move(self.mapTo(window, at.toPoint()))
         self._tip.raise_()
         self._tip.show()
@@ -475,8 +479,14 @@ class FilterBar(QWidget):
             self._tip_span = span
             self.update()
 
+    def _tip_on_left(self, cell: Cell) -> bool:
+        """A source's name goes left of its dot past the middle of the line (16 sources: after the 9th,
+        μ rating (SteamDB)), over the dots before it, so it stays on the line."""
+        sources = [c for c in self._cells if c.kind == "source"]
+        return sources.index(cell) > len(sources) // 2
+
     def _covered(self, cell: Cell) -> bool:
-        """A source under the name shown (one of those after the one named)."""
+        """A source under the name shown (those after the one named, or before it: _tip_on_left)."""
         if self._tip_span is None or cell.kind != "source":
             return False
         named, left, right = self._tip_span

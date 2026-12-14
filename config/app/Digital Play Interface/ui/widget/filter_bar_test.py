@@ -141,3 +141,28 @@ def test_the_dots_under_a_source_s_name_are_hidden(app):
     bar.set_lit(False)
     assert not any(bar._covered(c) for c in bar._cells)
     bar.close()
+
+
+def test_past_the_middle_a_source_s_name_goes_left_of_its_dot(app):
+    """16 sources: from the 10th on (after μ rating (SteamDB)), the name left of the dot."""
+    from ui.theme import SOURCES
+    from ui.widget.filter_bar import SourceBar
+    bar = SourceBar()
+    bar.resize(400, 24)
+    bar.show()
+    bar.set_choices(sources=list(SOURCES))
+    app.processEvents()
+    bar.set_lit(True)
+    sources = [c for c in bar._cells if c.kind == "source"]
+    sides = {}
+    for i, cell in enumerate(sources):
+        bar._cursor = bar._cells.index(cell)
+        bar._update_tip()
+        dot = bar.mapTo(bar.window(), cell.rect.center().toPoint()).x()
+        sides[cell.value] = "left" if bar._tip.geometry().right() < dot else "right"
+        covered = [c for c in sources if bar._covered(c)]
+        assert covered and all((c.rect.left() < cell.rect.left()) == (sides[cell.value] == "left") for c in covered)
+    keys = list(SOURCES)
+    after = keys.index("steamdb_avg_rating") + 1
+    assert all(sides[k] == "right" for k in keys[:after]) and all(sides[k] == "left" for k in keys[after:])
+    bar.close()
