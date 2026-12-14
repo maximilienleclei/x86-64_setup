@@ -222,7 +222,7 @@ class MainWindow(QMainWindow):
         # What this machine has, for the other machines' storage panels (play.devices); theirs, here
         self.install_watcher.updated.connect(lambda *_: self.storage_service.publish_soon())
         self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
-        # The sidebar's squares of the other machines: again when one of them says what it has
+        # the sidebar's ovals of the other machines: again when one of them says what it has
         self.storage_service.devices_changed.connect(self._refresh_remote_places)
         self.storage_service.watch_devices()
         self.install_watcher.start()
@@ -563,7 +563,7 @@ class MainWindow(QMainWindow):
             self.game_detail.refresh_storage()  # Where it is now (or in Proton Drive)
 
     def _refresh_remote_places(self):
-        """Where each game is on the other machines (the sidebar's squares), found by the names its folder
+        """Where each game is on the other machines (the sidebar's ovals), found by the names its folder
         may have: its copies' here, Proton Drive's, its games.tsv name, the other machines' entries matched to it."""
         names = {}
         matched = devices.matched_names()

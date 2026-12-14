@@ -18,25 +18,30 @@ ACCENT = "#a0a0a0"
 BORDER = "#383838"
 
 # Each storage's colour (play.scan.STORAGES labels, in their order): a drive's row in the storage panel, its
-# square in the sidebar. "main" and "proton": the layout before's Home rows
+# oval in the sidebar. "main" and "proton": the layout before's Home rows
 STORAGE_COLORS = {
     "main": "#c83232",  # Red
     "proton": "#4a78e8",  # Blue
-    "nvme": "#34a534",  # Green
-    "ssd480": "#d4c227",  # Yellow
-    "ssd240": "#2bb5b5",  # Teal
-    "hdd": "#9b5ad2",   # Purple
-    "ehdd": "#e0559c",  # Pink
+    "nvme": "#4a78e8",  # Blue (NVMe_SSD_1000GB)
+    "ssd480": "#8b1a1a",  # Dark red
+    "ssd240": "#e03c3c",  # Red
+    "hdd": "#34a534",   # Green (SATA_HDD_8000GB)
+    "ehdd": "#5a5a5a",  # Dark grey (USB_HDD_2000GB)
 }
 
 # Each machine's Home in the storage panel (play.devices: every machine's places): its name and space bar.
 # None of the drives' STORAGE_COLORS but "main" and "proton" (the layout before's Home rows, never beside these)
 HOST_COLORS = {
-    "deck": "#ef8a2a",     # Orange
-    "desktop": "#c83232",  # Red
-    "legion": "#4a78e8",   # Blue
-    "macbook": "#a9744f",  # Brown
+    "deck": "#9b5ad2",     # Purple
+    "desktop": "#ffffff",  # White
+    "legion": "#000000",   # Black
+    "macbook": "#9a9a9a",  # Grey
 }
+
+
+# Around each place's colour (a name, a space bar, the sidebar's ovals): black and dark grey on the dark
+# background, white and grey beside the text, all stand out
+OUTLINE = "#c8c8c8"
 
 
 def host_color(host: str) -> str:
@@ -44,8 +49,8 @@ def host_color(host: str) -> str:
     return HOST_COLORS.get(host, TEXT)
 
 
-# The sidebar's squares (ui/widget/game_row.py): where a game is, on any machine, as the storage panel's rows:
-# a column of the machines' Homes ("home:<host>"), then one of the drives (their storage label)
+# The sidebar's ovals (ui/widget/game_row.py): where a game is, on any machine, as the storage panel's rows:
+# in a row: the machines' Homes ("home:<host>"), then the drives (their storage label)
 HOME_SLOTS = [f"home:{host}" for host in HOST_COLORS]
 DRIVE_SLOTS = [label for label in STORAGE_COLORS if label not in ("main", "proton")]
 HOME_LABELS = ("main", "proton")  # Storage labels that are a machine's Home (today's layout: "proton")

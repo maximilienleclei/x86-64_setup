@@ -112,7 +112,7 @@ class Sidebar(QFrame):
         self._installed_games: set[str] = set()
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
-        self._home = home_slot(this_host())  # This machine's Home's square
+        self._home = home_slot(this_host())  # This machine's Home's oval
         self._incompatible_games: set[str] = set()
         self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
         self._current_source_filter: str | None = None
@@ -333,13 +333,13 @@ class Sidebar(QFrame):
         self._refresh_item_roles()
 
     def set_remote_places(self, places: dict[str, set[str]]):
-        """Games -> where they are on the other machines (their squares: play.devices.places())."""
+        """Games -> where they are on the other machines (their ovals: play.devices.places())."""
         if places != self._remote_places:
             self._remote_places = places
             self._refresh_item_roles()
 
     def _places(self, title: str) -> frozenset[str] | None:
-        """The squares of a game: this machine's storages (its Home's for the library), the other machines'."""
+        """The ovals of a game: this machine's storages (its Home's for the library), the other machines'."""
         local = {self._home if label in HOME_LABELS else label for label in self._game_storages.get(title, ())}
         return frozenset(local | self._remote_places.get(title, set())) or None
 
@@ -365,7 +365,7 @@ class Sidebar(QFrame):
         self._refresh_item_roles()
 
     def _set_item_roles(self, item: QListWidgetItem, game: Game):
-        """What the row's colour and storage squares are drawn from (GameItemDelegate)."""
+        """What the row's colour and storage ovals are drawn from (GameItemDelegate)."""
         title = game.normalized_title
         item.setData(CONFIGURED_ROLE, title in self._configured_games)
         item.setData(INSTALLED_ROLE, title in self._installed_games)

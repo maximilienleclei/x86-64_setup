@@ -1,7 +1,8 @@
-"""A row of the sidebar's game list: rank dots, release date, icon, install
-storage squares, name (GameItemDelegate paints it).
+"""A row of the sidebar's game list: rank dots, release date, icon, name, and under the
+name where the game is (GameItemDelegate paints it).
 
-    [dots] 1998-11-21 [icon] [squares] Name of the game
+    [dots] 1998-11-21 [icon] Name of the game
+                             (o)(o)(o)(o)(o)
 
 Painted from the row's item: its game (UserRole), icon (DecorationRole), and
 the *_ROLE data below (set by Sidebar._set_item_roles). The text colour tells
@@ -17,7 +18,7 @@ from ..theme import (
     SOURCES, get_source_color,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
     BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
-    SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, slot_color,
+    SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, OUTLINE, slot_color,
 )
 
 ICON_SIZE = SIDEBAR_ICON_SIZE
@@ -26,14 +27,14 @@ DOT_SPACING = 1
 DOT_MARGIN = 4
 DOTS_PER_ROW = 4
 DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
-DATE_GAP = 4  # Between the date and the icon (same as squares -> name)
+DATE_GAP = 4  # Between the date and the icon (and the icon and the name)
 DOTS_DATE_GAP = 6  # Between the rank dots and the date
 HIGHLIGHT_FADE_START = 0.25  # Row highlights fade out linearly from this fraction of the row...
 HIGHLIGHT_FADE_END = 0.75  # ...to nothing at this one (transparent beyond)
-NAME_GAP = 4  # Between the storage squares and the name
-STORAGE_SQUARE = 3  # Where the game is: squares in two columns right of the icon (the machines' Homes, the drives)...
-STORAGE_SPACING = 1  # ...one fixed slot per place (5 squares at most a column: under the icon's height)
-STORAGE_GAP = 3  # Between the icon and the squares
+PLACE_HEIGHT = 3  # Where the game is: an oval per place under the name, twice as wide as high, one fixed slot
+PLACE_WIDTH = 2 * PLACE_HEIGHT  # each (the machines' Homes, then the drives), with a light outline (theme.OUTLINE)
+PLACE_SPACING = 1  # Between two ovals (outlines apart)
+PLACE_TEXT_GAP = 1  # Between the name's text box and the ovals
 MARQUEE_GAP = 40  # px between the end of the name and its next copy
 
 # Item data the row is painted from
@@ -52,8 +53,9 @@ class GameItemDelegate(QStyledItemDelegate):
         self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
         # Made once: paint() runs for every row on screen, on every repaint
         self._source_brushes = {s: QBrush(QColor(get_source_color(s))) for s in self._source_order}
-        self._slot_columns = [[(slot, QColor(slot_color(slot))) for slot in column]
-                              for column in (HOME_SLOTS, DRIVE_SLOTS)]
+        self._slot_groups = [[(slot, QColor(slot_color(slot))) for slot in group]
+                             for group in (HOME_SLOTS, DRIVE_SLOTS)]
+        self._outline = QColor(OUTLINE)
         self._sidebar_focused = True
         # Selected row whose name scrolls (marquee): game id and current scroll offset
         self.marquee_game_id: int | None = None
@@ -129,18 +131,9 @@ class GameItemDelegate(QStyledItemDelegate):
         if icon and not icon.isNull():
             icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
 
-        # Where the game is: one fixed slot per place, top to bottom, the machines' Homes then the drives
-        places = index.data(STORAGES_ROLE) or ()
-        squares_x = icon_x + ICON_SIZE + STORAGE_GAP
-        cell = STORAGE_SQUARE + STORAGE_SPACING
-        # One grid for both columns (the longest centred on the icon), so their squares line up row by row
-        squares_top = y_center - (max(len(c) for c in self._slot_columns) * cell - STORAGE_SPACING) // 2
-        if any(slot in places for column in self._slot_columns for slot, _ in column):
-            self._paint_squares(painter, places, squares_x, squares_top)
-
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
-        text_x = squares_x + len(self._slot_columns) * cell - STORAGE_SPACING + NAME_GAP
+        text_x = icon_x + ICON_SIZE + DATE_GAP
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         text_width = painter.fontMetrics().horizontalAdvance(text)
         if game.id == self.marquee_game_id and text_width > text_rect.width():
@@ -155,6 +148,12 @@ class GameItemDelegate(QStyledItemDelegate):
         else:
             text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width())
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
+
+        # Where the game is, under the name: one fixed slot per place, the machines' Homes then the drives
+        places = index.data(STORAGES_ROLE) or ()
+        if any(slot in places for group in self._slot_groups for slot, _ in group):
+            metrics = painter.fontMetrics()
+            self._paint_places(painter, places, text_x, y_center + (metrics.height() + 1) // 2 + PLACE_TEXT_GAP)
 
         painter.restore()
 
@@ -171,29 +170,33 @@ class GameItemDelegate(QStyledItemDelegate):
         gradient.setColorAt(1, transparent)
         painter.fillRect(rect, gradient)
 
-    def _paint_squares(self, painter: QPainter, places, x: int, y: int):
-        """The squares from (x, y), in whole screen pixels: the interface is drawn stretched
+    def _paint_places(self, painter: QPainter, places, x: int, y: int):
+        """The ovals from (x, y), in whole screen pixels: the interface is drawn stretched
         (ScaledHost), by a factor that isn't a whole number in most windows, which would make the
-        squares and their gaps a pixel bigger or smaller from one to the next, with blurred edges.
-        Every square the same size, every gap the same, from the same (rounded) corner."""
+        ovals and their gaps a pixel bigger or smaller from one to the next. Every oval the same
+        size, every gap the same, from the same (rounded) corner; the outline a screen pixel, outside."""
         transform = painter.deviceTransform()
         inverse, invertible = transform.inverted()
         if not invertible:
             return
         sx, sy = transform.m11(), transform.m22()
         origin = transform.map(QPointF(x, y))
-        size_x, size_y = max(1, round(STORAGE_SQUARE * sx)), max(1, round(STORAGE_SQUARE * sy))
-        step_x = size_x + max(1, round(STORAGE_SPACING * sx))
-        step_y = size_y + max(1, round(STORAGE_SPACING * sy))
-        left, top = round(origin.x()), round(origin.y())
+        width, height = max(2, round(PLACE_WIDTH * sx)), max(1, round(PLACE_HEIGHT * sy))
+        step = width + 2 + max(1, round(PLACE_SPACING * sx))  # (The outlines: a pixel each side)
+        left, top = round(origin.x()) + 1, round(origin.y()) + 1
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        for c, column in enumerate(self._slot_columns):
-            for i, (slot, color) in enumerate(column):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        n = 0
+        for group in self._slot_groups:
+            for slot, color in group:
                 if slot in places:
-                    # Whole screen pixels, drawn through the painter's own transform (its clipping stays right)
-                    device = QRectF(left + c * step_x, top + i * step_y, size_x, size_y)
-                    painter.fillRect(inverse.mapRect(device), color)
+                    oval = QRectF(left + n * step, top, width, height)
+                    painter.setBrush(self._outline)  # Drawn through the painter's own transform (its clipping stays right)
+                    painter.drawEllipse(inverse.mapRect(oval.adjusted(-1, -1, 1, 1)))
+                    painter.setBrush(color)
+                    painter.drawEllipse(inverse.mapRect(oval))
+                n += 1
         painter.restore()
 
     @staticmethod
@@ -201,8 +204,7 @@ class GameItemDelegate(QStyledItemDelegate):
         """x of the game name in a row (dots, date and icon come before it)."""
         dots_width = DOTS_PER_ROW * (DOT_SIZE + DOT_SPACING) + DOT_MARGIN
         date_width = metrics.horizontalAdvance(DATE_WIDTH_SAMPLE)
-        return (dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE
-                + STORAGE_GAP + 2 * (STORAGE_SQUARE + STORAGE_SPACING) - STORAGE_SPACING + NAME_GAP)
+        return dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE + DATE_GAP
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         return QSize(option.rect.width(), ICON_SIZE + 8)
