@@ -1,6 +1,6 @@
 """Rankings table showing game rankings across sources."""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidgetItem
 
@@ -10,6 +10,11 @@ from .info_table import InfoTable
 
 SOURCE_COLUMN = 2
 MIN_SOURCE_FONT_PX = 5  # A source's name never smaller (it would be cut then)
+CELL_MARGIN = 1  # Each side of a cell's text
+# The change and rank columns: as narrow as "▲99" and "#999" in the rows' font (Hack 11px: 20, 26 px) let
+# them; a wider one ("▲201") gets a smaller font. The source names take the rest
+CHANGE_WIDTH = 20 + 2 * CELL_MARGIN
+RANK_WIDTH = 26 + 2 * CELL_MARGIN
 
 
 def fitting_font(font: QFont, text: str, width: int) -> QFont:
@@ -25,26 +30,49 @@ def fitting_font(font: QFont, text: str, width: int) -> QFont:
     return fitted
 
 
-class _SourceDelegate(QStyledItemDelegate):
-    """The source column: each name on one line, whole, in the rows' font or the biggest smaller one
-    that fits (no wrapping onto a second line, no cutting)."""
+class _FittedDelegate(QStyledItemDelegate):
+    """A cell's text drawn by paint_text (whole, on one line, in the rows' font or the biggest smaller one
+    that fits), CELL_MARGIN from its sides."""
 
     def paint(self, painter, option, index):
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
         style = opt.widget.style() if opt.widget else self.parent().style()
         rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
-        # Qt's own margin inside a cell, each side (the other columns' text keeps it): the name fits within
-        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, opt, opt.widget) + 1
-        text_rect = rect.adjusted(margin, 0, -margin, 0)
-        text, font = opt.text, fitting_font(opt.font, opt.text, text_rect.width())
-        opt.text = ""  # The cell's background only: the name is drawn here, whole
+        text_rect = rect.adjusted(CELL_MARGIN, 0, -CELL_MARGIN, 0)
+        text = opt.text
+        opt.text = ""  # The cell's background only: the text is drawn here
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        if not text:
+            return
         painter.save()
-        painter.setFont(font)
+        painter.setFont(fitting_font(opt.font, text, text_rect.width()))
         painter.setPen(opt.palette.color(opt.palette.ColorRole.Text))
-        painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        self.paint_text(painter, text_rect, text)
         painter.restore()
+
+    def paint_text(self, painter, rect, text):
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+
+
+class _SourceDelegate(_FittedDelegate):
+    """The source column: "type | site", the type from the left edge, the site to the right edge, the |
+    halfway between them; every name spans the same width (sized to the longest's need: fitting_font)."""
+
+    def paint_text(self, painter, rect, text):
+        kind, sep, site = text.rpartition(" | ")
+        if not sep:
+            painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            return
+        metrics = painter.fontMetrics()
+        middle = Qt.AlignmentFlag.AlignVCenter
+        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | middle, kind)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignRight | middle, site)
+        kind_end = rect.left() + metrics.horizontalAdvance(kind)
+        site_start = rect.right() + 1 - metrics.horizontalAdvance(site)
+        bar = metrics.horizontalAdvance("|")
+        x = (kind_end + site_start - bar) / 2
+        painter.drawText(QRect(round(x), rect.top(), bar + 1, rect.height()), Qt.AlignmentFlag.AlignLeft | middle, "|")
 
 
 class RankingsTable(InfoTable):
@@ -59,9 +87,12 @@ class RankingsTable(InfoTable):
     FILL = True        # Always reaches down to the bottom: its rows share all its height
 
     def __init__(self, parent=None):
-        super().__init__([30, 35, 145], parent)  # Change, rank, source
+        super().__init__([CHANGE_WIDTH, RANK_WIDTH, 210 - CHANGE_WIDTH - RANK_WIDTH], parent)  # Change, rank, source
         self._update_height()
         self.setWordWrap(False)
+        fitted = _FittedDelegate(self)
+        self.setItemDelegateForColumn(0, fitted)
+        self.setItemDelegateForColumn(1, fitted)
         self.setItemDelegateForColumn(SOURCE_COLUMN, _SourceDelegate(self))
 
     def set_game(self, game: Game | None):

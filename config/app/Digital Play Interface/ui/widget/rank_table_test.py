@@ -71,3 +71,10 @@ def test_each_source_has_its_own_row_blank_where_the_game_has_none(app):
             assert item is None and table.item(row, 0) is None and table.item(row, 1) is None
     table.set_game(Game(id=2, title="B", normalized_title="b", system="Windows"))
     assert table.rowCount() == len(SOURCES) and all(table.item(r, 2) is None for r in range(len(SOURCES)))
+
+
+def test_the_change_and_rank_columns_are_narrow_the_names_take_the_rest(app):
+    from ui.widget.rank_table import CHANGE_WIDTH, RANK_WIDTH
+    table = RankingsTable()
+    assert [table.columnWidth(c) for c in range(2)] == [CHANGE_WIDTH, RANK_WIDTH]
+    assert sum(table.columnWidth(c) for c in range(3)) == table.base_width()

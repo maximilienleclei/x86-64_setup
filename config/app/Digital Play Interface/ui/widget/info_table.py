@@ -62,6 +62,7 @@ class InfoTable(QTableWidget):
         self.setColumnCount(len(widths))
         self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.horizontalHeader().setStretchLastSection(False)
+        self.horizontalHeader().setMinimumSectionSize(0)  # (Its default, from the font, could widen a narrow column)
         for col, width in enumerate(widths):
             self.setColumnWidth(col, width)
         self.setFixedWidth(self._base_width)
