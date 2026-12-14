@@ -10,7 +10,7 @@ from PyQt6.QtCore import Qt, pyqtSignal, QSize, QTimer, QElapsedTimer
 from PyQt6.QtGui import QPixmap, QIcon
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
-    QHBoxLayout, QScrollBar, QWidget,
+    QHBoxLayout, QWidget,
 )
 
 from library import Game
@@ -18,6 +18,7 @@ from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
 from ..theme import SOURCES, ACCENT, HOME_LABELS, home_slot, set_style
+from .block_scrollbar import BlockScrollBar
 from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
@@ -33,8 +34,6 @@ MARQUEE_DEFAULT_HZ = 60.0  # If the screen's refresh rate is unknown
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
 FIELD_WIDTH_SHARE = 0.575  # Search box width, fraction of its row (half, +15%)
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
-SCROLLBAR_HANDLE = "#6a6a6a"
-SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
 FIELD_BACKGROUND = "rgba(45, 45, 45, 80)"  # Search box and filter (theme: opaque #2d2d2d)
 FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 140)"  # Controller-highlighted (theme: opaque #383838)
 FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes don't change)
@@ -74,9 +73,6 @@ class Sidebar(QFrame):
         self.setStyleSheet(
             "#sidebar, #sidebar QListWidget, #sidebar QListWidget > QWidget, "
             "#sidebar QScrollBar:vertical { background: transparent; }"
-            # Lighter handle than the theme's, so it reads over the hero
-            f"#sidebar QScrollBar::handle:vertical {{ background-color: {SCROLLBAR_HANDLE}; }}"
-            f"#sidebar QScrollBar::handle:vertical:hover {{ background-color: {SCROLLBAR_HANDLE_HOVER}; }}"
             # Search box: see-through, so the hero shows through it too
             f"#sidebar QLineEdit {{ background-color: {FIELD_BACKGROUND}; border-color: {FIELD_BORDER}; }}"
             f"#sidebar QLineEdit:focus {{ border-color: {ACCENT}; }}"
@@ -135,7 +131,7 @@ class Sidebar(QFrame):
         # Scrollbar on the left: the list's own (right-hand) one is hidden and this
         # one mirrors it
         self.game_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list_scrollbar = QScrollBar(Qt.Orientation.Vertical)
+        self.list_scrollbar = BlockScrollBar(Qt.Orientation.Vertical)
         inner = self.game_list.verticalScrollBar()
         inner.rangeChanged.connect(self._sync_scrollbar_range)
         inner.valueChanged.connect(self.list_scrollbar.setValue)
