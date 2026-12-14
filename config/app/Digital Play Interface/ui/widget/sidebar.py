@@ -27,7 +27,7 @@ from .game_row import (
 
 SCROLL_DEBOUNCE_MS = 150
 NAME_END_PADDING = 8  # After the longest name
-NAME_MAX_WIDTH = 260  # Name column width cap; longer names are elided, and scroll when selected
+NAME_MAX_WIDTH = 176  # Name column width cap (what leaves the detail panel its 1280px-wide room); longer names are elided, and scroll when selected
 MARQUEE_SPEED = 40  # px/s
 MARQUEE_START_PAUSE_MS = 300  # Still once selected, then loops without stopping
 MARQUEE_DEFAULT_HZ = 60.0  # If the screen's refresh rate is unknown

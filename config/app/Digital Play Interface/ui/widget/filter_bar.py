@@ -85,6 +85,7 @@ PLATFORM_CELL = 34  # A platform's height at most (its logo, or icon in a square
 PLATFORM_PADDING = 0.12
 SOURCE_CELL = 18  # A source's square (its circle inside)
 SOURCE_DOT = 10
+SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
 LINE_SPACING = 6  # Between two lines
 UNCHOSEN_OPACITY = 0.45  # The others, once a platform or source is chosen
@@ -212,15 +213,18 @@ class FilterBar(QWidget):
             x += order_width + SPACING
         y += ORDER_HEIGHT + LINE_SPACING
         line += 1
-        per_line = max(1, int((width + SPACING) // (SOURCE_CELL + SPACING)))
+        # The sources on one line, their squares smaller if need be (down to SOURCE_CELL_MIN), else on more
+        count = max(1, len(self._sources))
+        side = max(SOURCE_CELL_MIN, min(SOURCE_CELL, (width + SPACING) / count - SPACING))
+        per_line = max(1, int((width + SPACING) // (side + SPACING)))
         for i, source in enumerate(self._sources):
             if i and i % per_line == 0:
-                y += SOURCE_CELL + SPACING
+                y += side + SPACING
                 line += 1
-            x = (i % per_line) * (SOURCE_CELL + SPACING)
-            cells.append(Cell("source", source, QRectF(x, y, SOURCE_CELL, SOURCE_CELL), line))
+            x = (i % per_line) * (side + SPACING)
+            cells.append(Cell("source", source, QRectF(x, y, side, side), line))
         if self._sources:
-            y += SOURCE_CELL
+            y += side
         self._cells = cells
         if self._cursor is not None and self._cursor >= len(cells):
             self._cursor = None
