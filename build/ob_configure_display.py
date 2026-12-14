@@ -68,13 +68,13 @@ def setup_retroarch_on_aoc(username: str) -> None:
         chroot(f"{kwriteconfig} --group 1 --key {key} '{value}'")
 
 
-# Legion's shortcut for its displays (config/host/legion/home/.local/share/applications/), for when no screen shows
-# anything: legion's HDMI port does not notice the TV's cable come out or back in.
+# Legion's shortcut for the TV's picture (config/host/legion/home/.local/share/applications/), for "no signal" after a
+# replug: legion's HDMI port does not notice the TV's cable come out or back in.
 LEGION_RECOVER_SHORTCUT = "Meta+Shift+P"
 
 
 def setup_legion_display_shortcut(username: str) -> None:
-    """Bind Meta+Shift+P to `display-tv --recover`: the laptop panel on, the TV's HDMI link restarted."""
+    """Bind Meta+Shift+P to `display-tv --recover`: the TV's HDMI link restarted."""
     chroot(
         f"sudo -u {username} kwriteconfig6 --file kglobalshortcutsrc "
         "--group services --group legion-display-recover.desktop "

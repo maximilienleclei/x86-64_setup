@@ -93,19 +93,7 @@ class LegionDisplayTests(unittest.TestCase):
             ["output.eDP-1.enable", "output.DP-1.disable"],
         )
 
-    def test_a_tv_without_signal_keeps_the_internal_panel_on(self) -> None:
-        display_tv = self._load_script_module()
-        outputs = [
-            display_tv.Output("eDP-1", connected=True, enabled=False),
-            display_tv.Output("HDMI-A-1", connected=True, enabled=True),
-        ]
-        self.assertEqual(display_tv._desired_outputs(outputs), {"HDMI-A-1"})
-        self.assertEqual(
-            display_tv._desired_outputs(outputs, tv_has_signal=False),
-            {"HDMI-A-1", "eDP-1"},
-        )
-
-    def test_recover_turns_the_panel_on_and_restarts_hdmi(self) -> None:
+    def test_recover_restarts_hdmi_then_leaves_the_tv_alone(self) -> None:
         display_tv = self._load_script_module()
         outputs = [
             display_tv.Output("eDP-1", connected=True, enabled=False),
@@ -115,7 +103,7 @@ class LegionDisplayTests(unittest.TestCase):
             patch.object(display_tv, "_read_outputs", return_value=outputs),
             patch.object(display_tv.subprocess, "run") as run,
             patch.object(display_tv.time, "sleep"),
-            patch.object(display_tv, "request_panel_repair") as repair,
+            patch.object(display_tv, "_apply_profile_and_repair", return_value=True) as profile,
         ):
             self.assertTrue(display_tv.recover())
         self.assertEqual(
@@ -126,7 +114,7 @@ class LegionDisplayTests(unittest.TestCase):
                 ["kscreen-doctor", "output.HDMI-A-1.enable"],
             ],
         )
-        repair.assert_called_once_with()
+        profile.assert_called_once_with(force_repair=True)
 
     def test_meta_shift_p_recovers_the_displays(self) -> None:
         entry = (
