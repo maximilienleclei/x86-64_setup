@@ -34,11 +34,17 @@ class _SourceDelegate(QStyledItemDelegate):
         self.initStyleOption(opt, index)
         style = opt.widget.style() if opt.widget else self.parent().style()
         rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
-        opt.font = fitting_font(opt.font, opt.text, rect.width())
-        opt.fontMetrics = QFontMetrics(opt.font)
-        opt.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText
-        opt.textElideMode = Qt.TextElideMode.ElideNone
+        # Qt's own margin inside a cell, each side (the other columns' text keeps it): the name fits within
+        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, opt, opt.widget) + 1
+        text_rect = rect.adjusted(margin, 0, -margin, 0)
+        text, font = opt.text, fitting_font(opt.font, opt.text, text_rect.width())
+        opt.text = ""  # The cell's background only: the name is drawn here, whole
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        painter.save()
+        painter.setFont(font)
+        painter.setPen(opt.palette.color(opt.palette.ColorRole.Text))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        painter.restore()
 
 
 class RankingsTable(InfoTable):

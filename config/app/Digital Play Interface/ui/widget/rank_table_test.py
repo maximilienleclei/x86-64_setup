@@ -21,7 +21,7 @@ def app():
 def test_a_name_too_long_for_its_column_gets_the_biggest_font_that_fits(app):
     font = QFont()
     font.setPixelSize(FONT_PX)
-    short, long = "μ Rating (HLTB)", "f(μ Rating, # Ratings) (Steam250)"
+    short, long = "μ Rating | HLTB", "f(μ Rating, # Ratings) | Steam250"
     width = QFontMetrics(font).horizontalAdvance(long) - 20
     assert fitting_font(font, short, width).pixelSize() == FONT_PX  # Fits: as it is
     fitted = fitting_font(font, long, width)
@@ -46,10 +46,10 @@ def test_the_names_are_on_one_line(app):
 
 
 @pytest.mark.parametrize("name,shown", [
-    ("f(μ rating,# ratings) (Steam250)", "f(μ Rating, # Ratings) (Steam250)"),
-    ("# sales (titles) (Wikipedia)", "# Sales (Titles) (Wikipedia)"),
-    ("popular free-to-play (Steam)", "Popular Free-To-Play (Steam)"),
-    ("μ rating (HLTB)", "μ Rating (HLTB)"),
+    ("f(μ rating,# ratings) | Steam250", "f(μ Rating, # Ratings) | Steam250"),
+    ("# sales (titles) | Wikipedia", "# Sales (Titles) | Wikipedia"),
+    ("popular free-to-play | Steam", "Popular Free-To-Play | Steam"),
+    ("μ rating | HLTB", "μ Rating | HLTB"),
 ])
 def test_the_table_capitalizes_the_names_and_spaces_their_commas(name, shown):
     from ui.theme import shown_name

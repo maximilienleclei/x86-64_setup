@@ -481,7 +481,7 @@ class FilterBar(QWidget):
 
     def _tip_on_left(self, cell: Cell) -> bool:
         """A source's name goes left of its dot past the middle of the line (16 sources: after the 9th,
-        μ rating (SteamDB)), over the dots before it, so it stays on the line."""
+        μ rating | SteamDB), over the dots before it, so it stays on the line."""
         sources = [c for c in self._cells if c.kind == "source"]
         return sources.index(cell) > len(sources) // 2
 

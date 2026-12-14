@@ -185,7 +185,7 @@ def get_play_button_style(configured: bool, install: bool = False) -> str:
 
 
 # Source metadata. Names: what's ranked, as the media ranking bookmarks name it (config/service/media_ranking),
-# then the site
+# then | and the site
 @dataclass
 class Source:
     source_id: str
@@ -194,22 +194,22 @@ class Source:
 
 
 SOURCES: dict[str, Source] = {
-    "backloggd_avg_rating": Source("backloggd_avg_rating", "μ rating (Backloggd)", "#FF6B6B"),
-    "backloggd_num_plays": Source("backloggd_num_plays", "# plays (Backloggd)", "#FF8E8E"),
-    "gamalytic_copies_sold": Source("gamalytic_copies_sold", "# sales (Gamalytic)", "#4ECDC4"),
-    "gamalytic_revenue": Source("gamalytic_revenue", "revenue (Gamalytic)", "#45B7AA"),
-    "grouvee_custom_top": Source("grouvee_custom_top", "f(μ rating,# ratings) (Grouvee)", "#9B59B6"),
-    "hltb_num_completions": Source("hltb_num_completions", "# completions (HLTB)", "#3498DB"),
-    "hltb_num_reviews": Source("hltb_num_reviews", "# ratings (HLTB)", "#5DADE2"),
-    "hltb_avg_rating": Source("hltb_avg_rating", "μ rating (HLTB)", "#2980B9"),
-    "steamdb_avg_rating": Source("steamdb_avg_rating", "μ rating (SteamDB)", "#F39C12"),
-    "steamdb_num_reviews": Source("steamdb_num_reviews", "# ratings (SteamDB)", "#E67E22"),
-    "steamdb_peak_players": Source("steamdb_peak_players", "# peak players (SteamDB)", "#D35400"),
-    "steam250_custom_top": Source("steam250_custom_top", "f(μ rating,# ratings) (Steam250)", "#2ECC71"),
-    "steam250_num_reviews": Source("steam250_num_reviews", "# ratings (Steam250)", "#27AE60"),
-    "steam_custom_popular": Source("steam_custom_popular", "popular free-to-play (Steam)", "#1ABC9C"),
-    "wikipedia_copies_sold": Source("wikipedia_copies_sold", "# sales (titles) (Wikipedia)", "#E74C3C"),
-    "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "# sales (franchise) (Wikipedia)", "#C0392B"),
+    "backloggd_avg_rating": Source("backloggd_avg_rating", "μ rating | Backloggd", "#FF6B6B"),
+    "backloggd_num_plays": Source("backloggd_num_plays", "# plays | Backloggd", "#FF8E8E"),
+    "gamalytic_copies_sold": Source("gamalytic_copies_sold", "# sales | Gamalytic", "#4ECDC4"),
+    "gamalytic_revenue": Source("gamalytic_revenue", "revenue | Gamalytic", "#45B7AA"),
+    "grouvee_custom_top": Source("grouvee_custom_top", "f(μ rating,# ratings) | Grouvee", "#9B59B6"),
+    "hltb_num_completions": Source("hltb_num_completions", "# completions | HLTB", "#3498DB"),
+    "hltb_num_reviews": Source("hltb_num_reviews", "# ratings | HLTB", "#5DADE2"),
+    "hltb_avg_rating": Source("hltb_avg_rating", "μ rating | HLTB", "#2980B9"),
+    "steamdb_avg_rating": Source("steamdb_avg_rating", "μ rating | SteamDB", "#F39C12"),
+    "steamdb_num_reviews": Source("steamdb_num_reviews", "# ratings | SteamDB", "#E67E22"),
+    "steamdb_peak_players": Source("steamdb_peak_players", "# peak players | SteamDB", "#D35400"),
+    "steam250_custom_top": Source("steam250_custom_top", "f(μ rating,# ratings) | Steam250", "#2ECC71"),
+    "steam250_num_reviews": Source("steam250_num_reviews", "# ratings | Steam250", "#27AE60"),
+    "steam_custom_popular": Source("steam_custom_popular", "popular free-to-play | Steam", "#1ABC9C"),
+    "wikipedia_copies_sold": Source("wikipedia_copies_sold", "# sales (titles) | Wikipedia", "#E74C3C"),
+    "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "# sales (franchise) | Wikipedia", "#C0392B"),
 }
 
 
@@ -229,7 +229,7 @@ def get_source_name(source_id: str) -> str:
 
 def shown_name(name: str) -> str:
     """A source's name as the rank table and the source dots' tooltips show it: a space after each
-    comma, its words capitalized ("f(μ rating,# ratings) (Grouvee)" -> "f(μ Rating, # Ratings) (Grouvee)";
+    comma, its words capitalized ("f(μ rating,# ratings) | Grouvee" -> "f(μ Rating, # Ratings) | Grouvee";
     f and μ stay symbols)."""
     name = re.sub(r",(?! )", ", ", name)
     return re.sub(r"\b([a-z])(?=[a-z])", lambda m: m.group(1).upper(), name)

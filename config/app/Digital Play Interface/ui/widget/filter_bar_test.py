@@ -144,7 +144,7 @@ def test_the_dots_under_a_source_s_name_are_hidden(app):
 
 
 def test_past_the_middle_a_source_s_name_goes_left_of_its_dot(app):
-    """16 sources: from the 10th on (after μ rating (SteamDB)), the name left of the dot."""
+    """16 sources: from the 10th on (after μ rating | SteamDB), the name left of the dot."""
     from ui.theme import SOURCES
     from ui.widget.filter_bar import SourceBar
     bar = SourceBar()
