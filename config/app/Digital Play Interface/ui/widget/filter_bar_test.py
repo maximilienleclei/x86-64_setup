@@ -1,4 +1,4 @@
-"""The filter's controller cursor shows a source's tooltip, as the mouse does."""
+"""The filter's cursor (the controller's or the mouse's) on a source shows its name, right of its dot."""
 
 import os
 
@@ -26,24 +26,52 @@ def hidden() -> bool:
     return not QToolTip.isVisible()
 
 
-def test_the_cursor_on_a_source_shows_its_name(app):
+def tip(bar) -> str | None:
+    """The source's name shown, None: none."""
+    return bar._tip.text() if bar._tip is not None and bar._tip.isVisible() else None
+
+
+def test_the_cursor_on_a_source_shows_its_name_right_of_its_dot(app):
+    from ui.widget.filter_bar import SOURCE_DOT, TIP_GAP
     bar = FilterBar()
     bar.resize(300, 60)
     bar.show()
     bar.set_choices(sources=["steamdb", "backloggd"])
     app.processEvents()
-    bar.set_lit(True)  # On the orders' line: no tooltip
-    assert hidden()
-    tips = {"steamdb": get_shown_source_name("steamdb"), "backloggd": get_shown_source_name("backloggd")}
+    bar.set_lit(True)  # On the orders' line: no name
+    assert tip(bar) is None
+    names = {"steamdb": get_shown_source_name("steamdb"), "backloggd": get_shown_source_name("backloggd")}
     assert bar.move(1, 0)  # Down to the sources
-    assert QToolTip.isVisible() and QToolTip.text() == tips[bar._cells[bar._cursor].value]
+    cell = bar._cells[bar._cursor]
+    assert tip(bar) == names[cell.value]
+    dot_right = bar.mapTo(bar.window(), cell.rect.center().toPoint()).x() + SOURCE_DOT / 2
+    assert abs(bar._tip.x() - (dot_right + TIP_GAP)) <= 1  # Just right of its dot
+    middle = bar.mapTo(bar.window(), cell.rect.center().toPoint()).y()
+    assert abs(bar._tip.geometry().center().y() - middle) <= 1  # Level with it
     assert bar.move(0, 1) or bar.move(0, -1)  # To the other one
-    assert QToolTip.text() == tips[bar._cells[bar._cursor].value]
+    assert tip(bar) == names[bar._cells[bar._cursor].value]
     assert bar.move(-1, 0)  # Back up to the orders
-    assert hidden()
+    assert tip(bar) is None
     bar.move(1, 0)
     bar.set_lit(False)  # The cursor gone
-    assert hidden()
+    assert tip(bar) is None
+    bar.close()
+
+
+def test_the_mouse_over_a_source_shows_its_name(app):
+    from ui.input.input_mode import mode
+    bar = FilterBar()
+    bar.resize(300, 60)
+    bar.show()
+    bar.set_choices(sources=["steamdb", "backloggd"])
+    app.processEvents()
+    mode.use_mouse()
+    dot = next(c for c in bar._cells if c.kind == "source")
+    QTest.mouseMove(bar, dot.rect.center().toPoint())
+    assert tip(bar) == get_shown_source_name(dot.value)
+    order = next(c for c in bar._cells if c.kind == "order")
+    QTest.mouseMove(bar, order.rect.center().toPoint())
+    assert tip(bar) is None
     bar.close()
 
 
@@ -69,6 +97,7 @@ def test_the_mouse_over_a_cell_outlines_it_as_the_cursor(app):
     bar.show()
     bar.set_choices(sources=["steamdb", "backloggd"])
     app.processEvents()
+    QTest.mouseMove(bar, bar.rect().bottomRight())  # (Qt sends no move to where the pointer already is)
     for i, cell in enumerate(bar._cells):
         QTest.mouseMove(bar, cell.rect.center().toPoint())
         app.processEvents()
@@ -80,7 +109,7 @@ def test_the_mouse_over_a_cell_outlines_it_as_the_cursor(app):
 
 def test_a_platform_has_no_tooltip(app):
     """The consoles' column shows no text on hover."""
-    from PyQt6.QtCore import QEvent, QPoint
+    from PyQt6.QtCore import QEvent
     from PyQt6.QtGui import QHelpEvent
     from ui.widget.filter_bar import PlatformBar
     bar = PlatformBar()
@@ -88,8 +117,10 @@ def test_a_platform_has_no_tooltip(app):
     bar.show()
     bar.set_choices(platforms=["Nintendo Switch"])
     app.processEvents()
-    QToolTip.showText(bar.mapToGlobal(QPoint(0, 0)), "before", bar)
+    from ui.input.input_mode import mode
+    mode.use_mouse()
     cell = bar._cells[0].rect.center().toPoint()
+    QTest.mouseMove(bar, cell)
     app.sendEvent(bar, QHelpEvent(QEvent.Type.ToolTip, cell, bar.mapToGlobal(cell)))
-    assert hidden()
+    assert hidden() and tip(bar) is None
     bar.close()

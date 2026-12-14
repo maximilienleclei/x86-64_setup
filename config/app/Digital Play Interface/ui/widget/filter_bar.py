@@ -22,12 +22,11 @@ from pathlib import Path
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QToolTip, QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 
 from paths import PLATFORM_LOGOS
 from ..input.input_mode import focus_shown, mode as input_mode
-from ..theme import TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
-from .scaled_host import to_global
+from ..theme import BACKGROUND_LIGHT, BORDER, TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
 
 FILTER_TOP_5 = "__top_5__"
 FILTER_ALPHABETICAL = "__alphabetical__"
@@ -90,7 +89,7 @@ SOURCE_DOT = 10
 SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
 LINE_SPACING = 6  # Between two lines
-CURSOR_TIP_GAP = 4  # The controller's cursor's tooltip: this far under its cell
+TIP_GAP = 3  # A source's name: this far right of its dot, centred on it (over the dots after it)
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
 # The cursor (controller or mouse) on a cell: lighter still, no outline (as the buttons' hover)
@@ -127,6 +126,7 @@ class FilterBar(QWidget):
         self._cursor: int | None = None
         self._lit = False
         self._hovered = False
+        self._tip: QLabel | None = None  # A source's name (_update_tip)
         self.setMouseTracking(True)
         input_mode.changed.connect(self._on_input_mode)
 
@@ -176,7 +176,7 @@ class FilterBar(QWidget):
         if lit and self._cells:
             line = self._cells[-1].line if from_below else 0
             self._cursor = next(i for i, c in enumerate(self._cells) if c.line == line)
-        self._show_cursor_tip()
+        self._update_tip()
         self.update()
 
     def move(self, d_line: int, d_cell: int) -> bool:
@@ -194,7 +194,7 @@ class FilterBar(QWidget):
                 return False
             target = min(line, key=lambda i: abs(self._cells[i].rect.center().x() - here.rect.center().x()))
         self._cursor = target
-        self._show_cursor_tip()
+        self._update_tip()
         self.update()
         return True
 
@@ -206,7 +206,7 @@ class FilterBar(QWidget):
         if target == self._cursor:
             return False
         self._cursor = target
-        self._show_cursor_tip()
+        self._update_tip()
         self.update()
         return True
 
@@ -222,7 +222,7 @@ class FilterBar(QWidget):
             return
         nearest = min(self._cells, key=lambda c: abs(c.rect.center().y() - y))
         self._cursor = next(i for i, c in enumerate(self._cells) if c.line == nearest.line)
-        self._show_cursor_tip()
+        self._update_tip()
         self.update()
 
     def activate(self):
@@ -286,6 +286,7 @@ class FilterBar(QWidget):
         super().resizeEvent(event)
         if event.oldSize() != event.size():
             self._layout()
+            self._update_tip()
 
     # --- painting ---
 
@@ -401,49 +402,65 @@ class FilterBar(QWidget):
         if cursor != self._cursor or self._hovered != (cell is not None):
             self._cursor, self._hovered = cursor, cell is not None
             self.update()
+            self._update_tip()
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
         if self._hovered:
             self._hovered = False
             self.update()
+            self._update_tip()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if self._tip is not None:
+            self._tip.hide()
 
     def mousePressEvent(self, event):
         cell = self._cell_at(event.position())
         if cell is not None and event.button() == Qt.MouseButton.LeftButton:
             self._cursor = self._cells.index(cell)  # One cursor: the controller's goes where the mouse chose
             self.choose(cell.kind, cell.value)
-            self._show_cursor_tip()
+            self._update_tip()
 
     def event(self, event):
         if event.type() == QEvent.Type.ToolTip:
-            cell = self._cell_at(event.position() if hasattr(event, "position") else event.pos())
-            if cell is None or cell.kind != "source":  # Only the sources' dots have one
-                QToolTip.hideText()
-            else:
-                QToolTip.showText(event.globalPos(), get_shown_source_name(cell.value), self)
-            return True
+            return True  # No tooltip of Qt's: a source's name is _tip
         return super().event(event)
 
     def _on_input_mode(self):
-        """The last input used changed: the controller's cursor shown (with its tooltip) or hidden."""
-        if self._lit:
-            if focus_shown():
-                self._show_cursor_tip()
-            else:
-                QToolTip.hideText()
+        """The last input used changed: its cursor shown (the controller's or the mouse's)."""
         self.update()
+        self._update_tip()
 
-    def _show_cursor_tip(self):
-        """The controller's cursor on a source: its tooltip, as the mouse's, under it."""
-        if not focus_shown():
-            return  # (The mouse's own tooltip, on hover)
-        cell = self._cells[self._cursor] if self._lit and self._cursor is not None else None
-        if cell is None or cell.kind != "source":
-            QToolTip.hideText()
+    def tip_cell(self) -> Cell | None:
+        """The source whose name shows: under the cursor of the input used last (the controller's while
+        lit, the mouse's while it's over a cell)."""
+        on = self._lit if focus_shown() else self._hovered
+        cell = self._cells[self._cursor] if on and self._cursor is not None and self._cursor < len(self._cells) else None
+        return cell if cell is not None and cell.kind == "source" and self.isVisible() else None
+
+    def _update_tip(self):
+        """The name of tip_cell()'s source, right of its dot, over the dots after it: a label of this
+        window's (the interface is drawn scaled, the label with it; a tooltip of Qt's would not be)."""
+        cell = self.tip_cell()
+        if cell is None:
+            if self._tip is not None:
+                self._tip.hide()
             return
-        below = cell.rect.bottomLeft() + QPointF(0, CURSOR_TIP_GAP)
-        QToolTip.showText(to_global(self, below.toPoint()), get_shown_source_name(cell.value), self)
+        window = self.window()
+        if self._tip is None or self._tip.parent() is not window:
+            self._tip = QLabel(window)
+            self._tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self._tip.setStyleSheet(f"QLabel {{ background-color: {BACKGROUND_LIGHT}; color: {TEXT};"
+                                    f" border: 1px solid {BORDER}; padding: 2px 4px; }}")
+        self._tip.setText(get_shown_source_name(cell.value))
+        self._tip.adjustSize()
+        center = cell.rect.center()
+        at = QPointF(center.x() + SOURCE_DOT / 2 + TIP_GAP, center.y() - self._tip.height() / 2)
+        self._tip.move(self.mapTo(window, at.toPoint()))
+        self._tip.raise_()
+        self._tip.show()
 
 
 DARK = 60  # A logo's pixel darker than this (grey level) is drawn white: black on the dark background
