@@ -183,7 +183,8 @@ def get_play_button_style(configured: bool, install: bool = False) -> str:
     return INSTALL_BTN_STYLE if install else PLAY_BTN_STYLE
 
 
-# Source metadata
+# Source metadata. Names: what's ranked, as the media ranking bookmarks name it (config/service/media_ranking),
+# then the site
 @dataclass
 class Source:
     source_id: str
@@ -192,22 +193,22 @@ class Source:
 
 
 SOURCES: dict[str, Source] = {
-    "backloggd_avg_rating": Source("backloggd_avg_rating", "Backloggd (Rating)", "#FF6B6B"),
-    "backloggd_num_plays": Source("backloggd_num_plays", "Backloggd (Plays)", "#FF8E8E"),
-    "gamalytic_copies_sold": Source("gamalytic_copies_sold", "Gamalytic (Sales)", "#4ECDC4"),
-    "gamalytic_revenue": Source("gamalytic_revenue", "Gamalytic (Revenue)", "#45B7AA"),
-    "grouvee_custom_top": Source("grouvee_custom_top", "Grouvee Top 250", "#9B59B6"),
-    "hltb_num_completions": Source("hltb_num_completions", "HLTB (Completions)", "#3498DB"),
-    "hltb_num_reviews": Source("hltb_num_reviews", "HLTB (Reviews)", "#5DADE2"),
-    "hltb_avg_rating": Source("hltb_avg_rating", "HLTB (Rating)", "#2980B9"),
-    "steamdb_avg_rating": Source("steamdb_avg_rating", "SteamDB (Rating)", "#F39C12"),
-    "steamdb_num_reviews": Source("steamdb_num_reviews", "SteamDB (Reviews)", "#E67E22"),
-    "steamdb_peak_players": Source("steamdb_peak_players", "SteamDB (Peak)", "#D35400"),
-    "steam250_custom_top": Source("steam250_custom_top", "Steam250 Top 250", "#2ECC71"),
-    "steam250_num_reviews": Source("steam250_num_reviews", "Steam250 (Reviews)", "#27AE60"),
-    "steam_custom_popular": Source("steam_custom_popular", "Steam Popular", "#1ABC9C"),
-    "wikipedia_copies_sold": Source("wikipedia_copies_sold", "Wikipedia (Sales)", "#E74C3C"),
-    "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "Wikipedia (Franchise)", "#C0392B"),
+    "backloggd_avg_rating": Source("backloggd_avg_rating", "μ rating (Backloggd)", "#FF6B6B"),
+    "backloggd_num_plays": Source("backloggd_num_plays", "# plays (Backloggd)", "#FF8E8E"),
+    "gamalytic_copies_sold": Source("gamalytic_copies_sold", "# sales (Gamalytic)", "#4ECDC4"),
+    "gamalytic_revenue": Source("gamalytic_revenue", "revenue (Gamalytic)", "#45B7AA"),
+    "grouvee_custom_top": Source("grouvee_custom_top", "f(μ rating,# ratings) (Grouvee)", "#9B59B6"),
+    "hltb_num_completions": Source("hltb_num_completions", "# completions (HLTB)", "#3498DB"),
+    "hltb_num_reviews": Source("hltb_num_reviews", "# ratings (HLTB)", "#5DADE2"),
+    "hltb_avg_rating": Source("hltb_avg_rating", "μ rating (HLTB)", "#2980B9"),
+    "steamdb_avg_rating": Source("steamdb_avg_rating", "μ rating (SteamDB)", "#F39C12"),
+    "steamdb_num_reviews": Source("steamdb_num_reviews", "# ratings (SteamDB)", "#E67E22"),
+    "steamdb_peak_players": Source("steamdb_peak_players", "# peak players (SteamDB)", "#D35400"),
+    "steam250_custom_top": Source("steam250_custom_top", "f(μ rating,# ratings) (Steam250)", "#2ECC71"),
+    "steam250_num_reviews": Source("steam250_num_reviews", "# ratings (Steam250)", "#27AE60"),
+    "steam_custom_popular": Source("steam_custom_popular", "popular (free-to-play) (Steam)", "#1ABC9C"),
+    "wikipedia_copies_sold": Source("wikipedia_copies_sold", "# sales (titles) (Wikipedia)", "#E74C3C"),
+    "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "# sales (franchise) (Wikipedia)", "#C0392B"),
 }
 
 

@@ -1,12 +1,50 @@
 """Rankings table showing game rankings across sources."""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QElapsedTimer, QRect, Qt, QTimer
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QTableWidgetItem
+from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidgetItem
 
 from library import Game
 from ..theme import get_source_name, get_source_color, TEXT_SECONDARY
+from .game_row import MARQUEE_GAP
 from .info_table import InfoTable
+
+SOURCE_COLUMN = 2
+MARQUEE_SPEED = 40  # px/s (as the sidebar's selected name)
+MARQUEE_START_PAUSE_MS = 300  # Still once hovered, then loops
+MARQUEE_FRAME_MS = 16
+
+
+class _SourceDelegate(QStyledItemDelegate):
+    """The source column: a name too long for it is cut (…), and scrolls in an endless loop while its
+    row is hovered (the table's _marquee_row, by _marquee_offset px)."""
+
+    def paint(self, painter, option, index):
+        table = self.parent()
+        if index.row() != table._marquee_row:
+            super().paint(painter, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        style = opt.widget.style() if opt.widget else table.style()
+        rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        if opt.fontMetrics.horizontalAdvance(text) <= rect.width():
+            super().paint(painter, option, index)
+            return
+        opt.text = ""  # The row's background only: the text is drawn here, moving
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.setFont(opt.font)
+        painter.setPen(opt.palette.color(opt.palette.ColorRole.Text))
+        width = opt.fontMetrics.horizontalAdvance(text)
+        x = rect.left() - table._marquee_offset % (width + MARQUEE_GAP)
+        while x < rect.right():
+            painter.drawText(QRect(round(x), rect.top(), width + 1, rect.height()),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            x += width + MARQUEE_GAP
+        painter.restore()
 
 
 class RankingsTable(InfoTable):
@@ -22,8 +60,49 @@ class RankingsTable(InfoTable):
     def __init__(self, parent=None):
         super().__init__([35, 30, 145], parent)
         self._update_height()
+        # Hovered row: its source's name scrolls when it's cut
+        self._marquee_row = -1
+        self._marquee_offset = 0.0
+        self._marquee_clock = QElapsedTimer()
+        self._marquee_timer = QTimer(self)
+        self._marquee_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._marquee_timer.setInterval(MARQUEE_FRAME_MS)
+        self._marquee_timer.timeout.connect(self._step_marquee)
+        self.setItemDelegateForColumn(SOURCE_COLUMN, _SourceDelegate(self))
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
+
+    def _hover_row(self, row: int):
+        """The mouse over row (-1: none): its name scrolls, from the start."""
+        if row == self._marquee_row:
+            return
+        old, self._marquee_row = self._marquee_row, row
+        self._marquee_offset = 0.0
+        if row >= 0 and self.has_content():
+            self._marquee_clock.start()
+            self._marquee_timer.start()
+        else:
+            self._marquee_timer.stop()
+        for r in (old, row):
+            if 0 <= r < self.rowCount():
+                self.viewport().update(self.visualRect(self.model().index(r, SOURCE_COLUMN)))
+
+    def _step_marquee(self):
+        elapsed = self._marquee_clock.elapsed() - MARQUEE_START_PAUSE_MS
+        self._marquee_offset = max(0.0, elapsed) * MARQUEE_SPEED / 1000
+        if 0 <= self._marquee_row < self.rowCount():
+            self.viewport().update(self.visualRect(self.model().index(self._marquee_row, SOURCE_COLUMN)))
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        self._hover_row(self.rowAt(round(event.position().y())))
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._hover_row(-1)
 
     def set_game(self, game: Game | None):
+        self._hover_row(-1)
         self.setRowCount(0)
 
         if not game or not game.rankings:

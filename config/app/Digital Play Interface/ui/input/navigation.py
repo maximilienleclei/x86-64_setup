@@ -19,7 +19,8 @@ SCROLL_SETTLE_MS = 1500
 # (the whole 1212-game list in ~6.7 s)
 TO_END_ROWS_PER_SEC = 180
 TO_END_FRAME_MS = 16
-DOUBLE_TAP_MS = 100  # Two presses of a direction (let go in between) this close: a double tap (300, then 180 triggered while stepping)
+DOUBLE_TAP_MS = 130  # Two presses of a direction (let go in between) this close: a double tap (300, 180 triggered while
+# stepping; 100 too quick to do)
 
 
 class FocusPanel(Enum):
