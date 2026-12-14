@@ -102,11 +102,12 @@ class Sidebar(QFrame):
         self.search_box.textChanged.connect(self._rebuild_list)
         layout.addLayout(self._indented(self.search_box))
 
-        # Filter: the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH)
+        # Filter: the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH), up to
+        # where the longest names end (the sources' line: no further)
         self.filter_bar = FilterBar()
         self.filter_bar.changed.connect(self._rebuild_list)
         filter_row = QHBoxLayout()
-        filter_row.setContentsMargins(FIELD_INDENT, 0, 0, 0)
+        filter_row.setContentsMargins(FIELD_INDENT, 0, NAME_END_PADDING, 0)
         filter_row.addWidget(self.filter_bar)
         layout.addLayout(filter_row)
 
