@@ -48,5 +48,5 @@ def test_a_long_name_scrolls_while_hovered(app):
     ("μ rating (HLTB)", "μ Rating (HLTB)"),
 ])
 def test_the_table_capitalizes_the_names_and_spaces_their_commas(name, shown):
-    from ui.widget.rank_table import table_name
-    assert table_name(name) == shown
+    from ui.theme import shown_name
+    assert shown_name(name) == shown

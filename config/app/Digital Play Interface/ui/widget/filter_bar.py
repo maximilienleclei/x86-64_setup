@@ -25,7 +25,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from paths import PLATFORM_LOGOS
-from ..theme import ACCENT, TEXT, TEXT_SECONDARY, get_source_color, get_source_name
+from ..theme import ACCENT, TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
 from .scaled_host import to_global
 
 FILTER_TOP_5 = "__top_5__"
@@ -424,10 +424,11 @@ class FilterBar(QWidget):
         return super().event(event)
 
     def _tip(self, cell: Cell) -> str:
-        """A cell's tooltip: its platform or source, and its number of games."""
-        name = cell.value if cell.kind == "platform" else get_source_name(cell.value)
+        """A cell's tooltip: a platform and its number of games; a source's name, capitalized."""
+        if cell.kind == "source":
+            return get_shown_source_name(cell.value)
         count = self._counts.get((cell.kind, cell.value))
-        return name if count is None else f"{name} ({count})"
+        return cell.value if count is None else f"{cell.value} ({count})"
 
     def _show_cursor_tip(self):
         """The controller's cursor on a source: its tooltip, as the mouse's, under it."""

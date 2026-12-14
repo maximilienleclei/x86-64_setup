@@ -8,7 +8,7 @@ import pytest
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QToolTip
 
-from ui.theme import get_source_name
+from ui.theme import get_shown_source_name
 from ui.widget.filter_bar import FilterBar
 
 
@@ -26,7 +26,7 @@ def hidden() -> bool:
     return not QToolTip.isVisible()
 
 
-def test_the_cursor_on_a_source_shows_its_name_and_count(app):
+def test_the_cursor_on_a_source_shows_its_name(app):
     bar = FilterBar()
     bar.resize(300, 60)
     bar.show()
@@ -35,7 +35,7 @@ def test_the_cursor_on_a_source_shows_its_name_and_count(app):
     app.processEvents()
     bar.set_lit(True)  # On the orders' line: no tooltip
     assert hidden()
-    tips = {"steamdb": get_source_name("steamdb"), "backloggd": f"{get_source_name('backloggd')} (12)"}
+    tips = {"steamdb": get_shown_source_name("steamdb"), "backloggd": get_shown_source_name("backloggd")}
     assert bar.move(1, 0)  # Down to the sources
     assert QToolTip.isVisible() and QToolTip.text() == tips[bar._cells[bar._cursor].value]
     assert bar.move(0, 1) or bar.move(0, -1)  # To the other one

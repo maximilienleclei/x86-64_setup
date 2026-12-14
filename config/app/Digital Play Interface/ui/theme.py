@@ -1,5 +1,6 @@
 """Dark theme stylesheet and source colors."""
 
+import re
 from dataclasses import dataclass
 
 SIDEBAR_ICON_SIZE = 24  # Logical px of game icons in the sidebar
@@ -224,6 +225,18 @@ def get_source_color(source_id: str) -> str:
 
 def get_source_name(source_id: str) -> str:
     return get_source(source_id).name
+
+
+def shown_name(name: str) -> str:
+    """A source's name as the rank table and the source dots' tooltips show it: a space after each
+    comma, its words capitalized ("f(μ rating,# ratings) (Grouvee)" -> "f(μ Rating, # Ratings) (Grouvee)";
+    f and μ stay symbols)."""
+    name = re.sub(r",(?! )", ", ", name)
+    return re.sub(r"\b([a-z])(?=[a-z])", lambda m: m.group(1).upper(), name)
+
+
+def get_shown_source_name(source_id: str) -> str:
+    return shown_name(get_source_name(source_id))
 
 
 # Same font as Konsole: its profile sets none, so it uses Plasma's default

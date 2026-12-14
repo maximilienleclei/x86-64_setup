@@ -156,7 +156,7 @@ config/app/Digital Play Interface/
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
 │   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop); only wires widgets and services together
-│   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours (STORAGE_COLORS, HOST_COLORS; the sidebar's square slots HOME_SLOTS, DRIVE_SLOTS), button styles, ranking SOURCES (name + colour), set_style()
+│   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours (STORAGE_COLORS, HOST_COLORS; the sidebar's square slots HOME_SLOTS, DRIVE_SLOTS), button styles, ranking SOURCES (name + colour; shown_name(): capitalized, a space after each comma, as the rank table and the source dots' tooltips show it), set_style()
 ├── main.py
 └── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/Digital Play Interface/venv from requirements.txt when missing or outdated
 ```

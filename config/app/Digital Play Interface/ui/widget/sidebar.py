@@ -226,14 +226,11 @@ class Sidebar(QFrame):
         self.setFixedWidth(width)
 
     def _update_filter_counts(self):
-        """Each platform's and source's number of games (the filter's tooltips)."""
+        """Each platform's number of games (its tooltip)."""
         counts: dict[tuple[str, str], int] = {}
         for game in self.games:
             for platform in self._platforms(game):
                 counts["platform", platform] = counts.get(("platform", platform), 0) + 1
-            for source in game.source_ids:
-                counts["source", source] = counts.get(("source", source), 0) + 1
-        self.source_bar.set_counts(counts)
         self.platform_bar.set_counts(counts)
 
     def _filter_games(self) -> list[Game]:

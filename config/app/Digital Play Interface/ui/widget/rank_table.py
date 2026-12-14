@@ -1,13 +1,11 @@
 """Rankings table showing game rankings across sources."""
 
-import re
-
 from PyQt6.QtCore import QElapsedTimer, QRect, Qt, QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidgetItem
 
 from library import Game
-from ..theme import get_source_name, get_source_color, TEXT_SECONDARY
+from ..theme import get_shown_source_name, get_source_color, TEXT_SECONDARY
 from .game_row import MARQUEE_GAP
 from .info_table import InfoTable
 
@@ -15,13 +13,6 @@ SOURCE_COLUMN = 2
 MARQUEE_SPEED = 40  # px/s (as the sidebar's selected name)
 MARQUEE_START_PAUSE_MS = 300  # Still once hovered, then loops
 MARQUEE_FRAME_MS = 16
-
-
-def table_name(name: str) -> str:
-    """A source's name as the table shows it: a space after each comma, its words capitalized
-    ("f(μ rating,# ratings) (Grouvee)" -> "f(μ Rating, # Ratings) (Grouvee)"; f and μ stay symbols)."""
-    name = re.sub(r",(?! )", ", ", name)
-    return re.sub(r"\b([a-z])(?=[a-z])", lambda m: m.group(1).upper(), name)
 
 
 class _SourceDelegate(QStyledItemDelegate):
@@ -156,7 +147,7 @@ class RankingsTable(InfoTable):
             self.setItem(row, 0, change_item)
 
             # Column 2: Source name with color
-            source_item = QTableWidgetItem(table_name(get_source_name(ranking.source)))
+            source_item = QTableWidgetItem(get_shown_source_name(ranking.source))
             source_item.setForeground(QColor(get_source_color(ranking.source)))
             self.setItem(row, 2, source_item)
 
