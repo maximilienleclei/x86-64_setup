@@ -19,7 +19,6 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
-import org.kde.taskmanager as TaskManager
 
 EmptyPage {
     id: root
@@ -31,13 +30,10 @@ EmptyPage {
     bottomPadding: -kickoff.backgroundMetrics.bottomPadding
     readonly property var appletInterface: kickoff
 
-    // Faintly translucent while a window is under the popup, as a window over
-    // another (translucent_windows/), translucent otherwise. It covers the
-    // popup's frame as well: 75 % over the theme's 80 % opaque frame makes
-    // the popup 95 % opaque.
+    // Solid, covering the popup's frame as well: the translucent windows KWin
+    // script (translucent_windows/), which finds the popup by the title below,
+    // makes all of it translucent unless a window is maximized.
     background: Rectangle {
-        visible: windowsUnder.count > 0
-        opacity: 0.75
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
@@ -48,29 +44,11 @@ EmptyPage {
     topInset: -kickoff.backgroundMetrics.margins.top
     bottomInset: -kickoff.backgroundMetrics.margins.bottom
 
-    // Where the popup is, on the whole desktop.
-    readonly property var popupWindow: Window.window
-    readonly property rect popupScreen: Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
-    readonly property rect popupGeometry: popupWindow
-        ? Qt.rect(popupWindow.x, popupWindow.y, popupWindow.width, popupWindow.height)
-        : Qt.rect(0, 0, 0, 0)
-
-    TaskManager.ActivityInfo {
-        id: activityInfo
-    }
-
-    TaskManager.TasksModel {
-        id: windowsUnder
-        filterByCurrentVirtualDesktop: true
-        filterByActivity: true
-        filterByScreen: false
-        filterByRegion: TaskManager.RegionFilterMode.Intersect
-        filterHidden: true
-        filterMinimized: true
-        groupMode: TaskManager.TasksModel.GroupDisabled
-        activity: activityInfo.currentActivity
-        screenGeometry: root.popupScreen
-        regionGeometry: root.popupGeometry
+    Binding {
+        target: root.Window.window
+        when: root.Window.window !== null
+        property: "title"
+        value: "x86-64-setup start menu"
     }
 
     // The menu has one size, its smallest: it can't be resized.

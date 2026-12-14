@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.shell import PROJECT_ROOT
 from util.testing import fake_build
 
 
@@ -75,7 +76,13 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("const TRANSLUCENT = 0.8;", main)
-            self.assertIn("const OVER_A_WINDOW = 0.95;", main)
+            # The start menu's popup carries the title the script looks for.
+            menu = (
+                PROJECT_ROOT / "config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/contents/ui/FullRepresentation.qml"
+            ).read_text()
+            self.assertIn('const START_MENU = "x86-64-setup start menu";', main)
+            self.assertIn('value: "x86-64-setup start menu"', menu)
+            self.assertIn("panel.opacity = ", main)
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
             "--key x86-64-setup-translucent-windowsEnabled true",

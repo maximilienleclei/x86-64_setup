@@ -1,14 +1,21 @@
 // Every application window, all of it (menu bar, tabs, contents), is
-// translucent: solid when maximized or full screen, and only faintly
-// translucent when another window is under it, so the one below barely shows
-// through.
+// translucent over the wallpaper only: solid when maximized, full screen, or
+// when another window is under it, so no window is ever seen through another.
+// The start menu and the panel are translucent, but solid while a window is
+// maximized or full screen, as that window is.
 const TRANSLUCENT = 0.8;
-const OVER_A_WINDOW = 0.95;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
-// Application windows only: dialogs, menus and the like stay solid.
+// The start menu's popup sets this title (its FullRepresentation.qml).
+const START_MENU = "x86-64-setup start menu";
+
+function isStartMenu(window) {
+    return window.appletPopup && String(window.caption) === START_MENU;
+}
+
+// Application windows and the start menu: dialogs, menus and the like stay solid.
 function isTranslucent(window) {
-    return window.normalWindow;
+    return window.normalWindow || isStartMenu(window);
 }
 
 function onCurrentDesktop(window) {
@@ -22,6 +29,10 @@ function onCurrentDesktop(window) {
 function shown(window) {
     return (window.normalWindow || window.dialog || window.utility)
         && !window.minimized && !window.hidden && onCurrentDesktop(window);
+}
+
+function maximized(window) {
+    return window.fullScreen || window.maximizeMode === MAXIMIZE_FULL;
 }
 
 function overlap(a, b) {
@@ -43,18 +54,35 @@ function windowUnder(window, stack) {
     return false;
 }
 
+// The panel is translucent (panel-setup.js); this script turns it solid while
+// a window is maximized, where Plasma's own "adaptive" mode would turn it
+// solid whenever any window merely touches it.
+let panelOpacity = null;
+
+function updatePanel(solid) {
+    const opacity = solid ? "opaque" : "translucent";
+    if (opacity === panelOpacity) {
+        return;
+    }
+    panelOpacity = opacity;
+    callDBus(
+        "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
+        `panels().forEach((panel) => { panel.opacity = "${opacity}"; });`,
+    );
+}
+
 function updateAll() {
     const stack = workspace.stackingOrder; // bottom to top
+    const anyMaximized = stack.some((window) => window.normalWindow && shown(window) && maximized(window));
+    updatePanel(anyMaximized);
     for (const window of stack) {
         if (!isTranslucent(window)) {
             continue;
         }
-        let opacity = TRANSLUCENT;
-        if (window.fullScreen || window.maximizeMode === MAXIMIZE_FULL) {
-            opacity = 1;
-        } else if (windowUnder(window, stack)) {
-            opacity = OVER_A_WINDOW;
-        }
+        const solid = isStartMenu(window)
+            ? anyMaximized
+            : maximized(window) || windowUnder(window, stack);
+        const opacity = solid ? 1 : TRANSLUCENT;
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }
@@ -62,10 +90,11 @@ function updateAll() {
 }
 
 function watch(window) {
-    // Any window moving, appearing or leaving may put one under a translucent one.
+    // Any window moving, appearing or leaving may put one under a translucent
+    // one, and the start menu's title comes after its window.
     for (const signal of [
         "frameGeometryChanged", "minimizedChanged", "desktopsChanged", "hiddenChanged",
-        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged",
+        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged", "captionChanged",
     ]) {
         if (window[signal]) {
             window[signal].connect(updateAll);
