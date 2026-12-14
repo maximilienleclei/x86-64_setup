@@ -62,6 +62,7 @@ class Sidebar(QFrame):
         self._home = home_slot(this_host())  # This machine's Home's oval
         self._incompatible_games: set[str] = set()
         self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
+        self._current_game: Game | None = None  # On the detail page (show_current)
         # Icons of the rows on screen are asked for once scrolling has stopped this long
         self._scroll_timer = QTimer(self)
         self._scroll_timer.setSingleShot(True)
@@ -202,6 +203,11 @@ class Sidebar(QFrame):
                 game.platform, game.system, get_install_locations(game.normalized_title))
         return found
 
+    def show_current(self, game: Game | None):
+        """The game on the detail page: its platforms marked in the platforms' column."""
+        self._current_game = game
+        self.platform_bar.set_current(self._platforms(game) if game is not None else set())
+
     def set_games(self, games: list[Game]):
         """Set the game list and populate the sidebar."""
         self.games = games
@@ -264,6 +270,7 @@ class Sidebar(QFrame):
         self._installed_games = set(installed)
         self._game_storages = dict(installed)
         self._game_platforms.clear()  # A copy's platform folder tells a game's platform
+        self.show_current(self._current_game)  # (Its platforms may have changed)
         self._set_filter_choices()
         self._refresh_item_roles()
 

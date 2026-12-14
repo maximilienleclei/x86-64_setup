@@ -434,6 +434,7 @@ class MainWindow(QMainWindow):
     def _load_game_detail(self, game: Game, wait_for_art: bool = False):
         """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
+        self.sidebar.show_current(game)  # Its console marked in the platforms' column
         self._refresh_play_button()
 
         # Hero and logo: decoded in the background (-> _on_page_art_loaded); the

@@ -540,9 +540,39 @@ class SourceBar(FilterBar):
     ORDERS_LINE = False
 
 
+CURRENT_BAR_WIDTH = 2  # The shown game's platform: a bar this wide on its cell's right edge (towards the list)
+CURRENT_BAR_INSET = 2  # From the cell's right edge
+
+
 class PlatformBar(FilterBar):
-    """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN)."""
+    """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN). The platform of
+    the game on the detail page has a bar on its right edge, beside the game list (set_current)."""
     VERTICAL = True
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._current: set[str] = set()
+
+    def set_current(self, platforms: set[str]):
+        """The platforms of the game shown on the detail page (a game may have several: its copies')."""
+        if platforms != self._current:
+            self._current = set(platforms)
+            self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self._current:
+            return
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(TEXT))
+            for cell in self._cells:
+                if cell.value in self._current:
+                    pad = cell.rect.height() * PLATFORM_PADDING
+                    bar = QRectF(cell.rect.right() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH, cell.rect.top() + pad,
+                                 CURRENT_BAR_WIDTH, cell.rect.height() - 2 * pad)
+                    p.drawRoundedRect(bar, CURRENT_BAR_WIDTH / 2, CURRENT_BAR_WIDTH / 2)
 
     def set_lit(self, lit: bool, from_below: bool = False):
         """The controller's focus on it: its cursor on the chosen platform, else the first."""

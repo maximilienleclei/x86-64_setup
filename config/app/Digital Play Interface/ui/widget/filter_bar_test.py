@@ -166,3 +166,21 @@ def test_past_the_middle_a_source_s_name_goes_left_of_its_dot(app):
     after = keys.index("steamdb_avg_rating") + 1
     assert all(sides[k] == "right" for k in keys[:after]) and all(sides[k] == "left" for k in keys[after:])
     bar.close()
+
+
+def test_the_shown_game_s_platform_is_marked(app):
+    """A bar on the right edge of the detail page's game's platform (beside the list), none on the others."""
+    from PyQt6.QtGui import QColor
+    from ui.theme import TEXT
+    from ui.widget.filter_bar import CURRENT_BAR_INSET, CURRENT_BAR_WIDTH, PlatformBar
+    bar = PlatformBar()
+    bar.resize(90, 120)
+    bar.set_choices(platforms=["Nintendo Switch", "PlayStation 2", "Xbox"])
+    bar.set_current({"PlayStation 2"})
+    image = bar.grab().toImage()
+    x = bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2
+    marked = {c.value: image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells}
+    assert marked == {"Nintendo Switch": False, "PlayStation 2": True, "Xbox": False}
+    bar.set_current(set())
+    image = bar.grab().toImage()
+    assert not any(image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells)
