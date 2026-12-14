@@ -19,7 +19,7 @@ SCROLL_SETTLE_MS = 1500
 # (the whole 1212-game list in ~6.7 s)
 TO_END_ROWS_PER_SEC = 180
 TO_END_FRAME_MS = 16
-DOUBLE_TAP_MS = 180  # Two presses of a direction (let go in between) this close: a double tap (300 triggered while stepping)
+DOUBLE_TAP_MS = 100  # Two presses of a direction (let go in between) this close: a double tap (300, then 180 triggered while stepping)
 
 
 class FocusPanel(Enum):
@@ -461,8 +461,11 @@ class NavigationManager(QObject):
             if not self._detail.focus_prev_button():
                 self.set_focus(FocusPanel.SIDEBAR)
                 if from_window:
-                    # Window buttons sit level with the sources' line: Left from Minimize goes there
+                    # Window buttons sit level with the sources' line: Left from Minimize goes there, to
+                    # its last dot (the nearest)
                     self._set_sidebar_zone(SidebarZone.SOURCES)
+                    if self._sidebar:
+                        self._sidebar.source_bar.move_to_end(1)
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
             self._to_platforms()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.FILTER and self._sidebar:

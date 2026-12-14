@@ -278,9 +278,10 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
                 break
         assert nav.current_focus == FocusPanel.DETAIL
         assert detail._focused_btn is window_btns[0]
-    _key(win, Qt.Key.Key_Left)  # From Minimize: the sources' line, level with it
+    _key(win, Qt.Key.Key_Left)  # From Minimize: the sources' line, level with it, its last dot
     assert nav.current_focus == FocusPanel.SIDEBAR
     assert nav._sidebar_zone == SidebarZone.SOURCES
+    assert sidebar.source_bar._cursor == len(sidebar.source_bar._cells) - 1
 
 
 def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
