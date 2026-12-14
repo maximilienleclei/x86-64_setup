@@ -71,8 +71,13 @@ EmptyPage {
         regionGeometry: root.popupGeometry
     }
 
+    // The menu has one size, its smallest: it can't be resized.
     Layout.minimumWidth: implicitWidth
     Layout.minimumHeight: implicitHeight
+    Layout.preferredWidth: implicitWidth
+    Layout.preferredHeight: implicitHeight
+    Layout.maximumWidth: implicitWidth
+    Layout.maximumHeight: implicitHeight
 
     property alias normalPage: normalPage
     property bool blockingHoverFocus: true
