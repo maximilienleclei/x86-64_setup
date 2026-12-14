@@ -6,9 +6,8 @@ from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
 LOCATION = PROJECT_ROOT / "private/secrets/location.json"
 
-# Breeze with a panel like Konsole's translucent windows when no window is
-# maximized, and more translucent popups (the start menu, ...)
-# (config/system/Plasma/translucent_panel/).
+# Breeze with the panel and its popups (the start menu, ...) translucent and
+# unblurred, like the translucent windows (config/system/Plasma/translucent_panel/).
 TRANSLUCENT_PANEL_THEME = "breeze-translucent-panel"
 _TRANSLUCENT_PANEL_FILES = (
     ("metadata.json", "metadata.json"),
@@ -21,9 +20,9 @@ _TRANSLUCENT_PANEL_FILES = (
     ("dialog-background.svg", "dialogs/background.svg"),
 )
 
-# A KWin script: Konsole's windows are translucent unless maximized
-# (config/system/Plasma/translucent_konsole/).
-TRANSLUCENT_KONSOLE_SCRIPT = "x86-64-setup-translucent-konsole"
+# A KWin script: windows are translucent over the wallpaper only
+# (config/system/Plasma/translucent_windows/).
+TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -74,7 +73,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     )
 
     _install_translucent_panel_theme(username)
-    _install_translucent_konsole_script(username)
+    _install_translucent_windows_script(username)
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).
@@ -184,15 +183,15 @@ def _install_translucent_panel_theme(username: str) -> None:
     )
 
 
-def _install_translucent_konsole_script(username: str) -> None:
-    """Install the KWin script that makes Konsole translucent unless maximized, and enable it."""
-    script = build_path(f"/usr/share/kwin/scripts/{TRANSLUCENT_KONSOLE_SCRIPT}")
-    source = "config/system/Plasma/translucent_konsole"
+def _install_translucent_windows_script(username: str) -> None:
+    """Install the KWin script that makes windows translucent over the wallpaper only, and enable it."""
+    script = build_path(f"/usr/share/kwin/scripts/{TRANSLUCENT_WINDOWS_SCRIPT}")
+    source = "config/system/Plasma/translucent_windows"
     copy_project_file(f"{source}/metadata.json", script / "metadata.json")
     copy_project_file(f"{source}/main.js", script / "contents/code/main.js")
     chroot(
         f"sudo -u {username} kwriteconfig6 --file kwinrc "
-        f"--group Plugins --key {TRANSLUCENT_KONSOLE_SCRIPT}Enabled true"
+        f"--group Plugins --key {TRANSLUCENT_WINDOWS_SCRIPT}Enabled true"
     )
 
 

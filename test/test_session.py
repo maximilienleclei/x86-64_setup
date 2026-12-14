@@ -46,35 +46,37 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             root = build.root / theme
             background = (root / "translucent/widgets/panel-background.svg").read_text()
             self.assertEqual((root / "widgets/panel-background.svg").read_text(), background)
-            # Like Konsole's translucent windows: 80 %, no edge line, nothing blurred behind.
-            self.assertIn("opacity:0.8;fill:currentColor", background)
+            # As translucent as the windows, with no edge line.
+            self.assertIn("opacity:0.9;fill:currentColor", background)
             self.assertNotIn("opacity:0.85", background)
             self.assertNotIn('style="opacity:0.5"', background)
-            self.assertEqual(background.count('style="fill-opacity:0" />'), 9)
             # Popups, the start menu among them, are as translucent.
             popup = (root / "translucent/dialogs/background.svg").read_text()
             self.assertEqual((root / "dialogs/background.svg").read_text(), popup)
-            self.assertIn("opacity:0.4;fill:currentColor", popup)
+            self.assertIn("opacity:0.9;fill:currentColor", popup)
             self.assertNotIn("opacity:0.85", popup)
-            # The solid panel next to a maximized window stays Breeze's.
+            # The solid panel, when a window touches it, stays Breeze's.
             self.assertFalse((root / "solid").exists())
-            self.assertIn("[AdaptiveTransparency]\nenabled=true", (root / "plasmarc").read_text())
+            plasmarc = (root / "plasmarc").read_text()
+            self.assertIn("[BlurBehindEffect]\nenabled=false", plasmarc)
+            self.assertIn("[ContrastEffect]\nenabled=false", plasmarc)
+            self.assertIn("[AdaptiveTransparency]\nenabled=true", plasmarc)
             self.assertIn('"Id": "breeze-translucent-panel"', (root / "metadata.json").read_text())
         self.assertIn(
             "sudo -u max kwriteconfig6 --file plasmarc --group Theme --key name breeze-translucent-panel",
             build.chroot_commands,
         )
 
-    def test_the_translucent_konsole_script_is_installed_and_enabled(self) -> None:
-        script = "usr/share/kwin/scripts/x86-64-setup-translucent-konsole"
+    def test_the_translucent_windows_script_is_installed_and_enabled(self) -> None:
+        script = "usr/share/kwin/scripts/x86-64-setup-translucent-windows"
         with fake_build() as build:
             plasma_basics._setup_plasma_basics("max", "desktop")
             root = build.root / script
-            self.assertIn('"Id": "x86-64-setup-translucent-konsole"', (root / "metadata.json").read_text())
-            self.assertIn("org.kde.konsole", (root / "contents/code/main.js").read_text())
+            self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
+            self.assertIn("const TRANSLUCENT = 0.9;", (root / "contents/code/main.js").read_text())
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
-            "--key x86-64-setup-translucent-konsoleEnabled true",
+            "--key x86-64-setup-translucent-windowsEnabled true",
             build.chroot_commands,
         )
 

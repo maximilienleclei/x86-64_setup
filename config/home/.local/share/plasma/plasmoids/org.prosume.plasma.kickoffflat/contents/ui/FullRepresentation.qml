@@ -19,6 +19,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.private.kicker as Kicker
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
+import org.kde.taskmanager as TaskManager
 
 EmptyPage {
     id: root
@@ -29,6 +30,46 @@ EmptyPage {
     topPadding: 0
     bottomPadding: -kickoff.backgroundMetrics.bottomPadding
     readonly property var appletInterface: kickoff
+
+    // Solid while a window is under the popup, translucent otherwise: only the
+    // wallpaper is ever seen through it, as through the panel, which turns
+    // solid when a window touches it. It covers the popup's frame as well.
+    background: Rectangle {
+        visible: windowsUnder.count > 0
+        radius: Kirigami.Units.cornerRadius
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        color: Kirigami.Theme.backgroundColor
+    }
+    leftInset: -kickoff.backgroundMetrics.margins.left
+    rightInset: -kickoff.backgroundMetrics.margins.right
+    topInset: -kickoff.backgroundMetrics.margins.top
+    bottomInset: -kickoff.backgroundMetrics.margins.bottom
+
+    // Where the popup is, on the whole desktop.
+    readonly property var popupWindow: Window.window
+    readonly property rect popupScreen: Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
+    readonly property rect popupGeometry: popupWindow
+        ? Qt.rect(popupWindow.x, popupWindow.y, popupWindow.width, popupWindow.height)
+        : Qt.rect(0, 0, 0, 0)
+
+    TaskManager.ActivityInfo {
+        id: activityInfo
+    }
+
+    TaskManager.TasksModel {
+        id: windowsUnder
+        filterByCurrentVirtualDesktop: true
+        filterByActivity: true
+        filterByScreen: false
+        filterByRegion: TaskManager.RegionFilterMode.Intersect
+        filterHidden: true
+        filterMinimized: true
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        activity: activityInfo.currentActivity
+        screenGeometry: root.popupScreen
+        regionGeometry: root.popupGeometry
+    }
 
     Layout.minimumWidth: implicitWidth
     Layout.minimumHeight: implicitHeight
