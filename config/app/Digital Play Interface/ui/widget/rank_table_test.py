@@ -39,3 +39,14 @@ def test_a_long_name_scrolls_while_hovered(app):
     table._hover_row(-1)
     assert not table._marquee_timer.isActive()
     table.close()
+
+
+@pytest.mark.parametrize("name,shown", [
+    ("f(μ rating,# ratings) (Steam250)", "f(μ Rating, # Ratings) (Steam250)"),
+    ("# sales (titles) (Wikipedia)", "# Sales (Titles) (Wikipedia)"),
+    ("popular (free-to-play) (Steam)", "Popular (Free-To-Play) (Steam)"),
+    ("μ rating (HLTB)", "μ Rating (HLTB)"),
+])
+def test_the_table_capitalizes_the_names_and_spaces_their_commas(name, shown):
+    from ui.widget.rank_table import table_name
+    assert table_name(name) == shown
