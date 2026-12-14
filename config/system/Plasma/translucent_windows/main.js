@@ -81,9 +81,11 @@ function updatePanel(solid) {
     );
 }
 
-// gone: a window being closed, still in the stacking order while it fades out.
+// A closed window stays in the stacking order while it fades out, deleted
+// (or not yet, gone: the one windowRemoved is for).
 function updateAll(gone = null) {
-    const stack = workspace.stackingOrder.filter((window) => window !== gone); // bottom to top
+    const stack = workspace.stackingOrder // bottom to top
+        .filter((window) => window !== gone && !window.deleted);
     const anyMaximized = stack.some((window) => window.normalWindow && shown(window) && maximized(window));
     updatePanel(anyMaximized);
     for (const window of stack) {
