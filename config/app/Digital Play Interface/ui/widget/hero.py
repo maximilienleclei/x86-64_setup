@@ -25,6 +25,8 @@ _DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image 
 # Dim the hero behind the sidebar so the game list stays readable
 SIDEBAR_SCRIM_ALPHA = 170
 SIDEBAR_FADE_START = 0.5  # The scrim fades out linearly from this fraction of the sidebar's width to its right edge
+DARK_SCRIM_ALPHA = 130  # Over the scrim, behind a darker strip (the sidebar's platforms' column)...
+DARK_SCRIM_FADE = 12  # ...fading out over this many px past its right edge
 
 
 class HeroBackdrop(QWidget):
@@ -48,6 +50,7 @@ class HeroBackdrop(QWidget):
         self._last_dpr = 1.0
         self._scroll_offset = 0
         self._scrim_widget: QWidget | None = None
+        self._dark_widget: QWidget | None = None
 
     def set_hero(self, pixmap: QPixmap | None):
         self._hero_pixmap = pixmap
@@ -81,9 +84,11 @@ class HeroBackdrop(QWidget):
             self._scroll_offset = offset
             self.update()
 
-    def set_scrim_widget(self, widget: QWidget):
-        """Dim the hero behind this widget (the sidebar)."""
+    def set_scrim_widget(self, widget: QWidget, darker: QWidget | None = None):
+        """Dim the hero behind this widget (the sidebar), and more from the window's left edge to the right
+        of darker (its platforms' column), the sidebar's height."""
         self._scrim_widget = widget
+        self._dark_widget = darker
         self.update()
 
     def paintEvent(self, event):
@@ -133,6 +138,14 @@ class HeroBackdrop(QWidget):
             gradient.setColorAt(1, c(0))
             gradient.setSpread(QLinearGradient.Spread.PadSpread)
             painter.fillRect(scrim, gradient)
+            if self._dark_widget is not None:
+                right = self._dark_widget.mapTo(self, QPoint(self._dark_widget.width(), 0)).x()
+                strip = QRect(scrim.left(), scrim.top(), right - scrim.left() + DARK_SCRIM_FADE, scrim.height())
+                dark = QLinearGradient(right, 0, right + DARK_SCRIM_FADE, 0)
+                dark.setColorAt(0, c(DARK_SCRIM_ALPHA))
+                dark.setColorAt(1, c(0))
+                dark.setSpread(QLinearGradient.Spread.PadSpread)
+                painter.fillRect(strip, dark)
 
         painter.end()
 

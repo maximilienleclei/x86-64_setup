@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
         # Fixed framerate while fullscreen (avoids VRR brightness flicker)
         self.frame_pacer = FramePacer(central)
         self._update_frame_pacer()
-        self.hero_backdrop.set_scrim_widget(self.sidebar)
+        self.hero_backdrop.set_scrim_widget(self.sidebar, darker=self.sidebar.platform_bar)
 
         # Everything scales with the window (laid out at 1280x720, drawn stretched to it).
         # Last: children added after the content went into the scene wouldn't show
