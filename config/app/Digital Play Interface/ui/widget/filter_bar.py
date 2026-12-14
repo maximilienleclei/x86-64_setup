@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import QLabel, QWidget
 
 from paths import PLATFORM_LOGOS
 from ..input.input_mode import focus_shown, mode as input_mode
-from ..theme import BACKGROUND_LIGHT, BORDER, TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
+from ..theme import TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
 
 FILTER_TOP_5 = "__top_5__"
 FILTER_ALPHABETICAL = "__alphabetical__"
@@ -89,7 +89,7 @@ SOURCE_DOT = 10
 SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
 LINE_SPACING = 6  # Between two lines
-TIP_GAP = 3  # A source's name: this far right of its dot, centred on it (over the dots after it)
+TIP_GAP = 5  # A source's name: this far right of its dot, centred on it (the dots after it hidden)
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
 # The cursor (controller or mouse) on a cell: lighter still, no outline (as the buttons' hover)
@@ -127,6 +127,7 @@ class FilterBar(QWidget):
         self._lit = False
         self._hovered = False
         self._tip: QLabel | None = None  # A source's name (_update_tip)
+        self._tip_span: tuple[Cell, float, float] | None = None  # (Its source, its left, its right): the dots under it hidden
         self.setMouseTracking(True)
         input_mode.changed.connect(self._on_input_mode)
 
@@ -138,6 +139,7 @@ class FilterBar(QWidget):
         if self.platform not in self._platforms:
             self.platform = None
         self._layout()
+        self._update_tip()
 
     def reset(self) -> bool:
         """Back to every game, most sources first (True: it changed)."""
@@ -233,6 +235,7 @@ class FilterBar(QWidget):
     # --- layout ---
 
     def _layout(self):
+        self._tip_span = None  # (Its cells are new: placed again by the caller's _update_tip, if any)
         if self.VERTICAL:
             self._layout_column()
             return
@@ -311,6 +314,8 @@ class FilterBar(QWidget):
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             font = self._order_font()
             for i, cell in enumerate(self._cells):
+                if self._covered(cell):
+                    continue  # Under a source's name: hidden
                 chosen = self._chosen(cell)
                 p.setOpacity(1.0)
                 p.setPen(Qt.PenStyle.NoPen)
@@ -415,6 +420,7 @@ class FilterBar(QWidget):
         super().hideEvent(event)
         if self._tip is not None:
             self._tip.hide()
+        self._tip_span = None
 
     def mousePressEvent(self, event):
         cell = self._cell_at(event.position())
@@ -447,13 +453,16 @@ class FilterBar(QWidget):
         if cell is None:
             if self._tip is not None:
                 self._tip.hide()
+            if self._tip_span is not None:
+                self._tip_span = None
+                self.update()
             return
         window = self.window()
         if self._tip is None or self._tip.parent() is not window:
             self._tip = QLabel(window)
             self._tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            self._tip.setStyleSheet(f"QLabel {{ background-color: {BACKGROUND_LIGHT}; color: {TEXT};"
-                                    f" border: 1px solid {BORDER}; padding: 2px 4px; }}")
+            # No background: the dots it covers are hidden instead (_covered)
+            self._tip.setStyleSheet(f"QLabel {{ background: transparent; color: {TEXT}; border: none; padding: 0; }}")
         self._tip.setText(get_shown_source_name(cell.value))
         self._tip.adjustSize()
         center = cell.rect.center()
@@ -461,6 +470,17 @@ class FilterBar(QWidget):
         self._tip.move(self.mapTo(window, at.toPoint()))
         self._tip.raise_()
         self._tip.show()
+        span = (cell, at.x(), at.x() + self._tip.width())
+        if span != self._tip_span:
+            self._tip_span = span
+            self.update()
+
+    def _covered(self, cell: Cell) -> bool:
+        """A source under the name shown (one of those after the one named)."""
+        if self._tip_span is None or cell.kind != "source":
+            return False
+        named, left, right = self._tip_span
+        return cell is not named and cell.rect.right() > left and cell.rect.left() < right
 
 
 DARK = 60  # A logo's pixel darker than this (grey level) is drawn white: black on the dark background

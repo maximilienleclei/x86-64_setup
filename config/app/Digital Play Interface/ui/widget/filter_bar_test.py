@@ -124,3 +124,20 @@ def test_a_platform_has_no_tooltip(app):
     app.sendEvent(bar, QHelpEvent(QEvent.Type.ToolTip, cell, bar.mapToGlobal(cell)))
     assert hidden() and tip(bar) is None
     bar.close()
+
+
+def test_the_dots_under_a_source_s_name_are_hidden(app):
+    from ui.widget.filter_bar import SourceBar
+    bar = SourceBar()
+    bar.resize(300, 24)
+    bar.show()
+    bar.set_choices(sources=["steamdb", "backloggd", "hltb_completions", "steam250_ratings", "gamalytic_sales"])
+    app.processEvents()
+    bar.set_lit(True)
+    named = bar.tip_cell()
+    covered = [c for c in bar._cells if bar._covered(c)]
+    assert named is not None and covered and named not in covered
+    assert all(c.rect.left() > named.rect.left() for c in covered)
+    bar.set_lit(False)
+    assert not any(bar._covered(c) for c in bar._cells)
+    bar.close()
