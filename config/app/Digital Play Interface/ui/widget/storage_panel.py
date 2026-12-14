@@ -74,7 +74,6 @@ SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_S
 ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
-DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -124,13 +123,13 @@ def _bridge() -> _SizeBridge:
 
 
 class SpaceBar(QWidget):
-    """How full a drive is, in its storage colour (empty: unplugged; faded: a greyed-out row)."""
+    """How full a drive is, in its storage colour (empty: unplugged), never faded: a greyed-out row's text
+    alone says it."""
 
     def __init__(self, color: str, parent=None):
         super().__init__(parent)
         self._color = QColor(color or TEXT_SECONDARY)
         self._fraction: float | None = None
-        self._dimmed = False
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # Clicks select the row
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)  # The row's colour shows through
 
@@ -138,17 +137,10 @@ class SpaceBar(QWidget):
         self._fraction = fraction
         self.update()
 
-    def set_dimmed(self, dimmed: bool):
-        if dimmed != self._dimmed:
-            self._dimmed = dimmed
-            self.update()
-
     def paintEvent(self, event):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setPen(Qt.PenStyle.NoPen)
-            if self._dimmed:
-                p.setOpacity(DIMMED_BAR_OPACITY)
             rect = QRectF(4, (self.height() - BAR_HEIGHT) / 2, self.width() - 8, BAR_HEIGHT)
             p.setBrush(QColor(255, 255, 255, 30))
             p.drawRoundedRect(rect, 3, 3)
@@ -646,7 +638,6 @@ class StoragePanel(QWidget):
         """The bar and free-space text of a row."""
         free = self.table.item(row, StorageTable.FREE)
         usable = self._can_use(row)
-        self._bars[row].set_dimmed(not usable)
         unknown = (space is None and loc.storage == "proton" and loc.available  # Not fetched yet
                    and not paths.HOME_IS_PROTON_DRIVE)
         if space is None:
