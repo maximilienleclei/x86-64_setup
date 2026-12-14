@@ -93,6 +93,62 @@ class LegionDisplayTests(unittest.TestCase):
             ["output.eDP-1.enable", "output.DP-1.disable"],
         )
 
+    def test_a_tv_without_signal_keeps_the_internal_panel_on(self) -> None:
+        display_tv = self._load_script_module()
+        outputs = [
+            display_tv.Output("eDP-1", connected=True, enabled=False),
+            display_tv.Output("HDMI-A-1", connected=True, enabled=True),
+        ]
+        self.assertEqual(display_tv._desired_outputs(outputs), {"HDMI-A-1"})
+        self.assertEqual(
+            display_tv._desired_outputs(outputs, tv_has_signal=False),
+            {"HDMI-A-1", "eDP-1"},
+        )
+
+    def test_recover_turns_the_panel_on_and_restarts_hdmi(self) -> None:
+        display_tv = self._load_script_module()
+        outputs = [
+            display_tv.Output("eDP-1", connected=True, enabled=False),
+            display_tv.Output("HDMI-A-1", connected=True, enabled=True),
+        ]
+        with (
+            patch.object(display_tv, "_read_outputs", return_value=outputs),
+            patch.object(display_tv.subprocess, "run") as run,
+            patch.object(display_tv.time, "sleep"),
+            patch.object(display_tv, "request_panel_repair") as repair,
+        ):
+            self.assertTrue(display_tv.recover())
+        self.assertEqual(
+            [c.args[0] for c in run.call_args_list],
+            [
+                ["kscreen-doctor", "output.eDP-1.enable"],
+                ["kscreen-doctor", "output.HDMI-A-1.disable"],
+                ["kscreen-doctor", "output.HDMI-A-1.enable"],
+            ],
+        )
+        repair.assert_called_once_with()
+
+    def test_meta_shift_p_recovers_the_displays(self) -> None:
+        entry = (
+            self.project_root
+            / "config/host/legion/home/.local/share/applications/legion-display-recover.desktop"
+        ).read_text()
+        self.assertIn("Exec=/usr/bin/python /home/max/.local/bin/display-tv --recover", entry)
+        import build.ob_configure_display as display
+        from util.testing import fake_build
+        with fake_build() as build:
+            display.setup_legion_display_shortcut("max")
+            self.assertIn(
+                "sudo -u max kwriteconfig6 --file kglobalshortcutsrc --group services "
+                "--group legion-display-recover.desktop --key _launch 'Meta+Shift+P'",
+                build.chroot_commands,
+            )
+        session = (self.project_root / "build/o_configure_session.py").read_text()
+        self.assertIn(
+            'if hostname == "legion":\n        display.setup_legion_display_shortcut(username)',
+            session,
+        )
+
     def test_autostart_runs_the_hotplug_watcher(self) -> None:
         desktop_entry = self.autostart.read_text()
 

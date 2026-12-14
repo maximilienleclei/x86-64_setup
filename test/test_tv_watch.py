@@ -3,6 +3,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from util.testing import fake_build
 
@@ -49,6 +50,53 @@ class TvWatchTests(unittest.TestCase):
         self.assertFalse(tv_watch.restarted(None, 1000.0))
         self.assertFalse(tv_watch.restarted(1000.0, 1001.5))
         self.assertTrue(tv_watch.restarted(1000.0, 5000.0))
+
+    def test_the_tvs_signal_on_legions_input_is_read(self) -> None:
+        lines = [
+            "  mWakefulness=Awake",
+            "    mResumedActivity: ActivityRecord{e825649 u0 com.sony.dtv.tvx/.MainActivity t10808}",
+            "      inputId: com.sony.dtv.tvinput.external/.ExternalTvInputService/HW4",
+            "12-13 19:49:40.725  4069  4069 I SonySystemService: PictureOffController stop:",
+            "12-13 19:57:30.727  5216  5216 D Tvx-TvPlayer: [TvApiTvInputConfig] onSignalStatusChanged screen: 0 "
+            "video: true audio: true scrambled: false",
+            "12-13 19:57:33.696  5216  5216 D Tvx-TvPlayer: [TvApiTvInputConfig] onSignalStatusChanged screen: 0 "
+            "video: false audio: false scrambled: false",
+        ]
+        state = tv_watch.parse_signal(lines)
+        self.assertEqual(state, {"on_legion": True, "video": False, "picture_off": ("stop", "12-13 19:49:40.725")})
+        self.assertFalse(tv_watch.parse_signal([lines[0], lines[1], lines[2].replace("HW4", "HW3")])["on_legion"])
+        self.assertFalse(tv_watch.parse_signal(["  mWakefulness=Asleep", *lines[1:]])["on_legion"])
+        self.assertIsNone(tv_watch.parse_signal(lines[:3])["video"])  # No report left in the TV's log
+
+    def _check(self, watch, video: bool | None, at: float, screen_on: bool = True) -> list:
+        state = {"on_legion": True, "video": video, "picture_off": None}
+        with (
+            patch.object(tv_watch, "read_signal", return_value=state),
+            patch.object(tv_watch, "legion_screen_on", return_value=screen_on),
+            patch.object(tv_watch, "display_tv") as display_tv,
+            patch.object(tv_watch.time, "monotonic", return_value=at),
+            patch.object(tv_watch, "log"),
+        ):
+            watch.check_signal()
+        return [c.args for c in display_tv.call_args_list]
+
+    def test_no_signal_from_legion_brings_its_panel_on_and_restarts_hdmi(self) -> None:
+        with patch.object(tv_watch, "connectors", return_value={}):
+            watch = tv_watch.Watch()
+        self.assertEqual(self._check(watch, False, 100.0), [])
+        self.assertEqual(self._check(watch, False, 110.0), [])  # A new mode takes the TV a few seconds
+        self.assertEqual(self._check(watch, False, 121.0), [("--no-signal", "--recover")])
+        self.assertEqual(self._check(watch, False, 136.0), [])  # Once a minute at most
+        self.assertEqual(self._check(watch, False, 182.0), [("--no-signal", "--recover")])
+        self.assertEqual(self._check(watch, True, 197.0), [("--signal",)])
+        self.assertEqual(self._check(watch, True, 212.0), [])
+
+    def test_legions_screen_off_on_purpose_is_left_alone(self) -> None:
+        with patch.object(tv_watch, "connectors", return_value={}):
+            watch = tv_watch.Watch()
+        for at in (100.0, 130.0, 160.0):
+            self.assertEqual(self._check(watch, False, at, screen_on=False), [])
+        self.assertEqual(self._check(watch, None, 200.0), [])  # No signal report left: nothing known
 
     def test_only_legion_runs_it_with_its_session(self) -> None:
         import build.lf_watch_legion_tv as step

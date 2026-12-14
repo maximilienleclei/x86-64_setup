@@ -11,6 +11,13 @@ This writes both sides to the journal (journalctl --user -t x86-64-setup-tv-watc
   there (the TV's changes with its input format), and KScreen's mode, HDR and VRR for it.
 
 The TV profile script (sony-tv-profile) logs what it applies to the TV in the same journal.
+
+It also brings the picture back. Legion's HDMI port does not notice the cable come out or back in (it still reads
+"connected", and no hotplug event comes: 2026-12-13), so legion kept its laptop panel off with the TV gone, and after a
+replug sent nothing the TV could show. Every 15 seconds this asks the TV whether, awake and on legion's input, it gets
+a signal; after 20 seconds without one while legion's screen is on, display-tv turns the laptop panel on and restarts
+the HDMI link (again every minute until the TV has a picture), then goes back to the TV alone. It logs the TV's
+"picture off" (its screen dark, its sound on) turning on and off too.
 """
 
 import json
@@ -31,6 +38,20 @@ BUSY_VIDEO = 0.5
 CLOCK_TICKS = 100  # The TV's kernel counts CPU time in hundredths of a second
 LOW_MEMORY_KB = 300_000
 SETTLE_SECONDS = 3  # A connector change is looked at once the burst of events it makes is over
+SIGNAL_POLL_SECONDS = 15
+NO_SIGNAL_SECONDS = 20  # Longer than the TV takes to show a new mode (a few seconds without a signal)
+RECOVER_EVERY = 60
+LEGION_INPUT = "HW4"  # The TV's HDMI 4, legion's (the end of the TV's input ID for it)
+DISPLAY_TV = "/home/max/.local/bin/display-tv"
+# What the TV shows: awake or not, the app in front (com.sony.dtv.tvx shows its inputs), the input it plays, and its
+# player's last signal reports and picture-off changes from its log
+SIGNAL_COMMAND = (
+    "dumpsys power | grep -m1 mWakefulness=; "
+    "dumpsys activity activities | grep -m1 mResumedActivity; "
+    "dumpsys tv_input 2>/dev/null | grep -m1 'inputId:'; "
+    "logcat -d -s Tvx-TvPlayer:D SonySystemService:I 2>/dev/null "
+    "| grep -E 'onSignalStatusChanged|PictureOffController' | tail -n 40"
+)
 # The TV's report of its own state: uptime and load, free memory, the video thread's CPU time (its process ID and
 # user and system clock ticks), why it last started, and its last starts
 TV_COMMAND = (
@@ -128,6 +149,60 @@ def parse_tv(lines: list[str]) -> dict:
     }
 
 
+def read_signal(address: str = TV) -> dict | None:
+    """What the TV shows (parse_signal), or None when it does not answer."""
+    try:
+        result = subprocess.run(
+            ["adb", "-s", address, "shell", SIGNAL_COMMAND], capture_output=True, text=True, timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return parse_signal(result.stdout.splitlines())
+
+
+def parse_signal(lines: list[str]) -> dict:
+    """Whether the TV is awake and showing legion's input, whether its player last reported a video signal there
+    (None: no report left in its log), and its last picture-off change ("start" or "stop", with its time)."""
+    awake = any("mWakefulness=Awake" in line for line in lines)
+    resumed = next((line for line in lines if "mResumedActivity" in line), "")
+    input_id = next((line.split(":", 1)[1].strip() for line in lines if line.strip().startswith("inputId:")), "")
+    video = None
+    picture_off = None
+    for line in lines:
+        if "onSignalStatusChanged" in line and "video: " in line:
+            video = line.split("video: ", 1)[1].split()[0] == "true"
+        elif "PictureOffController " in line:
+            words = line.split("PictureOffController ", 1)[1].split()
+            if words:
+                picture_off = (words[0].rstrip(":"), " ".join(line.split()[:2]))
+    return {
+        "on_legion": awake and "com.sony.dtv.tvx/" in resumed and input_id.endswith("/" + LEGION_INPUT),
+        "video": video,
+        "picture_off": picture_off,
+    }
+
+
+def legion_screen_on() -> bool:
+    """Whether KWin shows legion's HDMI output (not off for energy saving, nor disabled)."""
+    try:
+        result = subprocess.run(["kscreen-doctor", "--dpms", "show"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any("HDMI" in line and line.rstrip().endswith(": on") for line in result.stdout.splitlines())
+
+
+def display_tv(*args: str) -> None:
+    try:
+        result = subprocess.run(["/usr/bin/python", DISPLAY_TV, *args], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        log(f"display-tv {' '.join(args)} failed: {error}")
+        return
+    if result.returncode != 0:
+        log(f"display-tv {' '.join(args)} failed: {result.stderr.strip()[-300:]}")
+
+
 def video_share(before: dict | None, now: dict) -> float | None:
     """The share of a core the video thread used between two readings, or None (no earlier one of the same thread)."""
     if not before or not before.get("video") or not now.get("video") or before["video"][0] != now["video"][0]:
@@ -154,6 +229,42 @@ class Watch:
         self.answering: bool | None = None
         self.logged_at = 0.0
         self.connectors = connectors()
+        self.picture_off: tuple[str, str] | None = None
+        self.no_signal_since: float | None = None
+        self.recovered_at: float | None = None  # While the TV has no picture from legion: the last recovery
+
+    def check_signal(self) -> None:
+        """Bring the TV's picture back when legion sends one the TV does not get (see the top of this file)."""
+        state = read_signal()
+        if state is None:
+            return
+        if state["picture_off"] and state["picture_off"] != self.picture_off:
+            if self.picture_off is not None or state["picture_off"][0] == "start":
+                log(f"TV: picture off {state['picture_off'][0]} at {state['picture_off'][1]}")
+            self.picture_off = state["picture_off"]
+        if not state["on_legion"] or state["video"] is None:
+            self.no_signal_since = None
+            return
+        if state["video"]:
+            self.no_signal_since = None
+            if self.recovered_at is not None:
+                self.recovered_at = None
+                log("TV: a picture from legion again: back to the TV alone")
+                display_tv("--signal")
+            return
+        if not legion_screen_on():
+            self.no_signal_since = None  # Legion's screen is off on purpose: the TV has nothing to show
+            return
+        now = time.monotonic()
+        if self.no_signal_since is None:
+            self.no_signal_since = now
+        if now - self.no_signal_since < NO_SIGNAL_SECONDS:
+            return
+        if self.recovered_at is not None and now - self.recovered_at < RECOVER_EVERY:
+            return
+        log(f"TV: no signal from legion for {now - self.no_signal_since:.0f} s: laptop panel on, HDMI link restarted")
+        self.recovered_at = now
+        display_tv("--no-signal", "--recover")
 
     def poll_tv(self, why: str = "") -> None:
         state = read_tv()
@@ -204,9 +315,10 @@ def main() -> None:
     selector = selectors.DefaultSelector()
     selector.register(monitor.stdout, selectors.EVENT_READ)
     next_poll = time.monotonic() + POLL_SECONDS
+    next_signal = time.monotonic()
     settle_at = None
     while True:
-        timeout = min(next_poll, settle_at or next_poll) - time.monotonic()
+        timeout = min(next_poll, next_signal, settle_at or next_poll) - time.monotonic()
         for _key, _events in selector.select(max(timeout, 0)):
             line = monitor.stdout.readline()
             if not line:
@@ -219,6 +331,9 @@ def main() -> None:
         if time.monotonic() >= next_poll:
             next_poll = time.monotonic() + POLL_SECONDS
             watch.poll_tv()
+        if time.monotonic() >= next_signal:
+            next_signal = time.monotonic() + SIGNAL_POLL_SECONDS
+            watch.check_signal()
 
 
 if __name__ == "__main__":

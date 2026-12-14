@@ -32,5 +32,7 @@ def o_configure_session(
     display.setup_aoc_brightness(hostname)
     if hostname == "desktop":
         display.setup_retroarch_on_aoc(username)
+    if hostname == "legion":
+        display.setup_legion_display_shortcut(username)
     if hostname == "deck":
         sddm.setup_virtual_keyboard(username)

@@ -6,6 +6,13 @@ desired layout through kscreen-doctor whenever DRM reports a hotplug event.
 It also runs once when Plasma starts, which covers a TV that was connected
 before login. After a hotplug transition settles, it reruns the managed
 Plasma panel repair so the taskbar follows the active display.
+
+The HDMI port does not report the TV coming and going: with the cable pulled out
+it still reads "connected", and no hotplug event comes (2026-12-13). So the TV
+watcher (tv_watch.py), which asks the TV every few seconds, tells this helper:
+when the TV sees no signal from legion it runs `--recover` (laptop panel on, the
+HDMI link restarted) and leaves NO_SIGNAL_FLAG behind, which keeps the panel on
+until the TV has a picture again. Meta+Shift+P runs `--recover` by hand.
 """
 
 from __future__ import annotations
@@ -13,10 +20,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+from pathlib import Path
 import select
 import signal
 import subprocess
 import threading
+import time
 from dataclasses import dataclass
 from typing import TextIO
 
@@ -26,6 +36,9 @@ PANEL_PREFIX = "eDP-"
 PANEL_REPAIR_SERVICE = "x86-64-setup-plasma-panel.service"
 HOTPLUG_SETTLE_SECONDS = 1
 WATCH_RETRY_SECONDS = 5
+HDMI_RESTART_SECONDS = 3  # The HDMI output stays off this long, for the link to start again
+# Left by the TV watcher while the TV sees no signal from legion: the panel stays on
+NO_SIGNAL_FLAG = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000")) / "x86-64-setup-tv-no-signal"
 
 log = logging.getLogger("legion-display")
 stop_requested = threading.Event()
@@ -75,12 +88,15 @@ def _read_outputs() -> list[Output] | None:
         return None
 
 
-def _desired_outputs(outputs: list[Output]) -> set[str] | None:
+def _desired_outputs(
+    outputs: list[Output], tv_has_signal: bool = True
+) -> set[str] | None:
     """Return the outputs that should remain enabled.
 
     This Legion model has one native HDMI connector, which is the intended TV
     connection. If it is absent, return to the internal panel so unplugging the
-    TV never leaves the laptop with no usable display.
+    TV never leaves the laptop with no usable display. While the TV sees no
+    signal from it (the HDMI port may still read connected), keep both.
     """
     connected = [output for output in outputs if output.connected]
     hdmi_outputs = sorted(
@@ -88,14 +104,15 @@ def _desired_outputs(outputs: list[Output]) -> set[str] | None:
         for output in connected
         if output.name.startswith(HDMI_PREFIX)
     )
-    if hdmi_outputs:
-        return {hdmi_outputs[0]}
-
     panel_outputs = {
         output.name
         for output in connected
         if output.name.startswith(PANEL_PREFIX)
     }
+    if hdmi_outputs:
+        if tv_has_signal:
+            return {hdmi_outputs[0]}
+        return {hdmi_outputs[0], *panel_outputs}
     return panel_outputs or None
 
 
@@ -105,7 +122,7 @@ def _apply_profile() -> ProfileApplication:
     if outputs is None:
         return ProfileApplication(success=False, changed=False)
 
-    desired = _desired_outputs(outputs)
+    desired = _desired_outputs(outputs, not NO_SIGNAL_FLAG.exists())
     if desired is None:
         log.warning("No connected HDMI or internal panel output was found")
         return ProfileApplication(success=False, changed=False)
@@ -156,6 +173,30 @@ def _apply_profile_and_repair(*, force_repair: bool = False) -> bool:
     if application.success and (application.changed or force_repair):
         request_panel_repair()
     return application.success
+
+
+def recover() -> bool:
+    """Turn the laptop panel on and restart the HDMI link, which a replugged
+    cable leaves without a picture (the port never reports it)."""
+    outputs = _read_outputs()
+    if outputs is None:
+        return False
+    names = [output.name for output in outputs if output.connected]
+    panels = [f"output.{name}.enable" for name in names if name.startswith(PANEL_PREFIX)]
+    hdmi = [name for name in names if name.startswith(HDMI_PREFIX)]
+    try:
+        if panels:
+            subprocess.run(["kscreen-doctor", *panels], check=True)
+        for name in hdmi:
+            subprocess.run(["kscreen-doctor", f"output.{name}.disable"], check=True)
+            time.sleep(HDMI_RESTART_SECONDS)
+            subprocess.run(["kscreen-doctor", f"output.{name}.enable"], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        log.warning("Could not recover the displays: %s", error)
+        return False
+    log.info("Recovered the displays: panel on, %s restarted", ", ".join(hdmi) or "no HDMI")
+    request_panel_repair()
+    return True
 
 
 def _stop(*_: object) -> None:
@@ -227,7 +268,30 @@ def main() -> int:
         action="store_true",
         help="keep applying the profile after display hotplug events",
     )
+    parser.add_argument(
+        "--recover",
+        action="store_true",
+        help="turn the laptop panel on and restart the HDMI link",
+    )
+    parser.add_argument(
+        "--no-signal",
+        action="store_true",
+        help="the TV sees no signal: keep the laptop panel on (the TV watcher's)",
+    )
+    parser.add_argument(
+        "--signal",
+        action="store_true",
+        help="the TV has a picture again: back to the TV alone (the TV watcher's)",
+    )
     args = parser.parse_args()
+
+    if args.no_signal:
+        NO_SIGNAL_FLAG.touch()
+    if args.signal:
+        NO_SIGNAL_FLAG.unlink(missing_ok=True)
+        return 0 if _apply_profile_and_repair(force_repair=True) else 1
+    if args.recover:
+        return 0 if recover() else 1
 
     if args.watch:
         signal.signal(signal.SIGINT, _stop)

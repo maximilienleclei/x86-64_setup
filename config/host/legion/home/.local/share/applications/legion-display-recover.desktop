@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Recover the Displays
+Comment=Turn the laptop screen on and restart the TV's HDMI link (Meta+Shift+P)
+Exec=/usr/bin/python /home/max/.local/bin/display-tv --recover
+Icon=video-display
+Terminal=false
+Categories=Settings;
