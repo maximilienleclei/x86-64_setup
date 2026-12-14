@@ -36,5 +36,5 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.devices.reachable", lambda host: False)  # No ssh
     monkeypatch.setattr("play.devices._fresh", {})  # What jobs there said: none from another test
     monkeypatch.setattr("play.devices._games", [])  # No library: set_games() of another test
-    monkeypatch.setattr("play.devices._matched", ((), {}))
+    monkeypatch.setattr("play.devices._matched", ((), {}, {}))
     monkeypatch.setattr("play.devices._drives", lambda previous: ())  # The real drives aren't walked (HDDs)

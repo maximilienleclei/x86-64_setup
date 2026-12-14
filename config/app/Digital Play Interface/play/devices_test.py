@@ -237,14 +237,24 @@ def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
     assert remote.main(["delete", str(nvme)]) == 1
 
 
-def test_where_games_are_on_the_other_machines_for_the_sidebars_squares(home, monkeypatch):
+def _game(key, name, system):
+    from library.registry import Game
+    return Game(id=0, title=name, normalized_title=key, name=name, system=system, release_date="1996-01-01")
+
+
+def test_where_games_are_on_the_other_machines_for_the_sidebars_ovals(home, monkeypatch):
     desktop = devices.Device("desktop", devices.LAYOUT, "1", 1, 1, {f"{WINDOWS}/Teardown": 1}, (
         _drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Elden Ring": 5}),
-        _drive("USB_HDD_2000GB", "ehdd", False)))
-    deck = devices.Device("deck", devices.LAYOUT, "1", 1, 1, {f"{WINDOWS}/Teardown": 1}, ())
+        _drive("USB_HDD_2000GB", "ehdd", False, games={f"{WINDOWS}/Hades": 5})))
+    deck = devices.Device("deck", devices.LAYOUT, "1", 1, 1, {f"{WINDOWS}/Teardown": 1,
+                                                              "19941203 PlayStation/Tomb Raider": 1}, ())
     monkeypatch.setattr(devices, "others", lambda: [deck, desktop])
-    names = {"teardown": {"Teardown"}, "elden ring": {"Elden Ring", "ELDEN RING"}, "hades": {"Hades"}}
-    assert devices.places(names) == {"teardown": {"home:deck", "home:desktop"}, "elden ring": {"nvme"}}
+    devices.set_games([_game("teardown", "Teardown", "Windows"), _game("elden ring", "ELDEN RING", "Windows"),
+                       _game("hades", "Hades", "Windows"), _game("tomb raider 1996", "Tomb Raider", "SwanStation"),
+                       _game("tomb raider", "Tomb Raider", "Windows")])
+    # Not the Windows Tomb Raider: the same name, another platform; Hades: on an unplugged drive
+    assert devices.places() == {"teardown": {"home:deck", "home:desktop"}, "elden ring": {"nvme"},
+                                "tomb raider 1996": {"home:deck"}}
 
 
 def test_the_other_machines_roms_and_romsets_are_matched_to_their_games(home, monkeypatch):
@@ -259,8 +269,7 @@ def test_the_other_machines_roms_and_romsets_are_matched_to_their_games(home, mo
     devices.set_games(games)
     assert devices.matched_names() == {"metroid": {"Metroid.fds"}, "donkey kong": {"dkong.zip"},
                                        "teardown": {"Teardown"}}
-    names = {"metroid": {"Metroid"} | devices.matched_names()["metroid"]}
-    assert devices.places(names) == {"metroid": {"home:desktop"}}
+    assert devices.places()["metroid"] == {"home:desktop"}
 
 
 def test_a_new_status_from_another_machine_is_a_change(home, monkeypatch):

@@ -30,7 +30,7 @@ from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
     uses_setup, saves_folders as emulator_saves_folders,
 )
-from play import devices, proton_sync, scan as install_scan
+from play import devices, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -563,18 +563,8 @@ class MainWindow(QMainWindow):
             self.game_detail.refresh_storage()  # Where it is now (or in Proton Drive)
 
     def _refresh_remote_places(self):
-        """Where each game is on the other machines (the sidebar's ovals), found by the names its folder
-        may have: its copies' here, Proton Drive's, its games.tsv name, the other machines' entries matched to it."""
-        names = {}
-        matched = devices.matched_names()
-        for game in self.games:
-            title = game.normalized_title
-            found = {game.name.replace("/", "-")} | {Path(p).name for _, p in get_install_locations(title)}
-            cloud = proton_sync.cloud_path(title)
-            if cloud is not None:
-                found.add(cloud.name)
-            names[title] = found | matched.get(title, set())
-        self.sidebar.set_remote_places(devices.places(names))
+        """Where each game is on the other machines (the sidebar's ovals): their entries matched to it."""
+        self.sidebar.set_remote_places(devices.places())
 
     def _playable(self, game: Game) -> bool:
         return (game.normalized_title in self._installed_games and _launchable(game)
