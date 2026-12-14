@@ -1,6 +1,6 @@
 """The game list's scrollbar, as falling blocks: its track an empty well (a faint grid of squares),
-its handle a stack of bevelled squares, as many as its length holds (the more games, the fewer: a
-single one for a long list), coloured four by four like the pieces of a falling-block game.
+its handle a stack of bevelled squares, as many as its length holds (the more games, the fewer),
+coloured four by four like the pieces of a falling-block game, no colour twice.
 
 A QScrollBar (its own position, length and dragging: the style's), only drawn differently, in whole
 screen pixels (the interface is drawn stretched by ScaledHost, by a factor that isn't a whole number
@@ -14,16 +14,23 @@ from PyQt6.QtWidgets import QScrollBar, QStyle, QStyleOptionSlider
 MARGIN = 2  # Between the bar's edges and the squares (layout px)
 BEVEL = 0.18  # A square's lit and shaded edges, as a fraction of its side
 WELL = QColor(255, 255, 255, 16)  # The grid's lines
-# The pieces' colours, in turn, four squares each (the first: a single square's)
-PIECES = ["#00c8e8", "#f0d000", "#a040e0", "#30d050", "#e83030", "#3060f0", "#f08020"]
+# The pieces' colours, four squares each, none twice: each piece's hue the golden angle on from the one
+# before (any two far apart however many), the first cyan
+FIRST_HUE = 0.525
+GOLDEN = 0.381966  # 1 - 1/phi, of a turn
+SATURATION, VALUE = 0.85, 0.92
 HOVER_LIGHTER = 120  # The handle under the mouse or being dragged: this much lighter (%)
+
+
+def piece_color(n: int) -> QColor:
+    """The nth piece's colour (from 0)."""
+    return QColor.fromHsvF((FIRST_HUE + n * GOLDEN) % 1.0, SATURATION, VALUE)
 
 
 class BlockScrollBar(QScrollBar):
     def __init__(self, orientation=Qt.Orientation.Vertical, parent=None):
         super().__init__(orientation, parent)
         self.setMouseTracking(True)
-        self._colors = [QColor(c) for c in PIECES]
         self._hover = False  # The mouse over the handle
 
     def _slider(self) -> QRectF:
@@ -60,7 +67,7 @@ class BlockScrollBar(QScrollBar):
             bevel = max(1, round(side * BEVEL))
             p.setPen(Qt.PenStyle.NoPen)
             for i in range(count):
-                color = self._colors[(i // 4) % len(self._colors)]
+                color = piece_color(i // 4)
                 if lit:
                     color = color.lighter(HOVER_LIGHTER)
                 x, y = left, first + i * side
