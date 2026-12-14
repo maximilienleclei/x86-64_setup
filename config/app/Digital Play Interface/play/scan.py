@@ -111,12 +111,17 @@ def game_platforms(platform: str, system: str, copies: list[Location]) -> set[st
 _platform_dates: dict[str, str] | None = None
 
 
+# The dates of platforms with games in games.tsv but no folder in the library (none of their games kept),
+# as a folder would be named: its first release anywhere
+FOLDERLESS_PLATFORM_DATES = {"Xbox One": "20131122"}
+
+
 def platform_dates() -> dict[str, str]:
     """Each platform's date ("Nintendo GameCube" -> "20010914"), from the platform folders' names in the
-    library (one small folder on the home disk, listed once)."""
+    library (one small folder on the home disk, listed once), else FOLDERLESS_PLATFORM_DATES."""
     global _platform_dates
     if _platform_dates is None:
-        _platform_dates = {}
+        _platform_dates = dict(FOLDERLESS_PLATFORM_DATES)
         for entry in _list(CLOUD_CONTENT):
             folder = _platform_of(entry.name)
             if folder:
