@@ -272,6 +272,8 @@ PlasmaExtras.PlasmoidHeading {
                 }
                 PC3.ToolButton {
                     id: pinButton
+                    // The menu always closes when it loses focus: no "Keep Open" pin.
+                    visible: false
                     checkable: true
                     checked: Plasmoid.configuration.pin
                     icon.name: "window-pin"
@@ -283,7 +285,7 @@ PlasmaExtras.PlasmoidHeading {
                     Binding {
                         target: kickoff
                         property: "hideOnWindowDeactivate"
-                        value: !Plasmoid.configuration.pin
+                        value: true
                         // there should be no other bindings, so don't waste resources
                         restoreMode: Binding.RestoreNone
                     }

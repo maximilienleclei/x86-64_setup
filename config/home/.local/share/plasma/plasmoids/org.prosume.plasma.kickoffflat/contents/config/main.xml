@@ -23,7 +23,7 @@
         </entry>
         <entry name="systemFavorites" type="StringList">
             <label>List of system action favorites.</label>
-            <default>suspend,hibernate,reboot,shutdown</default>
+            <default>reboot,shutdown</default>
         </entry>
         <entry name="primaryActions" type="Int">
             <label>Which actions should be displayed in the footer: 0 = Power, 1 = Session, 2 = Custom, 3 = Power and session</label>

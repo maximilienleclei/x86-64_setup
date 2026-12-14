@@ -26,7 +26,9 @@ RowLayout {
     // hidden into the overflow menu as long as the available space allows
     // it.
     readonly property var __layout: {
-        const allActionsArePrimary = Plasmoid.configuration.primaryActions === 3;
+        // Only the system favorites (restart and shut down) are offered:
+        // no overflow menu with the session and other power actions.
+        const allActionsArePrimary = true;
         const actionButtonsImplicitWidth = buttonsRepeaterRow.implicitWidth;
 
         let configuredImplicitWidth_IconOnly = actionButtonsImplicitWidth;
@@ -89,9 +91,8 @@ RowLayout {
 
     FilteredModel {
         id: filteredMenuItemsModel
-        filterRowCallback: root.__layout.collapseActionButtons
-            ? null /*i.e. keep all rows*/
-            : (sourceRow, sourceParent) => !systemFavoritesContainsRow(sourceRow, sourceParent)
+        filterRowCallback: (sourceRow, sourceParent) =>
+            systemFavoritesContainsRow(sourceRow, sourceParent)
     }
 
     Item {
