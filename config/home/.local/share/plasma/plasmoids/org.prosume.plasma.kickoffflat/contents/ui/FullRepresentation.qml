@@ -31,11 +31,13 @@ EmptyPage {
     bottomPadding: -kickoff.backgroundMetrics.bottomPadding
     readonly property var appletInterface: kickoff
 
-    // Solid while a window is under the popup, translucent otherwise: only the
-    // wallpaper is ever seen through it, as through the panel, which turns
-    // solid when a window touches it. It covers the popup's frame as well.
+    // Faintly translucent while a window is under the popup, as a window over
+    // another (translucent_windows/), translucent otherwise. It covers the
+    // popup's frame as well: 75 % over the theme's 80 % opaque frame makes
+    // the popup 95 % opaque.
     background: Rectangle {
         visible: windowsUnder.count > 0
+        opacity: 0.75
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
