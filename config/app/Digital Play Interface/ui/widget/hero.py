@@ -25,9 +25,9 @@ _DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image 
 # Dim the hero behind the sidebar so the game list stays readable
 # One gradient, from the window's left edge (behind the platforms' column, darkest) to nothing at the
 # sidebar's right edge: alpha SIDEBAR_SCRIM_ALPHA * (1 - t^SIDEBAR_SCRIM_CURVE), t across the sidebar
-# (dark behind the platforms, ~190 behind the dates, ~140 behind the names, fading out after them)
+# (dark behind the platforms, ~200 behind the dates, ~165 behind the names, fading out after them)
 SIDEBAR_SCRIM_ALPHA = 215
-SIDEBAR_SCRIM_CURVE = 3
+SIDEBAR_SCRIM_CURVE = 4
 SIDEBAR_SCRIM_STOPS = 16
 
 
