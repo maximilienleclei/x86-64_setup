@@ -90,7 +90,7 @@ SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
 LINE_SPACING = 6  # Between two lines
 CURSOR_TIP_GAP = 4  # The controller's cursor's tooltip: this far under its cell
-UNCHOSEN_OPACITY = 0.45  # The others, once a platform or source is chosen
+UNCHOSEN_OPACITY = 0.45  # The other sources, once one is chosen
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
 
@@ -322,8 +322,10 @@ class FilterBar(QWidget):
                     label = next(label for label, key in ORDERS if key == cell.value)
                     p.drawText(cell.rect, Qt.AlignmentFlag.AlignCenter, label)
                     continue
-                chosen_one = self.platform if cell.kind == "platform" else self.source
-                p.setOpacity(UNCHOSEN_OPACITY if chosen_one is not None and not chosen else 1.0)
+                # The other sources dimmed once one is chosen (the platforms never: only the chosen one's
+                # background shows it)
+                dimmed = cell.kind == "source" and self.source is not None and not chosen
+                p.setOpacity(UNCHOSEN_OPACITY if dimmed else 1.0)
                 if cell.kind == "platform":
                     self._paint_platform(p, cell)
                 else:
