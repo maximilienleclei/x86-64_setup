@@ -24,13 +24,15 @@ _DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image 
 
 # Dim the hero behind the sidebar so the game list stays readable
 # One gradient, from the window's left edge (behind the platforms' column, darkest) to nothing
-# SIDEBAR_SCRIM_PAST px past the sidebar's right edge (over the hero: the longest names reach almost to
-# that edge, and stay dimmed to their end): alpha SIDEBAR_SCRIM_ALPHA * (1 - t^SIDEBAR_SCRIM_CURVE), t
-# across that width (dark behind the platforms and the dates, ~160 at the longest names' end)
+# SIDEBAR_SCRIM_PAST px past the sidebar's right edge, far into the hero (the longest names reach almost
+# to that edge, and stay dimmed to their end): alpha SIDEBAR_SCRIM_ALPHA * (1 - t^CURVE)^TAIL, t across
+# that width (dark behind the platforms and the dates, ~155 at the longest names' end, then a long soft
+# tail that ends with no edge)
 SIDEBAR_SCRIM_ALPHA = 215
-SIDEBAR_SCRIM_CURVE = 6
-SIDEBAR_SCRIM_PAST = 64
-SIDEBAR_SCRIM_STOPS = 16
+SIDEBAR_SCRIM_CURVE = 4
+SIDEBAR_SCRIM_TAIL = 2
+SIDEBAR_SCRIM_PAST = 200
+SIDEBAR_SCRIM_STOPS = 32
 
 
 class HeroBackdrop(QWidget):
@@ -137,7 +139,7 @@ class HeroBackdrop(QWidget):
             gradient = QLinearGradient(scrim.left(), 0, scrim.left() + scrim.width(), 0)
             for i in range(SIDEBAR_SCRIM_STOPS + 1):
                 t = i / SIDEBAR_SCRIM_STOPS
-                gradient.setColorAt(t, c(round(SIDEBAR_SCRIM_ALPHA * (1 - t ** SIDEBAR_SCRIM_CURVE))))
+                gradient.setColorAt(t, c(round(SIDEBAR_SCRIM_ALPHA * (1 - t ** SIDEBAR_SCRIM_CURVE) ** SIDEBAR_SCRIM_TAIL)))
             painter.fillRect(scrim, gradient)
 
         painter.end()
