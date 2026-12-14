@@ -1,3 +1,5 @@
+import os
+
 from .retroarch import find_saves
 
 
@@ -50,17 +52,32 @@ def test_windows_safe_colon_and_unicode_composition(tmp_path):
     assert [f.path for f in find_saves('melonDS DS', {'999: Poke\u0301mon'}, tmp_path)] == [expected]
 
 
-def test_whose_files_by_their_content(tmp_path):
+def test_every_change_of_a_save_with_who_made_it(tmp_path):
+    import json
     import time
-    from save.retroarch import SaveFile, record_played, who_wrote
+    from save.retroarch import SaveFile, history, record, record_played
     saves = tmp_path / "saves" / "Mupen64Plus-Next"
     saves.mkdir(parents=True)
-    played, old = saves / "Zelda.srm", saves / "Mario.srm"
-    played.write_bytes(b"legion's progress")
-    old.write_bytes(b"old save")
-    files = [SaveFile(played, played.stat().st_mtime, "Save"), SaveFile(old, 0, "Old save")]
-    record_played(files, time.time() - 60, "legion", tmp_path)  # Zelda's was written while playing
-    found = {f.label: f for f in who_wrote(files, tmp_path)}
-    assert found["Save"].machine == "legion" and found["Old save"].machine == ""
-    played.write_bytes(b"desktop's progress")  # Changed elsewhere, not recorded: nobody's
-    assert who_wrote([SaveFile(played, played.stat().st_mtime, "Save")], tmp_path)[0].machine == ""
+    zelda = saves / "Zelda.srm"
+    zelda.write_bytes(b"legion's progress")
+    record_played([SaveFile(zelda, time.time(), "Save")], time.time() - 60, "legion", tmp_path)
+    zelda.write_bytes(b"the S10's progress")  # Brought by the desktop's Syncthing
+    record([(zelda, "s10", "2030-01-02T10:00:00")], "android", tmp_path)
+    record([(zelda, "s10", "2030-01-02T10:00:00")], "android", tmp_path)  # (Known: not again)
+    assert [f.machine for f in history([SaveFile(zelda, 0, "Save")], tmp_path)] == ["s10", "legion"]
+    zelda.write_bytes(b"changed while nothing watched")
+    os.utime(zelda, (1, 1))
+    found = history([SaveFile(zelda, 1, "Save")], tmp_path)
+    assert [(f.machine, f.modified) for f in found][-1] == ("", 1)  # As it is now, by nobody
+    assert len(json.loads((tmp_path / ".played/android.json").read_text())["saves/Mupen64Plus-Next/Zelda.srm"]) == 1
+
+
+def test_a_record_from_before_histories_is_its_machines_one_change(tmp_path):
+    import json
+    from save.retroarch import SaveFile, history
+    from save.proton_drive import sha1
+    nvram = put(tmp_path, "saves/MAME/mame/nvram/mario/nvram")
+    (tmp_path / ".played").mkdir()
+    (tmp_path / ".played/legion.json").write_text(json.dumps(
+        {"saves/MAME/mame/nvram/mario/nvram": {"sha1": sha1(nvram), "time": "2026-12-12T16:39:05"}}))
+    assert [f.machine for f in history([SaveFile(nvram, 0, "Save (NVRAM)")], tmp_path)] == ["legion"]

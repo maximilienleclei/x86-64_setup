@@ -1,5 +1,5 @@
-"""Discover RetroArch files off the UI thread; ignore superseded pages. After a
-game, the files it wrote are recorded as this machine's (save/retroarch.py)."""
+"""Discover RetroArch files and their history off the UI thread; ignore superseded pages.
+After a game, the files it wrote are recorded as this machine's (save/retroarch.py)."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from play.emulator import SYSTEM_EXTENSIONS, DEFAULT_EXTENSIONS
 from save.backup import machine_name
-from save.retroarch import find_saves, record_played, who_wrote
+from save.retroarch import find_saves, history, record_played
 from .background import BackgroundWorker
 
 
@@ -37,7 +37,7 @@ class _Scan(BackgroundWorker):
             result = find_saves(self.game.system, names)
             if self.since is not None:
                 record_played(result, self.since, machine_name())
-            result = who_wrote(result)
+            result = history(result)
         except OSError:
             result = None  # Inaccessible is different from no saves.
         self.loaded.emit(self.generation, result)

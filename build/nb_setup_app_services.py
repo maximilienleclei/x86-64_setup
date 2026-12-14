@@ -238,6 +238,10 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
     for unit in ("x86-64-setup-android-playlists.service", "x86-64-setup-android-playlists.timer"):
         copy_project_file(f"config/app/Syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-android-playlists.timer")
+    # The Android devices' saves recorded in the saves' history as they come (save/retroarch_watch.py)
+    copy_project_file("config/app/Syncthing/x86-64-setup-retroarch-watch.service",
+                      build_path("/etc/systemd/user/x86-64-setup-retroarch-watch.service"))
+    enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-retroarch-watch.service")
     # Their keys, device ID, folder list and, in its .config, the tray's
     # settings: ~/app is kept across reboots.
     (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,18 @@
+# The Android devices' RetroArch saves, recorded in the saves' history as Syncthing brings them:
+# which device, when (the Digital Play Interface's save/retroarch_watch.py, run from the
+# checkout). The interface shows that history beside the PCs' own.
+[Unit]
+Description=History of the Android devices' RetroArch saves
+After=x86-64-setup-syncthing.service x86-64-setup-proton-drive-ready.service
+
+[Service]
+WorkingDirectory=/home/max/produce/x86-64_setup/config/app/Digital Play Interface
+# No bytecode in the checkout: Proton Drive would sync it
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python -m save.retroarch_watch
+Restart=always
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=default.target

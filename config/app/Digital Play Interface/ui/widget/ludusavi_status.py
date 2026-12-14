@@ -64,8 +64,9 @@ class BackupSection(InfoTable):
     status colour (sync_status.py).
     Windows games: what is happening now as the top row ("Now", set_live), while it
     lasts; then the history's events, newest first (set_history).
-    RetroArch games: their save and state files, newest first (set_retroarch_files),
-    each coloured by what Proton Drive is doing with it (set_transfers).
+    RetroArch games: every change of their save files, newest first, by which machine
+    (set_retroarch_files: save/retroarch.py's history()), a file's newest coloured by
+    what Proton Drive is doing with it (set_transfers).
     Nothing to show: one blank row. At most MAX_ROWS.
     """
 
@@ -104,7 +105,7 @@ class BackupSection(InfoTable):
         self._set_rows([("", "Loading saves…", TEXT_SECONDARY, "", "RetroArch saves in Proton Drive")])
 
     def set_retroarch_files(self, files):
-        """Live files (save/retroarch.py's SaveFile), not events; full paths on hover.
+        """The files' changes (save/retroarch.py's history()), newest first; full paths on hover.
         None: they couldn't be read."""
         if files is None:
             self._files = []
@@ -137,8 +138,12 @@ class BackupSection(InfoTable):
         elif not self._files:
             rows = []
         else:
-            rows = [(datetime.fromtimestamp(f.modified).strftime("%b %d %H:%M"), f.label,
-                     self._file_color(f.path), f.machine, str(f.path)) for f in self._files]
+            rows, seen = [], set()
+            for f in self._files:  # Its newest change is the file as it is: the one Proton Drive moves
+                color = GREEN if f.path in seen else self._file_color(f.path)
+                seen.add(f.path)
+                rows.append((datetime.fromtimestamp(f.modified).strftime("%b %d %H:%M"), f.label,
+                             color, f.machine or "?", str(f.path)))
         if not rows:
             self.clearContents()
             self.set_empty_row()

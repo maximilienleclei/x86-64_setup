@@ -19,14 +19,17 @@ def test_retroarch_files_and_switching_to_windows():
     panel = BackupSection()
     panel.set_retroarch_loading()
     panel.set_retroarch_files([SaveFile(Path('/example/Zelda.state1'), 1700000000, 'State 1', 'legion'),
-                               SaveFile(Path('/example/Zelda.srm'), 1600000000, 'Save')])
+                               SaveFile(Path('/example/Zelda.srm'), 1600000000, 'Save'),
+                               SaveFile(Path('/example/Zelda.srm'), 1500000000, 'Save', 's10')])  # An older change
     assert _row(panel, 0)[1:] == ('State 1', 'legion')
     assert panel.item(0, 1).toolTip() == '/example/Zelda.state1'
-    assert _row(panel, 1)[1:] == ('Save', '')  # Not recorded
+    assert _row(panel, 1)[1:] == ('Save', '?')  # Not recorded
+    assert _row(panel, 2)[1:] == ('Save', 's10')
     assert _color(panel, 0) == GREEN.upper()
     panel.set_transfers(frozenset({'/example/Zelda.state1'}), frozenset({'/example/Zelda.srm'}))
     assert _color(panel, 0) == PINK.upper()  # Being sent
     assert _color(panel, 1) == CYAN.upper()  # Being brought
+    assert _color(panel, 2) == GREEN.upper()  # A change before: nothing moves it
     panel.set_history([])
     panel.set_live(None)
     assert panel.item(0, 1) is None or not panel.item(0, 1).text()

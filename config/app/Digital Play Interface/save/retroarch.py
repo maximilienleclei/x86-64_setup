@@ -1,11 +1,12 @@
-"""Per-ROM RetroArch save discovery (no Qt), and which machine wrote each.
+"""Per-ROM RetroArch save discovery (no Qt), and the history of each save: who wrote it, when.
 
 Every machine plays from the same files (RetroArch's folder in Proton Drive),
 and Proton Drive doesn't keep a file's modification time on the machines it
-brings it to. So when a game ends, the machine records the files it wrote:
-.played/<host>.json in RetroArch's folder, each file's SHA-1 and when it was
-written (record_played()). A file whose content a record has is that
-machine's, from then (who_wrote()).
+brings it to. So each change is recorded where it is made: when a game ends, the
+machine adds the files it wrote to its history, .played/<host>.json in RetroArch's
+folder (record_played()): each change's SHA-1, when, which machine. The Android
+devices' saves come through the desktop's Syncthing, which records them as they
+arrive (save/retroarch_watch.py, in .played/android.json). history() lists them all.
 """
 
 import json
@@ -69,47 +70,63 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
     return sorted(found, key=lambda item: (-item.modified, str(item.path)))
 
 
-def record_played(files: list[SaveFile], since: float, machine: str, root: Path = RETROARCH_SAVES):
-    """This machine wrote the files modified since a game started (since: a time.time()):
-    recorded in its own .played/<host>.json (no other machine writes it)."""
-    written = [f for f in files if f.modified >= since]
-    if not written:
+def _read_records(record_file: Path) -> dict[str, list[dict]]:
+    """A history file: relative path -> its changes ({"sha1", "time", "machine"}), oldest first.
+    The file before histories held one change a file, its machine the file's name."""
+    try:
+        entries = json.loads(record_file.read_text())
+    except (OSError, ValueError):
+        return {}
+    records = {}
+    for rel, value in entries.items() if isinstance(entries, dict) else ():
+        changes = value if isinstance(value, list) else [value]
+        records[rel] = [dict(c, machine=c.get("machine") or record_file.stem) for c in changes if isinstance(c, dict)]
+    return records
+
+
+def record(changes: list[tuple[Path, str, str]], writer: str, root: Path = RETROARCH_SAVES):
+    """Add changes (file, the machine that wrote it, when: an ISO time) to the writer's history,
+    .played/<writer>.json (no other machine writes it); a change it has already is not added again."""
+    if not changes:
         return
     from save.backup import atomic_write
-    record_file = root / PLAYED_DIR / f"{machine}.json"
-    try:
-        records = json.loads(record_file.read_text())
-    except (OSError, ValueError):
-        records = {}
-    for f in written:
-        records[f.path.relative_to(root).as_posix()] = {
-            "sha1": _sha1(f.path), "time": datetime.fromtimestamp(f.modified).isoformat(timespec="seconds")}
-    atomic_write(record_file, json.dumps(records, indent=1, sort_keys=True))
+    record_file = root / PLAYED_DIR / f"{writer}.json"
+    records = _read_records(record_file)
+    added = False
+    for path, machine, time in changes:
+        entry = {"sha1": _sha1(path), "time": time, "machine": machine}
+        known = records.setdefault(path.relative_to(root).as_posix(), [])
+        if not any(e.get("sha1") == entry["sha1"] and e.get("machine") == machine for e in known):
+            known.append(entry)
+            added = True
+    if added:
+        atomic_write(record_file, json.dumps(records, indent=1, sort_keys=True))
 
 
-def who_wrote(files: list[SaveFile], root: Path = RETROARCH_SAVES) -> list[SaveFile]:
-    """files, each with the machine whose record has its content and the time it was
-    written there (unchanged when none has); newest first."""
-    records = {}  # Relative path -> [(machine, sha1, time)]
+def record_played(files: list[SaveFile], since: float, machine: str, root: Path = RETROARCH_SAVES):
+    """This machine wrote the files modified since a game started (since: a time.time()):
+    a change of each in its history."""
+    record([(f.path, machine, datetime.fromtimestamp(f.modified).isoformat(timespec="seconds"))
+            for f in files if f.modified >= since], machine, root)
+
+
+def history(files: list[SaveFile], root: Path = RETROARCH_SAVES) -> list[SaveFile]:
+    """Every change of the files every machine recorded (each one a SaveFile: when, by which
+    machine), newest first. A file as it is now that no machine recorded (changed while nothing
+    watched) is one more, by nobody ("": its time the file's)."""
+    records: dict[str, list[dict]] = {}
     for record_file in (root / PLAYED_DIR).glob("*.json"):
-        try:
-            entries = json.loads(record_file.read_text())
-        except (OSError, ValueError):
-            continue
-        for rel, entry in entries.items() if isinstance(entries, dict) else ():
-            if isinstance(entry, dict):
-                records.setdefault(rel, []).append((record_file.stem, entry.get("sha1"), entry.get("time", "")))
+        for rel, changes in _read_records(record_file).items():
+            records.setdefault(rel, []).extend(changes)
     found = []
     for f in files:
-        candidates = records.get(f.path.relative_to(root).as_posix())
-        if candidates:
-            sha1 = _sha1(f.path)
-            matches = [(time, machine) for machine, digest, time in candidates if digest == sha1]
-            if matches:
-                time, machine = max(matches)
-                try:
-                    f = replace(f, machine=machine, modified=datetime.fromisoformat(time).timestamp())
-                except ValueError:
-                    f = replace(f, machine=machine)
-        found.append(f)
+        changes = records.get(f.path.relative_to(root).as_posix(), [])
+        for change in changes:
+            try:
+                modified = datetime.fromisoformat(change.get("time", "")).timestamp()
+            except ValueError:
+                continue
+            found.append(replace(f, modified=modified, machine=change["machine"]))
+        if not any(c.get("sha1") == _sha1(f.path) for c in changes):
+            found.append(f)
     return sorted(found, key=lambda item: (-item.modified, str(item.path)))

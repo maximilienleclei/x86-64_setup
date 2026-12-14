@@ -305,6 +305,18 @@ class SyncthingTests(unittest.TestCase):
                 "chown max:max /home/max/app/Syncthing", build.chroot_commands
             )
 
+    def test_the_android_saves_history_is_kept_from_the_checkout(self) -> None:
+        with fake_build() as build:
+            app_services.setup_syncthing("max", [])
+
+            unit = build.read("/etc/systemd/user/x86-64-setup-retroarch-watch.service")
+            folder = unit.split("WorkingDirectory=")[1].splitlines()[0]
+            module = unit.split("ExecStart=/usr/bin/python -m ")[1].splitlines()[0]
+            relative = Path(folder).relative_to("/home/max/produce/x86-64_setup")
+            self.assertTrue((PROJECT_ROOT / relative / (module.replace(".", "/") + ".py")).is_file())
+            link = build.path("/etc/systemd/user/default.target.wants/x86-64-setup-retroarch-watch.service")
+            self.assertEqual(str(link.readlink()), "../x86-64-setup-retroarch-watch.service")
+
     def test_the_android_playlists_are_rewritten_from_the_checkout_on_a_timer(self) -> None:
         with fake_build() as build:
             app_services.setup_syncthing("max", [])
