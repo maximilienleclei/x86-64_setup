@@ -59,7 +59,7 @@ class _SourceDelegate(QStyledItemDelegate):
 class RankingsTable(InfoTable):
     """Table displaying game rankings across all sources.
 
-    Columns: Rank, Change, Source (in that order). The rows share the table's
+    Columns: Change, Rank, Source (in that order). The rows share the table's
     whole height, down to the bottom (a game without rankings: one blank row).
     """
 
@@ -67,7 +67,7 @@ class RankingsTable(InfoTable):
     FILL = True        # Always reaches down to the bottom: its rows share all its height
 
     def __init__(self, parent=None):
-        super().__init__([35, 30, 145], parent)
+        super().__init__([30, 35, 145], parent)  # Change, rank, source
         self._update_height()
         # Hovered row: its source's name scrolls when it's cut
         self._marquee_row = -1
@@ -124,15 +124,15 @@ class RankingsTable(InfoTable):
         self.setRowCount(len(rankings))
 
         for row, ranking in enumerate(rankings):
-            # Column 0: Rank
+            # Column 1: Rank
             rank_text = "—" if ranking.curr_rank == -1 else f"#{ranking.curr_rank}"
             rank_item = QTableWidgetItem(rank_text)
             rank_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             if ranking.curr_rank == -1:
                 rank_item.setForeground(QColor(TEXT_SECONDARY))
-            self.setItem(row, 0, rank_item)
+            self.setItem(row, 1, rank_item)
 
-            # Column 1: Delta
+            # Column 0: Delta
             # Special case: if game fell off (curr_rank = -1), show red ▼ with no number
             if ranking.curr_rank == -1:
                 change_text = "▼"
@@ -153,7 +153,7 @@ class RankingsTable(InfoTable):
             change_item = QTableWidgetItem(change_text)
             change_item.setForeground(QColor(change_color))
             change_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.setItem(row, 1, change_item)
+            self.setItem(row, 0, change_item)
 
             # Column 2: Source name with color
             source_item = QTableWidgetItem(table_name(get_source_name(ranking.source)))
