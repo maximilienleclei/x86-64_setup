@@ -16,9 +16,8 @@ from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QScrollBar, QStyle, QStyleOptionSlider
 
 COLUMNS = 3
-SQUARE = 5  # A square's side (layout px)
-MARGIN = 2  # Between the bar's edges and the squares (layout px)
-WIDTH = COLUMNS * SQUARE + 2 * MARGIN
+WIDTH = 10  # The bar's (layout px): squares of 2.67 (4 screen px in a 1920-wide window)
+MARGIN = 1  # Between the bar's edges and the squares (layout px)
 BEVEL = 0.18  # A square's lit and shaded edges, as a fraction of its side
 WELL = QColor(255, 255, 255, 16)  # The grid's lines
 HOVER_LIGHTER = 120  # The handle under the mouse or being dragged: this much lighter (%)
