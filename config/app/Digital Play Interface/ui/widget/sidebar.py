@@ -207,7 +207,6 @@ class Sidebar(QFrame):
         self._set_filter_choices()
 
         self._rebuild_list()
-        self._update_filter_counts()
         self._fit_width()
 
     def _fit_width(self):
@@ -224,14 +223,6 @@ class Sidebar(QFrame):
             + GameItemDelegate.name_offset(metrics) + longest + NAME_END_PADDING
         )
         self.setFixedWidth(width)
-
-    def _update_filter_counts(self):
-        """Each platform's number of games (its tooltip)."""
-        counts: dict[tuple[str, str], int] = {}
-        for game in self.games:
-            for platform in self._platforms(game):
-                counts["platform", platform] = counts.get(("platform", platform), 0) + 1
-        self.platform_bar.set_counts(counts)
 
     def _filter_games(self) -> list[Game]:
         """The games the filter lets through, in its order: of its platform (any if none), ranked by its
@@ -271,7 +262,6 @@ class Sidebar(QFrame):
         self._game_storages = dict(installed)
         self._game_platforms.clear()  # A copy's platform folder tells a game's platform
         self._set_filter_choices()
-        self._update_filter_counts()
         self._refresh_item_roles()
 
     def set_remote_places(self, places: dict[str, set[str]]):

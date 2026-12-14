@@ -12,7 +12,7 @@ The platforms are their logos (paths.PLATFORM_LOGOS: one SVG a platform, kept ou
 black turned white for the dark background), else RetroArch's menu icons (its "monochrome" theme,
 retroarch-assets-xmb), in release order, as big as the column's height lets them; a source is a circle in its colour (the
 one of the rank dots in each game's row). A chosen platform or source chosen again lets it go.
-The sidebar applies the three together (Sidebar._filter_games). Driven by the mouse (a click; a name on hover) or the
+The sidebar applies the three together (Sidebar._filter_games). Driven by the mouse (a click; a source's name on hover) or the
 controller (a cursor moved cell to cell: move(), activate(); ui/input/navigation.py).
 """
 
@@ -115,7 +115,6 @@ class FilterBar(QWidget):
         self.source: str | None = None
         self._platforms: list[str] = []
         self._sources: list[str] = []
-        self._counts: dict[tuple[str, str], int] = {}  # (kind, value) -> its games (tooltips)
         self._icons: dict[str, QPixmap | None] = {}
         self._logos: dict[tuple[str, int, int], QImage | None] = {}
         self._cells: list[Cell] = []
@@ -134,9 +133,6 @@ class FilterBar(QWidget):
         if self.platform not in self._platforms:
             self.platform = None
         self._layout()
-
-    def set_counts(self, counts: dict[tuple[str, str], int]):
-        self._counts = counts
 
     def reset(self) -> bool:
         """Back to every game, most sources first (True: it changed)."""
@@ -416,19 +412,12 @@ class FilterBar(QWidget):
     def event(self, event):
         if event.type() == QEvent.Type.ToolTip:
             cell = self._cell_at(event.position() if hasattr(event, "position") else event.pos())
-            if cell is None or cell.kind == "order":
+            if cell is None or cell.kind != "source":  # Only the sources' dots have one
                 QToolTip.hideText()
             else:
-                QToolTip.showText(event.globalPos(), self._tip(cell), self)
+                QToolTip.showText(event.globalPos(), get_shown_source_name(cell.value), self)
             return True
         return super().event(event)
-
-    def _tip(self, cell: Cell) -> str:
-        """A cell's tooltip: a platform and its number of games; a source's name, capitalized."""
-        if cell.kind == "source":
-            return get_shown_source_name(cell.value)
-        count = self._counts.get((cell.kind, cell.value))
-        return cell.value if count is None else f"{cell.value} ({count})"
 
     def _show_cursor_tip(self):
         """The controller's cursor on a source: its tooltip, as the mouse's, under it."""
@@ -437,7 +426,7 @@ class FilterBar(QWidget):
             QToolTip.hideText()
             return
         below = cell.rect.bottomLeft() + QPointF(0, CURSOR_TIP_GAP)
-        QToolTip.showText(to_global(self, below.toPoint()), self._tip(cell), self)
+        QToolTip.showText(to_global(self, below.toPoint()), get_shown_source_name(cell.value), self)
 
 
 DARK = 60  # A logo's pixel darker than this (grey level) is drawn white: black on the dark background

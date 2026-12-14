@@ -31,7 +31,6 @@ def test_the_cursor_on_a_source_shows_its_name(app):
     bar.resize(300, 60)
     bar.show()
     bar.set_choices(sources=["steamdb", "backloggd"])
-    bar.set_counts({("source", "backloggd"): 12})
     app.processEvents()
     bar.set_lit(True)  # On the orders' line: no tooltip
     assert hidden()
@@ -76,4 +75,21 @@ def test_the_mouse_over_a_cell_outlines_it_as_the_cursor(app):
         assert bar._cursor == i and bar._hovered
     QTest.mouseMove(bar, bar.rect().bottomRight())  # Off every cell
     assert not bar._hovered
+    bar.close()
+
+
+def test_a_platform_has_no_tooltip(app):
+    """The consoles' column shows no text on hover."""
+    from PyQt6.QtCore import QEvent, QPoint
+    from PyQt6.QtGui import QHelpEvent
+    from ui.widget.filter_bar import PlatformBar
+    bar = PlatformBar()
+    bar.resize(90, 200)
+    bar.show()
+    bar.set_choices(platforms=["Nintendo Switch"])
+    app.processEvents()
+    QToolTip.showText(bar.mapToGlobal(QPoint(0, 0)), "before", bar)
+    cell = bar._cells[0].rect.center().toPoint()
+    app.sendEvent(bar, QHelpEvent(QEvent.Type.ToolTip, cell, bar.mapToGlobal(cell)))
+    assert hidden()
     bar.close()
