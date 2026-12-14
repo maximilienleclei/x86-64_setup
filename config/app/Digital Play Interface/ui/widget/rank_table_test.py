@@ -1,16 +1,16 @@
-"""The rank table: a source's name too long for its column scrolls while its row is hovered."""
+"""The rank table: each source's name whole, on one line, in the biggest font that fits."""
 
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtCore import QPoint
-from PyQt6.QtTest import QTest
+from PyQt6.QtGui import QFont, QFontMetrics
 from PyQt6.QtWidgets import QApplication
 
 from library.registry import Game, Ranking
-from ui.widget.rank_table import MARQUEE_START_PAUSE_MS, SOURCE_COLUMN, RankingsTable
+from ui.widget.info_table import FONT_PX
+from ui.widget.rank_table import RankingsTable, fitting_font
 
 
 @pytest.fixture(scope="module")
@@ -18,26 +18,30 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def test_a_long_name_scrolls_while_hovered(app):
+def test_a_name_too_long_for_its_column_gets_the_biggest_font_that_fits(app):
+    font = QFont()
+    font.setPixelSize(FONT_PX)
+    short, long = "μ Rating (HLTB)", "f(μ Rating, # Ratings) (Steam250)"
+    width = QFontMetrics(font).horizontalAdvance(long) - 20
+    assert fitting_font(font, short, width).pixelSize() == FONT_PX  # Fits: as it is
+    fitted = fitting_font(font, long, width)
+    assert fitted.pixelSize() < FONT_PX
+    assert QFontMetrics(fitted).horizontalAdvance(long) <= width
+    bigger = QFont(fitted)
+    bigger.setPixelSize(fitted.pixelSize() + 1)
+    assert QFontMetrics(bigger).horizontalAdvance(long) > width  # The biggest that fits
+
+
+def test_the_names_are_on_one_line(app):
     table = RankingsTable()
     game = Game(id=1, title="A", normalized_title="a", system="Windows",
                 rankings=[Ranking("steam250_custom_top", 3), Ranking("hltb_avg_rating", 9)])
     table.set_game(game)
-    table.resize(table.base_width(), 200)
+    table.resize(table.base_width(), 200)  # Tall rows: room for a second line, not taken
     table.show()
     app.processEvents()
-    long_row = next(r for r in range(table.rowCount())
-                    if table.item(r, SOURCE_COLUMN).text().endswith("(Steam250)"))
-    middle = table.visualRect(table.model().index(long_row, SOURCE_COLUMN)).center()
-    QTest.mouseMove(table.viewport(), middle)
-    app.processEvents()
-    assert table._marquee_row == long_row
-    QTest.qWait(MARQUEE_START_PAUSE_MS + 200)
-    assert table._marquee_offset > 0
-    table.grab()  # (Paints the moving name)
-    QTest.mouseMove(table.viewport(), QPoint(middle.x(), table.viewport().height() + 50))
-    table._hover_row(-1)
-    assert not table._marquee_timer.isActive()
+    assert not table.wordWrap()
+    table.grab()  # (Paints through the delegate)
     table.close()
 
 
