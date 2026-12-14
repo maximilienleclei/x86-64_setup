@@ -183,7 +183,9 @@ def test_left_and_right_between_the_list_and_the_platforms_stay_level(ui):
     _key(win, Qt.Key.Key_Up)  # Twice: the first platform
     assert bar._cursor == 0
     _key(win, Qt.Key.Key_Right)
-    assert nav._sidebar_zone == SidebarZone.SEARCH
+    assert nav._sidebar_zone == SidebarZone.SOURCES  # The sources' line, on top
+    _key(win, Qt.Key.Key_Down)
+    assert nav._sidebar_zone == SidebarZone.SEARCH  # The search box, under it
     QTest.qWait(400)
     _key(win, Qt.Key.Key_Left)
     _key(win, Qt.Key.Key_Down)
@@ -267,7 +269,7 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
         detail.add_nav_button(b, "", "")
         b.show()
     sidebar.search_box.clear()
-    for zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
+    for zone in (SidebarZone.SOURCES, SidebarZone.SEARCH, SidebarZone.FILTER):
         nav.set_focus(FocusPanel.SIDEBAR)
         nav._set_sidebar_zone(zone)
         for _ in range(40):  # (The filter: along its line first)
@@ -276,9 +278,9 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
                 break
         assert nav.current_focus == FocusPanel.DETAIL
         assert detail._focused_btn is window_btns[0]
-    _key(win, Qt.Key.Key_Left)  # From Minimize
+    _key(win, Qt.Key.Key_Left)  # From Minimize: the sources' line, level with it
     assert nav.current_focus == FocusPanel.SIDEBAR
-    assert nav._sidebar_zone == SidebarZone.SEARCH
+    assert nav._sidebar_zone == SidebarZone.SOURCES
 
 
 def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
@@ -291,7 +293,7 @@ def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
     nav.set_focus(FocusPanel.SIDEBAR)
     nav._set_sidebar_zone(SidebarZone.SEARCH)
     _key(win, Qt.Key.Key_Left)
-    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 0
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 1  # Level with it
     QTest.qWait(400)
     _key(win, Qt.Key.Key_Down)
     _key(win, Qt.Key.Key_Return)

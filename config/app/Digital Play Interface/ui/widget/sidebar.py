@@ -1,4 +1,5 @@
-"""Sidebar with search, the filter (filter_bar.FilterBar: what, which platform, which source) and the game list.
+"""Sidebar with the sources (filter_bar.SourceBar), search, the filter (filter_bar.FilterBar: the order), the
+platforms (filter_bar.PlatformBar) and the game list.
 
 Each row of the list is painted by game_row.GameItemDelegate, from the row's
 item: its game (UserRole), icon, and the *_ROLE data set in _set_item_roles.
@@ -19,7 +20,7 @@ from play.scan import game_platforms, platform_dates
 from play.storage import this_host
 from ..theme import SOURCES, ACCENT, HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
-from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
+from .filter_bar import FilterBar, PlatformBar, SourceBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     CONFIGURED_ROLE, INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -96,14 +97,23 @@ class Sidebar(QFrame):
         layout.setContentsMargins(LIST_LEFT_MARGIN, 8, 8, 0)
         layout.setSpacing(8)
 
+        # The sources (a line of dots, each a ranking source), above the search box, up to where the
+        # longest names end
+        self.source_bar = SourceBar()
+        self.source_bar.changed.connect(self._rebuild_list)
+        source_row = QHBoxLayout()
+        source_row.setContentsMargins(FIELD_INDENT, 0, NAME_END_PADDING, 0)
+        source_row.addWidget(self.source_bar)
+        layout.addLayout(source_row)
+
         # Search
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search games...")
         self.search_box.textChanged.connect(self._rebuild_list)
         layout.addLayout(self._indented(self.search_box))
 
-        # Filter: the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH), up to
-        # where the longest names end (the sources' line: no further)
+        # Filter (the orders): the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH),
+        # up to where the longest names end
         self.filter_bar = FilterBar()
         self.filter_bar.changed.connect(self._rebuild_list)
         filter_row = QHBoxLayout()
@@ -179,7 +189,7 @@ class Sidebar(QFrame):
         platforms = {p for g in self.games for p in self._platforms(g)}
         self.platform_bar.set_choices(
             platforms=sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())))
-        self.filter_bar.set_choices(sources=list(SOURCES))
+        self.source_bar.set_choices(sources=list(SOURCES))
 
     def _platforms(self, game: Game) -> set[str]:
         """Its platforms (play.scan.game_platforms), worked out once per change of what is installed."""
@@ -223,22 +233,23 @@ class Sidebar(QFrame):
                 counts["platform", platform] = counts.get(("platform", platform), 0) + 1
             for source in game.source_ids:
                 counts["source", source] = counts.get(("source", source), 0) + 1
-        self.filter_bar.set_counts(counts)
+        self.source_bar.set_counts(counts)
         self.platform_bar.set_counts(counts)
 
     def _filter_games(self) -> list[Game]:
         """The games the filter lets through, in its order: of its platform (any if none), ranked by its
         source (any if none); its first line's choice orders them, or keeps a range of ranks."""
         f = self.filter_bar
+        source = self.source_bar.source
         games = self.games
         platform = self.platform_bar.platform
         if platform is not None:
             games = [g for g in games if platform in self._platforms(g)]
-        if f.source is not None:
-            games = [g for g in games if f.source in g.source_ids]  # (Not one it fell off)
+        if source is not None:
+            games = [g for g in games if source in g.source_ids]  # (Not one it fell off)
 
             def rank(g: Game) -> int:
-                return g.get_ranking(f.source).rank
+                return g.get_ranking(source).rank
         else:
             def rank(g: Game) -> int:
                 return g.best_rank
@@ -249,7 +260,7 @@ class Sidebar(QFrame):
             return sorted(games, key=lambda g: g.name.lower())
         if f.order == FILTER_DATE:  # Oldest first; undated games last
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
-        if f.source is not None:  # Its ranking
+        if source is not None:  # Its ranking
             return sorted(games, key=lambda g: (rank(g), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
 
@@ -342,8 +353,11 @@ class Sidebar(QFrame):
             self.platform_bar.blockSignals(True)
             self.platform_bar.reset()
             self.platform_bar.blockSignals(False)
-            if not self.filter_bar.reset():  # (Rebuilds the list when it changes)
-                self._rebuild_list()
+            for bar in (self.filter_bar, self.source_bar):
+                bar.blockSignals(True)
+                bar.reset()
+                bar.blockSignals(False)
+            self._rebuild_list()
         self.select_game(game)
 
     def select_game(self, game: Game | None):
@@ -459,6 +473,10 @@ class Sidebar(QFrame):
     def set_filter_highlighted(self, highlighted: bool, from_below: bool = False):
         """Controller focus on the filter: its cursor shown (on its last line when come from the list)."""
         self.filter_bar.set_lit(highlighted, from_below)
+
+    def set_sources_highlighted(self, highlighted: bool):
+        """Controller focus on the sources' line: its cursor shown."""
+        self.source_bar.set_lit(highlighted)
 
     def set_platforms_highlighted(self, highlighted: bool):
         """Controller focus on the platforms' column: its cursor shown."""

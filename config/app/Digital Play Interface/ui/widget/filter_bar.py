@@ -107,6 +107,7 @@ class FilterBar(QWidget):
     """The choices of some kinds ("order", "source"; "platform": PlatformBar), each kind in lines."""
     changed = pyqtSignal()
     VERTICAL = False
+    ORDERS_LINE = True  # Its first line: the orders (SourceBar: none, the sources only)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -241,12 +242,15 @@ class FilterBar(QWidget):
         line = 0
         metrics = QFontMetricsF(self._order_font())  # Each as wide as its label and ORDER_PADDING each side
         x = 0.0
-        for label, key in ORDERS:
-            order_width = metrics.horizontalAdvance(label) + 2 * ORDER_PADDING
-            cells.append(Cell("order", key, QRectF(x, y, order_width, ORDER_HEIGHT), line))
-            x += order_width + SPACING
-        y += ORDER_HEIGHT + LINE_SPACING
-        line += 1
+        if self.ORDERS_LINE:
+            for label, key in ORDERS:
+                order_width = metrics.horizontalAdvance(label) + 2 * ORDER_PADDING
+                cells.append(Cell("order", key, QRectF(x, y, order_width, ORDER_HEIGHT), line))
+                x += order_width + SPACING
+            y += ORDER_HEIGHT
+            line += 1
+        if self._sources and cells:
+            y += LINE_SPACING
         # The sources on one line, their squares smaller if need be (down to SOURCE_CELL_MIN), else on more
         count = max(1, len(self._sources))
         side = max(SOURCE_CELL_MIN, min(SOURCE_CELL, (width + SPACING) / count - SPACING))
@@ -479,6 +483,11 @@ def _render_logo(path: Path, width: int, height: int) -> QImage | None:
     with QPainter(image) as p:
         p.drawImage(0, 0, white)
     return image
+
+
+class SourceBar(FilterBar):
+    """The sources' line, above the search box."""
+    ORDERS_LINE = False
 
 
 class PlatformBar(FilterBar):

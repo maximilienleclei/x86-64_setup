@@ -88,14 +88,15 @@ def test_the_filter_combines_its_order_platform_and_source(app, monkeypatch):
         assert shown() == ["Hades", "Okami"]  # Best rank 1-5, on any source
         sidebar.platform_bar.choose("platform", "PlayStation 2")
         assert shown() == ["Okami"]
-        f.choose("source", "steamdb_avg_rating")
+        sidebar.source_bar.choose("source", "steamdb_avg_rating")
         assert shown() == []  # Okami is 40th there
         sidebar.platform_bar.choose("platform", "PlayStation 2")  # Every platform again
         assert shown() == ["Hades"]
         f.choose("order", None)
         assert shown() == ["Hades", "Celeste", "Okami"]  # That source's ranking
         sidebar.reveal_game(games[1])  # Not shown: the filter lets everything through again
-        assert (f.order, sidebar.platform_bar.platform, f.source) == (None, None, None) and len(shown()) == 4
+        assert (f.order, sidebar.platform_bar.platform, sidebar.source_bar.source) == (None, None, None)
+        assert len(shown()) == 4
     finally:
         sidebar.deleteLater()
         app.processEvents()
