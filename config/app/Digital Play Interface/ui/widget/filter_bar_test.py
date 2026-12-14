@@ -169,7 +169,7 @@ def test_past_the_middle_a_source_s_name_goes_left_of_its_dot(app):
 
 
 def test_the_shown_game_s_platform_is_marked(app):
-    """A bar on the right edge of the detail page's game's platform (beside the list), none on the others."""
+    """A bar on each side of the detail page's game's platform, none on the others."""
     from PyQt6.QtGui import QColor
     from ui.theme import TEXT
     from ui.widget.filter_bar import CURRENT_BAR_INSET, CURRENT_BAR_WIDTH, PlatformBar
@@ -178,9 +178,10 @@ def test_the_shown_game_s_platform_is_marked(app):
     bar.set_choices(platforms=["Nintendo Switch", "PlayStation 2", "Xbox"])
     bar.set_current({"PlayStation 2"})
     image = bar.grab().toImage()
-    x = bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2
-    marked = {c.value: image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells}
-    assert marked == {"Nintendo Switch": False, "PlayStation 2": True, "Xbox": False}
+    for x in (CURRENT_BAR_INSET + CURRENT_BAR_WIDTH / 2, bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2):
+        marked = {c.value: image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells}
+        assert marked == {"Nintendo Switch": False, "PlayStation 2": True, "Xbox": False}
     bar.set_current(set())
     image = bar.grab().toImage()
+    x = bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2
     assert not any(image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells)
