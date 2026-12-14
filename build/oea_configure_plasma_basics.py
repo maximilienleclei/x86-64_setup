@@ -6,8 +6,8 @@ from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
 LOCATION = PROJECT_ROOT / "private/secrets/location.json"
 
-# Breeze with a more translucent panel when no window is maximized
-# (config/system/Plasma/translucent_panel/).
+# Breeze with a more translucent panel when no window is maximized, and
+# popups (the start menu, ...) as translucent (config/system/Plasma/translucent_panel/).
 TRANSLUCENT_PANEL_THEME = "breeze-translucent-panel"
 _TRANSLUCENT_PANEL_FILES = (
     ("metadata.json", "metadata.json"),
@@ -16,7 +16,13 @@ _TRANSLUCENT_PANEL_FILES = (
     # The solid panel (solid/) is Breeze's.
     ("panel-background.svg", "translucent/widgets/panel-background.svg"),
     ("panel-background.svg", "widgets/panel-background.svg"),
+    ("dialog-background.svg", "translucent/dialogs/background.svg"),
+    ("dialog-background.svg", "dialogs/background.svg"),
 )
+
+# A KWin script: Konsole's windows are translucent unless maximized
+# (config/system/Plasma/translucent_konsole/).
+TRANSLUCENT_KONSOLE_SCRIPT = "x86-64-setup-translucent-konsole"
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -67,6 +73,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     )
 
     _install_translucent_panel_theme(username)
+    _install_translucent_konsole_script(username)
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).
@@ -173,6 +180,18 @@ def _install_translucent_panel_theme(username: str) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasmarc "
         f"--group Theme --key name {TRANSLUCENT_PANEL_THEME}"
+    )
+
+
+def _install_translucent_konsole_script(username: str) -> None:
+    """Install the KWin script that makes Konsole translucent unless maximized, and enable it."""
+    script = build_path(f"/usr/share/kwin/scripts/{TRANSLUCENT_KONSOLE_SCRIPT}")
+    source = "config/system/Plasma/translucent_konsole"
+    copy_project_file(f"{source}/metadata.json", script / "metadata.json")
+    copy_project_file(f"{source}/main.js", script / "contents/code/main.js")
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        f"--group Plugins --key {TRANSLUCENT_KONSOLE_SCRIPT}Enabled true"
     )
 
 

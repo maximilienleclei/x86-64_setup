@@ -48,12 +48,30 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertEqual((root / "widgets/panel-background.svg").read_text(), background)
             self.assertIn("opacity:0.4;fill:currentColor", background)
             self.assertNotIn("opacity:0.85", background)
+            # Popups, the start menu among them, are as translucent.
+            popup = (root / "translucent/dialogs/background.svg").read_text()
+            self.assertEqual((root / "dialogs/background.svg").read_text(), popup)
+            self.assertIn("opacity:0.4;fill:currentColor", popup)
+            self.assertNotIn("opacity:0.85", popup)
             # The solid panel next to a maximized window stays Breeze's.
             self.assertFalse((root / "solid").exists())
             self.assertIn("[AdaptiveTransparency]\nenabled=true", (root / "plasmarc").read_text())
             self.assertIn('"Id": "breeze-translucent-panel"', (root / "metadata.json").read_text())
         self.assertIn(
             "sudo -u max kwriteconfig6 --file plasmarc --group Theme --key name breeze-translucent-panel",
+            build.chroot_commands,
+        )
+
+    def test_the_translucent_konsole_script_is_installed_and_enabled(self) -> None:
+        script = "usr/share/kwin/scripts/x86-64-setup-translucent-konsole"
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+            root = build.root / script
+            self.assertIn('"Id": "x86-64-setup-translucent-konsole"', (root / "metadata.json").read_text())
+            self.assertIn("org.kde.konsole", (root / "contents/code/main.js").read_text())
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
+            "--key x86-64-setup-translucent-konsoleEnabled true",
             build.chroot_commands,
         )
 
