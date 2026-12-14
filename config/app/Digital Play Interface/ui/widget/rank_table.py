@@ -61,15 +61,20 @@ class _FittedDelegate(QStyledItemDelegate):
 
 
 class _SourceDelegate(_FittedDelegate):
-    """The source column: every name in the same font, the biggest (up to the rows') in which the widest
-    of them all (theme.SOURCES) fits."""
+    """The source column: "type | site" drawn as the type from the column's left, the site to its right
+    (no |); every name in the same font, the biggest (up to the rows') in which the widest of them all
+    (theme.SOURCES, its " | " the least room between the two) fits."""
 
     def font_for(self, font, text, width):
         widest = max((get_shown_source_name(s) for s in SOURCES), key=lambda n: QFontMetrics(font).horizontalAdvance(n))
         return fitting_font(font, widest, width)
 
     def paint_text(self, painter, rect, text):
-        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        kind, _, site = text.rpartition(" | ")
+        middle = Qt.AlignmentFlag.AlignVCenter
+        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | middle, kind or site)
+        if kind:
+            painter.drawText(rect, Qt.AlignmentFlag.AlignRight | middle, site)
 
 
 class RankingsTable(InfoTable):
