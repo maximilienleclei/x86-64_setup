@@ -23,10 +23,12 @@ _DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image 
 
 
 # Dim the hero behind the sidebar so the game list stays readable
-SIDEBAR_SCRIM_ALPHA = 170
-SIDEBAR_FADE_START = 0.5  # The scrim fades out linearly from this fraction of the sidebar's width to its right edge
-DARK_SCRIM_ALPHA = 130  # Over the scrim, behind a darker strip (the sidebar's platforms' column)...
-DARK_SCRIM_FADE = 12  # ...fading out over this many px past its right edge
+# One gradient, from the window's left edge (behind the platforms' column, darkest) to nothing at the
+# sidebar's right edge: alpha SIDEBAR_SCRIM_ALPHA * (1 - t^SIDEBAR_SCRIM_CURVE), t across the sidebar
+# (dark behind the platforms, still ~160 behind the names, fading out after them)
+SIDEBAR_SCRIM_ALPHA = 215
+SIDEBAR_SCRIM_CURVE = 2
+SIDEBAR_SCRIM_STOPS = 16
 
 
 class HeroBackdrop(QWidget):
@@ -50,7 +52,6 @@ class HeroBackdrop(QWidget):
         self._last_dpr = 1.0
         self._scroll_offset = 0
         self._scrim_widget: QWidget | None = None
-        self._dark_widget: QWidget | None = None
 
     def set_hero(self, pixmap: QPixmap | None):
         self._hero_pixmap = pixmap
@@ -84,11 +85,9 @@ class HeroBackdrop(QWidget):
             self._scroll_offset = offset
             self.update()
 
-    def set_scrim_widget(self, widget: QWidget, darker: QWidget | None = None):
-        """Dim the hero behind this widget (the sidebar), and more from the window's left edge to the right
-        of darker (its platforms' column), the sidebar's height."""
+    def set_scrim_widget(self, widget: QWidget):
+        """Dim the hero behind this widget (the sidebar), most at its left edge."""
         self._scrim_widget = widget
-        self._dark_widget = darker
         self.update()
 
     def paintEvent(self, event):
@@ -130,22 +129,13 @@ class HeroBackdrop(QWidget):
         if self._scrim_widget is not None:
             scrim = QRect(self._scrim_widget.mapTo(self, QPoint(0, 0)), self._scrim_widget.size())
             c = lambda a: QColor(bg.red(), bg.green(), bg.blue(), a)
-            # Solid over the left part, then a linear fade to nothing at the right edge
-            # (a soft edge instead of a divider line)
-            fade_x = scrim.left() + int(scrim.width() * SIDEBAR_FADE_START)
-            gradient = QLinearGradient(fade_x, 0, scrim.left() + scrim.width(), 0)
-            gradient.setColorAt(0, c(SIDEBAR_SCRIM_ALPHA))
-            gradient.setColorAt(1, c(0))
-            gradient.setSpread(QLinearGradient.Spread.PadSpread)
+            # Darkest at the left edge, easing out to nothing at the right edge (a soft edge instead
+            # of a divider line)
+            gradient = QLinearGradient(scrim.left(), 0, scrim.left() + scrim.width(), 0)
+            for i in range(SIDEBAR_SCRIM_STOPS + 1):
+                t = i / SIDEBAR_SCRIM_STOPS
+                gradient.setColorAt(t, c(round(SIDEBAR_SCRIM_ALPHA * (1 - t ** SIDEBAR_SCRIM_CURVE))))
             painter.fillRect(scrim, gradient)
-            if self._dark_widget is not None:
-                right = self._dark_widget.mapTo(self, QPoint(self._dark_widget.width(), 0)).x()
-                strip = QRect(scrim.left(), scrim.top(), right - scrim.left() + DARK_SCRIM_FADE, scrim.height())
-                dark = QLinearGradient(right, 0, right + DARK_SCRIM_FADE, 0)
-                dark.setColorAt(0, c(DARK_SCRIM_ALPHA))
-                dark.setColorAt(1, c(0))
-                dark.setSpread(QLinearGradient.Spread.PadSpread)
-                painter.fillRect(strip, dark)
 
         painter.end()
 
