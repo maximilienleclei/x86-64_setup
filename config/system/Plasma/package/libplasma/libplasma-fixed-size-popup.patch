@@ -1,0 +1,28 @@
+--- a/src/plasmaquick/appletpopup.cpp
++++ b/src/plasmaquick/appletpopup.cpp
+@@ -79,11 +79,24 @@
+     });
+ 
+     auto updateWindowResizerEdges = [windowResizer, this]() {
+-        windowResizer->setActiveEdges(~nearbyBorders());
++        Qt::Edges edges = ~nearbyBorders();
++        // A popup whose size is fixed in one direction can't be resized in it:
++        // no resize cursor on those edges.
++        if (minimumWidth() >= maximumWidth()) {
++            edges &= ~(Qt::LeftEdge | Qt::RightEdge);
++        }
++        if (minimumHeight() >= maximumHeight()) {
++            edges &= ~(Qt::TopEdge | Qt::BottomEdge);
++        }
++        windowResizer->setActiveEdges(edges);
+     };
+     updateWindowResizerEdges();
+     connect(this, &PopupPlasmaWindow::nearbyBordersChanged, this, updateWindowResizerEdges);
+     connect(this, &PopupPlasmaWindow::effectivePopupDirectionChanged, this, updateWindowResizerEdges);
++    connect(this, &QWindow::minimumWidthChanged, this, updateWindowResizerEdges);
++    connect(this, &QWindow::maximumWidthChanged, this, updateWindowResizerEdges);
++    connect(this, &QWindow::minimumHeightChanged, this, updateWindowResizerEdges);
++    connect(this, &QWindow::maximumHeightChanged, this, updateWindowResizerEdges);
+ 
+     connect(this, &PlasmaWindow::mainItemChanged, this, &AppletPopup::onMainItemChanged);
+     connect(this, &PlasmaWindow::paddingChanged, this, &AppletPopup::updateMaxSize);

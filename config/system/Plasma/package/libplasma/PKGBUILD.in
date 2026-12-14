@@ -1,0 +1,32 @@
+pkgname=libplasma
+pkgver=@PKGVER@
+pkgrel=@PKGREL@
+pkgdesc='Plasma library and runtime components'
+arch=(x86_64)
+url='https://kde.org/plasma-desktop/'
+license=(LGPL-2.0-or-later)
+depends=(glibc plasma-activities kcolorscheme kconfig kcoreaddons kglobalaccel kguiaddons ki18n kiconthemes kio kirigami knotifications kpackage ksvg kwidgetsaddons kwindowsystem libstdc++ qt6-5compat qt6-base qt6-declarative wayland)
+makedepends=(extra-cmake-modules kdoctools plasma-wayland-protocols wayland-protocols)
+conflicts=(plasma-framework)
+replaces=(plasma-framework)
+groups=(plasma)
+# KDE's CDN: download.kde.org sends each download to a nearby mirror, and one whose certificate had
+# expired stopped a build. The checksum still comes from download.kde.org (see the patch script)
+source=("https://cdn.download.kde.org/stable/plasma/${pkgver}/libplasma-${pkgver}.tar.xz"
+        'libplasma-fixed-size-popup.patch')
+sha256sums=('@SOURCE_SHA256@'
+            '@PATCH_SHA256@')
+
+prepare() {
+  patch -d "libplasma-${pkgver}" -p1 < "$srcdir/libplasma-fixed-size-popup.patch"
+}
+
+build() {
+  cmake -B build -S "libplasma-${pkgver}" \
+    -DBUILD_TESTING=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

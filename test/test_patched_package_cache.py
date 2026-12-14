@@ -152,7 +152,7 @@ cache_entry="$cache_root/$cache_key"
         self.assertFalse((self.root / "state").exists())
 
     def test_both_helper_cache_hit_branches_exit_successfully(self):
-        for package in ("kio", "plasma-nm", "kdeplasma-addons", "kwin"):
+        for package in ("kio", "plasma-nm", "kdeplasma-addons", "kwin", "libplasma"):
             with self.subTest(package=package):
                 helper = recipe(package) / f"x86-64-setup-patch-{package}"
                 text = helper.read_text()

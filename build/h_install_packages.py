@@ -87,6 +87,16 @@ _PATCHED_PACKAGES = (
         "envcan-weather-crash-guard.patch",
         ("corrosion", "extra-cmake-modules", "networkmanager-qt", "qt6-webengine"),
     ),
+    # Plasma's popups show a resize cursor on every edge away from the panel,
+    # even when the popup has one fixed size (the start menu,
+    # org.prosume.plasma.kickoffflat's FullRepresentation.qml). The patch
+    # leaves out the resize edges in a direction where the popup's smallest
+    # and largest sizes are the same. The new build is used from the next login.
+    PatchedPackage(
+        "libplasma",
+        "libplasma-fixed-size-popup.patch",
+        ("extra-cmake-modules", "kdoctools", "plasma-wayland-protocols", "wayland-protocols"),
+    ),
     # KWin crashes at startup when a drawing tablet's pen sends events while
     # the input backend is being added, before the workspace exists
     # (Workspace::activeOutput() on a null workspace). The crash loop ends the

@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = libplasma
+
+[Action]
+Description = Reapplying x86-64_setup libplasma fixed-size popup patch...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-libplasma --hook
