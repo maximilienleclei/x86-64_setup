@@ -1,6 +1,6 @@
 """Rankings table showing game rankings across sources."""
 
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidgetItem
 
@@ -10,11 +10,13 @@ from .info_table import InfoTable
 
 SOURCE_COLUMN = 2
 MIN_SOURCE_FONT_PX = 5  # A source's name never smaller (it would be cut then)
-CELL_MARGIN = 1  # Each side of a cell's text
+CELL_MARGIN = 3  # Each side of a cell's text (the change and rank columns: room between them and the names)
 # The change and rank columns: as narrow as "▲99" and "#999" in the rows' font (Hack 11px: 20, 26 px) let
 # them; a wider one ("▲201") gets a smaller font. The source names take the rest
 CHANGE_WIDTH = 20 + 2 * CELL_MARGIN
 RANK_WIDTH = 26 + 2 * CELL_MARGIN
+TABLE_WIDTH = 238  # All the detail panel leaves it at 1280x720: its gaps to the backup table and the window's edge as
+# the others (detail.BLOCK_SPACING)
 
 
 def fitting_font(font: QFont, text: str, width: int) -> QFont:
@@ -31,8 +33,8 @@ def fitting_font(font: QFont, text: str, width: int) -> QFont:
 
 
 class _FittedDelegate(QStyledItemDelegate):
-    """A cell's text drawn by paint_text (whole, on one line, in the rows' font or the biggest smaller one
-    that fits), CELL_MARGIN from its sides."""
+    """A cell's text drawn by paint_text, whole, on one line, in font_for's font (the rows' or the biggest
+    smaller one that fits), CELL_MARGIN from its sides."""
 
     def paint(self, painter, option, index):
         opt = QStyleOptionViewItem(option)
@@ -46,33 +48,28 @@ class _FittedDelegate(QStyledItemDelegate):
         if not text:
             return
         painter.save()
-        painter.setFont(fitting_font(opt.font, text, text_rect.width()))
+        painter.setFont(self.font_for(opt.font, text, text_rect.width()))
         painter.setPen(opt.palette.color(opt.palette.ColorRole.Text))
         self.paint_text(painter, text_rect, text)
         painter.restore()
+
+    def font_for(self, font, text, width):
+        return fitting_font(font, text, width)
 
     def paint_text(self, painter, rect, text):
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
 
 class _SourceDelegate(_FittedDelegate):
-    """The source column: "type | site", the type from the left edge, the site to the right edge, the |
-    halfway between them; every name spans the same width (sized to the longest's need: fitting_font)."""
+    """The source column: every name in the same font, the biggest (up to the rows') in which the widest
+    of them all (theme.SOURCES) fits."""
+
+    def font_for(self, font, text, width):
+        widest = max((get_shown_source_name(s) for s in SOURCES), key=lambda n: QFontMetrics(font).horizontalAdvance(n))
+        return fitting_font(font, widest, width)
 
     def paint_text(self, painter, rect, text):
-        kind, sep, site = text.rpartition(" | ")
-        if not sep:
-            painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
-            return
-        metrics = painter.fontMetrics()
-        middle = Qt.AlignmentFlag.AlignVCenter
-        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | middle, kind)
-        painter.drawText(rect, Qt.AlignmentFlag.AlignRight | middle, site)
-        kind_end = rect.left() + metrics.horizontalAdvance(kind)
-        site_start = rect.right() + 1 - metrics.horizontalAdvance(site)
-        bar = metrics.horizontalAdvance("|")
-        x = (kind_end + site_start - bar) / 2
-        painter.drawText(QRect(round(x), rect.top(), bar + 1, rect.height()), Qt.AlignmentFlag.AlignLeft | middle, "|")
+        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
 
 
 class RankingsTable(InfoTable):
@@ -87,7 +84,7 @@ class RankingsTable(InfoTable):
     FILL = True        # Always reaches down to the bottom: its rows share all its height
 
     def __init__(self, parent=None):
-        super().__init__([CHANGE_WIDTH, RANK_WIDTH, 210 - CHANGE_WIDTH - RANK_WIDTH], parent)  # Change, rank, source
+        super().__init__([CHANGE_WIDTH, RANK_WIDTH, TABLE_WIDTH - CHANGE_WIDTH - RANK_WIDTH], parent)  # Change, rank, source
         self._update_height()
         self.setWordWrap(False)
         fitted = _FittedDelegate(self)

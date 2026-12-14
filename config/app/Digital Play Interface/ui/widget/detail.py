@@ -42,7 +42,7 @@ from .storage_panel import StoragePanel
 
 BUTTON_SPACING = 6  # Between action buttons
 BLOCK_SPACING = 6   # Between the buttons, the backup table and the rank table
-TABLE_GUTTER = 10   # Empty space kept right of the backup and rank tables
+SIDE_MARGIN = BLOCK_SPACING  # Left (after the game list) and right (the window's edge) of the panel's content
 ICON_SIZE = QSize(16, 16)
 
 # Height the buttons and tables need below the hero: what they get in the
@@ -128,7 +128,7 @@ class GameDetail(QScrollArea):
         main_layout.addWidget(self.content_overlay, 1)
 
         content_layout = QVBoxLayout(self.content_overlay)
-        content_layout.setContentsMargins(16, 16, 4, 16)  # Right: table gutter adds 12
+        content_layout.setContentsMargins(SIDE_MARGIN, 16, SIDE_MARGIN, 16)
         content_layout.setSpacing(12)
 
         # Buttons
@@ -206,7 +206,7 @@ class GameDetail(QScrollArea):
         self._buttons_active = False  # Detail panel has controller focus
 
         # Backup table (its border colour: the Proton Drive sync status) and rank
-        # table, each with spare height below it and a gutter on its right
+        # table, each with spare height below it
         self.backup_section = BackupSection()
         self.rankings_table = RankingsTable()
         table_boxes = {}
@@ -218,7 +218,6 @@ class GameDetail(QScrollArea):
             box = QHBoxLayout()
             box.setSpacing(0)
             box.addLayout(column)
-            box.addSpacing(TABLE_GUTTER)
             table_boxes[table] = box
 
         # One row, always this layout (sized to fit a 1280px-wide window next to the
@@ -236,8 +235,7 @@ class GameDetail(QScrollArea):
         # of locations (its table's rows share the height, like the rank table's)
         grid.addWidget(self.storage_panel, 2, 0, left)
         # Backup table: placed by a leading spacer (see _balance_gaps) so the
-        # visible gaps Change Art -> backup table -> rank table are equal (its
-        # gutter, on its right, counts as gap)
+        # visible gaps Change Art -> backup table -> rank table are equal
         # Preferred: may shrink, so it never adds to the panel's minimum width
         self._backup_lead = QSpacerItem(0, 0, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         backup_cell = QHBoxLayout()
@@ -265,8 +263,7 @@ class GameDetail(QScrollArea):
         return btn
 
     def _balance_gaps(self):
-        """Equal visible gaps Change Art -> backup table -> rank table (the backup
-        table's gutter or scrollbar, on its right, counts as gap). Measured from
+        """Equal visible gaps Change Art -> backup table -> rank table. Measured from
         the laid-out widgets."""
         overlay = self.content_overlay
         change_art_right = self.change_cover_btn.geometry().right()
