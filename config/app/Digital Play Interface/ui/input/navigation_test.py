@@ -240,3 +240,35 @@ def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
     assert sidebar.platform_bar.platform is None
     _key(win, Qt.Key.Key_Right)
     assert nav._sidebar_zone == SidebarZone.LIST
+
+
+def _click(widget, pos=None):
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=pos if pos is not None else widget.rect().center())
+    QApplication.processEvents()
+
+
+def test_a_click_takes_the_controllers_focus_there(ui):
+    """One focus: after a click, the d-pad goes on from what was clicked."""
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    sidebar.filter_bar.set_choices(sources=["steamdb", "backloggd"])
+    QApplication.processEvents()
+    # A source, while the controller is in the game list: the filter's cursor on it
+    cells = sidebar.filter_bar._cells
+    last = max(i for i, c in enumerate(cells) if c.kind == "source")
+    _click(sidebar.filter_bar, cells[last].rect.center().toPoint())
+    assert nav._sidebar_zone == SidebarZone.FILTER and sidebar.filter_bar._cursor == last
+    assert sidebar.filter_bar.source == cells[last].value
+    # Change Art, from the filter: the detail panel's focus on it, the filter's cursor gone
+    _click(detail.change_cover_btn)
+    assert nav.current_focus == FocusPanel.DETAIL and detail._focused_btn is detail.change_cover_btn
+    assert nav._sidebar_zone == SidebarZone.LIST and not sidebar.filter_bar._lit
+    # The game list: back to the sidebar
+    _click(sidebar.game_list.viewport())
+    assert nav.current_focus == FocusPanel.SIDEBAR and nav._sidebar_zone == SidebarZone.LIST
+    # A platform
+    sidebar.platform_bar.set_choices(platforms=["PlayStation", "PlayStation 2"])
+    QApplication.processEvents()
+    second = sidebar.platform_bar._cells[1]
+    _click(sidebar.platform_bar, second.rect.center().toPoint())
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 1

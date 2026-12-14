@@ -12,7 +12,7 @@ by this view with a scaling transform. Text and shapes are drawn as vectors at
 the final size (sharp), images smoothly scaled.
 """
 
-from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, Qt
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QVBoxLayout, QWidget
 
@@ -78,6 +78,18 @@ def host_window(widget: QWidget) -> QWidget:
     if proxy is not None and proxy.scene() is not None and proxy.scene().views():
         return proxy.scene().views()[0].window()
     return window
+
+
+def to_global(widget: QWidget, point: QPoint) -> QPoint:
+    """A point of widget on the screen, also from inside a ScaledHost (scaled with it: Qt's own
+    mapToGlobal() there answers as if the content were a window of its own, unscaled)."""
+    window = widget.window()
+    proxy = window.graphicsProxyWidget()
+    if proxy is None or proxy.scene() is None or not proxy.scene().views():
+        return widget.mapToGlobal(point)
+    view = proxy.scene().views()[0]
+    scene = proxy.mapToScene(QPointF(widget.mapTo(window, point)))
+    return view.viewport().mapToGlobal(view.mapFromScene(scene))
 
 
 def focus_widget() -> QWidget | None:

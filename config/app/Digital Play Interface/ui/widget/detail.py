@@ -14,7 +14,7 @@ Controller / keyboard focus moves between the buttons and the storage panel
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject, QTimer
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
-    QScrollArea, QVBoxLayout, QHBoxLayout, QPushButton, QSpacerItem, QSizePolicy, QGridLayout,
+    QScrollArea, QVBoxLayout, QHBoxLayout, QPushButton, QSpacerItem, QSizePolicy, QGridLayout, QWidget,
 )
 
 from art.util import get_logo_position, set_logo_position
@@ -560,6 +560,23 @@ class GameDetail(QScrollArea):
             return False
         self._set_focus_button(window[0])
         return True
+
+    def nav_target(self, widget: QWidget) -> QPushButton | StoragePanel | None:
+        """What a click on widget gives the controller's focus to: the button it's in (one that can take
+        the focus), or the storage panel; None: nothing of this panel's."""
+        window, main, series = self._rows()
+        for btn in (*window, *main, *series):
+            if btn is widget or btn.isAncestorOf(widget):
+                return btn
+        panel = self.storage_panel
+        if panel.is_active() and (panel is widget or panel.isAncestorOf(widget)):
+            return panel
+        return None
+
+    def focus_target(self, target: QPushButton | StoragePanel):
+        """The controller's focus on target (nav_target's)."""
+        self._buttons_active = True
+        self._set_focus_button(target)
 
     def _set_focus_button(self, btn):
         """Focus a button or the storage panel."""

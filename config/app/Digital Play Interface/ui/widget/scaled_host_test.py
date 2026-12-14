@@ -5,10 +5,10 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtCore import QSize
+from PyQt6.QtCore import QPoint, QSize
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QMainWindow, QVBoxLayout, QWidget
 
-from ui.widget.scaled_host import REFERENCE, ScaledHost, host_window, scale_dialog
+from ui.widget.scaled_host import REFERENCE, ScaledHost, host_window, scale_dialog, to_global
 
 
 @pytest.fixture(scope="module")
@@ -47,3 +47,18 @@ def test_scaled_dialog_keeps_its_contents_and_style(app):
     host = scale_dialog(dialog, (0.5, 1.0))
     assert dialog.size() == QSize(200, 300)
     assert field.window() is host.content and "#dialogContent" in host.content.styleSheet()
+
+
+def test_a_point_inside_is_found_on_the_screen_scaled(app):
+    window = QMainWindow()
+    content = QWidget()
+    label = QLabel(parent=content)
+    label.move(100, 40)
+    host = ScaledHost(content)
+    window.setCentralWidget(host)
+    window.resize(1920, 1080)
+    window.show()
+    app.processEvents()
+    origin = host.viewport().mapToGlobal(QPoint(0, 0))
+    assert to_global(label, QPoint(10, 0)) - origin == QPoint(165, 60)
+    window.close()

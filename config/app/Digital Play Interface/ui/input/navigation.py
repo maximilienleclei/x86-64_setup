@@ -4,7 +4,7 @@ import logging
 from enum import Enum, auto
 
 from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
+from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget, QWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
 from ..widget.scaled_host import focus_widget
@@ -48,6 +48,7 @@ class NavigationManager(QObject):
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
+    Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
     Global:  B returns to SIDEBAR list, shoulders cycle the filter's platforms. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
@@ -175,6 +176,8 @@ class NavigationManager(QObject):
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         etype = event.type()
+        if etype == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
+            self._follow_click(obj)  # (Before the widget handles it: a filter's cell moves its cursor after)
         if etype not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return super().eventFilter(obj, event)
         key = event.key()
@@ -207,6 +210,30 @@ class NavigationManager(QObject):
     def _stop_key_repeat(self):
         self._key_repeat_timer.stop()
         self._held_key = self._held_key_action = None
+
+    # --- the mouse ---
+
+    def _follow_click(self, widget: QWidget):
+        """One focus, the controller's and the mouse's: a click moves the controller's focus to what it
+        clicked (its zone, its button; a filter's cell and a storage row follow the click themselves)."""
+        if self._suspended or self._nav_dialog() is not None:
+            return
+        sidebar, detail = self._sidebar, self._detail
+        if sidebar is not None:
+            zones = ((SidebarZone.SEARCH, sidebar.search_box), (SidebarZone.FILTER, sidebar.filter_bar),
+                     (SidebarZone.PLATFORMS, sidebar.platform_bar), (SidebarZone.LIST, sidebar.game_list))
+            for zone, zone_widget in zones:
+                if zone_widget is widget or zone_widget.isAncestorOf(widget):
+                    self._stop_scroll_to_top()
+                    self.set_focus(FocusPanel.SIDEBAR)
+                    self._set_sidebar_zone(zone)
+                    return
+        if detail is not None:
+            target = detail.nav_target(widget)
+            if target is not None:
+                self._set_sidebar_zone(SidebarZone.LIST)  # (Leaves the filter, search box, platforms)
+                self.set_focus(FocusPanel.DETAIL)
+                detail.focus_target(target)
 
     # --- properties ---
 
