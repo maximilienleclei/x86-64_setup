@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QWidget
 
@@ -104,32 +104,91 @@ def test_right_works_while_empty_search_box_has_focus(ui):
     assert nav.current_focus == FocusPanel.DETAIL
 
 
-def test_left_in_list_jumps_to_top(ui):
+def test_up_twice_quickly_in_the_list_goes_to_the_top_and_down_twice_to_the_bottom(ui):
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
         pytest.skip("platform can't activate windows")
-    sidebar.game_list.setFocus()
-    sidebar.game_list.setCurrentRow(2)
+    lst = sidebar.game_list
+    lst.setFocus()
+    lst.setCurrentRow(2)
     loads = []
-    nav.set_scroll_settle_callback(lambda: loads.append(sidebar.game_list.currentRow()))
-    _key(win, Qt.Key.Key_Left)
+    nav.set_scroll_settle_callback(lambda: loads.append(lst.currentRow()))
+    _key(win, Qt.Key.Key_Up)
+    assert lst.currentRow() == 1  # One tap: one game
+    _key(win, Qt.Key.Key_Up)
     QTest.qWait(200)
-    assert sidebar.game_list.currentRow() == 0  # 2 rows at 180 rows/s: there almost at once
-    assert not nav._to_top_timer.isActive()
-    assert loads == [0]  # Page loaded once, at the top
+    assert lst.currentRow() == 0 and not nav._to_end_timer.isActive()
+    lst.setCurrentRow(0)
+    QTest.qWait(400)  # (Not a third tap)
+    loads.clear()
+    _key(win, Qt.Key.Key_Down)
+    _key(win, Qt.Key.Key_Down)
+    QTest.qWait(200)
+    assert lst.currentRow() == lst.count() - 1
+    assert loads[-1] == lst.count() - 1  # The page loaded there
     assert nav.current_focus == FocusPanel.SIDEBAR
 
 
-def test_scroll_to_top_stops_on_other_input(ui):
+def test_two_slow_taps_are_two_steps(ui):
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
         pytest.skip("platform can't activate windows")
-    sidebar.game_list.setFocus()
-    sidebar.game_list.setCurrentRow(2)
+    lst = sidebar.game_list
+    lst.setFocus()
+    lst.setCurrentRow(0)
+    _key(win, Qt.Key.Key_Down)
+    QTest.qWait(400)
+    _key(win, Qt.Key.Key_Down)
+    assert lst.currentRow() == 2 and not nav._to_end_timer.isActive()
+
+
+def test_the_scroll_to_an_end_stops_on_other_input(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    lst = sidebar.game_list
+    lst.setFocus()
+    lst.setCurrentRow(0)
+    QTest.qWait(400)
+    nav._scroll_to_end(1)
+    _key(win, Qt.Key.Key_Up)
+    assert not nav._to_end_timer.isActive()
+
+
+def test_left_and_right_between_the_list_and_the_platforms_stay_level(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    platforms = [f"Platform {i}" for i in range(12)]
+    sidebar.platform_bar.set_choices(platforms=platforms)
+    QApplication.processEvents()
+    bar, lst = sidebar.platform_bar, sidebar.game_list
+    nav.set_focus(FocusPanel.SIDEBAR)
+    nav._set_sidebar_zone(SidebarZone.LIST)
+    lst.setFocus()
+    lst.setCurrentRow(2)
+    _key(win, Qt.Key.Key_Left)
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS
+    row_y = lst.viewport().mapTo(sidebar, lst.visualItemRect(lst.item(2)).center()).y()
+    cell = bar._cells[bar._cursor].rect
+    top, bottom = (bar.mapTo(sidebar, QPoint(0, round(y))).y() for y in (cell.top(), cell.bottom()))
+    assert top - 3 <= row_y <= bottom + 3  # The platform level with the game
+    _key(win, Qt.Key.Key_Right)
+    assert nav._sidebar_zone == SidebarZone.LIST and lst.currentRow() == 2  # Back to that game
+    # The topmost platform: level with the search box
+    _key(win, Qt.Key.Key_Left)
+    QTest.qWait(400)
+    _key(win, Qt.Key.Key_Up)
+    _key(win, Qt.Key.Key_Up)  # Twice: the first platform
+    assert bar._cursor == 0
+    _key(win, Qt.Key.Key_Right)
+    assert nav._sidebar_zone == SidebarZone.SEARCH
+    QTest.qWait(400)
     _key(win, Qt.Key.Key_Left)
     _key(win, Qt.Key.Key_Down)
-    assert not nav._to_top_timer.isActive()
-    assert sidebar.game_list.currentRow() == 2
+    _key(win, Qt.Key.Key_Down)  # Twice: the last platform
+    assert bar._cursor == len(platforms) - 1
 
 
 def test_holding_a_direction_keeps_the_page_until_release(ui):
@@ -232,14 +291,15 @@ def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
     nav.set_focus(FocusPanel.SIDEBAR)
     nav._set_sidebar_zone(SidebarZone.SEARCH)
     _key(win, Qt.Key.Key_Left)
-    assert nav._sidebar_zone == SidebarZone.PLATFORMS
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 0
+    QTest.qWait(400)
     _key(win, Qt.Key.Key_Down)
     _key(win, Qt.Key.Key_Return)
     assert sidebar.platform_bar.platform == "PlayStation 2"
     _key(win, Qt.Key.Key_Return)  # Again: every platform
     assert sidebar.platform_bar.platform is None
     _key(win, Qt.Key.Key_Right)
-    assert nav._sidebar_zone == SidebarZone.LIST
+    assert nav._sidebar_zone != SidebarZone.PLATFORMS  # To what's level with it
 
 
 def _click(widget, pos=None):

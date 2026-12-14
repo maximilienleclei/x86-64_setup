@@ -76,6 +76,7 @@ def main(out: Path):
         for action in actions:
             nav._on_action(action)
             nav._on_direction_released()
+            nav._last_tap = None  # Each its own tap, however quick (no double taps: to the list's end...)
 
     games = pick_games(window)
     for kind, game in games:

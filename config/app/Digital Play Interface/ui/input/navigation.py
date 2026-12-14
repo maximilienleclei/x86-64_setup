@@ -3,7 +3,7 @@
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QPoint, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget, QWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
@@ -15,10 +15,11 @@ log = logging.getLogger("ui.input.navigation")
 # in case a release never arrives (e.g. the window lost focus mid-hold); it must be
 # longer than any key repeat delay, or the page would load mid-hold.
 SCROLL_SETTLE_MS = 1500
-# Left in the game list: scroll back to the top at a constant speed (the whole
-# 1212-game list in ~6.7 s)
-TO_TOP_ROWS_PER_SEC = 180
-TO_TOP_FRAME_MS = 16
+# Up twice quickly in the game list: scroll to the top (Down twice: to the bottom) at a constant speed
+# (the whole 1212-game list in ~6.7 s)
+TO_END_ROWS_PER_SEC = 180
+TO_END_FRAME_MS = 16
+DOUBLE_TAP_MS = 300  # Two presses of a direction (let go in between) this close: a double tap
 
 
 class FocusPanel(Enum):
@@ -38,14 +39,16 @@ class NavigationManager(QObject):
     """Two-panel focus model driven by gamepad input (or the keyboard: arrows,
     Enter = A, Escape = B).
 
-    SIDEBAR: d-pad up/down scrolls the game list, left scrolls back to its top.
+    SIDEBAR: d-pad up/down scrolls the game list; up twice quickly scrolls to its top, down
+             twice to its bottom (the platforms' column: its first / last platform).
              At the top of the list, up moves focus to the filter (its cursor on its last
              line: the d-pad moves it cell to cell, A chooses; up from its first line), then
              the search box (A starts typing; Enter/Down/B leave it).  Right from
              search, or from the filter's last cell of a line, goes to the window buttons (Left
-             from Minimize comes back). Left from the search box or the filter's first cell
-             enters the platforms' column (up/down, A chooses; Right or B back to the list).
-             Right enters DETAIL.
+             from Minimize comes back). Left from the list, the search box or the filter's first
+             cell enters the platforms' column on the platform level with it (up/down, A chooses;
+             Right goes to what's level with it: the search box, the filter's line or that game;
+             B back to the list). Right from the list enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
@@ -86,12 +89,20 @@ class NavigationManager(QObject):
         self._held_key = None
         self._held_key_action: GamepadAction | None = None
 
-        # Left in the game list: scroll to the top (see _jump_to_top)
-        self._to_top_timer = QTimer(self)
-        self._to_top_timer.setInterval(TO_TOP_FRAME_MS)
-        self._to_top_timer.timeout.connect(self._scroll_to_top_step)
-        self._to_top_clock = QElapsedTimer()
-        self._to_top_from = 0
+        # Up / Down twice in the game list: scroll to its top / bottom (see _scroll_to_end)
+        self._to_end_timer = QTimer(self)
+        self._to_end_timer.setInterval(TO_END_FRAME_MS)
+        self._to_end_timer.timeout.connect(self._scroll_to_end_step)
+        self._to_end_clock = QElapsedTimer()
+        self._to_end_from = 0
+        self._to_end_direction = 0  # -1: to the top, 1: to the bottom
+
+        # Double taps: a direction pressed again (let go in between) within DOUBLE_TAP_MS
+        self._tap_clock = QElapsedTimer()
+        self._tap_clock.start()
+        self._last_tap: tuple[GamepadAction, int] | None = None
+        self._released = True  # No direction held (a repeat of a held one isn't a tap)
+        self._double = False  # The action being handled is a double tap
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
@@ -123,7 +134,7 @@ class NavigationManager(QObject):
             self._gamepad.start()
 
     def stop(self):
-        self._stop_scroll_to_top()
+        self._stop_scroll_to_end()
         self._stop_key_repeat()
         app = QApplication.instance()
         if app:
@@ -224,7 +235,7 @@ class NavigationManager(QObject):
                      (SidebarZone.PLATFORMS, sidebar.platform_bar), (SidebarZone.LIST, sidebar.game_list))
             for zone, zone_widget in zones:
                 if zone_widget is widget or zone_widget.isAncestorOf(widget):
-                    self._stop_scroll_to_top()
+                    self._stop_scroll_to_end()
                     self.set_focus(FocusPanel.SIDEBAR)
                     self._set_sidebar_zone(zone)
                     return
@@ -285,13 +296,23 @@ class NavigationManager(QObject):
         # A dialog taking navigation actions (e.g. Change Art) gets them all
         dialog = self._nav_dialog()
         if dialog is not None:
-            self._stop_scroll_to_top()
+            self._stop_scroll_to_end()
             dialog.handle_nav_action(action)
             return
 
-        # Any other input stops the scroll back to the top (Left keeps it going)
-        if action != GamepadAction.LEFT:
-            self._stop_scroll_to_top()
+        # Any other input stops the scroll to the top / bottom (its own direction keeps it going)
+        scrolling_to = {-1: GamepadAction.UP, 1: GamepadAction.DOWN}.get(self._to_end_direction)
+        if action != scrolling_to:
+            self._stop_scroll_to_end()
+
+        self._double = False
+        if action in (GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT):
+            if self._released:
+                now = self._tap_clock.elapsed()
+                last = self._last_tap
+                self._double = last is not None and last[0] == action and now - last[1] <= DOUBLE_TAP_MS
+                self._last_tap = None if self._double else (action, now)  # (A third tap starts a new pair)
+            self._released = False
 
         _dispatch = {
             GamepadAction.UP:         self._nav_up,
@@ -320,7 +341,9 @@ class NavigationManager(QObject):
 
         if self._sidebar_zone == SidebarZone.LIST:
             lst = self._sidebar_list
-            if lst and lst.currentRow() <= 0:
+            if self._double and lst and lst.currentRow() > 0:
+                self._scroll_to_end(-1)
+            elif lst and lst.currentRow() <= 0:
                 # At top of list — move to the filter dropdown
                 self._set_sidebar_zone(SidebarZone.FILTER)
             else:
@@ -329,7 +352,8 @@ class NavigationManager(QObject):
             if not (self._sidebar and self._sidebar.filter_bar.move(-1, 0)):
                 self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
-            self._sidebar.platform_bar.move(-1, 0)
+            bar = self._sidebar.platform_bar
+            bar.move_to_end(-1) if self._double else bar.move(-1, 0)
         # SEARCH + UP: do nothing (already at top)
 
     def _nav_down(self):
@@ -348,7 +372,10 @@ class NavigationManager(QObject):
                 self._set_sidebar_zone(SidebarZone.LIST)
         elif self._sidebar_zone == SidebarZone.PLATFORMS:
             if self._sidebar:
-                self._sidebar.platform_bar.move(1, 0)
+                bar = self._sidebar.platform_bar
+                bar.move_to_end(1) if self._double else bar.move(1, 0)
+        elif self._double and self._sidebar_list and self._sidebar_list.currentRow() < self._sidebar_list.count() - 1:
+            self._scroll_to_end(1)
         else:
             self._scroll_sidebar(1)
 
@@ -357,7 +384,7 @@ class NavigationManager(QObject):
         if not lst or lst.count() == 0:
             return
         if not auto:
-            self._stop_scroll_to_top()  # Up/Down during the scroll to the top takes over
+            self._stop_scroll_to_end()  # Up/Down during the scroll to the top takes over
 
         row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
         if row == lst.currentRow():
@@ -376,8 +403,9 @@ class NavigationManager(QObject):
 
     def _on_direction_released(self):
         log.debug("direction_released  scrolling=%s", self._scrolling)
-        if self._to_top_timer.isActive():
-            return  # Letting go of Left: the scroll to the top keeps going
+        self._released = True
+        if self._to_end_timer.isActive():
+            return  # Letting go: the scroll to the top / bottom keeps going
         if self._scrolling:
             self._settle_timer.stop()
             self._on_scroll_settled()
@@ -427,48 +455,110 @@ class NavigationManager(QObject):
                     # Window buttons sit level with the search box: Left from Minimize goes there
                     self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
-            self._jump_to_top()
+            self._to_platforms()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
             if not self._sidebar.filter_bar.move(0, -1):
-                self._set_sidebar_zone(SidebarZone.PLATFORMS)
+                self._to_platforms()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.SEARCH:
-            self._set_sidebar_zone(SidebarZone.PLATFORMS)
+            self._to_platforms()
 
-    def _jump_to_top(self):
-        """Left in the game list: scroll back up to the first game at a constant
-        TO_TOP_ROWS_PER_SEC, highlighting the games on the way (like holding Up, just
-        faster). The page loads once at the top."""
-        lst = self._sidebar_list
-        if not lst or lst.count() == 0 or lst.currentRow() == 0:
+    # --- across the sidebar: to what's level with the cursor ---
+
+    def _cursor_height(self) -> float | None:
+        """The height of what has the sidebar's focus (in the sidebar), its middle."""
+        sidebar, lst = self._sidebar, self._sidebar_list
+        zone = self._sidebar_zone
+        if zone == SidebarZone.LIST:
+            if lst is None or lst.currentItem() is None:
+                return None
+            middle = lst.visualItemRect(lst.currentItem()).center()
+            return lst.viewport().mapTo(sidebar, middle).y()
+        if zone == SidebarZone.SEARCH:
+            return sidebar.search_box.mapTo(sidebar, sidebar.search_box.rect().center()).y()
+        bar = sidebar.filter_bar if zone == SidebarZone.FILTER else sidebar.platform_bar
+        y = bar.cursor_height()
+        return None if y is None else bar.mapTo(sidebar, QPoint(0, round(y))).y()
+
+    def _to_platforms(self):
+        """Left from the game list, the filter or the search box: the platform level with it."""
+        if not self._sidebar:
             return
-        if self._to_top_timer.isActive():
-            return  # Already on its way up
-        self._to_top_from = lst.currentRow()
-        self._to_top_clock.start()
-        self._to_top_timer.start()
+        y = self._cursor_height()
+        self._set_sidebar_zone(SidebarZone.PLATFORMS)
+        if y is not None:
+            bar = self._sidebar.platform_bar
+            bar.cursor_to_height(bar.mapFrom(self._sidebar, QPoint(0, round(y))).y())
 
-    def _scroll_to_top_step(self):
+    def _from_platforms(self):
+        """Right from the platforms' column: what's level with its cursor, the search box, the filter's
+        line (its first cell) or the game list's row (that game)."""
+        sidebar, lst = self._sidebar, self._sidebar_list
+        y = self._cursor_height() if sidebar is not None else None
+        if sidebar is None or lst is None or y is None:
+            self._set_sidebar_zone(SidebarZone.LIST)
+            return
+
+        def span(widget: QWidget) -> tuple[int, int]:
+            top = widget.mapTo(sidebar, QPoint(0, 0)).y()
+            return top, top + widget.height()
+
+        search, filters, games = span(sidebar.search_box), span(sidebar.filter_bar), span(lst)
+        if y < (search[1] + filters[0]) / 2:
+            self._set_sidebar_zone(SidebarZone.SEARCH)
+        elif y < (filters[1] + games[0]) / 2:
+            self._set_sidebar_zone(SidebarZone.FILTER)
+            bar = sidebar.filter_bar
+            bar.cursor_to_height(bar.mapFrom(sidebar, QPoint(0, round(y))).y())
+        else:
+            self._set_sidebar_zone(SidebarZone.LIST)
+            if lst.count() == 0:
+                return
+            at = lst.viewport().mapFrom(sidebar, QPoint(0, round(y)))
+            index = lst.indexAt(QPoint(1, max(0, at.y())))
+            row = index.row() if index.isValid() else lst.count() - 1  # Below the last game: the last
+            self._scroll_sidebar(row - lst.currentRow())
+
+    def _scroll_to_end(self, direction: int):
+        """Up (-1) or Down (1) twice quickly in the game list: scroll to its first or last game at a
+        constant TO_END_ROWS_PER_SEC, highlighting the games on the way (like holding Up / Down, just
+        faster). The page loads once there."""
+        lst = self._sidebar_list
+        if not lst or lst.count() == 0:
+            return
+        if self._to_end_timer.isActive() and self._to_end_direction == direction:
+            return  # Already on its way
+        self._to_end_from = lst.currentRow()
+        self._to_end_direction = direction
+        self._to_end_clock.start()
+        self._to_end_timer.start()
+
+    def _scroll_to_end_step(self):
         lst = self._sidebar_list
         if not lst:
-            self._stop_scroll_to_top()
+            self._stop_scroll_to_end()
             return
-        travelled = int(self._to_top_clock.elapsed() * TO_TOP_ROWS_PER_SEC / 1000)
-        target = max(0, self._to_top_from - travelled)
-        if target < lst.currentRow():
+        travelled = int(self._to_end_clock.elapsed() * TO_END_ROWS_PER_SEC / 1000)
+        if self._to_end_direction < 0:
+            end, target = 0, max(0, self._to_end_from - travelled)
+        else:
+            end = lst.count() - 1
+            target = min(end, self._to_end_from + travelled)
+        if target != lst.currentRow():
             self._scroll_sidebar(target - lst.currentRow(), auto=True)
-        if lst.currentRow() <= 0:
-            self._stop_scroll_to_top()
-            self._on_direction_released()  # Arrived: like letting go of Up
+        if lst.currentRow() == end:
+            self._stop_scroll_to_end()
+            self._on_direction_released()  # Arrived: like letting go of Up / Down
 
-    def _stop_scroll_to_top(self):
-        self._to_top_timer.stop()
+    def _stop_scroll_to_end(self):
+        self._to_end_timer.stop()
+        self._to_end_direction = 0
 
     def _nav_right(self):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)
             elif self._sidebar_zone == SidebarZone.PLATFORMS:
-                self._set_sidebar_zone(SidebarZone.LIST)
+                self._from_platforms()
             elif self._sidebar_zone == SidebarZone.FILTER and self._sidebar and self._sidebar.filter_bar.move(0, 1):
                 pass  # The filter's next cell
             elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):

@@ -197,6 +197,33 @@ class FilterBar(QWidget):
         self.update()
         return True
 
+    def move_to_end(self, direction: int) -> bool:
+        """The cursor to the first (-1) or the last (1) cell. False: it's there already."""
+        if self._cursor is None or not self._cells:
+            return False
+        target = 0 if direction < 0 else len(self._cells) - 1
+        if target == self._cursor:
+            return False
+        self._cursor = target
+        self._show_cursor_tip()
+        self.update()
+        return True
+
+    def cursor_height(self) -> float | None:
+        """The middle of the cursor's cell, down from the top (None: no cursor)."""
+        if self._cursor is None or self._cursor >= len(self._cells):
+            return None
+        return self._cells[self._cursor].rect.center().y()
+
+    def cursor_to_height(self, y: float):
+        """The cursor on the line nearest y (down from the top), on its first cell."""
+        if not self._cells:
+            return
+        nearest = min(self._cells, key=lambda c: abs(c.rect.center().y() - y))
+        self._cursor = next(i for i, c in enumerate(self._cells) if c.line == nearest.line)
+        self._show_cursor_tip()
+        self.update()
+
     def activate(self):
         if self._cursor is not None:
             cell = self._cells[self._cursor]
