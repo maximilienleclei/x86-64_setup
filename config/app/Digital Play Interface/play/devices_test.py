@@ -50,6 +50,17 @@ def test_this_machine_publishes_its_home_games_once_and_again_when_they_change(h
     assert devices.others() == []  # Its own isn't another's
 
 
+def test_a_rom_patched_in_place_is_published_with_its_new_size(home):
+    famicom = paths.CLOUD_CONTENT / "19830715 Family Computer"
+    _put(famicom / "Dragon Quest.nes", "12345")
+    _put(famicom / "Celeste/c.exe", "12")
+    devices.publish()
+    _put(famicom / "Dragon Quest.nes", "1234567")
+    _put(famicom / "Celeste/c.exe", "1234")  # A folder's size stays the one known (not walked again)
+    assert devices.publish().games == {"19830715 Family Computer/Dragon Quest.nes": 7,
+                                       "19830715 Family Computer/Celeste": 2}
+
+
 def test_a_machine_on_the_layout_before_says_so_and_is_never_used(home, monkeypatch):
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)
     monkeypatch.setattr(storage, "this_host", lambda: "deck")

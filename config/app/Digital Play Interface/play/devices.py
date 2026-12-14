@@ -102,9 +102,17 @@ class Device:
 
 # --- What this machine has ---
 
+def _size(path: str, known: int | None) -> int:
+    """A game's size: a file's, always read (a ROM patched in place keeps its name); a folder's, the
+    one known from the last publish if any (walking it again would wake a sleeping HDD)."""
+    if known is None or os.path.isfile(path):
+        return storage.folder_size(path)
+    return known
+
+
 def _home_games(previous: dict[str, int]) -> dict[str, int]:
     """The games in this machine's library ("<platform>/<name>" -> bytes): what is here of it, a
-    game not being written (no hidden .partial). A size known from the last publish is kept."""
+    game not being written (no hidden .partial), with its size (_size())."""
     games = {}
     try:
         platforms = [e for e in os.scandir(paths.CLOUD_CONTENT) if e.is_dir() and not e.name.startswith(".")]
@@ -117,13 +125,13 @@ def _home_games(previous: dict[str, int]) -> dict[str, int]:
             continue
         for entry in entries:
             key = f"{platform.name}/{entry.name}"
-            games[key] = previous[key] if key in previous else storage.folder_size(entry.path)
+            games[key] = _size(entry.path, previous.get(key))
     return games
 
 
 def _drives(previous: tuple[Drive, ...]) -> tuple[Drive, ...]:
     """This machine's drives (those it has a mount point for), in play.scan.STORAGES order: each one's
-    space and games (a size known from the last publish is kept)."""
+    space and games, with their sizes (_size())."""
     known = {d.name: d.games for d in previous}
     drives = []
     platforms = None
@@ -151,7 +159,7 @@ def _drives(previous: tuple[Drive, ...]) -> tuple[Drive, ...]:
         games = {}
         for platform, _, path in scan.scan_root(root):
             key = f"{platform}/{Path(path).name}"
-            games[key] = before[key] if key in before else storage.folder_size(path)
+            games[key] = _size(path, before.get(key))
         drives.append(Drive(name, label, True, usage.total, usage.free, str(root), folders,
                             storage.can_make_platform_folders(root), games))
     order = list(scan.STORAGES)
