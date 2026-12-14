@@ -268,6 +268,38 @@ def refresh_online() -> bool:
     return changed
 
 
+# The library's games, to tell which game each of the other machines' entries is (set_games())
+_games: list = []
+_matched: tuple[tuple, dict[str, set[str]]] = ((), {})  # (The statuses read, matched_names())
+
+
+def set_games(games: list):
+    global _games, _matched
+    _games, _matched = list(games), ((), {})
+
+
+def matched_names() -> dict[str, set[str]]:
+    """The other machines' entries (ROM files, MAME romsets, folders) by the game they are, matched the
+    way this machine's scan does (play.scan.Matcher): a game's normalized title -> its entries' names."""
+    global _matched
+    found = others()
+    key = tuple((d.host, d.updated) for d in found)
+    if key == _matched[0] and _matched[1]:
+        return _matched[1]
+    matcher = scan.Matcher(_games)
+    result: dict[str, set[str]] = {}
+    for device in found:
+        keys = list(device.games) + [k for drive in device.drives for k in drive.games]
+        for entry in keys:
+            platform, _, name = entry.partition("/")
+            stem = os.path.splitext(name)[0]  # A ROM file, a romset ("sf2.zip"), else a folder
+            titles = matcher.match_many(platform, name) or (stem != name and matcher.match_many(platform, stem))
+            for title in titles or ():
+                result.setdefault(title, set()).add(name)
+    _matched = (key, result)
+    return result
+
+
 def places(names: dict[str, set[str]]) -> dict[str, set[str]]:
     """Where games are on the other machines, as they last said: names (a game -> the names its
     folder or file may have) -> the game's places there: "home:<host>" (a Home), or a plugged-in

@@ -403,13 +403,14 @@ class StoragePanel(QWidget):
         return 0 <= row < len(self._locations) and isinstance(self._locations[row], devices.RemoteLocation)
 
     def _names(self) -> set[str]:
-        """The names this game's folder (or file) has: here, in Proton Drive, as Download would make it."""
+        """The names this game's folder (or file) has: here, in Proton Drive, as Download would make it,
+        on the other machines (play.devices.matched_names())."""
         names = {c.name for r, c in self._copies.items() if not self._remote(r)}
         cloud = proton_sync.cloud_path(self.game.normalized_title)
         if cloud is not None:
             names.add(cloud.name)
         names.add(self.game.name.replace("/", "-"))
-        return names
+        return names | devices.matched_names().get(self.game.normalized_title, set())
 
     def reload_locations(self):
         """Drives plugged in / out, folders made: list the locations again."""

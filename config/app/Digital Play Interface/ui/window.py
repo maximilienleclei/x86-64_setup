@@ -202,6 +202,7 @@ class MainWindow(QMainWindow):
         self.games = get_all_games()
         self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
         self.sidebar.set_games(self.games)
+        devices.set_games(self.games)  # (The other machines' entries matched to them)
 
         # Mark configured and incompatible games (instant)
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
@@ -563,15 +564,16 @@ class MainWindow(QMainWindow):
 
     def _refresh_remote_places(self):
         """Where each game is on the other machines (the sidebar's squares), found by the names its folder
-        may have: its copies' here, Proton Drive's, its games.tsv name."""
+        may have: its copies' here, Proton Drive's, its games.tsv name, the other machines' entries matched to it."""
         names = {}
+        matched = devices.matched_names()
         for game in self.games:
             title = game.normalized_title
             found = {game.name.replace("/", "-")} | {Path(p).name for _, p in get_install_locations(title)}
             cloud = proton_sync.cloud_path(title)
             if cloud is not None:
                 found.add(cloud.name)
-            names[title] = found
+            names[title] = found | matched.get(title, set())
         self.sidebar.set_remote_places(devices.places(names))
 
     def _playable(self, game: Game) -> bool:

@@ -236,6 +236,22 @@ def test_where_games_are_on_the_other_machines_for_the_sidebars_squares(home, mo
     assert devices.places(names) == {"teardown": {"home:deck", "home:desktop"}, "elden ring": {"nvme"}}
 
 
+def test_the_other_machines_roms_and_romsets_are_matched_to_their_games(home, monkeypatch):
+    from library.registry import Game
+    games = [Game(id=0, title=n, normalized_title=k, name=n, system=s, release_date="1986-01-01")
+             for k, n, s in (("metroid", "Metroid", "Mesen"), ("donkey kong", "Donkey Kong", "MAME"),
+                             ("teardown", "Teardown", "Windows"))]
+    desktop = devices.Device("desktop", devices.LAYOUT, "1", 1, 1, {
+        "19830715 Family Computer/Metroid.fds": 1, "19711101 Arcade/dkong.zip": 1,
+        "19711101 Arcade/neogeo.zip": 1}, (_drive("NVMe_SSD_1000GB", "nvme", games={f"{WINDOWS}/Teardown": 5}),))
+    monkeypatch.setattr(devices, "others", lambda: [desktop])
+    devices.set_games(games)
+    assert devices.matched_names() == {"metroid": {"Metroid.fds"}, "donkey kong": {"dkong.zip"},
+                                       "teardown": {"Teardown"}}
+    names = {"metroid": {"Metroid"} | devices.matched_names()["metroid"]}
+    assert devices.places(names) == {"metroid": {"home:desktop"}}
+
+
 def test_a_new_status_from_another_machine_is_a_change(home, monkeypatch):
     status = {"updated": "1"}
     monkeypatch.setattr(devices, "others", lambda: [devices.Device("desktop", devices.LAYOUT, status["updated"], 1, 1)])
