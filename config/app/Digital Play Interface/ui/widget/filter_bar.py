@@ -1,7 +1,7 @@
 """The sidebar's filter: three kinds of choices, in two FilterBars.
 
 Under the search box, one line under the other:
-    [Date] [A-Z] [# Sources] [# Top 5]      what to list, in what order: one always chosen
+    [Date] [A-Z] [# Sources] [# Top 5s]      what to list, in what order: one always chosen
     (o) (o) (o) ...                       a source: its ranking (none chosen: every source)
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
@@ -35,7 +35,7 @@ ORDERS = [
     ("Date", FILTER_DATE),
     ("A-Z", FILTER_ALPHABETICAL),
     ("# Sources", None),
-    ("# Top 5", FILTER_TOP_5),
+    ("# Top 5s", FILTER_TOP_5),
 ]
 RANK_RANGES = {  # A rank filter -> (min_rank, max_rank)
     FILTER_TOP_5: (1, 5),
