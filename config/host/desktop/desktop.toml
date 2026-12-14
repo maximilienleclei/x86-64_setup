@@ -51,10 +51,16 @@ android_platforms_chosen = [
     "19901121 Super Famicom",
     "19911213 PC Engine Super CD-ROM²",
     "19941203 PlayStation",
+    "19960623 Nintendo 64",
     "19981021 Game Boy Color",
+    "19981127 Sega Dreamcast",
     "20000304 PlayStation 2",
     "20010321 Game Boy Advance",
+    "20010914 Nintendo GameCube",
     "20041121 Nintendo DS",
+    "20041212 PlayStation Portable",
+    "20110226 Nintendo 3DS",
+    "20170303 Nintendo Switch",
 ]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
