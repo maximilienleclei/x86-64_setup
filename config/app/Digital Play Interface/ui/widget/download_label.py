@@ -11,8 +11,8 @@ middle of the space between the number and the unit ("33.6 MB"). The font is the
 (monospaced). The controller reaches it as the Play button: left and right go from source to
 source (move()), A presses the one it is on (activate()).
 
-    | [source] [source] [source]           [size: 8 characters, right-aligned] |
-                                                    the button's padding ->
+    | [source] [source] [source]           [size: 8 characters, right-aligned]|
+                                          its right edge (SIZE_INDENT from it) ->
 """
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation, pyqtSignal
@@ -24,7 +24,7 @@ from ..theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER, SETUP_BUTTON
 SIZE_CHARS = 8          # The longest button_size() ("999.9 GB")
 SPACE_IN_SIZE = 5       # The space's place in it ("999.9| GB")
 SPIN_MS = 900           # One turn of the ring
-PADDING = 12            # From the button's edges (as its style's: padding 6px 12px)
+SIZE_INDENT = 0        # The size from the button's right edge: right-aligned there (BUTTON_SPACING from Change Art)
 SOURCE_GAP = 4          # Between two sources
 SIZE_GAP = 8            # Between the sources and the size
 RADIUS = 4              # The buttons' corners (as the theme's)
@@ -49,7 +49,7 @@ MIN_SOURCE_WIDTH = 24   # A source's button at least (its logo and some room)
 def download_width(button: QPushButton) -> int:
     """The Play button's width for Download with three sources and the size."""
     fm = button.fontMetrics()
-    return round(2 * PADDING + 3 * MIN_SOURCE_WIDTH + 2 * SOURCE_GAP + SIZE_GAP + fm.horizontalAdvance("9" * SIZE_CHARS))
+    return round(SIZE_INDENT + 3 * MIN_SOURCE_WIDTH + 2 * SOURCE_GAP + SIZE_GAP + fm.horizontalAdvance("9" * SIZE_CHARS))
 
 
 class DownloadLabel(QWidget):
@@ -194,7 +194,7 @@ class DownloadLabel(QWidget):
         fm = self._button.fontMetrics()
         width, height = self._button.width(), self._button.height()  # (Ours may not have followed yet)
         mid = height / 2
-        x = width - PADDING - fm.horizontalAdvance("9" * SIZE_CHARS)  # The size's room, on the right
+        x = width - SIZE_INDENT - fm.horizontalAdvance("9" * SIZE_CHARS)  # The size's room, on the right
         ink = fm.tightBoundingRect("Cancel 0123456789.KMGTB%")
         baseline = mid - (ink.top() + ink.bottom() + 1) / 2
         space_x = x + fm.horizontalAdvance("9" * SPACE_IN_SIZE)

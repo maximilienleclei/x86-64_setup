@@ -413,7 +413,8 @@ def test_ring_spins_where_the_space_of_the_size_will_be(detail):
     # Its centre: the middle of the space between the number and the unit, once there
     fm = d.play_btn.fontMetrics()
     x, _, _, _, centre = label._layout()
-    assert x == label.width() - 12 - fm.horizontalAdvance("99999999")  # On the right, in the padding
+    from ui.widget.download_label import SIZE_INDENT
+    assert x == label.width() - SIZE_INDENT - fm.horizontalAdvance("99999999")  # On the right, up to its edge
     before = fm.horizontalAdvance(" 33.6")
     assert centre.x() == x + before + fm.horizontalAdvance(" ") / 2
     assert centre.y() == d.play_btn.height() / 2
