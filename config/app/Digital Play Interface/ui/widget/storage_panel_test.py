@@ -98,7 +98,7 @@ def test_delete_needs_confirming(app, setup):
     panel._select(0)
     delete = panel._buttons[2]
     delete.click()
-    assert delete.text() == "Confirm Delete" and (a / "Game").exists()
+    assert delete.text() == "Confirm" and (a / "Game").exists()
     delete.click()
     _wait(app, service)
     assert not (a / "Game").exists()
@@ -182,7 +182,7 @@ def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
     panel._select(0)
     delete = panel._buttons[2]
     delete.click()
-    assert delete.text() == "Delete 3 Games" and (a / "Game").exists()
+    assert delete.text() == "Delete ×3" and (a / "Game").exists()
     delete.click()
     _wait(app, service)
     assert not (a / "Game").exists()

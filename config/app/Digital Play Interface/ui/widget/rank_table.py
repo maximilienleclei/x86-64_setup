@@ -63,8 +63,8 @@ class _FittedDelegate(QStyledItemDelegate):
 
 
 class _SourceDelegate(_FittedDelegate):
-    """The source column: "type | site" drawn as the type from the column's left, the site to its right
-    (no |); every name in the same font, the biggest (up to the rows') in which the widest of them all
+    """The source column: "type | site" drawn as two columns (no |), the types centred in the first,
+    the sites in the second; every name in the same font, the biggest (up to the rows') in which the widest of them all
     (theme.SOURCES, two spaces the least room between type and site) fits."""
 
     MARGIN = SOURCE_MARGIN
@@ -76,11 +76,18 @@ class _SourceDelegate(_FittedDelegate):
         return fitting_font(font, widest, width)
 
     def paint_text(self, painter, rect, text):
+        """The types centred in one column, the sites in another: the widest of each (theme.SOURCES), and
+        the room to spare shared between the two."""
         kind, _, site = text.rpartition(" | ")
+        metrics = painter.fontMetrics()
+        names = [get_shown_source_name(s).rpartition(" | ") for s in SOURCES]
+        kinds = max(metrics.horizontalAdvance(k) for k, _, _ in names)
+        sites = max(metrics.horizontalAdvance(s) for _, _, s in names)
+        kind_width = kinds + max(0, rect.width() - kinds - sites) // 2
         middle = Qt.AlignmentFlag.AlignVCenter
-        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | middle, kind or site)
-        if kind:
-            painter.drawText(rect, Qt.AlignmentFlag.AlignRight | middle, site)
+        centre = Qt.AlignmentFlag.AlignHCenter | middle
+        painter.drawText(rect.adjusted(0, 0, kind_width - rect.width(), 0), centre, kind)
+        painter.drawText(rect.adjusted(kind_width, 0, 0, 0), centre, site)
 
 
 class RankingsTable(InfoTable):

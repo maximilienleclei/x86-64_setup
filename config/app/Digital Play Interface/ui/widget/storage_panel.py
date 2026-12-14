@@ -13,7 +13,7 @@ same colours), the space left, and the size of this game's copy there.
 The panel fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. Under it, buttons
 acting on the selected row:
-  game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
+  game there:     Copy To...  Move To...  Delete (pressed twice: Confirm; a folder of 3 games: Delete ×3)
                   (on the Proton Drive row: Unsync, which takes it off this machine only)
 A game that is nowhere here is downloaded from the detail page's Play button, which
 reads Download then (needs_install(), install()):
@@ -253,10 +253,9 @@ READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "hdd", "ehdd"]
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
 
 
-# The longest labels of the buttons' row: the first two (Copy To... / Copy Here, Move To... / Move Here) and
-# the third (Delete / Unsync, asking again: Confirm Delete, "Delete 99 Games")
-_FIRST_LABELS = ("Copy To...", "Move To...", "Copy Here", "Move Here", "Cancel")
-_THIRD_LABELS = ("Delete", "Unsync", "Confirm Delete", "Delete 99 Games")
+# Every label of the buttons' row (all as wide: the widest's): Copy To... / Copy Here, Move To... / Move Here,
+# Delete / Unsync (asking again: Confirm, a folder of several games "Delete ×3"), Cancel
+_LABELS = ("Copy To...", "Move To...", "Copy Here", "Move Here", "Cancel", "Delete", "Unsync", "Confirm", "Delete ×99")
 
 
 def _label_width(text: str) -> int:
@@ -279,8 +278,7 @@ class StoragePanel(QWidget):
     def needed_width() -> int:
         """As narrow as it can be: its buttons' row with its longest labels (the first two equal), and
         its table with the longest location name (a drive's, or Proton Drive) and its other columns."""
-        first = max(_label_width(t) for t in _FIRST_LABELS)
-        buttons = 2 * first + max(_label_width(t) for t in _THIRD_LABELS) + 2 * SPACING
+        buttons = 3 * max(_label_width(t) for t in _LABELS) + 2 * SPACING
         font = QFont(QPushButton().font())
         font.setPixelSize(FONT_PX)
         metrics = QFontMetrics(font)
@@ -784,13 +782,11 @@ class StoragePanel(QWidget):
             btn.deleteLater()
         self._confirm_delete = None
         self._buttons = []
+        # Equal widths filling the table's width (the last: what's left)
         room = self._width - (len(specs) - 1) * SPACING
         widths = [room // len(specs)] * len(specs) if specs else []
-        if len(specs) == 3:  # The third as wide as its longest label needs, the first two share the rest
-            third = max(widths[2], max(_label_width(t) for t in _THIRD_LABELS))
-            widths = [(room - third) // 2, room - third - (room - third) // 2, third]
-        elif widths:
-            widths[-1] = room - sum(widths[:-1])  # Equal widths filling the table's width (the last: what's left)
+        if widths:
+            widths[-1] = room - sum(widths[:-1])
         for i, (text, slot, enabled) in enumerate(specs):
             btn = QPushButton(text)
             btn.clicked.connect(lambda _=False, s=slot: s())
@@ -908,14 +904,14 @@ class StoragePanel(QWidget):
             self.service.move(self.game, src, loc)
 
     def _delete(self):
-        btn = next((b for b in self._buttons if b.text().startswith(("Delete", "Confirm Delete"))), None)
+        btn = next((b for b in self._buttons if b.text().startswith(("Delete", "Confirm"))), None)
         if btn is None:
             return
         if self._confirm_delete is not btn:
             self._confirm_delete = btn  # First press: ask again
             # A folder bundling several games ("DOOM, DOOM II, Final DOOM") goes as a whole
             bundled = len(games_at(self._copies[self.selected_row()]))
-            btn.setText(f"Delete {bundled} Games" if bundled > 1 else "Confirm Delete")
+            btn.setText(f"Delete ×{bundled}" if bundled > 1 else "Confirm")
             self._update_highlight()
             return
         self._confirm_delete = None

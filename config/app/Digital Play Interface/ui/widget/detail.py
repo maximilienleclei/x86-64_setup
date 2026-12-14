@@ -181,6 +181,7 @@ class GameDetail(QScrollArea):
         span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
                    online_size + sum(btn.sizeHint().width() for btn in series) + 2 * BUTTON_SPACING,
                    StoragePanel.needed_width())
+        span += -(span - 2 * BUTTON_SPACING) % 3  # The storage panel's three buttons exactly as wide
         # Play and Change Art share it equally, unless Play needs more
         width = max(play_width, (span - BUTTON_SPACING) // 2)
         self.play_btn.setFixedWidth(width)
