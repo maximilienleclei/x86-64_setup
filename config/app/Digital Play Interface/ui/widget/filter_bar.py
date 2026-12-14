@@ -1,7 +1,7 @@
 """The sidebar's filter: three kinds of choices, in two FilterBars.
 
 Under the search box, one line under the other:
-    [Date] [A-Z] [#Sources] [#Top 5]      what to list, in what order: one always chosen
+    [Date] [A-Z] [# Sources] [# Top 5]      what to list, in what order: one always chosen
     (o) (o) (o) ...                       a source: its ranking (none chosen: every source)
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
@@ -34,8 +34,8 @@ FILTER_DATE = "__date__"
 ORDERS = [
     ("Date", FILTER_DATE),
     ("A-Z", FILTER_ALPHABETICAL),
-    ("#Sources", None),
-    ("#Top 5", FILTER_TOP_5),
+    ("# Sources", None),
+    ("# Top 5", FILTER_TOP_5),
 ]
 RANK_RANGES = {  # A rank filter -> (min_rank, max_rank)
     FILTER_TOP_5: (1, 5),
@@ -80,6 +80,7 @@ WINDOWS_ICON = "Windows"
 
 ORDER_HEIGHT = 20  # The first line's buttons
 ORDER_FONT_PX = 11
+ORDER_PADDING = 8  # Between a button's label and its edges
 PLATFORM_CELL = 34  # A platform's height at most (its logo, or icon in a square, PLATFORM_PADDING of it from its edges)
 PLATFORM_PADDING = 0.12
 SOURCE_CELL = 18  # A source's square (its circle inside)
@@ -203,9 +204,12 @@ class FilterBar(QWidget):
         cells = []
         y = 0.0
         line = 0
-        order_width = (width - SPACING * (len(ORDERS) - 1)) / len(ORDERS)
-        for i, (_, key) in enumerate(ORDERS):
-            cells.append(Cell("order", key, QRectF(i * (order_width + SPACING), y, order_width, ORDER_HEIGHT), line))
+        metrics = QFontMetricsF(self._order_font())  # Each as wide as its label and ORDER_PADDING each side
+        x = 0.0
+        for label, key in ORDERS:
+            order_width = metrics.horizontalAdvance(label) + 2 * ORDER_PADDING
+            cells.append(Cell("order", key, QRectF(x, y, order_width, ORDER_HEIGHT), line))
+            x += order_width + SPACING
         y += ORDER_HEIGHT + LINE_SPACING
         line += 1
         per_line = max(1, int((width + SPACING) // (SOURCE_CELL + SPACING)))
