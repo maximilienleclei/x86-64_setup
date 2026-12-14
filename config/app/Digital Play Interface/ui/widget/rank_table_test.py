@@ -44,7 +44,7 @@ def test_a_long_name_scrolls_while_hovered(app):
 @pytest.mark.parametrize("name,shown", [
     ("f(μ rating,# ratings) (Steam250)", "f(μ Rating, # Ratings) (Steam250)"),
     ("# sales (titles) (Wikipedia)", "# Sales (Titles) (Wikipedia)"),
-    ("popular (free-to-play) (Steam)", "Popular (Free-To-Play) (Steam)"),
+    ("popular free-to-play (Steam)", "Popular Free-To-Play (Steam)"),
     ("μ rating (HLTB)", "μ Rating (HLTB)"),
 ])
 def test_the_table_capitalizes_the_names_and_spaces_their_commas(name, shown):

@@ -207,7 +207,7 @@ SOURCES: dict[str, Source] = {
     "steamdb_peak_players": Source("steamdb_peak_players", "# peak players (SteamDB)", "#D35400"),
     "steam250_custom_top": Source("steam250_custom_top", "f(μ rating,# ratings) (Steam250)", "#2ECC71"),
     "steam250_num_reviews": Source("steam250_num_reviews", "# ratings (Steam250)", "#27AE60"),
-    "steam_custom_popular": Source("steam_custom_popular", "popular (free-to-play) (Steam)", "#1ABC9C"),
+    "steam_custom_popular": Source("steam_custom_popular", "popular free-to-play (Steam)", "#1ABC9C"),
     "wikipedia_copies_sold": Source("wikipedia_copies_sold", "# sales (titles) (Wikipedia)", "#E74C3C"),
     "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "# sales (franchise) (Wikipedia)", "#C0392B"),
 }
