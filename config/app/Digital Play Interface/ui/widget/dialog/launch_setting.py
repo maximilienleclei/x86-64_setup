@@ -14,7 +14,7 @@ from play.config import (
     LaunchConfig, LaunchType, default_proton_version, get_config, set_config, remove_config,
     get_install_locations,
 )
-from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT, BORDER
+from ...theme import BACKGROUND, BACKGROUND_HOVER, BACKGROUND_LIGHT, TEXT, BORDER
 
 
 def find_available_proton_versions() -> list[str]:
@@ -231,7 +231,7 @@ class SetupDialog(QDialog):
                 border-radius: 4px;
                 padding: 8px;
             }}
-            QLineEdit:focus {{ border-color: {ACCENT}; }}
+            QLineEdit:focus {{ background-color: {BACKGROUND_HOVER}; }}
             QComboBox {{
                 background-color: {BACKGROUND};
                 color: {TEXT};

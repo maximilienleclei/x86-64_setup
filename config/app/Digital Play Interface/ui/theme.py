@@ -348,7 +348,7 @@ QLineEdit {{
 }}
 
 QLineEdit:focus {{
-    border-color: {ACCENT};
+    background-color: {BACKGROUND_HOVER};
 }}
 
 QLineEdit::placeholder {{

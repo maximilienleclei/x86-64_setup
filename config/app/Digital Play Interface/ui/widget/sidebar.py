@@ -18,7 +18,7 @@ from library import Game
 from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
-from ..theme import SOURCES, ACCENT, HOME_LABELS, home_slot, set_style
+from ..theme import SOURCES, HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
 from .filter_bar import FilterBar, PlatformBar, SourceBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
@@ -40,7 +40,7 @@ FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 140)"  # Controller-highlighted (theme:
 FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes don't change)
 
 # Search box while it has the controller's focus
-_SEARCH_LIT_STYLE = f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; border: 1px solid {ACCENT}; }}"
+_SEARCH_LIT_STYLE = f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; }}"  # (No outline: lighter)
 
 
 class Sidebar(QFrame):
@@ -76,7 +76,7 @@ class Sidebar(QFrame):
             "#sidebar QScrollBar:vertical { background: transparent; }"
             # Search box: see-through, so the hero shows through it too
             f"#sidebar QLineEdit {{ background-color: {FIELD_BACKGROUND}; border-color: {FIELD_BORDER}; }}"
-            f"#sidebar QLineEdit:focus {{ border-color: {ACCENT}; }}"
+            f"#sidebar QLineEdit:focus {{ background-color: {FIELD_BACKGROUND_LIT}; }}"
         )
 
         # The platforms' column down the window's left edge, then the rest

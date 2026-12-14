@@ -20,12 +20,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from paths import PLATFORM_LOGOS
-from ..theme import ACCENT, TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
+from ..theme import TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
 from .scaled_host import to_global
 
 FILTER_TOP_5 = "__top_5__"
@@ -92,6 +92,9 @@ LINE_SPACING = 6  # Between two lines
 CURSOR_TIP_GAP = 4  # The controller's cursor's tooltip: this far under its cell
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
+# The cursor (controller or mouse) on a cell: lighter still, no outline (as the buttons' hover)
+CURSOR_BACKGROUND = QColor(255, 255, 255, 40)
+CHOSEN_CURSOR_BACKGROUND = QColor(255, 255, 255, 110)
 
 
 @dataclass(frozen=True)
@@ -118,7 +121,7 @@ class FilterBar(QWidget):
         self._icons: dict[str, QPixmap | None] = {}
         self._logos: dict[tuple[str, int, int], QImage | None] = {}
         self._cells: list[Cell] = []
-        # The one cursor (index in _cells), the controller's and the mouse's: outlined while lit or
+        # The one cursor (index in _cells), the controller's and the mouse's: lighter while lit or
         # while the mouse is over a cell (it moves the cursor there)
         self._cursor: int | None = None
         self._lit = False
@@ -308,13 +311,13 @@ class FilterBar(QWidget):
                 chosen = self._chosen(cell)
                 p.setOpacity(1.0)
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(CHOSEN_BACKGROUND if chosen else CELL_BACKGROUND)
-                if cell.kind != "source" or chosen:
+                cursor = (self._lit or self._hovered) and i == self._cursor
+                if cursor:
+                    p.setBrush(CHOSEN_CURSOR_BACKGROUND if chosen else CURSOR_BACKGROUND)
+                else:
+                    p.setBrush(CHOSEN_BACKGROUND if chosen else CELL_BACKGROUND)
+                if cell.kind != "source" or chosen or cursor:
                     p.drawRoundedRect(cell.rect, 4, 4)
-                if (self._lit or self._hovered) and i == self._cursor:
-                    p.setPen(QPen(QColor(ACCENT), 1))
-                    p.setBrush(Qt.BrushStyle.NoBrush)
-                    p.drawRoundedRect(cell.rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
                 if cell.kind == "order":
                     p.setFont(font)
                     p.setPen(QColor(TEXT if chosen else TEXT_SECONDARY))

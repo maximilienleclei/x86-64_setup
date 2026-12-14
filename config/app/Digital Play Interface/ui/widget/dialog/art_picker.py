@@ -25,8 +25,10 @@ from ...interface.image import icon_pixel_size, load_pixmap_from_data, open_read
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, api_key, set_alias, get_alias, search_url as art_search_url
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
-    BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT, BORDER,
+    BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, BORDER,
 )
+
+BACKGROUND_SELECTED_FOCUSED = "#6a6a6a"  # The chosen art under the controller's focus: lighter still (no outline)
 
 
 DOWNLOADS_DIR = Path.home() / "Downloads"
@@ -178,11 +180,11 @@ class ArtOption(QFrame):
 
     def _update_style(self):
         if self._nav_focused:
-            background = BACKGROUND_SELECTED if self._selected else BACKGROUND_HOVER
+            background = BACKGROUND_SELECTED_FOCUSED if self._selected else BACKGROUND_HOVER  # (No outline)
             self.setStyleSheet(f"""
                 ArtOption {{
                     background-color: {background};
-                    border: 2px solid {TEXT};
+                    border: 2px solid transparent;
                     border-radius: 4px;
                 }}
             """)
@@ -190,7 +192,7 @@ class ArtOption(QFrame):
             self.setStyleSheet(f"""
                 ArtOption {{
                     background-color: {BACKGROUND_SELECTED};
-                    border: 2px solid {ACCENT};
+                    border: 2px solid transparent;
                     border-radius: 4px;
                 }}
             """)
@@ -463,14 +465,13 @@ class ArtPickerDialog(QDialog):
                 color: white;
             }}
             QPushButton {{
-                border: 2px solid transparent;  /* Room for the focus border: no size change */
+                border: none;
             }}
             QPushButton[navFocus="true"] {{
-                background-color: {BACKGROUND_SELECTED};
-                border: 2px solid {ACCENT};
+                background-color: {BACKGROUND_SELECTED};  /* As hovered, no outline */
             }}
             QLineEdit[navFocus="true"] {{
-                border-color: {ACCENT};
+                background-color: {BACKGROUND_HOVER};
             }}
         """)
 
