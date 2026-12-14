@@ -8,8 +8,9 @@ Down the window's left edge, a column (PlatformBar):
     (icon)
     ...
 
-The platforms are RetroArch's menu icons (its "monochrome" theme, retroarch-assets-xmb), in
-release order, as big as the column's height lets them; a source is a circle in its colour (the
+The platforms are their logos (paths.PLATFORM_LOGOS: one SVG a platform, kept out of git, their
+black turned white for the dark background), else RetroArch's menu icons (its "monochrome" theme,
+retroarch-assets-xmb), in release order, as big as the column's height lets them; a source is a circle in its colour (the
 one of the rank dots in each game's row). A chosen platform or source chosen again lets it go.
 The sidebar applies the three together (Sidebar._filter_games). Driven by the mouse (a click; a name on hover) or the
 controller (a cursor moved cell to cell: move(), activate(); ui/input/navigation.py).
@@ -19,9 +20,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPen, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QToolTip, QWidget
 
+from paths import PLATFORM_LOGOS
 from ..theme import ACCENT, TEXT, TEXT_SECONDARY, get_source_color, get_source_name
 
 FILTER_TOP_5 = "__top_5__"
@@ -77,7 +80,7 @@ WINDOWS_ICON = "Windows"
 
 ORDER_HEIGHT = 20  # The first line's buttons
 ORDER_FONT_PX = 11
-PLATFORM_CELL = 34  # A platform's square at most (its icon inside, PLATFORM_PADDING of it from its edges)
+PLATFORM_CELL = 34  # A platform's height at most (its logo, or icon in a square, PLATFORM_PADDING of it from its edges)
 PLATFORM_PADDING = 0.12
 SOURCE_CELL = 18  # A source's square (its circle inside)
 SOURCE_DOT = 10
@@ -110,6 +113,7 @@ class FilterBar(QWidget):
         self._sources: list[str] = []
         self._counts: dict[tuple[str, str], int] = {}  # (kind, value) -> its games (tooltips)
         self._icons: dict[str, QPixmap | None] = {}
+        self._logos: dict[tuple[str, int, int], QImage | None] = {}
         self._cells: list[Cell] = []
         self._cursor: int | None = None  # The controller's cell (index in _cells), shown while lit
         self._lit = False
@@ -225,9 +229,8 @@ class FilterBar(QWidget):
         """The platforms one under the other, from the top, each as big as the height lets it
         (PLATFORM_CELL at most), centred across the width."""
         n = len(self._platforms)
-        cell = min(PLATFORM_CELL, self.width(), (self.height() - SPACING * (n - 1)) / n if n else PLATFORM_CELL)
-        x = (self.width() - cell) / 2
-        self._cells = [Cell("platform", platform, QRectF(x, i * (cell + SPACING), cell, cell), i)
+        cell = min(PLATFORM_CELL, (self.height() - SPACING * (n - 1)) / n if n else PLATFORM_CELL)
+        self._cells = [Cell("platform", platform, QRectF(0, i * (cell + SPACING), self.width(), cell), i)
                        for i, platform in enumerate(self._platforms)]
         if self._cursor is not None and self._cursor >= len(self._cells):
             self._cursor = None
@@ -286,8 +289,25 @@ class FilterBar(QWidget):
                     p.setBrush(QColor(get_source_color(cell.value)))
                     p.drawEllipse(cell.rect.center(), SOURCE_DOT / 2, SOURCE_DOT / 2)
 
+    def _logo(self, platform: str, width: int, height: int) -> QImage | None:
+        """Its logo drawn width x height (screen pixels), fitted and centred, black turned white; None: none."""
+        key = (platform, width, height)
+        if key not in self._logos:
+            self._logos[key] = _render_logo(PLATFORM_LOGOS / f"{platform}.svg", width, height)
+        return self._logos[key]
+
     def _paint_platform(self, p: QPainter, cell: Cell):
-        pad = cell.rect.width() * PLATFORM_PADDING
+        pad = cell.rect.height() * PLATFORM_PADDING
+        device = p.deviceTransform()
+        logo_rect = cell.rect.adjusted(pad * 2, pad, -pad * 2, -pad)
+        size = device.mapRect(logo_rect)
+        logo = self._logo(cell.value, round(size.width()), round(size.height()))
+        if logo is not None:
+            p.drawImage(logo_rect, logo)
+            return
+        side = cell.rect.height()  # No logo: its icon, in a square in the middle
+        square = QRectF(cell.rect.center().x() - side / 2, cell.rect.top(), side, side)
+        cell = Cell(cell.kind, cell.value, square, cell.line)
         inner = cell.rect.adjusted(pad, pad, -pad, -pad)
         if cell.value == WINDOWS_ICON:  # Four panes
             p.setPen(Qt.PenStyle.NoPen)
@@ -347,6 +367,48 @@ class FilterBar(QWidget):
         return super().event(event)
 
 
+DARK = 60  # A logo's pixel darker than this (grey level) is drawn white: black on the dark background
+
+
+def _render_logo(path: Path, width: int, height: int) -> QImage | None:
+    """An SVG logo fitted into width x height, its dark parts white (their colours kept)."""
+    if width < 2 or height < 2 or not path.is_file():
+        return None
+    renderer = QSvgRenderer(str(path))
+    if not renderer.isValid():
+        return None
+    box = renderer.viewBoxF().size() if not renderer.viewBoxF().isEmpty() else renderer.defaultSize().toSizeF()
+    if box.width() <= 0 or box.height() <= 0:
+        return None
+    scale = min(width / box.width(), height / box.height())
+    target = QRectF(0, 0, box.width() * scale, box.height() * scale)
+    target.moveCenter(QPointF(width / 2, height / 2))
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    with QPainter(image) as p:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(p, target)
+    # Where it is dark (grey level of the colour itself, not of its transparency): white, at its opacity
+    straight = image.convertToFormat(QImage.Format.Format_ARGB32)
+    opaque = QImage(straight)
+    with QPainter(opaque) as p:
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOver)
+        p.fillRect(opaque.rect(), QColor("white"))  # (Transparent: white, so not "dark")
+    grey = opaque.convertToFormat(QImage.Format.Format_Grayscale8)
+    table = bytes(255 if v < DARK else 0 for v in range(256))
+    data = grey.constBits().asstring(grey.sizeInBytes()).translate(table)
+    mask = QImage(data, grey.width(), grey.height(), grey.bytesPerLine(), QImage.Format.Format_Alpha8).copy()
+    white = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    white.fill(QColor("white"))
+    with QPainter(white) as p:
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+        p.drawImage(0, 0, mask)
+        p.drawImage(0, 0, image)  # (Its opacity)
+    with QPainter(image) as p:
+        p.drawImage(0, 0, white)
+    return image
+
+
 class PlatformBar(FilterBar):
     """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN)."""
     VERTICAL = True
@@ -359,4 +421,4 @@ class PlatformBar(FilterBar):
         self.update()
 
 
-PLATFORM_COLUMN = 30  # The platforms' column's width
+PLATFORM_COLUMN = 90  # The platforms' column's width (their logos are wide)

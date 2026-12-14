@@ -81,6 +81,7 @@ ANDROID_SETUP = CLOUD_ROOT / "produce/AArch64_setup"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
+PLATFORM_LOGOS = INTERFACE_DATA / "platform_logos"         # A platform's logo (<platform>.svg; ui/widget/filter_bar.py)
 ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
 LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
 # Torrents downloaded together (play/qbittorrent.py): [[infohash, ...], ...] (the MAME ROMs and CHDs)
