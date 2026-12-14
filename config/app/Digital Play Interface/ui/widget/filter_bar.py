@@ -25,6 +25,7 @@ from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QToolTip, QWidget
 
 from paths import PLATFORM_LOGOS
+from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
 from .scaled_host import to_global
 
@@ -127,6 +128,7 @@ class FilterBar(QWidget):
         self._lit = False
         self._hovered = False
         self.setMouseTracking(True)
+        input_mode.changed.connect(self._on_input_mode)
 
     # --- contents ---
 
@@ -311,7 +313,8 @@ class FilterBar(QWidget):
                 chosen = self._chosen(cell)
                 p.setOpacity(1.0)
                 p.setPen(Qt.PenStyle.NoPen)
-                cursor = (self._lit or self._hovered) and i == self._cursor
+                # The cursor of the input used last: the controller's (lit) or the mouse's (hovered)
+                cursor = (self._lit if focus_shown() else self._hovered) and i == self._cursor
                 if cursor:
                     p.setBrush(CHOSEN_CURSOR_BACKGROUND if chosen else CURSOR_BACKGROUND)
                 else:
@@ -422,8 +425,19 @@ class FilterBar(QWidget):
             return True
         return super().event(event)
 
+    def _on_input_mode(self):
+        """The last input used changed: the controller's cursor shown (with its tooltip) or hidden."""
+        if self._lit:
+            if focus_shown():
+                self._show_cursor_tip()
+            else:
+                QToolTip.hideText()
+        self.update()
+
     def _show_cursor_tip(self):
         """The controller's cursor on a source: its tooltip, as the mouse's, under it."""
+        if not focus_shown():
+            return  # (The mouse's own tooltip, on hover)
         cell = self._cells[self._cursor] if self._lit and self._cursor is not None else None
         if cell is None or cell.kind != "source":
             QToolTip.hideText()

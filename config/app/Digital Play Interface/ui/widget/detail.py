@@ -22,6 +22,7 @@ from library import Game
 from play.online import can_go_online, plays_online
 from play.storage import format_size
 from save.proton_drive import SyncStatus
+from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
     INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, get_play_button_style, set_style,
@@ -78,6 +79,7 @@ class GameDetail(QScrollArea):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        input_mode.changed.connect(self._update_button_highlight)  # (Its buttons made below)
         self.current_game: Game | None = None
         # The game whose hero and logo are shown: the previous one's stay up until
         # the new page's are decoded (see set_page_art)
@@ -588,7 +590,7 @@ class GameDetail(QScrollArea):
     def _update_button_highlight(self):
         self.storage_panel.set_focused(self._in_storage_panel() and self._buttons_active)
         for btn in self._all_buttons():
-            focused = btn is self._focused_btn and self._buttons_active
+            focused = btn is self._focused_btn and self._buttons_active and focus_shown()
             if btn in self._extra_button_styles:
                 style, focused_style = self._extra_button_styles[btn]
                 set_style(btn, focused_style if focused else style)

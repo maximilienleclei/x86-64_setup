@@ -18,6 +18,7 @@ from library import Game
 from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
+from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import SOURCES, HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
 from .filter_bar import FilterBar, PlatformBar, SourceBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
@@ -108,6 +109,8 @@ class Sidebar(QFrame):
 
         # Search
         self.search_box = QLineEdit()
+        self._search_lit = False
+        input_mode.changed.connect(self._style_search)
         self.search_box.setPlaceholderText("Search games...")
         self.search_box.textChanged.connect(self._rebuild_list)
         layout.addLayout(self._indented(self.search_box))
@@ -455,7 +458,12 @@ class Sidebar(QFrame):
 
     def set_search_highlighted(self, highlighted: bool):
         """Controller/keyboard focus on the search box (A/Enter to type)."""
-        set_style(self.search_box, _SEARCH_LIT_STYLE if highlighted else "")
+        self._search_lit = highlighted
+        self._style_search()
+
+    def _style_search(self):
+        """Lit while the controller is on it, keys the last input used (input_mode)."""
+        set_style(self.search_box, _SEARCH_LIT_STYLE if self._search_lit and focus_shown() else "")
 
     def set_filter_highlighted(self, highlighted: bool, from_below: bool = False):
         """Controller focus on the filter: its cursor shown (on its last line when come from the list)."""

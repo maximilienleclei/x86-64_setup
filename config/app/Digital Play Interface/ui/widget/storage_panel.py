@@ -64,6 +64,7 @@ from play import devices, proton_sync, qbittorrent, scan, size_sweep, storage
 from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
+from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
@@ -256,6 +257,7 @@ class StoragePanel(QWidget):
 
     def __init__(self, width: int, parent=None):
         super().__init__(parent)
+        input_mode.changed.connect(self._update_highlight)
         self.game: Game | None = None
         self.service: StorageService | None = None
         self._platform = scan.WINDOWS  # Platform folder of the game's locations
@@ -982,22 +984,22 @@ class StoragePanel(QWidget):
         if not focused:
             self._reset_confirm()
             self._nav = _Nav.ROWS
-        self.table.set_focused(focused and self._nav == _Nav.ROWS)
         self._update_highlight()
 
     def _update_highlight(self):
         enabled = self._enabled_buttons()
         focused_btn = None
-        if self._focused and self._nav == _Nav.ACTIONS and enabled:
+        shown = self._focused and focus_shown()  # The focus drawn: keys were the last input used
+        if shown and self._nav == _Nav.ACTIONS and enabled:
             focused_btn = enabled[min(self._button_index, len(enabled) - 1)]
-        elif self._focused and self._nav == _Nav.JOB:
+        elif shown and self._nav == _Nav.JOB:
             focused_btn = self.cancel_job_btn
         for btn in self._buttons + [self.cancel_job_btn]:
             if btn is self._confirm_delete:
                 set_style(btn, _DANGER_STYLE)
             else:
                 set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if btn is focused_btn else SECONDARY_BTN_STYLE)
-        self.table.set_focused(self._focused and self._nav == _Nav.ROWS)
+        self.table.set_focused(shown and self._nav == _Nav.ROWS)
 
     def _set_nav(self, nav: _Nav, index: int = 0):
         if self._nav == _Nav.ACTIONS and (nav != _Nav.ACTIONS or index != self._button_index):

@@ -335,3 +335,37 @@ def test_a_click_takes_the_controllers_focus_there(ui):
     second = sidebar.platform_bar._cells[1]
     _click(sidebar.platform_bar, second.rect.center().toPoint())
     assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 1
+
+
+def test_the_last_input_used_shows_the_other_is_hidden(ui):
+    """Keys: the focus drawn, the pointer hidden. The mouse moved: the pointer back, the focus not drawn
+    (kept: the next key shows it, where it was)."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QMouseEvent
+    from ui.input.input_mode import mode
+    from ui.theme import SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+
+    def move_mouse(x):
+        at = QPointF(x, 10)
+        event = QMouseEvent(QMouseEvent.Type.MouseMove, at, win.mapToGlobal(at), Qt.MouseButton.NoButton,
+                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(win, event)
+
+    sidebar.game_list.setCurrentRow(0)
+    mode.use_mouse()
+    _key(win, Qt.Key.Key_Right)
+    _key(win, Qt.Key.Key_Right)  # Change Art
+    assert mode.keys and QApplication.overrideCursor() is not None
+    assert detail.change_cover_btn.styleSheet() == SECONDARY_BTN_STYLE_FOCUSED
+    move_mouse(10)
+    assert mode.keys  # The first position seen: no move yet
+    move_mouse(20)
+    assert not mode.keys and QApplication.overrideCursor() is None
+    assert detail.change_cover_btn.styleSheet() == SECONDARY_BTN_STYLE
+    assert detail._focused_btn is detail.change_cover_btn  # Kept
+    _key(win, Qt.Key.Key_Left)  # Shown again, and moved
+    assert mode.keys and detail.play_btn is detail._focused_btn
+    assert detail.change_cover_btn.styleSheet() == SECONDARY_BTN_STYLE

@@ -38,3 +38,14 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.devices._games", [])  # No library: set_games() of another test
     monkeypatch.setattr("play.devices._matched", ((), {}, {}))
     monkeypatch.setattr("play.devices._drives", lambda previous: ())  # The real drives aren't walked (HDDs)
+
+
+@pytest.fixture(autouse=True)
+def _keys_the_last_input():
+    """Every test starts as the app does: the controller's focus shown (ui/input/input_mode.py), its
+    pointer never hidden (a test that uses the mouse switches to it, and that would carry on)."""
+    from ui.input.input_mode import mode
+    mode.keys = True
+    yield
+    mode.use_mouse()  # (Gives back a hidden pointer)
+    mode.keys = True

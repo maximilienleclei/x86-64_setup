@@ -6,6 +6,7 @@ from enum import Enum, auto
 from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QPoint, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget, QWidget
 
+from .input_mode import mode as input_mode
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
 from ..widget.scaled_host import focus_widget
 
@@ -54,6 +55,8 @@ class NavigationManager(QObject):
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
+             The last input used shows (input_mode): an action hides the pointer and the hover, the
+             mouse moved, clicked or scrolled hides the focus.
     Global:  B returns to SIDEBAR list, shoulders cycle the filter's platforms. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
@@ -105,6 +108,7 @@ class NavigationManager(QObject):
         self._last_tap: tuple[GamepadAction, int] | None = None
         self._released = True  # No direction held (a repeat of a held one isn't a tap)
         self._double = False  # The action being handled is a double tap
+        self._mouse_at = None  # The pointer's last global position (a move to elsewhere: the mouse is used)
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
@@ -189,6 +193,13 @@ class NavigationManager(QObject):
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         etype = event.type()
+        if etype == QEvent.Type.MouseMove:
+            at = event.globalPosition()
+            if self._mouse_at is not None and at != self._mouse_at:
+                input_mode.use_mouse()
+            self._mouse_at = at
+        elif etype in (QEvent.Type.MouseButtonPress, QEvent.Type.Wheel):
+            input_mode.use_mouse()
         if etype == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
             self._follow_click(obj)  # (Before the widget handles it: a filter's cell moves its cursor after)
         if etype not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
@@ -294,6 +305,7 @@ class NavigationManager(QObject):
     def _on_action(self, action: GamepadAction):
         if self._suspended:
             return
+        input_mode.use_keys()  # (Shows the focus, hides the pointer and the hover)
         log.debug("action: %s  panel=%s  zone=%s  scrolling=%s",
                   action.name, self._panel.name, self._sidebar_zone.name, self._scrolling)
 
