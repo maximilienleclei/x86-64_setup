@@ -1,5 +1,6 @@
 # Breeze's own settings: the panel turns solid next to a maximized window, and
-# what is behind it is blurred as with Breeze. Every image this theme lacks
-# comes from Breeze (default), coloured by the Breeze Dark colour scheme.
+# what is behind a popup is blurred as with Breeze (nothing behind the panel:
+# its mask is empty). Every image this theme lacks comes from Breeze (default),
+# coloured by the Breeze Dark colour scheme.
 [AdaptiveTransparency]
 enabled=true

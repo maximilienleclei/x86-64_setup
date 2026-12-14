@@ -46,8 +46,11 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             root = build.root / theme
             background = (root / "translucent/widgets/panel-background.svg").read_text()
             self.assertEqual((root / "widgets/panel-background.svg").read_text(), background)
-            self.assertIn("opacity:0.4;fill:currentColor", background)
+            # Like Konsole's translucent windows: 80 %, no edge line, nothing blurred behind.
+            self.assertIn("opacity:0.8;fill:currentColor", background)
             self.assertNotIn("opacity:0.85", background)
+            self.assertNotIn('style="opacity:0.5"', background)
+            self.assertEqual(background.count('style="fill-opacity:0" />'), 9)
             # Popups, the start menu among them, are as translucent.
             popup = (root / "translucent/dialogs/background.svg").read_text()
             self.assertEqual((root / "dialogs/background.svg").read_text(), popup)

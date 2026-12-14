@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Breeze's translucent panel background (libplasma 6.8, LGPL), its fill 40 % opaque instead of 85 %. -->
-<!-- Plasma draws it when no window is maximized; next to a maximized one it draws Breeze's solid/ panel, unchanged. -->
+<!-- Breeze's translucent panel background (libplasma 6.8, LGPL), changed to look like Konsole's translucent windows:
+     its fill 80 % opaque, as Konsole's windows; no edge line along the panel (opacity:0); empty mask-* elements, so
+     nothing behind the panel is blurred. Plasma draws it when no window is maximized; next to a maximized one it draws
+     Breeze's solid/ panel, unchanged. -->
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg
@@ -203,13 +205,13 @@
     <rect
        id="rect4152"
        height="6"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        width="32"
        x="0"
        y="0" />
     <path
-       style="opacity:0.5"
+       style="opacity:0"
        d="M 0,0 V 1 H 32 V 0 Z"
        id="path1337"
        class="ColorScheme-Background"
@@ -221,13 +223,13 @@
     <rect
        id="rect4148"
        height="6"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        width="32"
        x="0"
        y="0" />
     <path
-       style="opacity:0.5"
+       style="opacity:0"
        d="M 0,5 V 6 H 32 V 5 Z"
        id="path1671"
        class="ColorScheme-Background"
@@ -239,13 +241,13 @@
     <rect
        id="rect4144"
        height="32"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        width="6"
        x="0"
        y="0" />
     <path
-       style="opacity:0.5"
+       style="opacity:0"
        d="M 0,32 H 1 V 0 H 0 Z"
        id="path1785"
        class="ColorScheme-Background"
@@ -257,13 +259,13 @@
     <rect
        id="rect4140"
        height="32"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        width="6"
        x="0"
        y="0" />
     <path
-       style="opacity:0.5"
+       style="opacity:0"
        d="M 5,32 H 6 V 0 H 5 Z"
        id="path1902"
        class="ColorScheme-Background"
@@ -275,7 +277,7 @@
     <rect
        id="rect4138"
        height="32"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        width="32"
        x="0"
@@ -286,7 +288,7 @@
      transform="translate(0,10)">
     <path
        d="M 0,6 H 6 V 0 C 2,0 0,2 0,6 Z"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        id="path3115"
        sodipodi:nodetypes="cccc" />
@@ -296,7 +298,7 @@
      transform="translate(38,10)">
     <path
        d="M 0,0 V 6 H 6 C 6,2 4,0 0,0 Z"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        id="path3118"
        sodipodi:nodetypes="cccc" />
@@ -306,7 +308,7 @@
      transform="translate(0,48)">
     <path
        d="M 6,6 V 0 H 0 c 0,4 2,6 6,6 z"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        id="path3124"
        sodipodi:nodetypes="cccc" />
@@ -316,7 +318,7 @@
      transform="translate(38,48)">
     <path
        d="M 0,6 V 0 H 6 C 6,4 4,6 0,6 Z"
-       style="opacity:0.4;fill:currentColor"
+       style="opacity:0.8;fill:currentColor"
        class="ColorScheme-Background"
        id="path3121"
        sodipodi:nodetypes="cccc" />
@@ -382,36 +384,36 @@
      height="6.00002098083"
      width="31.9999904633"
      x="119"
-     y="10" />
+     y="10" style="fill-opacity:0" />
   <rect
      id="mask-center"
      height="32"
      width="32"
      x="119"
-     y="16" />
+     y="16" style="fill-opacity:0" />
   <rect
      id="mask-bottom"
      height="6.00002145767"
      transform="scale(1,-1)"
      width="32.0000076294"
      x="119"
-     y="-54" />
+     y="-54" style="fill-opacity:0" />
   <rect
      id="mask-left"
      height="32"
      width="6"
      x="113"
-     y="16" />
+     y="16" style="fill-opacity:0" />
   <rect
      id="mask-right"
      height="32"
      width="6"
      x="151"
-     y="16" />
+     y="16" style="fill-opacity:0" />
   <path
      id="mask-topleft"
      d="m 114,16 h -1 6 v -6 1 c -3.45746,-0.0052 -4.96328,1.572529 -5,5 z"
-     sodipodi:nodetypes="cccccc" />
+     sodipodi:nodetypes="cccccc" style="fill-opacity:0" />
   <g
      id="shadow-center"
      transform="translate(63,16)">
@@ -659,15 +661,15 @@
   <path
      id="mask-topright"
      d="m 156,16 h 1 -6 v -6 1 c 3.23259,0.0063 5.02079,1.824404 5,5 z"
-     sodipodi:nodetypes="cccccc" />
+     sodipodi:nodetypes="cccccc" style="fill-opacity:0" />
   <path
      id="mask-bottomright"
      d="m 156,48 h 1 -6 v 6 -1 c 3.53089,-0.03156 5,-1.55417 5,-5 z"
-     sodipodi:nodetypes="cccccc" />
+     sodipodi:nodetypes="cccccc" style="fill-opacity:0" />
   <path
      id="mask-bottomleft"
      d="m 114,48 h -1 6 v 6 -1 c -3.45746,0.0052 -4.98407,-1.580156 -5,-5 z"
-     sodipodi:nodetypes="cccccc" />
+     sodipodi:nodetypes="cccccc" style="fill-opacity:0" />
   <text
      xml:space="preserve"
      style="font-stretch:condensed;font-size:1.25217px;font-family:Impact;-inkscape-font-specification:'Impact Condensed';text-align:start;text-anchor:start;fill:#ff0000;stroke:#000000;stroke-width:5.72866;stroke-linecap:round"

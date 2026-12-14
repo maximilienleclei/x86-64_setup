@@ -6,8 +6,9 @@ from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
 LOCATION = PROJECT_ROOT / "private/secrets/location.json"
 
-# Breeze with a more translucent panel when no window is maximized, and
-# popups (the start menu, ...) as translucent (config/system/Plasma/translucent_panel/).
+# Breeze with a panel like Konsole's translucent windows when no window is
+# maximized, and more translucent popups (the start menu, ...)
+# (config/system/Plasma/translucent_panel/).
 TRANSLUCENT_PANEL_THEME = "breeze-translucent-panel"
 _TRANSLUCENT_PANEL_FILES = (
     ("metadata.json", "metadata.json"),
