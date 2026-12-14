@@ -28,7 +28,10 @@ import subprocess
 import sys
 import time
 
-TV = os.environ.get("TV_ADB", "192.168.2.14:5555")  # The TV's address on the home network (tv.md, "Get adb access")
+# The TV's address on the home network (tv.md, "Get adb access"): where to look first. The router may give it another
+# after a restart (192.168.2.26 on 2026-12-13), so when it does not answer there it is looked for (find_tv)
+TV = os.environ.get("TV_ADB", "192.168.2.14:5555")
+TV_MODEL = "BRAVIA"  # In the TV's ro.product.model ("BRAVIA 4K VH22")
 DRM = Path("/sys/class/drm")
 POLL_SECONDS = 60
 QUIET_EVERY = 600  # A normal reading is logged this often
@@ -50,7 +53,7 @@ SIGNAL_COMMAND = (
     "dumpsys activity activities | grep -m1 mResumedActivity; "
     "dumpsys tv_input 2>/dev/null | grep -m1 'inputId:'; "
     "logcat -d -s Tvx-TvPlayer:D SonySystemService:I 2>/dev/null "
-    "| grep -E 'onSignalStatusChanged|PictureOffController' | tail -n 40"
+    "| grep -E 'onSignalStatusChanged|NoSignalWallPaper|PictureOffController' | tail -n 40"
 )
 # The TV's report of its own state: uptime and load, free memory, the video thread's CPU time (its process ID and
 # user and system clock ticks), why it last started, and its last starts
@@ -149,6 +152,31 @@ def parse_tv(lines: list[str]) -> dict:
     }
 
 
+def adb_addresses(services: str) -> list[str]:
+    """The adb-over-network addresses in `adb mdns services`' list (adb-tls-connect's are for pairing, not 5555)."""
+    found = []
+    for line in services.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[1].startswith("_adb._tcp"):
+            found.append(fields[2])
+    return found
+
+
+def find_tv() -> str | None:
+    """The TV's adb address among the devices that announce one on the network, or None."""
+    def adb(*args: str) -> str:
+        return subprocess.run(["adb", *args], capture_output=True, text=True, timeout=20).stdout
+
+    try:
+        for address in adb_addresses(adb("mdns", "services")):
+            adb("connect", address)
+            if TV_MODEL in adb("-s", address, "shell", "getprop ro.product.model"):
+                return address
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None
+
+
 def read_signal(address: str = TV) -> dict | None:
     """What the TV shows (parse_signal), or None when it does not answer."""
     try:
@@ -164,7 +192,10 @@ def read_signal(address: str = TV) -> dict | None:
 
 def parse_signal(lines: list[str]) -> dict:
     """Whether the TV is awake and showing legion's input, whether its player last reported a video signal there
-    (None: no report left in its log), and its last picture-off change ("start" or "stop", with its time)."""
+    (None: no report left in its log), and its last picture-off change ("start" or "stop", with its time).
+
+    The player does not always report a signal coming back (20:32 on 2026-12-13: only its "no signal" wallpaper
+    ending), so that wallpaper starting and ending counts as a report too."""
     awake = any("mWakefulness=Awake" in line for line in lines)
     resumed = next((line for line in lines if "mResumedActivity" in line), "")
     input_id = next((line.split(":", 1)[1].strip() for line in lines if line.strip().startswith("inputId:")), "")
@@ -173,6 +204,10 @@ def parse_signal(lines: list[str]) -> dict:
     for line in lines:
         if "onSignalStatusChanged" in line and "video: " in line:
             video = line.split("video: ", 1)[1].split()[0] == "true"
+        elif "[NoSignalWallPaper] Start" in line:
+            video = False
+        elif "[NoSignalWallPaper] End" in line:
+            video = True
         elif "PictureOffController " in line:
             words = line.split("PictureOffController ", 1)[1].split()
             if words:
@@ -229,13 +264,14 @@ class Watch:
         self.answering: bool | None = None
         self.logged_at = 0.0
         self.connectors = connectors()
+        self.address = TV
         self.picture_off: tuple[str, str] | None = None
         self.no_signal_since: float | None = None
         self.recovered_at: float | None = None  # While the TV has no picture from legion: the last recovery
 
     def check_signal(self) -> None:
         """Bring the TV's picture back when legion sends one the TV does not get (see the top of this file)."""
-        state = read_signal()
+        state = read_signal(self.address)
         if state is None:
             return
         if state["picture_off"] and state["picture_off"] != self.picture_off:
@@ -267,7 +303,13 @@ class Watch:
         display_tv("--no-signal", "--recover")
 
     def poll_tv(self, why: str = "") -> None:
-        state = read_tv()
+        state = read_tv(self.address)
+        if state is None:
+            address = find_tv()
+            if address and address != self.address:
+                log(f"TV: found at {address} (no answer at {self.address})")
+                self.address = address
+                state = read_tv(address)
         if state is None:
             if self.answering is not False:
                 log(f"TV: not answering{why}")

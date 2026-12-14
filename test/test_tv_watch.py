@@ -67,6 +67,10 @@ class TvWatchTests(unittest.TestCase):
         self.assertFalse(tv_watch.parse_signal([lines[0], lines[1], lines[2].replace("HW4", "HW3")])["on_legion"])
         self.assertFalse(tv_watch.parse_signal(["  mWakefulness=Asleep", *lines[1:]])["on_legion"])
         self.assertIsNone(tv_watch.parse_signal(lines[:3])["video"])  # No report left in the TV's log
+        back = "12-13 20:32:42.952  5046  5046 I Tvx-TvPlayer: [NoSignalWallPaper] End no signal wallpaper animation"
+        self.assertTrue(tv_watch.parse_signal([*lines, back])["video"])
+        gone = "12-13 19:57:33.728  5216  5216 I Tvx-TvPlayer: [NoSignalWallPaper] Start no signal wallpaper animation."
+        self.assertFalse(tv_watch.parse_signal([*lines, back, gone])["video"])
 
     def _check(self, watch, video: bool | None, at: float, screen_on: bool = True) -> list:
         state = {"on_legion": True, "video": video, "picture_off": None}
@@ -97,6 +101,15 @@ class TvWatchTests(unittest.TestCase):
         for at in (100.0, 130.0, 160.0):
             self.assertEqual(self._check(watch, False, at, screen_on=False), [])
         self.assertEqual(self._check(watch, None, 200.0), [])  # No signal report left: nothing known
+
+    def test_the_tv_is_looked_for_among_the_adb_devices_announced(self) -> None:
+        services = (
+            "List of discovered mdns services\n"
+            "adb-39191FDJH003JE-8fGNet\t_adb._tcp\t192.168.2.25:5555\n"
+            "adb-20b6bf003160206-MQiXeF\t_adb-tls-connect._tcp\t192.168.2.26:39063\n"
+            "adb-20b6bf003160206\t_adb._tcp\t192.168.2.26:5555\n"
+        )
+        self.assertEqual(tv_watch.adb_addresses(services), ["192.168.2.25:5555", "192.168.2.26:5555"])
 
     def test_only_legion_runs_it_with_its_session(self) -> None:
         import build.lf_watch_legion_tv as step
