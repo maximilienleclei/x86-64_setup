@@ -81,8 +81,9 @@ function updatePanel(solid) {
     );
 }
 
-function updateAll() {
-    const stack = workspace.stackingOrder; // bottom to top
+// gone: a window being closed, still in the stacking order while it fades out.
+function updateAll(gone = null) {
+    const stack = workspace.stackingOrder.filter((window) => window !== gone); // bottom to top
     const anyMaximized = stack.some((window) => window.normalWindow && shown(window) && maximized(window));
     updatePanel(anyMaximized);
     for (const window of stack) {
@@ -107,7 +108,7 @@ function watch(window) {
         "maximizedChanged", "fullScreenChanged", "stackingOrderChanged", "captionChanged",
     ]) {
         if (window[signal]) {
-            window[signal].connect(updateAll);
+            window[signal].connect(() => updateAll());
         }
     }
     updateAll();
@@ -115,6 +116,6 @@ function watch(window) {
 
 workspace.stackingOrder.forEach(watch);
 workspace.windowAdded.connect(watch);
-workspace.windowRemoved.connect(updateAll);
-workspace.windowActivated.connect(updateAll);
-workspace.currentDesktopChanged.connect(updateAll);
+workspace.windowRemoved.connect((window) => updateAll(window));
+workspace.windowActivated.connect(() => updateAll());
+workspace.currentDesktopChanged.connect(() => updateAll());
