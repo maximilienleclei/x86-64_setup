@@ -51,8 +51,8 @@ from enum import Enum
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, pyqtSignal, QObject, QPointF, QRectF, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
     QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -65,7 +65,7 @@ from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..theme import (
-    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, OUTLINE, host_color,
+    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
 )
 from .info_table import InfoTable
@@ -156,7 +156,6 @@ class SpaceBar(QWidget):
             p.drawRoundedRect(rect, 3, 3)
             if self._fraction is not None:
                 p.setBrush(self._color)
-                p.setPen(QPen(QColor(OUTLINE), 0))  # A light outline, a screen pixel (theme.OUTLINE)
                 rect.setWidth(max(BAR_HEIGHT, rect.width() * self._fraction))
                 p.drawRoundedRect(rect, 3, 3)
 
@@ -185,14 +184,9 @@ class _HoverDelegate(QStyledItemDelegate):
         painter.save()
         painter.setFont(opt.font)
         painter.setOpacity(DIMMED_NAME_OPACITY if not index.flags() & Qt.ItemFlag.ItemIsEnabled else 1.0)
-        # The name filled with its colour inside a light outline (theme.OUTLINE): a screen pixel round each letter
-        text = opt.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
-        baseline = rect.center().y() + (opt.fontMetrics.ascent() - opt.fontMetrics.descent()) / 2 + 0.5
-        path = QPainterPath()
-        path.addText(QPointF(rect.left(), baseline), opt.font, text)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.strokePath(path, QPen(QColor(OUTLINE), 2 / max(painter.deviceTransform().m11(), 0.1)))
-        painter.fillPath(path, QColor(color))
+        painter.setPen(QColor(color))
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                         opt.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width()))
         painter.restore()
 
 

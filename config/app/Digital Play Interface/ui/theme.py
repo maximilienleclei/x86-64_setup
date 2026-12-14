@@ -39,8 +39,8 @@ HOST_COLORS = {
 }
 
 
-# Around each place's colour (a name, a space bar, the sidebar's ovals): black and dark grey on the dark
-# background, white and grey beside the text, all stand out
+# Around the sidebar's ovals (ui/widget/game_row.py): black and dark grey on the dark background, white and
+# grey beside the text, all stand out
 OUTLINE = "#c8c8c8"
 
 
