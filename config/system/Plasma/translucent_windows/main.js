@@ -1,6 +1,7 @@
 // Every application window, all of it (menu bar, tabs, contents), is
-// translucent over the wallpaper only: solid when maximized, full screen, or
-// when another window is under it, so no window is ever seen through another.
+// translucent over the wallpaper only: solid when maximized (or as large),
+// full screen, or when another window is under it, so no window is ever seen
+// through another.
 // The start menu and the panel are translucent, but solid while a window is
 // maximized or full screen, as that window is.
 const TRANSLUCENT = 0.8;
@@ -31,8 +32,17 @@ function shown(window) {
         && !window.minimized && !window.hidden && onCurrentDesktop(window);
 }
 
+// Maximized, full screen, or as large as a maximized window: one opened
+// larger than the screen fills it without being maximized.
 function maximized(window) {
-    return window.fullScreen || window.maximizeMode === MAXIMIZE_FULL;
+    if (window.fullScreen || window.maximizeMode === MAXIMIZE_FULL) {
+        return true;
+    }
+    const area = workspace.clientArea(KWin.MaximizeArea, window);
+    const geometry = window.frameGeometry;
+    return geometry.x <= area.x && geometry.y <= area.y
+        && geometry.x + geometry.width >= area.x + area.width
+        && geometry.y + geometry.height >= area.y + area.height;
 }
 
 function overlap(a, b) {
