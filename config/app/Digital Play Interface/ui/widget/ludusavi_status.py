@@ -75,7 +75,7 @@ class BackupSection(InfoTable):
     MAX_ROWS = 15  # As many as the rank table can have: fit at 720p
 
     def __init__(self, parent=None):
-        super().__init__([86, 106, 62], parent)
+        super().__init__([86, 106, 52], parent)  # Date, what, machine ("desktop", "macbook": 46px, and Qt's margins)
         self.sync_border = SyncBorder(self)  # Proton Drive sync status
         self.viewport().setToolTip(self.sync_border.tooltip())
         self._live: tuple[LudusaviStatus, str] | None = None  # (status, machine)

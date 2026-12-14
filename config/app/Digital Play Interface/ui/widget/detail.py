@@ -31,7 +31,7 @@ from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
-from .download_label import DownloadLabel
+from .download_label import DownloadLabel, download_width
 from .icon import (
     SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
@@ -169,27 +169,29 @@ class GameDetail(QScrollArea):
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
-        # The buttons' span: three of the widest of Play / Change Art (what fits next to
-        # the tables in a 1280px-wide window with the monospace font), shared equally by
-        # Play and Change Art (Play: room for "Download 33.6 MB"); Previous/Next Title
-        # split that span between them, under them
+        # The buttons' span: as narrow as what's in it lets it be (the rest goes to the rank table): Play
+        # (room for "Download 33.6 MB": three sources and the size) and Change Art; the wifi button,
+        # Previous Title and Next Title; the storage panel (its buttons, its longest location name)
         main_row = (self.play_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
         for btn in main_row + series + (self.online_btn,):
             btn.ensurePolished()
-        span = 3 * max(btn.sizeHint().width() for btn in main_row) + 2 * BUTTON_SPACING
-        width = (span - BUTTON_SPACING) // 2
-        self.play_btn.setFixedWidth(width)
-        self.change_cover_btn.setFixedWidth(span - BUTTON_SPACING - width)  # (Odd span: the extra pixel)
-        # The wifi button square, Previous/Next Title sharing the rest of the row
         online_size = self.prev_title_btn.sizeHint().height()
+        play_width = max(self.play_btn.sizeHint().width(), download_width(self.play_btn))
+        span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
+                   online_size + sum(btn.sizeHint().width() for btn in series) + 2 * BUTTON_SPACING,
+                   StoragePanel.needed_width())
+        # Play and Change Art share it equally, unless Play needs more
+        width = max(play_width, (span - BUTTON_SPACING) // 2)
+        self.play_btn.setFixedWidth(width)
+        self.change_cover_btn.setFixedWidth(span - BUTTON_SPACING - width)
+        # The wifi button square, Previous/Next Title sharing the rest of the row (each at least what it needs)
         self.online_btn.setFixedSize(online_size, online_size)
         self._span = span
         titles_span = span - online_size - BUTTON_SPACING
-        series_width = max((titles_span - BUTTON_SPACING) // 2, max(btn.sizeHint().width() for btn in series))
+        series_width = max((titles_span - BUTTON_SPACING) // 2, self.prev_title_btn.sizeHint().width())
         self.prev_title_btn.setFixedWidth(series_width)
-        # Odd span: Next Title takes the extra pixel, so both rows end level
-        self.next_title_btn.setFixedWidth(max(titles_span - BUTTON_SPACING - series_width, series_width))
+        self.next_title_btn.setFixedWidth(titles_span - BUTTON_SPACING - series_width)  # (Both rows end level)
 
         # Storage: locations table + its buttons, under the series row,
         # as wide as the button rows
@@ -271,8 +273,14 @@ class GameDetail(QScrollArea):
             overlay, QPoint(change_art_right, 0)).x() + 1
         rank_left = self.rankings_table.parentWidget().mapTo(
             overlay, self.rankings_table.geometry().topLeft()).x()
-        cell_left = self._backup_cell.geometry().x()
+        # The rank table: all the room left, its gaps BLOCK_SPACING (Change Art -> backup table -> it -> SIDE_MARGIN)
+        rank_right = overlay.width() - SIDE_MARGIN
         table = self.backup_section.base_width()
+        rank_width = rank_right - (change_art_right + 2 * BLOCK_SPACING + table)
+        if rank_width > 0 and rank_width != self.rankings_table.width():
+            self.rankings_table.set_width(rank_width)
+            rank_left = rank_right - self.rankings_table.width()
+        cell_left = self._backup_cell.geometry().x()
         free = rank_left - change_art_right - table
         lead = max(0, change_art_right + round(free / 2) - cell_left)
         if lead != self._backup_lead.sizeHint().width():

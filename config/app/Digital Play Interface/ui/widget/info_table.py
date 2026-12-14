@@ -131,6 +131,13 @@ class InfoTable(QTableWidget):
 
     # --- size ---
 
+    def set_column_width(self, col: int, width: int):
+        """Column col this wide, the table with it (its width: its columns')."""
+        self._widths[col] = width
+        self._base_width = sum(self._widths)
+        self.setColumnWidth(col, width)
+        self.setFixedWidth(self._base_width)
+
     def base_width(self) -> int:
         return self._base_width
 

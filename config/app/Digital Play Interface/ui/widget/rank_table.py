@@ -11,12 +11,12 @@ from .info_table import InfoTable
 SOURCE_COLUMN = 2
 MIN_SOURCE_FONT_PX = 5  # A source's name never smaller (it would be cut then)
 CELL_MARGIN = 3  # Each side of a cell's text (the change and rank columns: room between them and the names)
+SOURCE_MARGIN = 2  # Each side of a source's name (the widest at 11px fits the room at 1280x720)
 # The change and rank columns: as narrow as "▲99" and "#999" in the rows' font (Hack 11px: 20, 26 px) let
 # them; a wider one ("▲201") gets a smaller font. The source names take the rest
 CHANGE_WIDTH = 20 + 2 * CELL_MARGIN
 RANK_WIDTH = 26 + 2 * CELL_MARGIN
-TABLE_WIDTH = 238  # All the detail panel leaves it at 1280x720: its gaps to the backup table and the window's edge as
-# the others (detail.BLOCK_SPACING)
+TABLE_WIDTH = 238  # At first: the detail panel then gives it all the room it has (set_width)
 
 
 def fitting_font(font: QFont, text: str, width: int) -> QFont:
@@ -34,14 +34,16 @@ def fitting_font(font: QFont, text: str, width: int) -> QFont:
 
 class _FittedDelegate(QStyledItemDelegate):
     """A cell's text drawn by paint_text, whole, on one line, in font_for's font (the rows' or the biggest
-    smaller one that fits), CELL_MARGIN from its sides."""
+    smaller one that fits), MARGIN from its sides."""
+
+    MARGIN = CELL_MARGIN
 
     def paint(self, painter, option, index):
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
         style = opt.widget.style() if opt.widget else self.parent().style()
         rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
-        text_rect = rect.adjusted(CELL_MARGIN, 0, -CELL_MARGIN, 0)
+        text_rect = rect.adjusted(self.MARGIN, 0, -self.MARGIN, 0)
         text = opt.text
         opt.text = ""  # The cell's background only: the text is drawn here
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
@@ -63,10 +65,14 @@ class _FittedDelegate(QStyledItemDelegate):
 class _SourceDelegate(_FittedDelegate):
     """The source column: "type | site" drawn as the type from the column's left, the site to its right
     (no |); every name in the same font, the biggest (up to the rows') in which the widest of them all
-    (theme.SOURCES, its " | " the least room between the two) fits."""
+    (theme.SOURCES, two spaces the least room between type and site) fits."""
+
+    MARGIN = SOURCE_MARGIN
 
     def font_for(self, font, text, width):
-        widest = max((get_shown_source_name(s) for s in SOURCES), key=lambda n: QFontMetrics(font).horizontalAdvance(n))
+        # Each as drawn: the type and the site, two spaces between them at least
+        names = [get_shown_source_name(s).replace(" | ", "  ") for s in SOURCES]
+        widest = max(names, key=lambda n: QFontMetrics(font).horizontalAdvance(n))
         return fitting_font(font, widest, width)
 
     def paint_text(self, painter, rect, text):
@@ -96,6 +102,12 @@ class RankingsTable(InfoTable):
         self.setItemDelegateForColumn(0, fitted)
         self.setItemDelegateForColumn(1, fitted)
         self.setItemDelegateForColumn(SOURCE_COLUMN, _SourceDelegate(self))
+
+    def set_width(self, width: int):
+        """The table this wide (the source column takes the difference); its names' font follows."""
+        source = max(0, width - CHANGE_WIDTH - RANK_WIDTH)
+        if source != self.columnWidth(SOURCE_COLUMN):
+            self.set_column_width(SOURCE_COLUMN, source)
 
     def set_game(self, game: Game | None):
         self.setRowCount(0)

@@ -52,7 +52,7 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
-from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import (
     QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -69,7 +69,7 @@ from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
 )
-from .info_table import InfoTable
+from .info_table import FONT_PX, InfoTable
 
 SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_SPACING)
 ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
@@ -168,8 +168,11 @@ class StorageTable(InfoTable):
     FILL = True        # As tall whatever the number of locations: its rows share the panel's height
     NAME, BAR, FREE, SIZE = range(4)  # Columns: location, space bar, free space, this game's size
 
+    FIXED_WIDTHS = [60, 62, 62]  # Bar, free space, size (the location takes the rest)
+    TEXT_MARGIN = 3  # Qt's, each side of a cell's text
+
     def __init__(self, width: int, parent=None):
-        widths = [0, 60, 62, 62]
+        widths = [0] + self.FIXED_WIDTHS
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
         self._hover_row = -1
@@ -250,10 +253,40 @@ READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "hdd", "ehdd"]
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
 
 
+# The longest labels of the buttons' row: the first two (Copy To... / Copy Here, Move To... / Move Here) and
+# the third (Delete / Unsync, asking again: Confirm Delete, "Delete 99 Games")
+_FIRST_LABELS = ("Copy To...", "Move To...", "Copy Here", "Move Here", "Cancel")
+_THIRD_LABELS = ("Delete", "Unsync", "Confirm Delete", "Delete 99 Games")
+
+
+def _label_width(text: str) -> int:
+    """The width a button of the buttons' row needs for text (its styles' padding included)."""
+    widths = []
+    for style in (SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, _DANGER_STYLE):
+        probe = QPushButton(text)
+        probe.setStyleSheet(style)
+        probe.ensurePolished()
+        widths.append(probe.sizeHint().width())
+    return max(widths)
+
+
 class StoragePanel(QWidget):
     """See the module docstring. set_service() before use; set_game() per page."""
 
     actions_changed = pyqtSignal()  # Selected row / where the game is / job: install_location() may differ
+
+    @staticmethod
+    def needed_width() -> int:
+        """As narrow as it can be: its buttons' row with its longest labels (the first two equal), and
+        its table with the longest location name (a drive's, or Proton Drive) and its other columns."""
+        first = max(_label_width(t) for t in _FIRST_LABELS)
+        buttons = 2 * first + max(_label_width(t) for t in _THIRD_LABELS) + 2 * SPACING
+        font = QFont(QPushButton().font())
+        font.setPixelSize(FONT_PX)
+        metrics = QFontMetrics(font)
+        names = [p.name for paths_ in scan.STORAGES.values() for p in paths_ if p.parent == paths.MNT]
+        name = max(metrics.horizontalAdvance(f" {n}") for n in names + ["Proton Drive"]) + 2 * StorageTable.TEXT_MARGIN
+        return max(buttons, name + sum(StorageTable.FIXED_WIDTHS))
 
     def __init__(self, width: int, parent=None):
         super().__init__(parent)
@@ -751,14 +784,18 @@ class StoragePanel(QWidget):
             btn.deleteLater()
         self._confirm_delete = None
         self._buttons = []
-        width = (self._width - (len(specs) - 1) * SPACING) // len(specs) if specs else 0
+        room = self._width - (len(specs) - 1) * SPACING
+        widths = [room // len(specs)] * len(specs) if specs else []
+        if len(specs) == 3:  # The third as wide as its longest label needs, the first two share the rest
+            third = max(widths[2], max(_label_width(t) for t in _THIRD_LABELS))
+            widths = [(room - third) // 2, room - third - (room - third) // 2, third]
+        elif widths:
+            widths[-1] = room - sum(widths[:-1])  # Equal widths filling the table's width (the last: what's left)
         for i, (text, slot, enabled) in enumerate(specs):
             btn = QPushButton(text)
             btn.clicked.connect(lambda _=False, s=slot: s())
             btn.setEnabled(enabled and not busy)
-            # Equal widths filling the table's width (the last takes what's left)
-            last = i == len(specs) - 1
-            btn.setFixedWidth(self._width - (len(specs) - 1) * (width + SPACING) if last else width)
+            btn.setFixedWidth(widths[i])
             self._actions_box.addWidget(btn)
             self._buttons.append(btn)
         if self._nav == _Nav.ACTIONS and not self._enabled_buttons():

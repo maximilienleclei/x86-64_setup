@@ -291,11 +291,18 @@ def test_web_game_has_no_storage(detail):
 
 
 def test_main_buttons_share_the_span(detail):
-    """Play and Change Art equally wide (to a pixel), spanning what the rows below span."""
+    """Play (with room for Download's three sources and its size) and Change Art (the rest, at least what it
+    needs) span what the rows below span, and no more than their contents need."""
     from ui.widget.detail import BUTTON_SPACING
+    from ui.widget.download_label import download_width
+    from ui.widget.storage_panel import StoragePanel
     d = detail
-    assert abs(d.play_btn.width() - d.change_cover_btn.width()) <= 1
+    assert d.play_btn.width() >= download_width(d.play_btn)
+    assert d.change_cover_btn.width() >= d.change_cover_btn.sizeHint().width()
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
+    assert d._span == max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
+                          d.online_btn.width() + 2 * BUTTON_SPACING + d.prev_title_btn.sizeHint().width()
+                          + d.next_title_btn.sizeHint().width(), StoragePanel.needed_width())
     d.set_game_playable(True, install=True, source="proton", size=33_554_432)
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase

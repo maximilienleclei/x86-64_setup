@@ -43,6 +43,15 @@ def button_size(n: int) -> str:
     return f"{n / 1000:.1f} TB"
 
 
+MIN_SOURCE_WIDTH = 24   # A source's button at least (its logo and some room)
+
+
+def download_width(button: QPushButton) -> int:
+    """The Play button's width for Download with three sources and the size."""
+    fm = button.fontMetrics()
+    return round(2 * PADDING + 3 * MIN_SOURCE_WIDTH + 2 * SOURCE_GAP + SIZE_GAP + fm.horizontalAdvance("9" * SIZE_CHARS))
+
+
 class DownloadLabel(QWidget):
     chosen = pyqtSignal(int)        # A source pressed: its index
     cancel_requested = pyqtSignal()  # The Cancel button pressed
