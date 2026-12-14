@@ -6,9 +6,9 @@ for the game's platform folder (Windows, or e.g. PlayStation for an emulated gam
 play.storage.game_platform()): every machine's Home and drives (play.devices.locations(), on
 today's layout; this machine's only, play.storage.locations(), on the one before), in the same
 order on every machine, those that can't hold the platform greyed out (space shown, never a
-destination): every machine's Home first (a line under them), named after it, its name and space bar in that machine's
+destination): every machine's Home first (a line under them), named after it, its space bar in that machine's
 colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
-their name and bar in the storage's colour (theme.STORAGE_COLORS; the sidebar's ovals use the
+their bar in the storage's colour (theme.STORAGE_COLORS; the sidebar's ovals use the
 same colours), the space left, and the size of this game's copy there.
 The panel fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. Under it, buttons
@@ -51,11 +51,11 @@ from enum import Enum
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import Qt, pyqtSignal, QObject, QPointF, QRectF, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
-    QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import paths
@@ -65,7 +65,7 @@ from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..theme import (
-    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, NAME_OUTLINE, OUTLINED_NAMES, host_color,
+    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
 )
 from .info_table import InfoTable
@@ -75,8 +75,6 @@ ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel 
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
-DIMMED_NAME_OPACITY = 0.45  # A greyed-out row's name
-NAME_COLOR_ROLE = Qt.ItemDataRole.UserRole + 1  # On a row's name: its colour (its bar's)
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -161,41 +159,13 @@ class SpaceBar(QWidget):
 
 
 class _HoverDelegate(QStyledItemDelegate):
-    """Paints the storage table's hovered row (unless it's the selected one) under its cells, and a
-    row's name in its bar's colour (faded on a greyed-out row)."""
+    """Paints the storage table's hovered row (unless it's the selected one) under its cells."""
 
     def paint(self, painter, option, index):
         table = self.parent()
         if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, _HOVER)
-        color = index.data(NAME_COLOR_ROLE)
-        if not color:
-            super().paint(painter, option, index)
-            return
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        text = opt.text
-        opt.text = ""
-        style = opt.widget.style() if opt.widget else QApplication.style()
-        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
-        rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
-        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, opt.widget) + 1  # As Qt's own text
-        rect = rect.adjusted(margin, 0, -margin, 0)
-        painter.save()
-        painter.setFont(opt.font)
-        painter.setOpacity(DIMMED_NAME_OPACITY if not index.flags() & Qt.ItemFlag.ItemIsEnabled else 1.0)
-        text = opt.fontMetrics.elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
-        if color in OUTLINED_NAMES:  # Too dark to read on the background: a very light outline round each letter
-            baseline = rect.center().y() + (opt.fontMetrics.ascent() - opt.fontMetrics.descent()) / 2 + 0.5
-            path = QPainterPath()
-            path.addText(QPointF(rect.left(), baseline), opt.font, text)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.strokePath(path, QPen(QColor(NAME_OUTLINE), 0))  # (0: a screen pixel, whatever the scale)
-            painter.fillPath(path, QColor(color))
-        else:
-            painter.setPen(QColor(color))
-            painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
-        painter.restore()
+        super().paint(painter, option, index)
 
 
 class StorageTable(InfoTable):
@@ -381,12 +351,10 @@ class StoragePanel(QWidget):
         self.table.separator_row = next((row for row, loc in enumerate(self._locations)
                                          if devices.drive_name(loc) is not None), -1)
         for row, loc in enumerate(self._locations):
-            # Its name and bar in its colour: a machine's Home that machine's, a drive the storage's (no oval)
+            # Its bar in its colour: a machine's Home that machine's, a drive the storage's
             home = bool(loc.host) and devices.drive_name(loc) is None
             color = host_color(loc.host) if home else STORAGE_COLORS.get(loc.storage, "")
             name = QTableWidgetItem(f" {loc.name}")  # A space from the edge
-            if color:
-                name.setData(NAME_COLOR_ROLE, color)
             self.table.setItem(row, T.NAME, name)
             self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)
             bar = SpaceBar(color)

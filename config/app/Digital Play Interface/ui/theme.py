@@ -25,7 +25,7 @@ STORAGE_COLORS = {
     "nvme": "#4a78e8",  # Blue (NVMe_SSD_1000GB)
     "ssd480": "#8b1a1a",  # Dark red
     "ssd240": "#e03c3c",  # Red
-    "hdd": "#34a534",   # Green (SATA_HDD_8000GB)
+    "hdd": "#1e6b28",   # Dark green (SATA_HDD_8000GB)
     "ehdd": "#5a5a5a",  # Dark grey (USB_HDD_2000GB)
 }
 
@@ -42,10 +42,6 @@ HOST_COLORS = {
 # Around the sidebar's ovals (ui/widget/game_row.py): black and dark grey on the dark background, white and
 # grey beside the text, all stand out
 OUTLINE = "#c8c8c8"
-# Names of the storage panel drawn in these colours get a very light outline (a screen pixel, faint):
-# Legion's black would vanish on the dark background
-OUTLINED_NAMES = {HOST_COLORS["legion"]}
-NAME_OUTLINE = "#6ec8c8c8"  # (#AARRGGBB: OUTLINE, faint)
 
 
 def host_color(host: str) -> str:
