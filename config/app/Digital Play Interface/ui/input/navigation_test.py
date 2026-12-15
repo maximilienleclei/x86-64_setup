@@ -60,6 +60,14 @@ def _key(win, key):
     QApplication.processEvents()
 
 
+def _wait_platforms(nav, timeout_ms=3000):
+    """Up / Down twice in the platforms' column: until it has arrived (a platform at a time)."""
+    waited = 0
+    while nav._platforms_timer.isActive() and waited < timeout_ms:
+        QTest.qWait(10)
+        waited += 10
+
+
 def test_arrows_move_list_and_into_detail_rows(ui):
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
@@ -182,7 +190,8 @@ def test_left_and_right_between_the_list_and_the_platforms_stay_level(ui):
     _key(win, Qt.Key.Key_Left)
     QTest.qWait(400)
     _key(win, Qt.Key.Key_Up)
-    _key(win, Qt.Key.Key_Up)  # Twice: the first platform
+    _key(win, Qt.Key.Key_Up)  # Twice: the first platform, a platform at a time
+    _wait_platforms(nav)
     assert bar._cursor == 0
     _key(win, Qt.Key.Key_Right)
     assert nav._sidebar_zone == SidebarZone.SOURCES  # The sources' line, on top
@@ -192,6 +201,7 @@ def test_left_and_right_between_the_list_and_the_platforms_stay_level(ui):
     _key(win, Qt.Key.Key_Left)
     _key(win, Qt.Key.Key_Down)
     _key(win, Qt.Key.Key_Down)  # Twice: the last platform
+    _wait_platforms(nav)
     assert bar._cursor == len(platforms) - 1
 
 
@@ -514,3 +524,25 @@ def test_an_empty_list_still_leads_up_and_takes_the_keys_back(ui):
     assert nav._sidebar_zone == SidebarZone.LIST and not sidebar.search_box.hasFocus()
     _key(win, Qt.Key.Key_Up)
     assert nav._sidebar_zone == SidebarZone.FILTER
+
+
+def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui):
+    import time
+    from ui.input.navigation import SidebarZone, TO_END_MAX_S
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    platforms = [f"P{i}" for i in range(40)]
+    bar = sidebar.platform_bar
+    bar.set_choices(platforms=platforms)
+    nav._set_sidebar_zone(SidebarZone.PLATFORMS)
+    bar._cursor = 0
+    seen = set()
+    start = time.monotonic()
+    nav._platforms_to_end(1)
+    while nav._platforms_timer.isActive() and time.monotonic() - start < 3:
+        QTest.qWait(5)
+        seen.add(bar._cursor)
+    assert bar._cursor == len(platforms) - 1
+    assert len(seen) > 10  # Seen on its way, not a jump
+    assert time.monotonic() - start < TO_END_MAX_S + 0.3

@@ -21,6 +21,9 @@ SCROLL_SETTLE_MS = 1500
 TO_END_ROWS_PER_SEC = 180
 TO_END_MAX_S = 1.0
 TO_END_FRAME_MS = 16
+# The same in the platforms' column: a platform at a time, slowly enough to be followed, never longer than
+# TO_END_MAX_S
+PLATFORMS_TO_END_PER_SEC = 25
 DOUBLE_TAP_MS = 150  # Two presses of a direction (let go in between) this close: a double tap (300, 180 triggered while
 # stepping; 100 too quick to do; 130 a bit quick)
 
@@ -105,6 +108,10 @@ class NavigationManager(QObject):
         self._to_end_timer.setInterval(TO_END_FRAME_MS)
         self._to_end_timer.timeout.connect(self._scroll_to_end_step)
         self._to_end_clock = QElapsedTimer()
+        # Up / Down twice in the platforms' column: to its first / last platform, a step at a time
+        self._platforms_timer = QTimer(self)
+        self._platforms_timer.timeout.connect(self._platforms_to_end_step)
+        self._platforms_direction = 0
         self._to_end_from = 0
         self._to_end_direction = 0  # -1: to the top, 1: to the bottom
         self._to_end_rate = TO_END_ROWS_PER_SEC  # This trip's rows per second (_scroll_to_end)
@@ -148,6 +155,7 @@ class NavigationManager(QObject):
 
     def stop(self):
         self._stop_scroll_to_end()
+        self._stop_platforms_to_end()
         self._stop_key_repeat()
         app = QApplication.instance()
         if app:
@@ -327,6 +335,8 @@ class NavigationManager(QObject):
         scrolling_to = {-1: GamepadAction.UP, 1: GamepadAction.DOWN}.get(self._to_end_direction)
         if action != scrolling_to:
             self._stop_scroll_to_end()
+        if action != {-1: GamepadAction.UP, 1: GamepadAction.DOWN}.get(self._platforms_direction):
+            self._stop_platforms_to_end()
 
         self._double = False
         if action in (GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT):
@@ -376,7 +386,7 @@ class NavigationManager(QObject):
                 self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
             bar = self._sidebar.platform_bar
-            bar.move_to_end(-1) if self._double else bar.move(-1, 0)
+            self._platforms_to_end(-1) if self._double else bar.move(-1, 0)
         elif self._sidebar_zone == SidebarZone.SEARCH:
             self._set_sidebar_zone(SidebarZone.SOURCES)
         # SOURCES + UP: do nothing (already at top)
@@ -400,7 +410,7 @@ class NavigationManager(QObject):
         elif self._sidebar_zone == SidebarZone.PLATFORMS:
             if self._sidebar:
                 bar = self._sidebar.platform_bar
-                bar.move_to_end(1) if self._double else bar.move(1, 0)
+                self._platforms_to_end(1) if self._double else bar.move(1, 0)
         elif self._double and self._sidebar_list and self._sidebar_list.currentRow() < self._sidebar_list.count() - 1:
             self._scroll_to_end(1)
         else:
@@ -619,6 +629,29 @@ class NavigationManager(QObject):
         if lst.currentRow() == end:
             self._stop_scroll_to_end()
             self._on_direction_released()  # Arrived: like letting go of Up / Down
+
+    def _platforms_to_end(self, direction: int):
+        """Up (-1) / Down (1) twice in the platforms' column: to its first / last platform, a platform at a time
+        (PLATFORMS_TO_END_PER_SEC, faster for a way that would take longer than TO_END_MAX_S)."""
+        bar = self._sidebar.platform_bar if self._sidebar else None
+        if bar is None or bar._cursor is None or not bar._cells:
+            return
+        steps = bar._cursor if direction < 0 else len(bar._cells) - 1 - bar._cursor
+        if steps <= 0 or (self._platforms_timer.isActive() and self._platforms_direction == direction):
+            return
+        self._platforms_direction = direction
+        self._platforms_timer.start(round(1000 / max(PLATFORMS_TO_END_PER_SEC, steps / TO_END_MAX_S)))
+        self._platforms_to_end_step()  # (The first step at once)
+
+    def _platforms_to_end_step(self):
+        bar = self._sidebar.platform_bar if self._sidebar else None
+        if (bar is None or self._sidebar_zone != SidebarZone.PLATFORMS or self._panel != FocusPanel.SIDEBAR
+                or not bar.move(self._platforms_direction, 0)):
+            self._stop_platforms_to_end()
+
+    def _stop_platforms_to_end(self):
+        self._platforms_timer.stop()
+        self._platforms_direction = 0
 
     def _stop_scroll_to_end(self):
         self._to_end_timer.stop()
