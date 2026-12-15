@@ -33,25 +33,23 @@ Play button acts on the selected row (none is selected when a page opens):
     desktop: its qBittorrent takes it, checks and seeds it (not a pack: the desktop's qBittorrent has those).
     A game already on this machine: Steam's or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
-A running job shows under the table (progress bar with what's going on written on it, Cancel Job), then
-its result does for a few seconds; the table is shorter meanwhile. A job keeps running when another game
-is shown.
+The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
+panel's. A job keeps running when another game is shown.
 
-Controller / keyboard (GameDetail passes them on): Up/Down move along the rows, then down to Cancel
-Job; A on a row goes to Play (activate() True); B unselects the row (Play again), then leaves.
+Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
+A on a row goes to Play (activate() True); B unselects the row (Play again), then leaves.
 """
 
 import threading
 import time
 from dataclasses import dataclass
-from enum import Enum
 from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+    QPushButton, QStyle, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -63,14 +61,11 @@ from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
-    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS, host_color,
-    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
+    TEXT, TEXT_SECONDARY, STORAGE_COLORS, host_color,
 )
 from .info_table import FONT_PX, InfoTable
 
-SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_SPACING)
 ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
-MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
@@ -78,22 +73,6 @@ _SELECTED = "rgb(50, 50, 50)"
 _SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
 _HOVER = QColor(62, 62, 62)  # A hovered row: the same shade
 _SEPARATOR = QColor(85, 85, 85)  # The line between the machines' Homes and the drives
-
-_JOB_BAR_STYLE = f"""
-    QProgressBar {{
-        background-color: rgba(45, 45, 45, 0.8); border: none; border-radius: 4px;
-        color: {TEXT}; font-size: 11px; text-align: center;
-    }}
-    QProgressBar::chunk {{ background-color: #1e64b4; border-radius: 4px; }}
-"""
-
-_MESSAGE_STYLE = """
-    QLabel {{
-        background-color: rgba(45, 45, 45, 0.8); border-radius: 4px;
-        color: {color}; padding: 0px 8px;
-    }}
-"""
-
 
 class _SizeBridge(QObject):
     """Measured copy sizes, from worker threads to the main thread. Lives forever,
@@ -213,11 +192,6 @@ class StorageTable(InfoTable):
                 p.drawLine(0, y, self.viewport().width(), y)
 
 
-class _Nav(Enum):
-    ROWS = 0
-    JOB = 1
-
-
 @dataclass(frozen=True)
 class DownloadSource:
     """One of Download's buttons: Proton Drive / Steam / qBittorrent (kind), or a place that has the game
@@ -267,48 +241,19 @@ class StoragePanel(QWidget):
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._confirming = False  # Delete pressed once: Play reads Confirm
-        self._nav = _Nav.ROWS
         self._focused = False
-        self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok)
+        self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok; not shown)
         self._sizes: dict[Path, int] = {}
         self._width = width
 
         self.setFixedWidth(width)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(SPACING)
 
         self.table = StorageTable(width)
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.cellClicked.connect(self._on_cell_clicked)
         layout.addWidget(self.table, 1)
-
-        # Under the table while there is one: the running job / a finished job's result
-        self._job_box = QWidget()
-        job_row = QHBoxLayout(self._job_box)
-        job_row.setContentsMargins(0, 0, 0, 0)
-        job_row.setSpacing(SPACING)
-        self.job_bar = QProgressBar()  # Progress, with what's going on written on it
-        self.job_bar.setStyleSheet(_JOB_BAR_STYLE)
-        self.job_bar.setTextVisible(True)
-        job_row.addWidget(self.job_bar, 1)
-        self.job_label = QLabel()  # A finished job's result
-        self.job_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        job_row.addWidget(self.job_label, 1)
-        self.cancel_job_btn = QPushButton("Cancel Job")
-        self.cancel_job_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.cancel_job_btn.clicked.connect(self._cancel_job)
-        job_row.addWidget(self.cancel_job_btn)
-        layout.addWidget(self._job_box)
-        self._job_box.hide()
-        self.cancel_job_btn.ensurePolished()
-        row_height = self.cancel_job_btn.sizeHint().height()
-        self._job_box.setFixedHeight(row_height)
-
-        self._message_timer = QTimer(self)
-        self._message_timer.setSingleShot(True)
-        self._message_timer.setInterval(MESSAGE_MS)
-        self._message_timer.timeout.connect(self._clear_message)
 
         _bridge().ready.connect(self._update_sizes)
         self._scroll_timer = QTimer(self)  # Owned: never fires after the panel is gone
@@ -322,7 +267,6 @@ class StoragePanel(QWidget):
     def set_service(self, service: StorageService):
         self.service = service
         service.started.connect(self._on_job_started)
-        service.progress.connect(self._on_job_progress)
         service.finished.connect(self._on_job_finished)
         service.devices_changed.connect(self.reload_locations)
 
@@ -403,8 +347,6 @@ class StoragePanel(QWidget):
         self.table.clearSelection()  # No default row: nothing is picked until the user does
         self._confirming = False
         self._message = None
-        self._message_timer.stop()
-        self._nav = _Nav.ROWS
         self.refresh()
         self.table.verticalScrollBar().setValue(0)
 
@@ -633,7 +575,6 @@ class StoragePanel(QWidget):
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for r, c in self._copies.items() if c not in self._sizes and not self._remote(r)])
         self._changed()
-        self._show_job()
 
     def _show_space(self, row: int, loc: "storage.Location", space: "storage.Space | None"):
         """The bar and free-space text of a row."""
@@ -791,71 +732,17 @@ class StoragePanel(QWidget):
         self.table.clearSelection()
         return True
 
-    def _cancel_job(self):
-        if self.service:
-            self.service.cancel()
-
-    # --- job line ---
-
-    def _show_job(self):
-        """The running job (or for MESSAGE_MS, the last one's result) under the table."""
-        job = self.service.job if self.service else None
-        running = job is not None
-        if running:
-            other = self.game is None or job.game.normalized_title != self.game.normalized_title
-            text = f"{job.game.name}: {job.description}" if other else job.description
-            if job.fraction is not None:
-                text += f" ({int(job.fraction * 100)}%)"
-            self.job_bar.setToolTip(f"{text}\n{job.text}" if job.text else text)  # Sizes, speed
-            if job.fraction is None:
-                self.job_bar.setRange(0, 0)  # Busy
-            else:
-                self.job_bar.setRange(0, 1000)
-                self.job_bar.setValue(int(job.fraction * 1000))
-            # Elided to the bar (QProgressBar would clip it)
-            self.cancel_job_btn.ensurePolished()
-            width = self._width - self.cancel_job_btn.sizeHint().width() - SPACING - 16
-            self.job_bar.setFormat(self.job_bar.fontMetrics().elidedText(
-                text, Qt.TextElideMode.ElideRight, width))  # (Only %p/%v/%m are placeholders)
-        elif self._message:
-            text, ok = self._message
-            self.job_label.setStyleSheet(_MESSAGE_STYLE.format(color=TEXT if ok else TEXT_INCOMPATIBLE))
-            self.job_label.setText(self.job_label.fontMetrics().elidedText(
-                text, Qt.TextElideMode.ElideRight, self._width - 16))
-        self.job_bar.setVisible(running)
-        self.cancel_job_btn.setVisible(running)
-        self.job_label.setVisible(not running and self._message is not None)
-        showing = running or self._message is not None
-        self._job_box.setVisible(showing)
-        if self._nav == _Nav.JOB and not running:
-            self._nav = _Nav.ROWS
-        self._update_highlight()
-
-    def _clear_message(self):
-        self._message = None
-        self._show_job()
-
     def _on_job_started(self, job: Job):
         self._message = None
         self._confirming = False
         self.refresh()
-        if self._focused:
-            self._nav = _Nav.JOB  # Everything else waits for it
-            self._update_highlight()
-
-    def _on_job_progress(self, job: Job):
-        self._show_job()
 
     def _on_job_finished(self, job: Job, ok: bool, message: str):
         for path in list(self._sizes):  # Copies changed: measure again
             del self._sizes[path]
         if self.game and job.game.normalized_title == self.game.normalized_title:
             self._message = (message, ok)
-            self._message_timer.start()
         self.reload_locations()  # A platform folder may have been made
-        if self._nav == _Nav.JOB:
-            self._nav = _Nav.ROWS
-            self._update_highlight()
 
     # --- controller / keyboard focus (driven by GameDetail) ---
 
@@ -865,31 +752,16 @@ class StoragePanel(QWidget):
     def set_focused(self, focused: bool):
         arriving = focused and not self._focused
         self._focused = focused
-        if arriving and self.selected_row() < 0 and self._nav == _Nav.ROWS:
+        if arriving and self.selected_row() < 0:
             # Navigated in (nothing is picked by default): on the first usable row
             self._select(next((r for r in range(len(self._locations)) if self._selectable(r)), -1))
-        if not focused:
-            self._nav = _Nav.ROWS
         self._update_highlight()
 
     def _update_highlight(self):
-        shown = self._focused and focus_shown()  # The focus drawn: keys were the last input used
-        focused = shown and self._nav == _Nav.JOB
-        set_style(self.cancel_job_btn, SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
-        self.table.set_focused(shown and self._nav == _Nav.ROWS)
-
-    def _set_nav(self, nav: _Nav):
-        self._nav = nav
-        self._update_highlight()
-
-    def _job_focusable(self) -> bool:
-        return not self.cancel_job_btn.isHidden() and not self._job_box.isHidden()
+        self.table.set_focused(self._focused and focus_shown())  # The focus drawn: keys were the last input used
 
     def nav_up(self) -> bool:
         """False: at the top (leave the panel upwards)."""
-        if self._nav == _Nav.JOB:
-            self._set_nav(_Nav.ROWS)
-            return True
         row = next((r for r in range(self.selected_row() - 1, -1, -1) if self._selectable(r)), None)
         if row is None:
             return False
@@ -897,13 +769,9 @@ class StoragePanel(QWidget):
         return True
 
     def nav_down(self) -> bool:
-        if self._nav == _Nav.ROWS:
-            row = next((r for r in range(self.selected_row() + 1, self.table.rowCount())
-                        if self._selectable(r)), None)
-            if row is not None:
-                self._select(row)
-            elif self._job_focusable():
-                self._set_nav(_Nav.JOB)
+        row = next((r for r in range(self.selected_row() + 1, self.table.rowCount()) if self._selectable(r)), None)
+        if row is not None:
+            self._select(row)
         return True
 
     def nav_left(self) -> bool:
@@ -916,14 +784,8 @@ class StoragePanel(QWidget):
 
     def activate(self) -> bool:
         """A / Enter. True: on a row: on to Play (what it does there)."""
-        if self._nav == _Nav.JOB:
-            self._cancel_job()
-            return False
         return self.selected_row() >= 0
 
     def back(self) -> bool:
         """B / Escape. False: nothing to back out of here."""
-        if self._nav != _Nav.ROWS:
-            self._set_nav(_Nav.ROWS)
-            return True
         return self.unselect()

@@ -146,22 +146,20 @@ def test_controller(app, setup):
     assert panel.back() is False        # Then nothing to back out of
 
 
-def test_the_job_shows_under_the_table_while_it_runs(app, setup):
+def test_a_job_shows_nothing_in_the_panel(app, setup):
+    """Its progress and Cancel are the Download button's: the panel is its table alone, a job running or not."""
+    from PyQt6.QtWidgets import QWidget
     from ui.interface.storage import Job
     panel, service, a, b = setup
-    assert panel._job_box.isHidden()  # The table takes all the height
     service.job = Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B")
-    panel._show_job()
     try:
-        assert not panel._job_box.isHidden()
-        assert panel.job_bar.format() == "Copying to B (42%)"
+        panel.refresh()
+        app.processEvents()
+        shown = [w for w in panel.findChildren(QWidget) if w.isVisible() and (w is panel.table or not panel.table.isAncestorOf(w))]
+        assert shown == [panel.table]
+        assert panel.table.height() == panel.height()
     finally:
         service.job = None
-    panel._message = ("Copied to B", True)
-    panel._show_job()
-    assert not panel.job_label.isHidden() and panel.cancel_job_btn.isHidden()
-    panel._clear_message()  # (After MESSAGE_MS)
-    assert panel._job_box.isHidden()
 
 
 def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):

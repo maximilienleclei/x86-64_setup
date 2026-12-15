@@ -789,8 +789,7 @@ class GameDetail(QScrollArea):
         return None
 
     def handle_back(self) -> bool:
-        """B / Escape inside the storage panel (leave Cancel Job, unselect its row: Play plays
-        again). False: not handled (back to the game list)."""
+        """B / Escape inside the storage panel (unselect its row: Play plays again). False: not handled (back to the game list)."""
         if self._in_storage_panel() and self._buttons_active:
             return self.storage_panel.back()
         return False
