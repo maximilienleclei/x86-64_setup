@@ -389,3 +389,31 @@ def test_escape_clears_platform_source_and_search(ui):
     assert sidebar.filter_bar.order == "release"  # The order stays
     assert sidebar.game_list.count() == 3
     assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[1]
+
+
+def test_enter_on_a_platform_goes_to_its_games_and_enter_on_a_game_to_its_page(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    bar = sidebar.platform_bar
+    windows = next(i for i, c in enumerate(bar._cells) if c.value == "Windows")
+    nav._set_sidebar_zone(SidebarZone.PLATFORMS)
+    bar._cursor = windows
+    shown = []
+    sidebar.game_selected.connect(shown.append)
+    _key(win, Qt.Key.Key_Return)  # Chosen: on to its games, the first one shown (none was)
+    assert bar.platform == "Windows" and nav._sidebar_zone == SidebarZone.LIST
+    assert sidebar.game_list.currentRow() == 0 and shown == [sidebar.game_list.item(0).data(Qt.ItemDataRole.UserRole)]
+    _key(win, Qt.Key.Key_Return)  # A game: its page
+    assert nav.current_focus == FocusPanel.DETAIL
+
+    nav.set_focus(FocusPanel.SIDEBAR)
+    nav._set_sidebar_zone(SidebarZone.PLATFORMS)
+    bar._cursor = windows
+    _key(win, Qt.Key.Key_Return)  # Let go: every game, the cursor stays on the platforms
+    assert bar.platform is None and nav._sidebar_zone == SidebarZone.PLATFORMS
+    sidebar.show_current(sidebar.games[2])
+    _key(win, Qt.Key.Key_Return)  # Chosen again: the game shown stays the one selected
+    assert nav._sidebar_zone == SidebarZone.LIST
+    assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[2]

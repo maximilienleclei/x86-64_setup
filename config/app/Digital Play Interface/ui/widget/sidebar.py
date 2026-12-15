@@ -357,6 +357,14 @@ class Sidebar(QFrame):
             self._rebuild_list()
         self.select_game(game)
 
+    def current_game(self) -> Game | None:
+        """The game on the detail page (show_current)."""
+        return self._current_game
+
+    def listed_ids(self) -> set[int]:
+        """The ids of the games the list shows (search and filters applied)."""
+        return set(self._game_items)
+
     def select_game(self, game: Game | None):
         if game and game.id in self._game_items:
             item = self._game_items[game.id]

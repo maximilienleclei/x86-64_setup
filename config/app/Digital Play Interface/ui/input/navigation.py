@@ -51,7 +51,8 @@ class NavigationManager(QObject):
              window buttons (Left from Minimize comes back, to the sources). Left from the list, the search box or the filter's first
              cell enters the platforms' column on the platform level with it (up/down, A chooses;
              Right goes to what's level with it: the search box, the filter's line or that game;
-             B back to the list). Right from the list enters DETAIL.
+             A on a platform chooses it and goes to its games (the shown game if it's one, else the first);
+             B back to the list). Right, or A, from the list enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
@@ -452,7 +453,10 @@ class NavigationManager(QObject):
             elif self._sidebar_zone == SidebarZone.SOURCES and self._sidebar:
                 self._sidebar.source_bar.activate()
             elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
-                self._sidebar.platform_bar.activate()
+                bar = self._sidebar.platform_bar
+                bar.activate()
+                if bar.platform is not None and self._sidebar_list and self._sidebar_list.count():
+                    self._into_list()  # On to its games (none, or the platform let go: stay)
             elif self._sidebar_zone == SidebarZone.SEARCH and self._sidebar:
                 box = self._sidebar.search_box
                 if box.hasFocus():
@@ -462,8 +466,22 @@ class NavigationManager(QObject):
                     box.selectAll()
             elif self._search_has_focus():
                 self._sidebar_list.setFocus()  # Clicked into the search box: Enter finishes typing
+            elif self._sidebar_zone == SidebarZone.LIST:
+                self.set_focus(FocusPanel.DETAIL)  # On to the game's page (as Right)
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.activate_focused()
+
+    def _into_list(self):
+        """The game list, on the game shown if it's in it, else on its first game (shown)."""
+        lst = self._sidebar_list
+        self._set_sidebar_zone(SidebarZone.LIST)
+        current = self._sidebar.current_game()
+        if current is not None and current.id in self._sidebar.listed_ids():
+            self._sidebar.select_game(current)
+            return
+        lst.setCurrentRow(0)
+        lst.scrollToItem(lst.item(0))
+        lst.itemClicked.emit(lst.item(0))  # Its page
 
     # --- detail navigation ---
 
