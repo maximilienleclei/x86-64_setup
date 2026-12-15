@@ -822,7 +822,7 @@ order, up to the day asked for.
 2. `config/host/<name>/<name>.toml`: copy the most similar host; set `main_disk`,
    kernel, microcode, firmware and GPU packages.
 3. `config/util.py:detect_hostname`: add a hardware check that identifies the
-   machine (before the final fallback).
+   machine (before the final error: an unknown machine is refused).
 4. `config/host/<name>/home/`: display configuration and other host-only files.
 5. Search for host checks and decide each one:
    `rg -n 'hostname (==|!=|in|not in)' step`.

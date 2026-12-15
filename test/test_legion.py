@@ -9,9 +9,11 @@ from config.config import VolumeStorageConfig
 
 
 class LegionTests(unittest.TestCase):
-    def test_detects_legion_by_dmi_product_name(self) -> None:
+    def test_detects_legion_by_dmi_product_version(self) -> None:
         def fake_run_cmd(command: str, **_: object) -> SimpleNamespace:
-            return SimpleNamespace(returncode=int("16AFR10H" not in command))
+            return SimpleNamespace(returncode=int(
+                "16AFR10H" not in command or "product_version" not in command
+            ))
 
         with patch.object(config_util, "run_cmd", side_effect=fake_run_cmd):
             self.assertEqual(config_util.detect_hostname(), "legion")
@@ -22,6 +24,11 @@ class LegionTests(unittest.TestCase):
 
         with patch.object(config_util, "run_cmd", side_effect=fake_run_cmd):
             self.assertEqual(config_util.detect_hostname(), "macbook")
+
+    def test_refuses_unknown_hardware(self) -> None:
+        with patch.object(config_util, "run_cmd", return_value=SimpleNamespace(returncode=1)):
+            with self.assertRaisesRegex(RuntimeError, "Unknown machine"):
+                config_util.detect_hostname()
 
     def test_profile_has_kernel_and_graphics_stack(self) -> None:
         config_path = Path(__file__).parents[1] / "config/host/legion/legion.toml"

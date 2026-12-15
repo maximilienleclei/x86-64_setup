@@ -10,9 +10,10 @@ def detect_hostname() -> str:
     if cmd_info.returncode == 0:
         return "desktop"
 
-    # Check if Lenovo Legion Pro 7 16AFR10H (DMI product name)
+    # Check if Lenovo Legion Pro 7 16AFR10H (Lenovo puts the model in
+    # product_version; its product_name is only a code, 83RU)
     cmd_info = run_cmd(
-        "grep -qiE '16AFR10H|Legion Pro 7' /sys/class/dmi/id/product_name",
+        "grep -q 16AFR10H /sys/class/dmi/id/product_version",
         check=False,
     )
     if cmd_info.returncode == 0:
@@ -31,5 +32,9 @@ def detect_hostname() -> str:
     if cmd_info.returncode == 0:
         return "macbook"
 
-    # Legion is the only remaining supported host and the safest fallback.
-    return "legion"
+    # Never guess: the host decides which disk an install erases, and whose
+    # SSH keys the system lets in (config/home/.ssh/authorized_keys).
+    raise RuntimeError(
+        "Unknown machine: none of this repository's hosts matches its hardware "
+        '(config/util.py; doc/RECIPES.md, "Add a host").'
+    )
