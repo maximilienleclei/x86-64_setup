@@ -550,3 +550,27 @@ def test_a_torrent_game_already_here_is_only_copied(app, setup):
     panel._select(1)
     assert [(s.kind, s.row) for s in panel.download_sources()] == [("copy", 0)]
     assert panel.install_source() is None
+
+
+def test_a_proton_drive_game_here_goes_to_another_machines_home_from_its_proton_drive(app, other_machine):
+    """Ib on this machine (in its library, and in Proton Drive): the desktop's Home gets it from its own Proton
+    Drive (or a copy from here); this machine's drives only by a copy."""
+    import paths
+    from save import proton_drive
+    panel, service, desktop, calls, monkeypatch = other_machine
+    a = panel._locations[0].path
+    monkeypatch.setattr(paths, "CLOUD_CONTENT", a.parent)  # A: this machine's library
+    monkeypatch.setattr(proton_drive, "rel", lambda path: str(path))
+    monkeypatch.setattr(proton_drive, "in_cloud", lambda path: True)
+    panel.set_game(Game(id=20, title="Game", normalized_title="game", system="Windows", source="Proton Drive"))
+    panel._select(2)  # The desktop's Home
+    sources = panel.download_sources()
+    assert [(s.kind, s.row) for s in sources] == [("proton", -1), ("copy", 0)]
+    panel.start_download(sources[0])
+    assert calls[-1] == ("remote_download", panel.game, panel._locations[2], a / "Game")
+    panel._select(1)  # A drive here: copied from the library
+    assert [(s.kind, s.row) for s in panel.download_sources()] == [("copy", 0)]
+    monkeypatch.setattr(proton_drive, "in_cloud", lambda path: False)  # This machine's own (never uploaded)
+    panel.refresh()
+    panel._select(2)
+    assert [(s.kind, s.row) for s in panel.download_sources()] == [("copy", 0)]

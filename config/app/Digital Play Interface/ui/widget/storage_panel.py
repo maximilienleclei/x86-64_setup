@@ -31,7 +31,8 @@ Play button acts on the selected row (none is selected when a page opens):
     Home only from another Home (identical to Proton Drive's there: nothing waiting to upload, checked
     first), then kept by Proton Drive (it finds the files: nothing downloads); a torrent game onto the
     desktop: its qBittorrent takes it, checks and seeds it (not a pack: the desktop's qBittorrent has those).
-    A game already on this machine: Steam's or copied (a torrent's is only copied: a second download would
+    A game already on this machine: another machine's Home from its own Proton Drive (the game in it), Steam's
+    or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
 panel's. A job keeps running when another game is shown.
@@ -241,6 +242,7 @@ class StoragePanel(QWidget):
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._confirming = False  # Delete pressed once: Play reads Confirm
+        self._proton_copy_known: tuple[bool, Path | None] = (False, None)  # _proton_copy(), asked once a refresh
         self._focused = False
         self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok; not shown)
         self._sizes: dict[Path, int] = {}
@@ -430,6 +432,10 @@ class StoragePanel(QWidget):
         service = self._offered_service()
         if service and (not self._remote(dest) or self._remote_installs(dest)):
             out.append(DownloadSource(service, mbps=SERVICE_MBPS[service], size=self.install_size()))
+        elif self._remote(dest) and loc.drive is None and self._proton_copy() is not None:
+            # On this machine, and in Proton Drive: another machine's Home gets it from its own Proton Drive
+            out.append(DownloadSource("proton", mbps=SERVICE_MBPS["proton"],
+                                      size=proton_sync.cloud_size(self._proton_copy())))
         proton_game = self._cloud_path() is not None
         group = qbittorrent.group(self.game.torrent_hash) if self.game and self.game.torrent_hash else []
         copies = []
@@ -474,6 +480,9 @@ class StoragePanel(QWidget):
         qBittorrent seeding a torrent game)."""
         loc = self.install_location()
         if loc is None or self.service is None:
+            return
+        if source.kind == "proton" and self._cloud_path() is None:  # On this machine too: kept by that machine's
+            self.service.remote_download(self.game, loc, self._proton_copy())
             return
         if source.kind != "copy":
             self.install()
@@ -546,6 +555,7 @@ class StoragePanel(QWidget):
             return
         copies = [Path(p) for _, p in get_install_locations(self.game.normalized_title)]
         self._copies = {}
+        self._proton_copy_known = (False, None)
         for row, loc in enumerate(self._locations):  # All of them first: rows' states depend on them
             copy = next((c for c in copies if loc.holds and c.parent == loc.path), None)
             if copy is not None and not self._remote(row):
@@ -615,6 +625,20 @@ class StoragePanel(QWidget):
     def install_source(self) -> str | None:
         """Where Download gets the game but the machines: "proton", "steam", "torrent" (None: from none)."""
         return self._offered_service() if self.downloads() else None
+
+    def _proton_copy(self) -> Path | None:
+        """This machine's copy in its library that Proton Drive has too (None: none; the game not on this
+        machine: _cloud_path())."""
+        if not self._proton_copy_known[0]:
+            def in_cloud(copy: Path) -> bool:  # (Unknown: not offered)
+                try:
+                    return proton_drive.in_cloud(proton_drive.rel(copy))
+                except proton_drive.ProtonDriveError:
+                    return False
+            copy = next((c for r, c in self._copies.items() if paths.HOME_IS_PROTON_DRIVE and not self._remote(r)
+                         and c.is_relative_to(paths.CLOUD_CONTENT) and in_cloud(c)), None)
+            self._proton_copy_known = (True, copy)
+        return self._proton_copy_known[1]
 
     def _offered_service(self) -> str | None:
         """The service Download offers (_service()); the game already on this machine: Steam's only (a torrent's
