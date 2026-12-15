@@ -3,8 +3,8 @@
 // Their windows (menu bar, tabs, contents) are 80 % opaque over the wallpaper
 // only. Maximized (or as large), or with another window under it, one
 // is 90 % opaque and what is behind it is blurred. Full screen, it is solid.
-// The panel is 80 % opaque too. While a window is maximized or full screen it is
-// 90 % opaque, or solid if any of those is, even behind others. The start menu is 80 % opaque, and
+// The panel is 80 % opaque too. While one window is maximized or full screen it
+// is as opaque as that window, 90 % or solid; while several are, solid. The start menu is 80 % opaque, and
 // 90 % with a window under it. They draw their backgrounds themselves; this
 // script tells them which.
 // Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
@@ -134,7 +134,7 @@ function wantedOpacity(window, stack, allMaximized) {
         if (allMaximized.length === 0) {
             return 1;
         }
-        return allMaximized.some((other) => windowOpacity(other, stack) === 1) ? PANEL_SOLID : BLURRED;
+        return allMaximized.length > 1 || windowOpacity(allMaximized[0], stack) === 1 ? PANEL_SOLID : BLURRED;
     }
     if (window.appletPopup) {
         return windowUnder(window, stack) ? BLURRED : 1;
