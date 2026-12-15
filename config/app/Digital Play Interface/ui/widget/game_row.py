@@ -14,6 +14,7 @@ from PyQt6.QtCore import Qt, QPointF, QSize, QRect, QRectF
 from PyQt6.QtGui import QPainter, QColor, QBrush, QLinearGradient
 from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 
+from ..input.input_mode import focus_shown
 from ..theme import (
     SOURCES, get_source_color,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
@@ -70,7 +71,9 @@ class GameItemDelegate(QStyledItemDelegate):
         if option.state & QStyle.StateFlag.State_Selected:
             color = BACKGROUND_SELECTED if self._sidebar_focused else BACKGROUND_SELECTED_UNFOCUSED
             self._fill_highlight(painter, option.rect, QColor(color))
-        elif option.state & QStyle.StateFlag.State_MouseOver:
+        elif option.state & QStyle.StateFlag.State_MouseOver and not focus_shown():
+            # (Keys used last: no hover, even where Qt still thinks the hidden pointer is, after the list
+            # was rebuilt or scrolled under it)
             self._fill_highlight(painter, option.rect, QColor(BACKGROUND_HOVER))
 
         game = index.data(Qt.ItemDataRole.UserRole)

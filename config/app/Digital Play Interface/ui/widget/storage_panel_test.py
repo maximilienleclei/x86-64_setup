@@ -191,8 +191,10 @@ def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
 
 
 def test_hover_lights_the_whole_row(app, setup):
+    from ui.input.input_mode import mode
     from ui.theme import DARK_THEME
     panel, service, a, b = setup
+    mode.use_mouse()  # (Keys used last: no hover drawn)
     t = panel.table
     old = app.styleSheet()
     app.setStyleSheet(DARK_THEME)  # The app's theme styles table items: it hid a row colour set on the items

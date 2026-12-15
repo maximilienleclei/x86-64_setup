@@ -126,7 +126,7 @@ class _HoverDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index):
         table = self.parent()
-        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected:
+        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected and not focus_shown():
             painter.fillRect(option.rect, _HOVER)
         super().paint(painter, option, index)
 
