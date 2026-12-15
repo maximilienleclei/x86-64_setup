@@ -546,3 +546,28 @@ def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui
     assert bar._cursor == len(platforms) - 1
     assert len(seen) > 10  # Seen on its way, not a jump
     assert time.monotonic() - start < TO_END_MAX_S + 0.3
+
+
+def test_escape_from_the_storage_table_goes_to_the_game_list_at_once(ui, tmp_path, monkeypatch):
+    import paths
+    from play import storage
+    from play.storage import Location
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # (This machine's rows only)
+    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", tmp_path, tmp_path)])
+    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
+    detail.storage_panel.reload_locations()
+    detail.set_game(sidebar.games[1])
+    sidebar.show_current(sidebar.games[1])
+    sidebar.platform_bar.choose("platform", "Windows")
+    nav.set_focus(FocusPanel.DETAIL)
+    detail.focus_target(detail.storage_panel)
+    assert detail.storage_panel.selected_row() == 0
+    _key(win, Qt.Key.Key_Escape)
+    assert nav.current_focus == FocusPanel.SIDEBAR and nav._sidebar_zone == SidebarZone.LIST
+    assert detail.storage_panel.selected_row() == -1
+    assert sidebar.platform_bar.platform is None  # The filters cleared, as from anywhere else
+    assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[1]

@@ -832,11 +832,12 @@ class GameDetail(QScrollArea):
         return None
 
     def handle_back(self) -> bool:
-        """B / Escape inside the storage panel (unselect its row: Play plays again); on Play while it acts on the
-        storage panel's selected row (its Download / Delete): back to that row. False: not handled (back to the
-        game list)."""
+        """B / Escape on Play while it acts on the storage panel's selected row (its Download / Delete): back to
+        that row. False: not handled, back to the game list (from the storage panel: its row unselected, Play
+        plays again)."""
         if self._in_storage_panel() and self._buttons_active:
-            return self.storage_panel.back()
+            self.storage_panel.unselect()
+            return False
         if (self._focused_btn is self.play_btn and self._buttons_active and self.storage_panel.is_active()
                 and self.storage_panel.selected_row() >= 0):
             self._set_focus_button(self.storage_panel)

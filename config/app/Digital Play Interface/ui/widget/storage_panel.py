@@ -38,7 +38,7 @@ The table alone: a job's progress and Cancel are the Download button's (its game
 panel's. A job keeps running when another game is shown.
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
-A on a row goes to Play (activate() True); B unselects the row (Play again), then leaves.
+A on a row goes to Play (activate() True); B leaves to the game list, no row selected (Play again).
 """
 
 import threading
@@ -809,7 +809,3 @@ class StoragePanel(QWidget):
     def activate(self) -> bool:
         """A / Enter. True: on a row: on to Play (what it does there)."""
         return self.selected_row() >= 0
-
-    def back(self) -> bool:
-        """B / Escape. False: nothing to back out of here."""
-        return self.unselect()

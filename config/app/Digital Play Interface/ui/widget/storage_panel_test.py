@@ -142,8 +142,6 @@ def test_controller(app, setup):
     assert not panel.nav_left() and not panel.nav_right()
     panel._select(0)
     assert not panel.nav_up()           # Top row: leave upwards
-    assert panel.back() is True and panel.selected_row() == -1  # B: no row (Play again)
-    assert panel.back() is False        # Then nothing to back out of
 
 
 def test_a_job_shows_nothing_in_the_panel(app, setup):
