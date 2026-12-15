@@ -2,6 +2,9 @@
 // makes translucent, it makes so as a whole, text and icons included. This
 // KWin effect draws them with a shader (background.frag) that makes whatever
 // isn't dark background solid again, close to how the panel looks.
+// Plasma only knows a translucent panel and an "opaque" one, here 90 % opaque:
+// the shader also makes that one solid when the script asks for it, by an
+// opacity of its own (PANEL_SOLID).
 //
 // A plugin rather than a scripted effect: those only give a shader a snapshot
 // of the window, whose contents then stay frozen. KWin loads a plugin only if
@@ -15,6 +18,8 @@
 #include <opengl/glshadermanager.h>
 
 #include <QSet>
+
+#include <cmath>
 
 namespace KWin
 {
@@ -63,20 +68,26 @@ protected:
     {
         ShaderBinder binder(m_shader.get());
         m_shader->setUniform("windowOpacity", float(window->opacity()));
+        m_shader->setUniform("solidPanel", int(window->isDock()));
     }
 
 private:
+    static constexpr double PANEL_SOLID = 0.98;
+
     void watch(EffectWindow *window)
     {
         connect(window, &EffectWindow::windowOpacityChanged, this, &TranslucentBackgroundsEffect::update);
         update(window);
     }
 
-    // Only a translucent window is redirected: the others cost nothing.
+    // Only a translucent window, or a panel to make solid, is redirected: the
+    // others cost nothing.
     void update(EffectWindow *window)
     {
-        const bool translucent = window->isNormalWindow()
-            && window->opacity() > 0.0 && window->opacity() < 1.0;
+        const double opacity = window->opacity();
+        const bool translucent = window->isDock()
+            ? std::abs(opacity - PANEL_SOLID) < 0.005
+            : window->isNormalWindow() && opacity > 0.0 && opacity < 1.0;
         if (translucent == m_windows.contains(window)) {
             return;
         }

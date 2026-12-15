@@ -120,7 +120,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 
 ## KDE Plasma desktop
 
-- **Translucent KDE apps, panel and menus**, with text and icons kept solid; less so when maximized or over another window, with what is behind blurred (no blur on **macbook**).
+- **Translucent KDE apps, panel and menus**, with text and icons kept solid; less so over another window or maximized, with what is behind blurred (no blur on **macbook**).
 - **Flat application launcher**, modified from KDE's.
 - **Panel repair**: the taskbar is put back if lost, and stays on the right screen.
 - **Dark theme**, in the sandboxed Qt apps too.

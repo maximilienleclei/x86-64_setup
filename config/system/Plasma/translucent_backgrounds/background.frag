@@ -7,6 +7,7 @@
 uniform sampler2D sampler;
 uniform vec4 modulation;
 uniform float windowOpacity;
+uniform bool solidPanel;
 
 in vec2 texcoord0;
 
@@ -26,6 +27,11 @@ void main()
     // Undo the window's opacity; never above 1, if it has just changed.
     float solid = min(1.0 / windowOpacity, 1.0 / max(tex.a, 0.001));
     tex *= mix(1.0, solid, foreground);
+
+    // The panel's background, 90 % opaque (its shadow is much less), made solid.
+    if (solidPanel && tex.a > 0.8) {
+        tex = vec4(color, 1.0);
+    }
 
     // The rest is what KWin's own shader does.
     tex = encodingToNits(tex, sourceNamedTransferFunction, sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);

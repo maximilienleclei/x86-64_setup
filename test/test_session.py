@@ -85,6 +85,12 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             # The start menu has the setting the script turns its background solid with.
             menu = PROJECT_ROOT / "config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/contents"
             self.assertIn('const START_MENU = "org.prosume.plasma.kickoffflat";', main)
+            self.assertIn('const START_MENU_TITLE = "x86-64-setup start menu";', main)
+            self.assertIn('value: "x86-64-setup start menu"', (menu / "ui/FullRepresentation.qml").read_text())
+            # The effect knows the script's mark for a panel to draw solid.
+            effect = PROJECT_ROOT / "config/system/Plasma/translucent_backgrounds/translucent_backgrounds.cpp"
+            self.assertIn("const PANEL_SOLID = 0.98;", main)
+            self.assertIn("PANEL_SOLID = 0.98;", effect.read_text())
             self.assertIn('menu.writeConfig("solidBackground", ', main)
             self.assertIn('<entry name="solidBackground" type="Bool">', (menu / "config/main.xml").read_text())
             self.assertIn(

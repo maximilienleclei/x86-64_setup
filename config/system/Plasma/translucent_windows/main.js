@@ -3,8 +3,9 @@
 // Their windows (menu bar, tabs, contents) are 80 % opaque over the wallpaper
 // only. Maximized (or as large), or with another window under it, one
 // is 90 % opaque and what is behind it is blurred. Full screen, it is solid.
-// The panel and the start menu are 80 % opaque too, and 90 % while a window is
-// maximized or full screen. They draw their backgrounds themselves; this
+// The panel is 80 % opaque too, and as opaque as the window on top while one is
+// maximized or full screen: 90 % or solid. The start menu is 80 % opaque, and
+// 90 % with a window under it. They draw their backgrounds themselves; this
 // script tells them which.
 // A window's opacity is that of all of it: the translucent backgrounds effect
 // (translucent_backgrounds/) makes its text and icons solid again.
@@ -15,6 +16,8 @@ const COVERING = 0.9;
 // For the panel and its popups, whose own background is translucent: too
 // little to see, it only has KWin blur what is behind them.
 const BLURRED = 0.99;
+// For the panel: the translucent backgrounds effect draws it solid.
+const PANEL_SOLID = 0.98;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
 // Solid too: the dark parts of a drawing or of a remote screen would be seen through.
@@ -74,40 +77,64 @@ function windowUnder(window, stack) {
     return false;
 }
 
+// The start menu, a widget of the panel: its popup has this title (its
+// FullRepresentation.qml), and it has a setting for what it draws
+// (solidBackground, in its main.xml).
+const START_MENU = "org.prosume.plasma.kickoffflat";
+const START_MENU_TITLE = "x86-64-setup start menu";
+
+// Where the start menu last opened: it opens there again, so that its
+// background is already the right one by then.
+let startMenuGeometry = null;
+
+function underStartMenu(stack) {
+    const menu = stack.find((window) => window.appletPopup && String(window.caption) === START_MENU_TITLE);
+    if (menu) {
+        const { x, y, width, height } = menu.frameGeometry;
+        startMenuGeometry = { x, y, width, height };
+    }
+    return startMenuGeometry !== null
+        && stack.some((window) => shown(window) && overlap(startMenuGeometry, window.frameGeometry));
+}
+
 // The panel is translucent (panel-setup.js); this script turns it "opaque",
 // which translucent_panel/ draws 90 % opaque, while a window is maximized,
 // where Plasma's own "adaptive" mode would whenever any window touches it.
-// The start menu, a widget of the panel, has a setting for it
-// (solidBackground, in its main.xml).
-const START_MENU = "org.prosume.plasma.kickoffflat";
-let panelOpacity = null;
+let sent = null;
 
-function updatePanel(covering) {
-    const opacity = covering ? "opaque" : "translucent";
-    if (opacity === panelOpacity) {
+function updatePlasma(panelCovering, menuCovering) {
+    const script = `panels().forEach((panel) => {
+        panel.opacity = "${panelCovering ? "opaque" : "translucent"}";
+        panel.widgets("${START_MENU}").forEach((menu) => {
+            menu.currentConfigGroup = ["General"];
+            menu.writeConfig("solidBackground", ${menuCovering});
+        });
+    });`;
+    if (script === sent) {
         return;
     }
-    panelOpacity = opacity;
-    callDBus(
-        "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
-        `panels().forEach((panel) => {
-            panel.opacity = "${opacity}";
-            panel.widgets("${START_MENU}").forEach((menu) => {
-                menu.currentConfigGroup = ["General"];
-                menu.writeConfig("solidBackground", ${covering});
-            });
-        });`,
-    );
+    sent = script;
+    callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript", script);
 }
 
-function wantedOpacity(window, stack, anyMaximized) {
-    if (window.dock || window.appletPopup) {
-        return anyMaximized ? BLURRED : 1;
-    }
+function windowOpacity(window, stack) {
     if (window.fullScreen || !isTranslucentApplication(window)) {
         return 1;
     }
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
+}
+
+function wantedOpacity(window, stack, topMaximized) {
+    if (window.dock) {
+        if (!topMaximized) {
+            return 1;
+        }
+        return windowOpacity(topMaximized, stack) === 1 ? PANEL_SOLID : BLURRED;
+    }
+    if (window.appletPopup) {
+        return windowUnder(window, stack) ? BLURRED : 1;
+    }
+    return windowOpacity(window, stack);
 }
 
 // A closed window stays in the stacking order while it fades out, deleted
@@ -115,13 +142,13 @@ function wantedOpacity(window, stack, anyMaximized) {
 function updateAll(gone = null) {
     const stack = workspace.stackingOrder // bottom to top
         .filter((window) => window !== gone && !window.deleted);
-    const anyMaximized = stack.some((window) => window.normalWindow && shown(window) && maximized(window));
-    updatePanel(anyMaximized);
+    const topMaximized = stack.filter((window) => window.normalWindow && shown(window) && maximized(window)).pop();
+    updatePlasma(topMaximized !== undefined, underStartMenu(stack));
     for (const window of stack) {
         if (!window.normalWindow && !window.dock && !window.appletPopup) { // dialogs, menus and the like stay solid
             continue;
         }
-        const opacity = wantedOpacity(window, stack, anyMaximized);
+        const opacity = wantedOpacity(window, stack, topMaximized);
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }
@@ -130,10 +157,10 @@ function updateAll(gone = null) {
 
 function watch(window) {
     // Any window moving, appearing or leaving may put one under a translucent
-    // one; a window's application may be known only after it appears.
+    // one; its application and title may be known only after it appears.
     for (const signal of [
         "frameGeometryChanged", "minimizedChanged", "desktopsChanged", "hiddenChanged",
-        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged", "desktopFileNameChanged",
+        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged", "desktopFileNameChanged", "captionChanged",
     ]) {
         if (window[signal]) {
             window[signal].connect(() => updateAll());

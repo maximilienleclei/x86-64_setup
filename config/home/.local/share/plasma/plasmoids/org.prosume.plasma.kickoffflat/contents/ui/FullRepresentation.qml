@@ -32,8 +32,9 @@ EmptyPage {
 
     // The popup's own background, the theme's, is as translucent as the panel's
     // (translucent_panel/), 80 % opaque. This one over it, frame included, makes
-    // that 90 % while a window is maximized, as the panel: the translucent windows KWin script
-    // (translucent_windows/) sets solidBackground along with the panel's opacity.
+    // that 90 % with a window under the popup: the translucent windows KWin
+    // script (translucent_windows/), which finds the popup by the title below,
+    // sets solidBackground.
     background: Rectangle {
         visible: Plasmoid.configuration.solidBackground
         opacity: 0.5
@@ -46,6 +47,13 @@ EmptyPage {
     rightInset: -kickoff.backgroundMetrics.margins.right
     topInset: -kickoff.backgroundMetrics.margins.top
     bottomInset: -kickoff.backgroundMetrics.margins.bottom
+
+    Binding {
+        target: root.Window.window
+        when: root.Window.window !== null
+        property: "title"
+        value: "x86-64-setup start menu"
+    }
 
     // The menu has one size, its smallest: it can't be resized.
     Layout.minimumWidth: implicitWidth
