@@ -1,0 +1,73 @@
+# x86-64_setup
+
+The complete operating system of my four machines, built from scratch from this one repository: packages, system
+configuration, sandboxed applications and the KDE Plasma desktop, on Arch Linux with CachyOS packages.
+
+| Machine | Hardware |
+| --- | --- |
+| `desktop` | Tower: Ryzen 7 7700X, Radeon RX 7800 XT (16 GB), 32 GB DDR5-6000, Gigabyte X670 AORUS ELITE AX; 3 TB of NVMe, 0.7 TB of SATA SSD, an 8 TB hard disk |
+| `legion` | Lenovo Legion Pro 7 16AFR10H, GeForce RTX 5070 Ti |
+| `macbook` | MacBook Pro 14,1 |
+| `deck` | Steam Deck LCD |
+
+**This is my setup, not a distribution.** My user name, disks, domain, time zone and SSH keys are hardcoded, and
+will stay so. Read it, take pieces of it, or fork/clone it and make it yours.
+
+> [!WARNING]
+> **Don't install it as is.** `build.py install` erases a disk, and the system it makes lets *my* SSH keys in, with
+> passwordless sudo. The build refuses hardware it doesn't know: before you add your machine, read
+> [If you fork it](#if-you-fork-it).
+
+## How it works
+
+- **The system is rebuilt, not maintained.** `sudo python build.py update` assembles a whole new system image while
+  the current one keeps running. It is used from the next boot.
+- **The root is reset at every boot** to that image. Only the folders listed in `config/base.toml` persist, so
+  what isn't in the repository or in that list is gone after a reboot.
+- **A bad build can be left.** A build that fails leaves the boot files as they were, and the boot menu keeps the
+  previous build.
+- **Most desktop apps are sandboxed** with bubblewrap, each with its own home in `~/app/<Name>` and, at most, a
+  filtered D-Bus.
+- **The disk is encrypted** (LUKS2, with Btrfs on it).
+
+## Worth picking out individually
+
+| What | Where |
+| --- | --- |
+| Rebuilding the system beside the running one, and publishing its boot files safely | [`doc/BOOT_SAFETY.md`](doc/BOOT_SAFETY.md), `util/boot_transaction.py` |
+| A root recreated at every boot | `config/system/mkinitcpio/impermanence/` |
+| App sandboxes | `config/app/lib/sandbox.sh`, and each app's `config/app/<App>/<App>.sh` |
+| A two-way Proton Drive sync client for Linux, with a tray icon (third-party, not made by Proton) | [`config/app/Proton Drive/`](config/app/Proton%20Drive/README.md) |
+| A game library and launcher | `config/app/Digital Play Interface/` |
+| Local language models, one of them split across two machines | [`config/app/LLM Serve/`](config/app/LLM%20Serve/README.md) |
+| Fixes for the hardware above | `config/host/` |
+
+Most of it expects `/home/max` and the rest of this setup around it: expect to edit what you take.
+
+## If you fork it
+
+It is written to be worked on with a coding agent: point yours at [`AGENTS.md`](AGENTS.md).
+
+Replace these **before** adding your machine:
+
+1. `config/home/.ssh/authorized_keys`: my keys. **Left there, they give me access to your machine.**
+2. `config/home/.gitconfig` and `config/home/.ssh/config`: my git identity and my hosts.
+3. `main_disk` in `config/host/<host>/<host>.toml`: the disk that an install erases.
+4. `/home/max` and the user name `max`, all over the repository.
+5. `leclei.net`, and what runs on my `desktop` for the other machines (Headscale, Jellyfin, Syncthing, ...).
+6. The time zone and locale (`build/j_configure_system.py`).
+7. The USB stick that `build/install/flash_iso.sh` writes to.
+
+Then follow "Add a host" in [`doc/RECIPES.md`](doc/RECIPES.md), and remove the apps and services you don't want.
+
+## Documentation
+
+- [`FEATURES.md`](FEATURES.md): everything it sets up, in short.
+- [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md): how the build and the installed system work.
+- [`doc/RECIPES.md`](doc/RECIPES.md): step-by-step instructions for the common changes.
+- [`doc/BOOT_SAFETY.md`](doc/BOOT_SAFETY.md): what protects the boot, and how to recover.
+
+## License
+
+[0BSD](LICENSE): do what you want with it, without warranty. Parts that come from other projects keep their own
+licenses (the Proton Drive client is [MIT](config/app/Proton%20Drive/LICENSE), for one).

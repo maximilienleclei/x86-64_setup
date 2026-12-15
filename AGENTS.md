@@ -119,6 +119,12 @@ Read these two files before changing anything non-trivial:
    comment or commit message that names or describes what it holds.
    `test/test_private_files.py` fails if such a file is tracked; a local
    pre-push hook refuses a push that names it. Never push with `--no-verify`.
+13. **Keep `README.md` and `FEATURES.md` up to date**, in the same commit as the change.
+   `FEATURES.md` lists what a user of the machines would notice: add, reword or remove its line
+   when a feature comes, changes or goes (not for a fix or a refactor). One short line each, in
+   its group, with the machines in bold when not all have it. `README.md` changes only when what it says
+   does: the machines' hardware, how the system works, the paths it points to, what a fork must replace.
+   Both are public and read first: no bank, employer or account names.
 
 ## Pending
 

@@ -1,0 +1,141 @@
+# Features
+
+What this repository sets up on my four machines. Not every machine has everything; **(desktop)** and the like
+mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md).
+
+## The system
+
+- **Whole system from one repository**: packages, settings, apps and desktop, with one command.
+- **Update beside the running system**: a new image is built while you work, and used from the next boot.
+- **Clean root at every boot**: only the folders listed in the configuration persist.
+- **Safe publishing**: boot files are checked, then replaced only if the whole build succeeded, with rollback.
+- **Previous build in the boot menu**: one entry back if the new one doesn't work, with the failed boot's logs.
+- **Disk encryption**: LUKS2, with Btrfs on it.
+- **One password everywhere**: one command changes the login and disk password, and the other machines follow at
+  their next build.
+- **Per-machine configuration**: shared settings, with each machine's own merged over them.
+- **No AUR**: packages missing from the repositories are built from recipes kept here, several of them following
+  their project's newest release.
+- **Patched packages**: rebuilt with their patch after each upgrade.
+- **Install USB**: builds and flashes a live image with Wi-Fi setup and a coding agent on board.
+- **Health check**: `x86-64-setup-check` lists what is missing or broken, and how to fix it.
+- **Tests and linting**: about 950 tests that need no root and change nothing.
+
+## Data and backups
+
+- **Hourly snapshots** of the persisted data, kept 48 hours.
+- **Nightly backups** to Proton Drive, a week kept, restored with one command to any of those days.
+- **Backup guard**: nothing is packed or deleted if half the files suddenly disappeared.
+- **Machine identity kept**: SSH key, network node and the like survive a reinstall.
+- **Git checkouts restored**: a synced project gets its `.git` back on each machine.
+- **Extra drives** mounted by name, USB ones when plugged in.
+
+## Proton Drive client
+
+Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton-drive) and Proton's SDK.
+
+- **Two-way sync** with a plain folder, or chosen folders of the home.
+- **Choose files**: a window to tick what is kept on this computer; the rest stays online.
+- **Tray icon** with the sync status, and a command line (`proton_drive`).
+- **Fast propagation**: machines tell each other when something changed.
+- **Local by default where wanted**: in chosen folders, new files upload only when published.
+- **Conflict guards**: a file changed elsewhere isn't lost to a deletion here.
+
+## App sandboxes
+
+- **Most desktop apps isolated** with bubblewrap: each sees its own home, not yours.
+- **Filtered D-Bus**: a sandbox never gets the session bus itself.
+- **Shared building blocks**: a launcher reads as the list of what its app may access.
+- **Links and files open outside** the sandbox, through the desktop portal.
+- **Sandboxed apps**: Brave, Discord, Nextcloud, Nicotine+, Proton Pass, Proton VPN, qBittorrent, RetroArch,
+  Signal, Steam, WeChat, the emulators, and more.
+
+## Digital Play Interface (games)
+
+- **One library for every game**: Windows, emulated and arcade, with artwork.
+- **Full controller support**, beside keyboard and mouse.
+- **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
+- **Automatic setup**: finds the game's executable and runs its redistributables.
+- **Online or offline per game**: no network unless you allow it.
+- **Rankings** merged from many sources, to sort and filter by.
+- **Storage across machines**: see, copy, move and delete games on any drive of any machine.
+- **Downloads** from Steam, Proton Drive or qBittorrent.
+- **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
+
+## Emulation
+
+- **RetroArch** with one core per system, each machine getting those it runs at full speed.
+- **Standalone emulators** for Switch, Switch 2, PS4 and PS5 **(desktop, legion)**.
+- **Authentic looks**: CRT and handheld shaders per platform, with a tool to measure their speed.
+- **Same saves everywhere**: PCs through Proton Drive, Android devices through Syncthing.
+- **Android playlists** kept up to date, in release order **(desktop)**.
+- **Names Android refuses** (`:` and others) shown to it with look-alikes, the real files untouched **(desktop)**.
+
+## Controllers and TV
+
+- **Every controller plays the same**: buttons go by their position, as on an Xbox controller, whatever is printed
+  on them.
+- **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
+- **Steam button opens the game library (deck)**.
+- **TV profile**: a Sony TV gets its display settings whichever input format it reports; HDR and VRR only in games.
+- **TV screensaver**: Wikimedia Commons' Featured pictures, instead of losing signal and sound.
+- **Racing gear**: G29 wheel settings, and a handbrake seen as a joystick **(desktop)**.
+
+## AI
+
+- **Coding agents**: Claude Code, Codex and Pi, installed and configured.
+- **Local models on every machine**, each with an engine and model sized for it.
+- **One model split across two machines**, over a direct cable **(desktop, legion)**.
+- **Borrowed models**: any machine can use the desktop's and Legion's, over SSH.
+- **Load on demand**: choosing a model in Pi loads it, closing Pi frees the memory.
+- **Sandbox for local models**: no network except requests you approve, and only the project is writable.
+- **Pi Remote**: start and use the desktop's Pi sessions from the phone **(desktop)**.
+
+## Between devices
+
+- **Clipboard Sync**: one clipboard for text, images and files, on computers and Android.
+- **Remote control** of any machine's screen from another's menu, over the private network only.
+- **Android screens** shown and controlled from the menu, over the best link available.
+- **adb Tunnel**: the phone's adb, wherever the phone is **(desktop)**.
+
+## Network
+
+- **Own Tailscale coordination server** (Headscale), with its certificate, DNS and router ports kept up to date
+  **(desktop)**.
+- **Tailscale and Proton VPN together**, Tailscale's traffic going through the VPN.
+- **VPN watchdog**: reconnects Proton VPN when it hangs.
+- **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it.
+- **FortiGate VPN** with SAML sign-in, from a tray icon **(all but the deck)**.
+- **Post-quantum SSH host keys** between the machines.
+
+## Media and web
+
+- **Jellyfin server** in a rootless container, updated daily **(desktop)**.
+- **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
+- **Atmos passthrough** to the TV, with a desktop player **(legion)**.
+- **qBittorrent follows moved games**, so that they keep seeding.
+- **Brave without the extras**: no rewards, wallet, AI, news or telemetry.
+- **Web apps**: websites with their own menu entry and icon.
+- **Media rankings published** from browser bookmarks to a public repository **(desktop)**.
+
+## KDE Plasma desktop
+
+- **Translucent windows, panel and menus**, with text and icons kept solid.
+- **Flat application launcher**, modified from KDE's.
+- **Panel repair**: the taskbar is put back if lost, and stays on the right screen.
+- **Dark theme**, in the sandboxed Qt apps too.
+- **Night Light** from sunset to sunrise, computed offline.
+- **Accented letters on the numpad**.
+- **Passwordless wallet**: KWallet opens by itself, for every app that stores secrets.
+- **Bug fixes** to KWin, KRDP, the network icon, the weather widget and popups, as patches.
+
+## Hardware
+
+- **80% battery limit**, with a menu entry to switch it to 100% **(legion, macbook, deck)**.
+- **Sleep or shutdown at 25% battery**, whichever the machine does reliably **(legion, macbook, deck)**.
+- **NVIDIA GPU kept awake on mains**, free to sleep on battery, with Dynamic Boost **(legion)**.
+- **MT7927 Wi-Fi and Bluetooth driver**, patched **(legion)**.
+- **Charge limit and power tuning** for an Intel MacBook **(macbook)**.
+- **Wi-Fi and Bluetooth fixes**: power saving, autosuspend and bad firmware **(desktop)**.
+- **More memory for the GPU**, so that it can hold a local model **(deck)**.
+- **Responsive during downloads**: disk writes tuned so that big downloads don't slow the rest.
