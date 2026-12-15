@@ -1,8 +1,8 @@
 """In-app window chrome for the frameless main window.
 
 WindowControls: minimize / fullscreen / close buttons that float in the
-window's top-right corner (replacing the system title bar). Hovered or d-padded onto: minimize orange,
-fullscreen green (entering it) or yellow (leaving it), close red. There is no
+window's top-right corner (replacing the system title bar). Hovered, d-padded onto or pressed: minimize
+yellow, fullscreen green (entering it) or very bright yellow (leaving it, its icon dark), close red. There is no
 maximize button: leaving fullscreen lands in maximized, and the hero handles
 the rest (drag to the screen top to maximize, drag away to restore,
 double-click to toggle; dragging it while fullscreen leaves fullscreen and
@@ -15,6 +15,7 @@ Moving the window is handled by the hero area (see HeroBackgroundWidget),
 which calls start_window_move() on empty-space drags.
 """
 
+from ..input.input_mode import focus_shown
 from .icon import SVG_ENTER_FULLSCREEN, SVG_EXIT_FULLSCREEN, svg_icon
 from .scaled_host import host_window
 from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
@@ -39,7 +40,8 @@ _BTN_BASE = """
 """
 
 
-def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", font=16):
+def _styles(hover="rgba(255, 255, 255, 45)", pressed: str | None = None, font=16):
+    pressed = pressed or hover  # Pressed: as lit (no darker shade)
     normal = _BTN_BASE.format(bg="rgba(0, 0, 0, 90)", border="none",
                               hover=hover, pressed=pressed, font=font)
     focused = _BTN_BASE.format(bg=hover, border="none",  # No outline: as when hovered
@@ -48,12 +50,13 @@ def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", 
 
 
 BTN_STYLE, BTN_STYLE_FOCUSED = _styles()
-# Hovered or d-padded onto, each its colour: minimize orange, fullscreen green (entering it) or yellow (leaving it:
-# back to maximized), close red
-MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED = _styles(hover="#e07b1a", pressed="#b86414")
-ENTER_FULLSCREEN_BTN_STYLE, ENTER_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#2e9e44", pressed="#257f37")
-LEAVE_FULLSCREEN_BTN_STYLE, LEAVE_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#c9a000", pressed="#a38200")
-CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED = _styles(hover="#c42b1c", pressed="#a32517")
+# Hovered, d-padded onto or pressed, each its colour: minimize yellow, fullscreen green (entering it) or very bright
+# yellow (leaving it: back to maximized; its icon dark then), close red
+MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED = _styles(hover="#c9a000")
+ENTER_FULLSCREEN_BTN_STYLE, ENTER_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#2e9e44")
+LEAVE_FULLSCREEN_BTN_STYLE, LEAVE_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#ffe81a")
+LEAVE_FULLSCREEN_ICON_LIT = "#202020"  # Its icon on that bright yellow (white wouldn't show)
+CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED = _styles(hover="#c42b1c")
 
 _ICON_LOGICAL = 16
 
@@ -116,9 +119,11 @@ class WindowControls(QWidget):
 
         self._icon_enter = svg_icon(SVG_ENTER_FULLSCREEN, "white")
         self._icon_exit = svg_icon(SVG_EXIT_FULLSCREEN, "white")
+        self._icon_exit_lit = svg_icon(SVG_EXIT_FULLSCREEN, LEAVE_FULLSCREEN_ICON_LIT)
         self.minimize_button = self._make("–", self.minimize_requested)
         self.fullscreen_button = self._make("", self.fullscreen_requested)
         self.fullscreen_button.setIconSize(QSize(_ICON_LOGICAL, _ICON_LOGICAL))
+        self.fullscreen_button.installEventFilter(self)  # Lit or not: its icon (see _show_fullscreen_icon)
         self.close_button = self._make("✕", self.close_requested)
         self._fullscreen = False
         self.update_state(fullscreen=False)
@@ -151,14 +156,31 @@ class WindowControls(QWidget):
 
     def update_state(self, fullscreen: bool):
         btn = self.fullscreen_button
-        btn.setIcon(self._icon_exit if fullscreen else self._icon_enter)
         if fullscreen != self._fullscreen:
             self._fullscreen = fullscreen
             self.styles_changed.emit(btn)  # Green (to fullscreen) / yellow (out of it)
+        self._show_fullscreen_icon()
+
+    def _fullscreen_lit(self) -> bool:
+        """The fullscreen button lit: d-padded onto (its focused style on), or under the pointer while the mouse
+        is used."""
+        btn = self.fullscreen_button
+        focused = btn.styleSheet() == self.styles_for(btn)[1]
+        return focused or (btn.underMouse() and not focus_shown())
+
+    def _show_fullscreen_icon(self):
+        if not self._fullscreen:
+            icon = self._icon_enter
+        else:
+            icon = self._icon_exit_lit if self._fullscreen_lit() else self._icon_exit
+        self.fullscreen_button.setIcon(icon)
 
     def eventFilter(self, obj, event):
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:
             self.place()  # The parent is resized by the ScaledHost, not with the window
+        elif obj is self.fullscreen_button and event.type() in (QEvent.Type.Enter, QEvent.Type.Leave,
+                                                                QEvent.Type.StyleChange):
+            QTimer.singleShot(0, self._show_fullscreen_icon)  # (Once underMouse() / the style is the new one)
         return False
 
     def place(self):
