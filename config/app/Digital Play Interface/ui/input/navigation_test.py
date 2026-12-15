@@ -261,7 +261,7 @@ def test_down_and_escape_leave_the_search_box(ui):
     assert nav._sidebar_zone == SidebarZone.LIST and sidebar.game_list.hasFocus()
 
 
-def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
+def test_right_from_the_sources_to_window_buttons_from_search_or_filter_to_the_page(ui):
     from ui.input.navigation import SidebarZone
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
@@ -271,15 +271,18 @@ def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
         detail.add_nav_button(b, "", "")
         b.show()
     sidebar.search_box.clear()
-    for zone in (SidebarZone.SOURCES, SidebarZone.SEARCH, SidebarZone.FILTER):
+    for zone in (SidebarZone.SEARCH, SidebarZone.FILTER, SidebarZone.SOURCES):
         nav.set_focus(FocusPanel.SIDEBAR)
         nav._set_sidebar_zone(zone)
-        for _ in range(40):  # (The filter: along its line first)
+        for _ in range(40):  # (The filter, the sources: along their line first)
             _key(win, Qt.Key.Key_Right)
             if nav.current_focus == FocusPanel.DETAIL:
                 break
         assert nav.current_focus == FocusPanel.DETAIL
-        assert detail._focused_btn is window_btns[0]
+        if zone == SidebarZone.SOURCES:
+            assert detail._focused_btn is window_btns[0]
+        else:
+            assert detail._focused_btn in (detail.play_btn, detail.change_cover_btn)  # The page, as from the list
     _key(win, Qt.Key.Key_Left)  # From Minimize: the sources' line, level with it, its last dot
     assert nav.current_focus == FocusPanel.SIDEBAR
     assert nav._sidebar_zone == SidebarZone.SOURCES

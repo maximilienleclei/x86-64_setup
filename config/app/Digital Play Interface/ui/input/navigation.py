@@ -47,8 +47,9 @@ class NavigationManager(QObject):
              At the top of the list, up moves focus to the filter (its cursor on its last
              line: the d-pad moves it cell to cell, A chooses; up from its first line), then
              the search box (A starts typing; Enter/Down/B leave it), then the sources' line above
-             it.  Right from the sources, search, or the filter's last cell of a line, goes to the
-             window buttons (Left from Minimize comes back, to the sources). Left from the list, the search box or the filter's first
+             it.  Right from the sources' last dot goes to the window buttons (Left from Minimize
+             comes back, to the sources), from the search box or the filter's last cell to the game's page
+             (as from the list). Left from the list, the search box or the filter's first
              cell enters the platforms' column on the platform level with it (up/down, A chooses;
              Right goes to what's level with it: the search box, the filter's line or that game (no game
              listed: the filter);
@@ -626,11 +627,13 @@ class NavigationManager(QObject):
                 pass  # The filter's next cell
             elif self._sidebar_zone == SidebarZone.SOURCES and self._sidebar and self._sidebar.source_bar.move(0, 1):
                 pass  # The next source
-            elif self._sidebar_zone in (SidebarZone.SOURCES, SidebarZone.SEARCH, SidebarZone.FILTER):
-                # Top of the sidebar -> window buttons in the top-right corner
+            elif self._sidebar_zone == SidebarZone.SOURCES:
+                # The sources' line, level with the window buttons in the top-right corner: those
                 self.set_focus(FocusPanel.DETAIL)
                 if self._detail:
                     self._detail.focus_window_row()
+            elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
+                self.set_focus(FocusPanel.DETAIL)  # The search box, the filter's last cell: the game's page
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.focus_next_button()
 
