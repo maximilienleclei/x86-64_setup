@@ -3,8 +3,8 @@
 // Their windows (menu bar, tabs, contents) are 80 % opaque over the wallpaper
 // only. Maximized (or as large), or with another window under it, one
 // is 90 % opaque and what is behind it is blurred. Full screen, it is solid.
-// The panel is 80 % opaque too, and as opaque as the window on top while one is
-// maximized or full screen: 90 % or solid. The start menu is 80 % opaque, and
+// The panel is 80 % opaque too. While a window is maximized or full screen it is
+// 90 % opaque, or solid if any of those is, even behind others. The start menu is 80 % opaque, and
 // 90 % with a window under it. They draw their backgrounds themselves; this
 // script tells them which.
 // Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
@@ -129,12 +129,12 @@ function windowOpacity(window, stack) {
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
 }
 
-function wantedOpacity(window, stack, topMaximized) {
+function wantedOpacity(window, stack, allMaximized) {
     if (window.dock) {
-        if (!topMaximized) {
+        if (allMaximized.length === 0) {
             return 1;
         }
-        return windowOpacity(topMaximized, stack) === 1 ? PANEL_SOLID : BLURRED;
+        return allMaximized.some((other) => windowOpacity(other, stack) === 1) ? PANEL_SOLID : BLURRED;
     }
     if (window.appletPopup) {
         return windowUnder(window, stack) ? BLURRED : 1;
@@ -147,13 +147,13 @@ function wantedOpacity(window, stack, topMaximized) {
 function updateAll(gone = null) {
     const stack = workspace.stackingOrder // bottom to top
         .filter((window) => window !== gone && !window.deleted);
-    const topMaximized = stack.filter((window) => window.normalWindow && shown(window) && maximized(window)).pop();
-    updatePlasma(topMaximized !== undefined, underStartMenu(stack));
+    const allMaximized = stack.filter((window) => window.normalWindow && shown(window) && maximized(window));
+    updatePlasma(allMaximized.length > 0, underStartMenu(stack));
     for (const window of stack) {
         if (!window.normalWindow && !window.dock && !window.appletPopup) { // dialogs, menus and the like stay solid
             continue;
         }
-        const opacity = wantedOpacity(window, stack, topMaximized);
+        const opacity = wantedOpacity(window, stack, allMaximized);
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }
