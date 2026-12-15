@@ -30,7 +30,6 @@ extra = [
     "python-pyqt6-webengine", # FortiGate VPN's SAML login window
     "intel-media-driver", # Intel GPU hardware acceleration for video decode/encode
     "vulkan-intel", # ANV Vulkan driver for the Iris Plus 640 (local AI runs on it)
-    "vulkan-headers", # llama.cpp Vulkan build (local AI)
     "shaderc", # glslc for llama.cpp shaders
     "spirv-headers", # llama.cpp v1.1+ Vulkan build needs its CMake package
     "applesmc-next-dkms", # Battery charge threshold support for Intel MacBooks (config/host/macbook/package/applesmc-next-dkms)

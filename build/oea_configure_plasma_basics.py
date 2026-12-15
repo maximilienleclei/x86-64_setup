@@ -1,6 +1,10 @@
 import json
+import logging
+import shutil
 
 from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file
+
+logger = logging.getLogger(__name__)
 
 # {"latitude": .., "longitude": ..}: where Night Light takes sunset and
 # sunrise (git-ignored, synced by Proton Drive; rough is enough).
@@ -24,6 +28,9 @@ _TRANSLUCENT_PANEL_FILES = (
 # (config/system/Plasma/translucent_windows/).
 TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
 
+# A KWin effect: only the background of those windows and of the start menu is
+# translucent, not their text and icons (config/system/Plasma/translucent_backgrounds/).
+TRANSLUCENT_BACKGROUNDS_EFFECT = "x86-64-setup-translucent-backgrounds"
 
 _CRITICAL_BATTERY_LEVEL = 25
 _CRITICAL_BATTERY_ACTIONS = {
@@ -74,6 +81,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
 
     _install_translucent_panel_theme(username)
     _install_translucent_windows_script(username)
+    _install_translucent_backgrounds_effect(username)
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).
@@ -192,6 +200,35 @@ def _install_translucent_windows_script(username: str) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file kwinrc "
         f"--group Plugins --key {TRANSLUCENT_WINDOWS_SCRIPT}Enabled true"
+    )
+
+
+def _install_translucent_backgrounds_effect(username: str) -> None:
+    """Build the KWin effect that keeps translucent windows' text and icons solid, and enable it.
+
+    KWin loads a plugin only if it was built for its exact version: it is built
+    here, with the new system's KWin, at every build (a few seconds). One that
+    no longer builds doesn't stop the build: the windows are then translucent
+    as a whole.
+    """
+    source = "/var/tmp/x86-64-setup-translucent-backgrounds"
+    for name in ("CMakeLists.txt", "background.frag", "metadata.json", "translucent_backgrounds.cpp"):
+        copy_project_file(f"config/system/Plasma/translucent_backgrounds/{name}", build_path(f"{source}/{name}"))
+    for command in (
+        f"cmake -G Ninja -S {source} -B {source}/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr",
+        f"cmake --build {source}/build",
+        f"cmake --install {source}/build",
+    ):
+        if chroot(command, check=False).returncode != 0:
+            logger.warning(
+                "The translucent backgrounds KWin effect was not installed (%s failed): "
+                "translucent windows' text and icons are translucent too", command,
+            )
+            break
+    shutil.rmtree(build_path(source), ignore_errors=True)
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        f"--group Plugins --key {TRANSLUCENT_BACKGROUNDS_EFFECT}Enabled true"
     )
 
 

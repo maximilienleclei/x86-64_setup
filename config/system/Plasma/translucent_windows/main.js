@@ -1,9 +1,10 @@
-// Every application window, all of it (menu bar, tabs, contents), is
-// translucent over the wallpaper only: solid when maximized (or as large),
-// full screen, or when another window is under it, so no window is ever seen
-// through another.
+// Every application window (menu bar, tabs, contents) is translucent over the
+// wallpaper only: solid when maximized (or as large), full screen, or when
+// another window is under it, so no window is ever seen through another.
 // The start menu and the panel are translucent, but solid while a window is
 // maximized or full screen, as that window is.
+// A window's opacity is that of all of it: the translucent backgrounds effect
+// (translucent_backgrounds/) makes its text and icons solid again.
 const TRANSLUCENT = 0.8;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 

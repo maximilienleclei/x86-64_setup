@@ -32,7 +32,8 @@ EmptyPage {
 
     // Solid, covering the popup's frame as well: the translucent windows KWin
     // script (translucent_windows/), which finds the popup by the title below,
-    // makes all of it translucent unless a window is maximized.
+    // makes it translucent unless a window is maximized (its text and icons
+    // stay solid: translucent_backgrounds/).
     background: Rectangle {
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window

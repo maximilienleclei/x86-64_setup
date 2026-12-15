@@ -116,6 +116,8 @@ extra = [
     "cachyos-settings",
     "cmake", # Build the pinned local llama.cpp revision
     "ninja", # llama.cpp build backend
+    "extra-cmake-modules", # Build the translucent backgrounds KWin effect (config/system/Plasma/translucent_backgrounds)
+    "vulkan-headers", # The same: KWin's headers need them; llama.cpp's Vulkan build (deck, macbook)
     "fd", # Pi file discovery
     "ripgrep", # Pi repository searches
     "ruff", # Python lint run by test.py (test/test_lint.py)

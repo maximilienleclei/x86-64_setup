@@ -89,6 +89,23 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             build.chroot_commands,
         )
 
+    def test_the_translucent_backgrounds_effect_is_built_and_enabled(self) -> None:
+        source = "/var/tmp/x86-64-setup-translucent-backgrounds"
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+            self.assertFalse(build.path(source).exists())
+        commands = build.chroot_commands
+        self.assertIn(f"cmake --build {source}/build", commands)
+        self.assertIn(f"cmake --install {source}/build", commands)
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
+            "--key x86-64-setup-translucent-backgroundsEnabled true",
+            commands,
+        )
+        # The plugin's file name is the name KWin enables it by.
+        cmake = (PROJECT_ROOT / "config/system/Plasma/translucent_backgrounds/CMakeLists.txt").read_text()
+        self.assertIn("kcoreaddons_add_plugin(x86-64-setup-translucent-backgrounds\n", cmake)
+
     def test_disables_idle_screen_locking(self) -> None:
         with fake_build() as build:
             plasma_settings._disable_idle_screen_lock("max")

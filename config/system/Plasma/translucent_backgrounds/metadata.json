@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Only the dark background of a translucent window is translucent: its text and icons stay solid",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Translucent backgrounds"
+    }
+}
