@@ -88,7 +88,7 @@ function windowUnder(window, stack) {
 // solid one it draws over it are.
 const START_MENU = "org.prosume.plasma.kickoffflat";
 const START_MENU_TITLE = "x86-64-setup start menu";
-const MENU_BLURRED = 0.6; // in all
+const MENU_BLURRED = 0.4; // in all
 
 const PANEL = { translucent: "translucent", blurred: "blurred", solid: "solid" };
 
