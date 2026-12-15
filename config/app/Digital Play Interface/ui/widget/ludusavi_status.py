@@ -169,6 +169,8 @@ class BackupSection(InfoTable):
                     item.setToolTip(tooltip)
                 if column == 0:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                elif column == 2:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.setItem(row, column, item)
         self.rows_changed()
 
