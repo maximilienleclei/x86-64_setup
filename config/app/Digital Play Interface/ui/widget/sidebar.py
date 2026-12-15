@@ -24,7 +24,7 @@ from .block_scrollbar import BlockScrollBar
 from .filter_bar import FilterBar, PlatformBar, SourceBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
-    CONFIGURED_ROLE, INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
+    INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
 )
 
 SCROLL_DEBOUNCE_MS = 150
@@ -55,7 +55,6 @@ class Sidebar(QFrame):
         self.games: list[Game] = []
         self._game_items: dict[int, QListWidgetItem] = {}
         self._game_icons: dict[int, QIcon] = {}
-        self._configured_games: set[str] = set()
         self._installed_games: set[str] = set()
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
@@ -261,10 +260,6 @@ class Sidebar(QFrame):
             return sorted(games, key=lambda g: (rank(g), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
 
-    def set_configured_games(self, configured: set[str]):
-        self._configured_games = configured
-        self._refresh_item_roles()
-
     def set_installed_games(self, installed: dict[str, list[str]]):
         """Installed games -> the storages they're on."""
         self._installed_games = set(installed)
@@ -289,13 +284,6 @@ class Sidebar(QFrame):
         self._incompatible_games = incompatible
         self._refresh_item_roles()
 
-    def set_game_configured(self, normalized_title: str, configured: bool):
-        if configured:
-            self._configured_games.add(normalized_title)
-        else:
-            self._configured_games.discard(normalized_title)
-        self._refresh_item_roles()
-
     def set_game_installed(self, normalized_title: str, storages: list[str] | None):
         """storages: where it's installed, None if it isn't."""
         if storages is not None:
@@ -309,7 +297,6 @@ class Sidebar(QFrame):
     def _set_item_roles(self, item: QListWidgetItem, game: Game):
         """What the row's colour and storage ovals are drawn from (GameItemDelegate)."""
         title = game.normalized_title
-        item.setData(CONFIGURED_ROLE, title in self._configured_games)
         item.setData(INSTALLED_ROLE, title in self._installed_games)
         item.setData(STORAGES_ROLE, self._places(title))
         item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)

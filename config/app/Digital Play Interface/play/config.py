@@ -242,11 +242,6 @@ def remove_config(normalized_title: str):
         _save()
 
 
-def has_config(normalized_title: str) -> bool:
-    _load()
-    return normalized_title in _configs
-
-
 # --- Configs made without Setup (Play on a Windows game without a usable one) ---
 
 

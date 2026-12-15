@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 from library import Game, get_all_games
 from paths import CLOUD_ROOT, RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
 from play.config import (
-    has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
+    is_installed, install_storages, get_incompatible_games, set_scanned,
     get_install_locations, set_config,
 )
 from play.emulator import (
@@ -206,13 +206,11 @@ class MainWindow(QMainWindow):
         self.sidebar.set_games(self.games)
         devices.set_games(self.games)  # (The other machines' entries matched to them)
 
-        # Mark configured and incompatible games (instant)
-        configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
+        # Mark incompatible games (instant):
         # incompatible.json, and games.tsv "Windows Steam" and "Battle.net" games (don't run here)
         incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
         self.sidebar.set_incompatible_games(incompatible)
         self.game_detail.set_incompatible_games(incompatible)  # (Their D-BOX button greyed out)
-        self.sidebar.set_configured_games(configured)
 
         # Show last scan's installed games instantly, then rescan drives in the background
         # (HDDs may need to spin up)
@@ -735,8 +733,6 @@ class MainWindow(QMainWindow):
         self._exec_blurred(dialog)
 
     def _on_config_saved(self, normalized_title: str, config):
-        is_configured = config is not None
-        self.sidebar.set_game_configured(normalized_title, is_configured)
         installed = is_installed(normalized_title)
         self.sidebar.set_game_installed(normalized_title, install_storages(normalized_title) if installed else None)
         if installed:

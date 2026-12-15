@@ -6,7 +6,7 @@ name where the game is (GameItemDelegate paints it).
 
 Painted from the row's item: its game (UserRole), icon (DecorationRole), and
 the *_ROLE data below (set by Sidebar._set_item_roles). The text colour tells
-the game's state: incompatible (red) / installed / configured / neither.
+the game's state: incompatible (red) / installed here (white) / not here (grey).
 paint() runs for every row on screen at every repaint: keep it cheap.
 """
 
@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 from ..input.input_mode import focus_shown
 from ..theme import (
     SOURCES, get_source_color,
-    TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
+    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE,
     BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, OUTLINE, slot_color,
 )
@@ -39,7 +39,6 @@ PLACE_TEXT_GAP = 1  # Between the name's text box and the ovals
 MARQUEE_GAP = 40  # px between the end of the name and its next copy
 
 # Item data the row is painted from
-CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
 STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # The places the game is in (theme.HOME_SLOTS, DRIVE_SLOTS)
@@ -104,16 +103,13 @@ class GameItemDelegate(QStyledItemDelegate):
 
         dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
 
-        # Text color (date and name), by install/config state
+        # Text color (date and name): red can't run here, white installed here, grey not here
         is_incompatible = index.data(INCOMPATIBLE_ROLE)
         is_installed = index.data(INSTALLED_ROLE)
-        is_configured = index.data(CONFIGURED_ROLE)
         if is_incompatible:
             text_color = TEXT_INCOMPATIBLE
         elif is_installed:
             text_color = TEXT
-        elif is_configured:
-            text_color = TEXT_CONFIGURED
         else:
             text_color = TEXT_SECONDARY
         painter.setPen(QColor(text_color))
