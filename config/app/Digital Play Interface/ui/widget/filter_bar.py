@@ -172,12 +172,11 @@ class FilterBar(QWidget):
     # --- the controller's cursor ---
 
     def set_lit(self, lit: bool, from_below: bool = False):
-        """The controller's focus on it: its cursor on the first cell (from above) or the last line's
-        first (from below)."""
+        """The controller's focus on it: its cursor on the first line (from above) or the last (from below),
+        on its chosen cell (the order sorting the list, the source filtering it), else its first."""
         self._lit = lit
         if lit and self._cells:
-            line = self._cells[-1].line if from_below else 0
-            self._cursor = next(i for i, c in enumerate(self._cells) if c.line == line)
+            self._cursor = self._entry_cell(self._cells[-1].line if from_below else 0)
         self._update_tip()
         self.update()
 
@@ -219,13 +218,18 @@ class FilterBar(QWidget):
         return self._cells[self._cursor].rect.center().y()
 
     def cursor_to_height(self, y: float):
-        """The cursor on the line nearest y (down from the top), on its first cell."""
+        """The cursor on the line nearest y (down from the top), on its chosen cell, else its first."""
         if not self._cells:
             return
         nearest = min(self._cells, key=lambda c: abs(c.rect.center().y() - y))
-        self._cursor = next(i for i, c in enumerate(self._cells) if c.line == nearest.line)
+        self._cursor = self._entry_cell(nearest.line)
         self._update_tip()
         self.update()
+
+    def _entry_cell(self, line: int) -> int:
+        """Where the cursor lands entering a line: its chosen cell, else its first."""
+        cells = [i for i, c in enumerate(self._cells) if c.line == line]
+        return next((i for i in cells if self._chosen(self._cells[i])), cells[0])
 
     def activate(self):
         if self._cursor is not None:

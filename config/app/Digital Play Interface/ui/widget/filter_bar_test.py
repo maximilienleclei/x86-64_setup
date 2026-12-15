@@ -185,3 +185,19 @@ def test_the_shown_game_s_platform_is_marked(app):
     image = bar.grab().toImage()
     x = bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2
     assert not any(image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells)
+
+
+def test_entering_the_sorting_row_lands_on_the_chosen_order(app):
+    """Not on its first cell: on the order sorting the list (from above, from below, from the side)."""
+    from ui.widget.filter_bar import FilterBar
+    bar = FilterBar()
+    bar.resize(400, 24)
+    bar.set_choices()
+    values = [c.value for c in bar._cells]
+    chosen = values[2]
+    bar.choose("order", chosen)
+    for enter in (lambda: bar.set_lit(True), lambda: bar.set_lit(True, from_below=True),
+                  lambda: bar.cursor_to_height(5)):
+        bar.set_lit(False)
+        enter()
+        assert bar._cells[bar._cursor].value == chosen
