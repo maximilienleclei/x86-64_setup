@@ -779,7 +779,10 @@ class GameDetail(QScrollArea):
         """Move focus right; from the end of the main or series row, or from the storage panel, to Minimize (the
         tables right of them are never focused). Returns False if already at the end (Close)."""
         if self._in_storage_panel():
-            return self.storage_panel.nav_right() or self.focus_window_row()
+            if self.storage_panel.nav_right():
+                return True
+            self.storage_panel.unselect()  # Left by the d-pad: no row (Play plays again)
+            return self.focus_window_row()
         if self._focused_btn is self.play_btn and self._install and self.download_label.move(1):
             return True  # The next of Download's sources
         row = self._row_of(self._focused_btn)
@@ -795,7 +798,10 @@ class GameDetail(QScrollArea):
         """Move focus left within the row. Returns False (-> game list) at the left edge
         of a row."""
         if self._in_storage_panel():
-            return self.storage_panel.nav_left()
+            if self.storage_panel.nav_left():
+                return True
+            self.storage_panel.unselect()  # Left by the d-pad: no row (Play plays again)
+            return False
         if self._focused_btn is self.play_btn and self._install and self.download_label.move(-1):
             return True  # The previous of Download's sources
         row = self._row_of(self._focused_btn)
@@ -865,7 +871,8 @@ class GameDetail(QScrollArea):
         btn = self._focused_btn
         if self._in_storage_panel():
             if not self.storage_panel.nav_up():
-                # Top row: up to the series row (else the main row)
+                # Top row: up to the series row (else the main row), the row no longer selected
+                self.storage_panel.unselect()
                 self._set_focus_button(series[0] if series else self._last_or_first_main_button())
         elif btn in (self.online_btn, self.dbox_btn, self.prev_title_btn):
             self._set_focus_button(self._first_main_button())

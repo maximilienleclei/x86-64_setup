@@ -558,3 +558,27 @@ def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, 
     d.storage_panel.unselect()  # No row: B from Play goes back to the game list as before
     d._set_focus_button(d.play_btn)
     assert d.handle_back() is False
+
+
+def test_leaving_the_storage_panel_with_the_d_pad_unselects_its_row(detail, tmp_path, monkeypatch):
+    """Up, Left or Right out of it: no row selected (Play plays again); A on a row keeps it (Play acts on it)."""
+    import paths
+    from play import storage
+    from play.storage import Location
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # (This machine's rows only)
+    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", tmp_path, tmp_path)])
+    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
+    d = detail
+    d.storage_panel.reload_locations()
+    _start(d, _games()[1])
+    for leave, leaves_to in ((d.focus_up, "series"), (d.focus_next_button, "minimize"),
+                             (d.focus_prev_button, "game list")):
+        d._buttons_active = True
+        d._set_focus_button(d.storage_panel)  # (Entering it: its first usable row)
+        assert d.storage_panel.selected_row() == 0
+        result = leave()
+        assert d.storage_panel.selected_row() == -1, leaves_to
+        if leaves_to == "game list":
+            assert result is False  # (The navigation then moves to the list)
+        else:
+            assert d._focused_btn is not d.storage_panel
