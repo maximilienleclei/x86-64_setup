@@ -1,8 +1,13 @@
 import datetime
 import importlib
 import importlib.util
+import os
+import subprocess
+import tarfile
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from config.loader import load_config
 from util.testing import fake_build
@@ -58,6 +63,56 @@ class BackupSetupTests(unittest.TestCase):
         for line in (ROOT / "config/setup/backup/exclude").read_text().splitlines():
             if line.strip() and not line.startswith("#"):
                 self.assertTrue(line.startswith(("./", "*")), line)
+
+
+    def test_the_agents_sessions_are_backed_up_and_what_they_leave_is_not(self) -> None:
+        kept = {"Claude Code/.claude/projects/a/session.jsonl", "Claude Code/.claude.json",
+                "Codex CLI/sessions/2026/a.jsonl", "Codex CLI/config.toml"}
+        left = {"Claude Code/sweep-games/ps2/game.iso", "Claude Code/notes.txt", "Codex CLI/packages/a",
+                "Codex CLI/.tmp/a", "LLM Serve/basalt/models/a.basalt"}
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "home/max/app"
+            for name in kept | left:
+                (app / name).parent.mkdir(parents=True, exist_ok=True)
+                (app / name).touch()
+            packed = subprocess.run(
+                f"tar --create --anchored --exclude-from='{ROOT}/config/setup/backup/exclude' . | tar --list",
+                shell=True, cwd=folder, check=True, capture_output=True, text=True,
+            ).stdout.splitlines()
+        files = {name.removeprefix("./home/max/app/") for name in packed if not name.endswith("/")}
+        self.assertEqual(files, kept)
+
+
+class LargeArchiveTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.archive = self.folder / "legion-2026-12-07_0230-full.tar.zst"
+        with tarfile.open(self.archive, "w:zst") as tar:
+            for name, size in (("home/max/app/LLM Serve/basalt/models/a", 3000), ("home/max/app/Brave/.config/b", 2000),
+                               ("home/max/app/LLM Serve/basalt/c", 500), ("etc/d", 10)):
+                file = self.folder / "file"
+                file.write_bytes(os.urandom(size))
+                tar.add(file, f"./{name}")
+
+    def test_the_largest_folders_are_named_once(self) -> None:
+        self.assertEqual(upload.largest_folders(self.archive, 2),
+                         [("app/LLM Serve/basalt", 3500), ("app/Brave/.config", 2000)])
+        with patch.object(upload, "warn") as warn, patch.object(upload, "LARGE", {"full": 1000, "incr": 1000}):
+            upload.warn_if_large(self.archive)
+            upload.warn_if_large(self.archive)
+        warn.assert_called_once()
+        self.assertIn("app/LLM Serve/basalt", warn.call_args.args[0])
+
+    def test_a_usual_size_and_an_unreadable_archive_do_not_stop_the_upload(self) -> None:
+        with patch.object(upload, "warn") as warn:
+            upload.warn_if_large(self.archive)
+            warn.assert_not_called()
+            self.archive.write_bytes(b"not an archive")
+            with patch.object(upload, "LARGE", {"full": 1, "incr": 1}):
+                upload.warn_if_large(self.archive)
+            self.assertIn("unknown", warn.call_args.args[0])
 
 
 class RetentionTests(unittest.TestCase):

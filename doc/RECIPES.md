@@ -769,7 +769,8 @@ Every night each machine sends what `/persist` holds that cannot be downloaded
 again to Proton Drive, in `produce/x86-64_setup/backup/<host>/`: a full archive every
 7 days, and each day an archive of what changed since the last one. A week is
 kept. What is left out is listed in `config/setup/backup/exclude` (Proton Drive's folders,
-`~/Downloads`, models, caches, games, ...).
+`~/Downloads`, all of LLM Serve, caches, games, what Claude Code's and Codex's sessions leave
+in their homes (the sessions themselves are kept), ...).
 
 - Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only
   schedule; files in `/var/tmp/x86-64-setup-backup/`), then starts the upload in
@@ -782,6 +783,9 @@ kept. What is left out is listed in `config/setup/backup/exclude` (Proton Drive'
   nothing is packed or deleted and a notification says so. If that is
   expected, `sudo rm /var/lib/x86-64-setup-backup/count`. The first backup
   after a change of `config/setup/backup/exclude` is not compared.
+- An archive larger than usual (`LARGE` in `backup_upload.py`: 15 GB for a full
+  one, 5 GB for a daily one) is sent too, but a notification names its largest
+  folders: add what can be downloaded again to the exclude list.
 - After deleting a machine's backups in Proton Drive, start its chain again:
   `sudo rm /var/lib/x86-64-setup-backup/last-full` makes the next archive a
   full one. Without that, the next ones are daily archives with no full one

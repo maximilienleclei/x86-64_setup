@@ -26,6 +26,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 - **Hourly snapshots** of the persisted data, kept 48 hours.
 - **Nightly backups** to Proton Drive, a week kept, restored with one command to any of those days.
 - **Backup guard**: nothing is packed or deleted if half the files suddenly disappeared.
+- **Backup size warning**: a notification names the largest folders when a backup is larger than usual.
 - **Machine identity kept**: SSH key, network node and the like survive a reinstall.
 - **Git checkouts restored**: a synced project gets its `.git` back on each machine.
 - **Extra drives** mounted by name, USB ones when plugged in.

@@ -15,12 +15,14 @@
 ./var/lib/containers
 ./var/lib/x86-64-setup-backup
 ./home/max/app/*/.cache
-./home/max/app/LLM Serve/llama.cpp
-./home/max/app/LLM Serve/flash-next
-./home/max/app/LLM Serve/rpc-cache
-./home/max/app/LLM Serve/models
-./home/max/app/LLM Serve/split
+./home/max/app/LLM Serve
+# What the agents' sessions leave in their homes. Claude Code's own files
+# (sessions, settings) start with a dot; Codex CLI's do not, so by name.
+./home/max/app/Claude Code/[!.]*
 ./home/max/app/Codex CLI/packages
+./home/max/app/Codex CLI/cache
+./home/max/app/Codex CLI/.tmp
+./home/max/app/Codex CLI/tmp
 ./home/max/app/Claude Code/.local/share/claude
 ./home/max/app/Proton/version
 ./home/max/app/Proton/.local/share/umu
