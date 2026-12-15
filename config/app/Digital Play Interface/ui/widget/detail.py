@@ -12,11 +12,13 @@ Controller / keyboard focus moves between the buttons and the storage panel
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject, QTimer
-from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QScrollArea, QVBoxLayout, QHBoxLayout, QPushButton, QSpacerItem, QSizePolicy, QGridLayout, QWidget,
 )
 
+import paths
 from art.util import get_logo_position, set_logo_position
 from library import Game
 from play.online import can_go_online, plays_online
@@ -45,6 +47,30 @@ BUTTON_SPACING = 6  # Between action buttons
 BLOCK_SPACING = 6   # Between the buttons, the backup table and the rank table
 SIDE_MARGIN = BLOCK_SPACING  # Left (after the game list) and right (the window's edge) of the panel's content
 ICON_SIZE = QSize(16, 16)
+DBOX_LOGO_HEIGHT = 9  # The D-BOX button's logo (its width follows: about 6 times as wide)
+DBOX_OFF = "#777777"  # Its logo while off (on: its own orange)
+LOGO_RENDER_SCALE = 4  # Logos drawn this many times larger than shown (sharp once the window is scaled up)
+
+
+def brand_icon(name: str, height: int, color: str | None = None) -> tuple[QIcon, QSize] | None:
+    """A company's logo (paths.BRAND_LOGOS/<name>.svg, kept out of git) height px tall, in its own colours or
+    all in color, and its size; None: no such logo."""
+    renderer = QSvgRenderer(str(paths.BRAND_LOGOS / f"{name}.svg"))
+    box = renderer.viewBoxF().size() if renderer.isValid() else None
+    if box is None or box.width() <= 0 or box.height() <= 0:
+        return None
+    size = QSize(round(height * box.width() / box.height()), height)
+    image = QImage(size * LOGO_RENDER_SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(QColor(0, 0, 0, 0))
+    with QPainter(image) as p:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(p)
+        if color is not None:
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            p.fillRect(image.rect(), QColor(color))
+    pixmap = QPixmap.fromImage(image)
+    pixmap.setDevicePixelRatio(LOGO_RENDER_SCALE)
+    return QIcon(pixmap), size
 
 # Height the buttons and tables need below the hero: what they get in the
 # 1280x720 reference layout (ScaledHost) under a standard 1920x620 hero
@@ -165,6 +191,16 @@ class GameDetail(QScrollArea):
         self._show_online(False)
         self._online_applies = False
         series_row.addWidget(self.online_btn)
+        # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it); does nothing yet; its
+        # logo (data/brand_logos/D-BOX.svg), else its name
+        self.dbox_btn = QPushButton()
+        self.dbox_btn.setCheckable(True)
+        self.dbox_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.dbox_btn.hide()
+        self._dbox_icons = {on: brand_icon("D-BOX", DBOX_LOGO_HEIGHT, None if on else DBOX_OFF) for on in (True, False)}
+        self.dbox_btn.toggled.connect(self._show_dbox)
+        self._show_dbox(False)
+        series_row.addWidget(self.dbox_btn)
         self.prev_title_btn = self._make_button("Previous Title", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
         self.next_title_btn = self._make_button("Next Title", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
@@ -174,18 +210,20 @@ class GameDetail(QScrollArea):
 
         # The buttons' span: as narrow as what's in it lets it be (the rest goes to the rank table): Play
         # (room for "Download 33.6 MB": three sources and the size) and Change Art; the wifi button,
-        # Previous Title and Next Title; the storage panel (its longest location name)
+        # the D-BOX button, Previous Title and Next Title; the storage panel (its longest location name)
         main_row = (self.play_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
-        for btn in main_row + series + (self.online_btn,):
+        for btn in main_row + series + (self.online_btn, self.dbox_btn):
             btn.ensurePolished()
         online_size = self.prev_title_btn.sizeHint().height()
+        dbox_width = max(self.dbox_btn.sizeHint().width(), online_size)
+        before_series = online_size + dbox_width + 2 * BUTTON_SPACING  # The wifi and D-BOX buttons, their gaps
         play_width = max(self.play_btn.sizeHint().width(), download_width(self.play_btn))
         span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
-                   online_size + 2 * max(btn.sizeHint().width() for btn in series) + 2 * BUTTON_SPACING,
+                   before_series + 2 * max(btn.sizeHint().width() for btn in series) + BUTTON_SPACING,
                    StoragePanel.needed_width())
         # Exactly as wide: Previous and Next Title
-        if (span - online_size - 2 * BUTTON_SPACING) % 2:
+        if (span - before_series - BUTTON_SPACING) % 2:
             span += 1
         # Change Art as narrow as it can be, Play the rest
         art_width = self.change_cover_btn.sizeHint().width()
@@ -193,8 +231,9 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.setFixedWidth(art_width)
         # The wifi button square, Previous/Next Title sharing the rest of the row equally
         self.online_btn.setFixedSize(online_size, online_size)
+        self.dbox_btn.setFixedSize(dbox_width, online_size)
         self._span = span
-        series_width = (span - online_size - 2 * BUTTON_SPACING) // 2
+        series_width = (span - before_series - BUTTON_SPACING) // 2
         for btn in series:
             btn.setFixedWidth(series_width)
 
@@ -347,6 +386,7 @@ class GameDetail(QScrollArea):
             self.play_btn.hide()
             self._online_applies = False
             self.online_btn.hide()
+            self.dbox_btn.hide()
             self.storage_panel.hide()
             self.change_cover_btn.hide()
             self.prev_title_btn.hide()
@@ -362,6 +402,7 @@ class GameDetail(QScrollArea):
         self.online_btn.setChecked(plays_online(game))
         self._show_online(self.online_btn.isChecked())
         self.online_btn.show()
+        self.dbox_btn.show()
         # Where it is / what Play does there (download, delete): every game with a platform folder
         # (not Web Browser ones)
         self.storage_panel.set_game(game)
@@ -503,6 +544,18 @@ class GameDetail(QScrollArea):
         else:
             self.play_requested.emit(self.current_game)
 
+    def _show_dbox(self, on: bool):
+        """The D-BOX button's look: its logo orange (on) or grey (off). It does nothing yet."""
+        icon = self._dbox_icons[on]
+        if icon is None:  # No logo: its name
+            self.dbox_btn.setIcon(QIcon())
+            self.dbox_btn.setText("D-BOX")
+            set_style(self.dbox_btn, SECONDARY_BTN_STYLE + (f"QPushButton {{ color: {DBOX_OFF}; }}" if not on else ""))
+        else:
+            self.dbox_btn.setIcon(icon[0])
+            self.dbox_btn.setIconSize(icon[1])
+        self.dbox_btn.setToolTip("D-BOX: on" if on else "D-BOX: off")
+
     def _show_online(self, online: bool):
         """A green wifi (online) or a red crossed-out one (offline, greyed-out button too)."""
         icon = svg_icon(SVG_WIFI, ONLINE_GREEN) if online else svg_icon(SVG_WIFI_OFF, OFFLINE_RED)
@@ -535,7 +588,8 @@ class GameDetail(QScrollArea):
     # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Change Art
-    #   series:  [wifi]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows games)
+    #   series:  [wifi] [D-BOX]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows
+    #            games; D-BOX: on / off, does nothing yet)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
     # Left / Right: along the row; Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search
@@ -565,7 +619,7 @@ class GameDetail(QScrollArea):
         return window, main, series
 
     def _series_buttons(self) -> tuple[QPushButton, ...]:
-        return (self.online_btn, self.prev_title_btn, self.next_title_btn)
+        return (self.online_btn, self.dbox_btn, self.prev_title_btn, self.next_title_btn)
 
     def _main_buttons(self) -> tuple[QPushButton, ...]:
         return (self.play_btn, self.change_cover_btn)
@@ -678,9 +732,9 @@ class GameDetail(QScrollArea):
             if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
         elif btn in self._series_buttons() and not (btn.isVisible() and btn.isEnabled()):
-            # The other title first, then the wifi button
+            # The other title first, then the D-BOX button, then the wifi one
             _, _, series = self._rows()
-            series.sort(key=lambda b: b is self.online_btn)
+            series.sort(key=lambda b: (b is self.online_btn, b is self.dbox_btn))
             self._set_focus_button(series[0] if series else self._last_or_first_main_button())
         elif btn is self.play_btn and not btn.isEnabled():
             self._set_focus_button(self._first_main_button())
@@ -724,11 +778,11 @@ class GameDetail(QScrollArea):
 
     def _series_target(self, above: QPushButton) -> QPushButton | None:
         """The series row button Down goes to from a main row button."""
-        wifi, previous, following = self._series_buttons()
+        wifi, previous, following = self.online_btn, self.prev_title_btn, self.next_title_btn
         order = {
-            self.play_btn: (wifi, previous, following),
-            self.change_cover_btn: (following, previous, wifi),
-        }.get(above, (previous, following, wifi))
+            self.play_btn: (wifi, self.dbox_btn, previous, following),
+            self.change_cover_btn: (following, previous, self.dbox_btn, wifi),
+        }.get(above, (previous, following, self.dbox_btn, wifi))
         for btn in order:
             if btn.isVisible() and btn.isEnabled():
                 return btn
@@ -771,7 +825,7 @@ class GameDetail(QScrollArea):
             if not self.storage_panel.nav_up():
                 # Top row: up to the series row (else the main row)
                 self._set_focus_button(series[0] if series else self._last_or_first_main_button())
-        elif btn in (self.online_btn, self.prev_title_btn):
+        elif btn in (self.online_btn, self.dbox_btn, self.prev_title_btn):
             self._set_focus_button(self._first_main_button())
         elif btn is self.next_title_btn:
             self._set_focus_button(self.change_cover_btn)

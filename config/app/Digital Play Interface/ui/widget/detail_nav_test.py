@@ -77,8 +77,8 @@ def test_down_into_series_row_prefers_and_skips_greyed(detail):
     _start(d, first)  # only next
     d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.online_btn
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
-    _start(d, alone)  # no titles: the wifi button
-    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.online_btn
+    _start(d, alone)  # no titles: the D-BOX button (the nearer)
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.dbox_btn
     _start(d, last)  # only previous
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
 
@@ -95,7 +95,8 @@ def test_left_edges_return_false_for_game_list(detail):
     _start(d, _games()[1])
     d._set_focus_button(d.play_btn); assert d.focus_prev_button() is False
     d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is True
-    assert d._focused_btn is d.online_btn
+    assert d._focused_btn is d.dbox_btn
+    assert d.focus_prev_button() is True and d._focused_btn is d.online_btn
     assert d.focus_prev_button() is False
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
@@ -106,13 +107,13 @@ def test_no_series_down_does_nothing(detail):
     d = detail
     # Web Browser game (no storage panel below either); others: see test_down_from_main_row_without_series_goes_to_storage
     _start(d, Game(id=11, title="E", normalized_title="e", system="Web Browser", source="https://e.example"))
-    d._set_focus_button(d.change_cover_btn)
+    d._set_focus_button(d.dbox_btn)
     assert d.focus_down() is False
-    assert d._focused_btn is d.change_cover_btn
-    _start(d, _games()[3])  # Windows, no titles: the wifi button, then the storage panel
+    assert d._focused_btn is d.dbox_btn
+    _start(d, _games()[3])  # Windows, no titles: the D-BOX button, then the storage panel
     d._set_focus_button(d.change_cover_btn)
     d.focus_down()
-    assert d._focused_btn is d.online_btn
+    assert d._focused_btn is d.dbox_btn
     d.focus_down()
     assert d._focused_btn is d.storage_panel
 
@@ -253,7 +254,7 @@ def test_down_from_main_row_without_series_goes_to_storage(detail):
     _start(d, alone)
     d._set_focus_button(d.change_cover_btn)
     d.focus_down()
-    assert d._focused_btn is d.online_btn  # The series row's only button
+    assert d._focused_btn is d.dbox_btn  # The series row's nearest button
     d.focus_down()
     assert d._focused_btn is d.storage_panel
     assert not d.focus_prev_button()  # Left from the rows: back to the game list
@@ -287,7 +288,8 @@ def test_web_game_has_no_storage(detail):
     _start(d, game)
     assert not d.storage_panel.is_active()
     d._set_focus_button(d.change_cover_btn)
-    assert not d.focus_down()
+    assert d.focus_down() and d._focused_btn is d.dbox_btn  # (Every game's D-BOX button)
+    assert not d.focus_down()  # No storage panel under it
 
 
 def test_main_buttons_share_the_span(detail):
@@ -301,11 +303,11 @@ def test_main_buttons_share_the_span(detail):
     assert d.change_cover_btn.width() == d.change_cover_btn.sizeHint().width()  # As narrow as it can be
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
     assert 0 <= d._span - max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
-                          d.online_btn.width() + 2 * BUTTON_SPACING + 2 * max(d.prev_title_btn.sizeHint().width(),
-                                                                              d.next_title_btn.sizeHint().width()),
+                          d.online_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING
+                          + 2 * max(d.prev_title_btn.sizeHint().width(), d.next_title_btn.sizeHint().width()),
                           StoragePanel.needed_width()) < 6  # (Rounded up: the buttons below exactly as wide)
     assert d.prev_title_btn.width() == d.next_title_btn.width()
-    assert d.online_btn.width() + 2 * BUTTON_SPACING + 2 * d.prev_title_btn.width() == d._span
+    assert d.online_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING + 2 * d.prev_title_btn.width() == d._span
     d.set_game_playable(True, install=True, source="proton", size=33_554_432)
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase
@@ -332,6 +334,8 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     d.activate_focused()
     assert changes == [("a", True)] and d.online_btn.isChecked()
     d.focus_next_button()
+    assert d._focused_btn is d.dbox_btn
+    d.focus_next_button()
     assert d._focused_btn is d.next_title_btn  # (A has no previous title)
     d._set_focus_button(d.online_btn)
     d.focus_up()
@@ -339,12 +343,12 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     assert d.online_btn.width() == d.online_btn.height() < d.prev_title_btn.width()
     from ui.widget.detail import BUTTON_SPACING
     titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
-    assert d.online_btn.width() + BUTTON_SPACING + titles == d._span
+    assert d.online_btn.width() + d.dbox_btn.width() + 2 * BUTTON_SPACING + titles == d._span
     online.add("f")  # Even if listed, an emulated game plays offline
     _start(d, Game(id=12, title="F", normalized_title="f", system="Super Nintendo Entertainment System"))
     assert d.online_btn.isVisible() and not d.online_btn.isEnabled() and not d.online_btn.isChecked()
     assert d.online_btn.toolTip() == ""
-    assert d.online_btn.width() + BUTTON_SPACING + titles == d._span  # Same row as Windows games'
+    assert d.online_btn.width() + d.dbox_btn.width() + 2 * BUTTON_SPACING + titles == d._span  # Same row as Windows games'
     d._set_focus_button(d.play_btn)
     d.focus_down()
     assert d._focused_btn is not d.online_btn  # Greyed out: skipped
@@ -481,3 +485,23 @@ def test_play_reads_delete_for_a_row_with_the_game(detail):
     assert d.play_btn.text() == "Confirm"
     d.set_game_playable(True)  # The row unselected: Play again
     assert d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()
+
+
+def test_dbox_button_is_one_switch_for_every_game(detail):
+    """Right of the wifi button, on every game's page: on / off (nothing else yet), the same for all games."""
+    d = detail
+    web = Game(id=13, title="W", normalized_title="w", system="Web Browser", source="https://w.example")
+    _start(d, _games()[0])
+    assert d.dbox_btn.isVisible() and d.dbox_btn.isEnabled() and not d.dbox_btn.isChecked()
+    assert d.online_btn.x() < d.dbox_btn.x() < d.prev_title_btn.x()
+    off_icon = d.dbox_btn.icon().cacheKey()
+    d._set_focus_button(d.dbox_btn)
+    d.activate_focused()
+    assert d.dbox_btn.isChecked() and d.dbox_btn.toolTip() == "D-BOX: on"
+    assert d.dbox_btn.icon().isNull() or d.dbox_btn.icon().cacheKey() != off_icon  # Its logo's colour changed
+    for game in (web, _games()[2]):  # Still on on another game's page, a browser's game too
+        _start(d, game)
+        assert d.dbox_btn.isEnabled() and d.dbox_btn.isChecked()
+    d.dbox_btn.click()
+    _start(d, _games()[0])
+    assert not d.dbox_btn.isChecked()
