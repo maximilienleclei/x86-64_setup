@@ -298,7 +298,7 @@ def test_main_buttons_share_the_span(detail):
     from ui.widget.storage_panel import StoragePanel
     d = detail
     assert d.play_btn.width() >= download_width(d.play_btn)
-    assert d.change_cover_btn.width() >= d.change_cover_btn.sizeHint().width()
+    assert d.change_cover_btn.width() == d.change_cover_btn.sizeHint().width()  # As narrow as it can be
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
     assert 0 <= d._span - max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
                           d.online_btn.width() + 2 * BUTTON_SPACING + 2 * max(d.prev_title_btn.sizeHint().width(),

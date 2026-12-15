@@ -174,7 +174,7 @@ class GameDetail(QScrollArea):
 
         # The buttons' span: as narrow as what's in it lets it be (the rest goes to the rank table): Play
         # (room for "Download 33.6 MB": three sources and the size) and Change Art; the wifi button,
-        # Previous Title and Next Title; the storage panel (its buttons, its longest location name)
+        # Previous Title and Next Title; the storage panel (its longest location name)
         main_row = (self.play_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
         for btn in main_row + series + (self.online_btn,):
@@ -184,13 +184,13 @@ class GameDetail(QScrollArea):
         span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
                    online_size + 2 * max(btn.sizeHint().width() for btn in series) + 2 * BUTTON_SPACING,
                    StoragePanel.needed_width())
-        # Exactly as wide: the storage panel's three buttons, Previous and Next Title
-        while (span - 2 * BUTTON_SPACING) % 3 or (span - online_size - 2 * BUTTON_SPACING) % 2:
+        # Exactly as wide: Previous and Next Title
+        if (span - online_size - 2 * BUTTON_SPACING) % 2:
             span += 1
-        # Play and Change Art share it equally, unless Play needs more
-        width = max(play_width, (span - BUTTON_SPACING) // 2)
-        self.play_btn.setFixedWidth(width)
-        self.change_cover_btn.setFixedWidth(span - BUTTON_SPACING - width)
+        # Change Art as narrow as it can be, Play the rest
+        art_width = self.change_cover_btn.sizeHint().width()
+        self.play_btn.setFixedWidth(span - BUTTON_SPACING - art_width)
+        self.change_cover_btn.setFixedWidth(art_width)
         # The wifi button square, Previous/Next Title sharing the rest of the row equally
         self.online_btn.setFixedSize(online_size, online_size)
         self._span = span
