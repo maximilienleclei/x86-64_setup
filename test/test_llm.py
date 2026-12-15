@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from unittest.mock import patch
 
 MODULE = Path(__file__).parents[1] / 'config/app/LLM Serve/llm.py'
@@ -811,9 +812,9 @@ class PeerTests(unittest.TestCase):
         self.assertTrue(calls[0][6].endswith('llm.py start Qwen4-35B-A3B,NVFP4.basalt,768k --for desktop'))
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', calls[1])
         self.assertEqual(api.call_args.kwargs['port'], 8081)
-        with on_host('desktop'):
+        with on_host('desktop'), patch.object(llm, 'api', return_value={'status': 'ok'}):
             self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['Qwen4-35B-A3B,NVFP4.basalt,768k'])
-        code, out, _ = run_cli('current', host='desktop')
+            code, out, _ = run_cli('current', host='desktop')
         self.assertEqual(out.split(), ['Qwen4-35B-A3B,NVFP4.basalt,768k'])
 
     def test_a_running_preset_only_gains_a_lease(self):
@@ -839,6 +840,62 @@ class PeerTests(unittest.TestCase):
             stop.assert_called_once()
         self.assertEqual(llm.leases(), [])
 
+    def test_a_closed_sessions_answer_is_given_time_to_end_then_the_model_stops(self):
+        llm.take_lease('self')
+        with on_host('legion'), patch.object(llm, 'idle', side_effect=[False, False, True]), patch.object(llm.time, 'sleep'), \
+             patch.object(llm, 'stop_server') as stop, patch.object(llm, 'release_peers'):
+            llm.run_release('self')
+        stop.assert_called_once()
+
+    def test_a_peers_model_that_stopped_unused_is_no_longer_reached(self):
+        llm.atomic_json(llm.peer_file('legion'), {'name': 'a-preset', 'mode': 'legion'})
+        self.units[llm.peer_unit('legion')] = 'active'  # the tunnel outlives it
+        with on_host('desktop'), patch.object(llm, 'api', side_effect=ConnectionResetError):
+            self.assertEqual(llm.peer_states(), [])
+        with on_host('desktop'), patch.object(llm, 'api', return_value={'status': 'ok'}):
+            self.assertEqual(len(llm.peer_states()), 1)
+
+    def unused(self, looks, minutes=1):
+        """Run the server's watch over what /slots says every 15 s; the minutes it waited, and what it returned."""
+        clock = [0.0]
+        looks = iter(looks)
+
+        def wait(timeout):
+            clock[0] += timeout
+            raise subprocess.TimeoutExpired('server', timeout)
+
+        def look():
+            found = next(looks)
+            if isinstance(found, Exception):
+                raise found
+            return found
+        with patch.dict(llm.MANIFEST['settings'], idle_stop_minutes=minutes), patch.object(llm, 'slots', side_effect=look), \
+             patch.object(llm.time, 'monotonic', side_effect=lambda: clock[0]):
+            code = llm.wait_until_unused(SimpleNamespace(wait=wait))
+        return clock[0], code
+
+    def test_the_model_stops_after_its_time_without_a_request_whoever_holds_a_lease(self):
+        llm.take_lease('self')
+        llm.take_lease('desktop')
+        llm.atomic_json(llm.ROOT / 'active.json', {'model': 'a'})
+        rest, busy, later = [{'n_prompt_tokens': 5}], [{'is_processing': True}], [{'n_prompt_tokens': 9}]
+        # Loading, then an answer, then one that came and went between two looks: one minute from that one
+        self.assertEqual(self.unused([OSError(), busy, rest, rest, later, later, later, later, later]), (135, 0))
+        self.assertEqual(llm.leases(), [])
+        self.assertFalse((llm.ROOT / 'active.json').exists())
+
+    def test_statistics_that_move_by_themselves_are_not_a_request(self):
+        self.assertEqual(self.unused([[{'ctx_used': 44, 'hit': {'ram_s': look}}] for look in range(9)]), (75, 0))
+
+    def test_a_model_at_work_or_being_switched_is_not_stopped(self):
+        busy, rest = [{'is_processing': True}], [{}]
+        self.assertEqual(self.unused([busy] * 20 + [rest] * 5)[0], 20 * 15 + 60)
+        llm.take_lease('self')
+        with llm.control_lock():
+            with self.assertRaises(StopIteration):  # still watching when the looks run out
+                self.unused([rest] * 12)
+        self.assertEqual(llm.leases(), ['self'])
+
     def test_the_deck_uses_both_big_machines_and_gives_both_back(self):
         calls = []
 
@@ -856,7 +913,8 @@ class PeerTests(unittest.TestCase):
         self.assertEqual(tunnels[0][-1], 'legion')
         self.assertIn('127.0.0.1:8082:127.0.0.1:8080', tunnels[1])
         self.assertEqual(tunnels[1][-1], 'desktop')
-        code, out, _ = run_cli('current', host='deck')
+        with patch.object(llm, 'api', return_value={'status': 'ok'}):
+            code, out, _ = run_cli('current', host='deck')
         self.assertEqual(out.split(), ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
         calls.clear()
         with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:

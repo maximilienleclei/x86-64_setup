@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -334,6 +335,26 @@ class BootstrapTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):pi.run_session(['bwrap'])
                 stop.assert_called_once()
                 self.assertEqual(list(other.iterdir()),[])
+
+    def test_closing_the_terminal_still_releases_the_model(self):
+        # The tab is closed: its terminal is gone (writing to it fails) and everything in its session is hung up on
+        import os,pty,subprocess,time
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'run').mkdir()
+            (root/'llm.py').write_text("import sys,time,pathlib\ntime.sleep(.5);print('Stopped')\n"
+                                       "pathlib.Path(sys.argv[0]).with_name('released').write_text(sys.argv[1])\n")
+            code=("import importlib.util,pathlib,signal,sys,time\n"
+                  "spec=importlib.util.spec_from_file_location('pi',sys.argv[1]);pi=importlib.util.module_from_spec(spec);spec.loader.exec_module(pi)\n"
+                  "signal.signal(signal.SIGHUP,lambda *_:None);root=pathlib.Path(sys.argv[2]);pi.ROOT=root;pi.llm_script=lambda:root/'llm.py'\n"
+                  "(root/'up').touch();time.sleep(1);pi.stop_local_model()\n")
+            ours,theirs=pty.openpty()
+            child=subprocess.Popen([sys.executable,'-c',code,str(SOURCE/'pi.py'),directory],stdin=theirs,stdout=theirs,
+                                   stderr=subprocess.DEVNULL,start_new_session=True)
+            os.close(theirs)
+            while not (root/'up').exists() and child.poll() is None:time.sleep(.02)
+            os.close(ours)
+            child.wait(timeout=20)
+            self.assertEqual((root/'released').read_text(),'release')
 
 
 class GatewayReasoningTests(unittest.TestCase):

@@ -478,6 +478,7 @@
     }
   },
   "settings": {
+    "idle_stop_minutes": 30,
     "cache": "q8_0",
     "mtp_depth": 2,
     "batch": 256,

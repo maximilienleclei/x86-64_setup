@@ -21,8 +21,9 @@ at the same time.
 - **Ctrl+P cycling and the startup model do not load anything**; the first message does (the gateway loads
   whatever preset a request names). That avoids loading every model you cycle past.
 - **Closing Pi releases the models** once the last local Pi session ends (sessions are tracked with lock files
-  under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
-  the next session's exit. Release gives back this machine's model and the ones it used elsewhere: each
+  under `run/local-sessions`, so a second tab keeps the model alive). Closing its tab or window
+  counts too. A killed or crashed `pi` is covered by the next session's exit, or by the model's own limit: it
+  stops after 30 minutes without a request, also under an open session, whose next message loads it again. Release gives back this machine's model and the ones it used elsewhere: each
   stops once nobody uses it, so the desktop's model keeps running while Legion's or the Deck's Pi uses it.
 - Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
   controller `/usr/local/lib/x86-64-setup-llm/llm.py` remains the engine; run `python3` on it directly for

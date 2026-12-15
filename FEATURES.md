@@ -88,7 +88,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Local models on every machine**, each with an engine and model sized for it.
 - **One model split across two machines**, over a direct cable **(desktop, legion)**.
 - **Borrowed models**: any machine can use the desktop's and Legion's, over SSH.
-- **Load on demand**: choosing a model in Pi loads it, closing Pi frees the memory.
+- **Load on demand**: choosing a model in Pi loads it, closing Pi frees the memory, and so do 30 minutes without a message.
 - **Sandbox for local models**: no network except requests you approve, and only the project is writable.
 - **Pi Remote**: start and use the desktop's Pi sessions from the phone **(desktop)**.
 

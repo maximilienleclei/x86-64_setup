@@ -710,7 +710,7 @@ def watch(payload):
                 child.terminate()
         signal.signal(signal.SIGTERM, terminate)
         try:
-            return child.wait()
+            return wait_until_unused(child)
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -720,6 +720,52 @@ def watch(payload):
                     child.kill()
                     child.wait()
             bridge.terminate()
+
+
+def slots():
+    """The server's request slots; OSError when it does not answer."""
+    found = api('/slots')
+    return found if isinstance(found, list) else [found]
+
+
+def working(found):
+    return any(slot.get('is_processing') or slot.get('busy') for slot in found)
+
+
+# What a slot says of its last request: llama.cpp's, Strata's and Basalt's names. Not the rest: Basalt's
+# rates and histories keep moving for a minute after one.
+LAST_REQUEST = ('id_task', 'n_prompt_tokens', 'ctx_used', 'drafts_offered')
+
+
+def wait_until_unused(child, poll=15):
+    """Wait for the server to end, and end it after `idle_stop_minutes` without a request, whoever holds a lease:
+    a Pi session left open, or one that ended without giving the model back. The next message loads it again."""
+    limit = MANIFEST['settings']['idle_stop_minutes'] * 60
+    last, seen = time.monotonic(), None
+    while True:
+        try:
+            return child.wait(timeout=poll)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            found = slots()
+        except (OSError, ValueError):
+            found = None  # Still loading, or too busy to answer
+        # Another last request: one came and went between two looks
+        request = None if found is None else [[slot.get(key) for key in LAST_REQUEST] for slot in found]
+        if found is None or working(found) or request != seen:
+            last, seen = time.monotonic(), request
+        if time.monotonic() - last < limit:
+            continue
+        try:
+            with control_lock():  # Held by a start or a release: look again later
+                for holder in leases():
+                    drop_lease(holder)
+                (ROOT / 'active.json').unlink(missing_ok=True)
+        except RuntimeError:
+            continue
+        print(f'No request for {limit / 60:g} minutes: stopping the model.', flush=True)
+        return 0  # watch() ends the server
 
 
 PLATFORM_PROFILE = Path('/sys/firmware/acpi/platform_profile')
@@ -929,10 +975,14 @@ def state():
 
 
 def peer_states():
-    """The peers' presets this machine reaches now: those whose tunnel runs."""
+    """The peers' presets this machine reaches now: those that answer through their tunnel."""
     states = []
     for peer in peers_of(local_host()):
         if peer_file(peer).exists() and unit_state(peer_unit(peer)).get('ActiveState') in ('active', 'activating'):
+            try:
+                api('/health', timeout=3, port=port_of(peer, local_host()))
+            except OSError:
+                continue  # The tunnel outlives a model its machine stopped unused
             states.append(json.loads(peer_file(peer).read_text()))
     return states
 
@@ -962,10 +1012,9 @@ def idle():
     if unit_state().get('ActiveState') != 'active':
         return True
     try:
-        slots = api('/slots')
+        return not working(slots())
     except OSError:
         return True
-    return not any(slot.get('is_processing') or slot.get('busy') for slot in (slots if isinstance(slots, list) else [slots]))
 
 
 def stop_server():
@@ -1195,6 +1244,9 @@ def release_peers():
             print(f'Could not drop the lease on {peer}; its model keeps running until it is released there.', file=sys.stderr)
 
 
+CANCEL_WAIT = 20  # seconds the engine may take to drop the answer a closed session was reading
+
+
 def run_release(holder='self'):
     """A user is done: this machine's Pi sessions ('self', which also gives the peers' models back) or a peer."""
     with control_lock():
@@ -1202,11 +1254,17 @@ def run_release(holder='self'):
     if holder == 'self':
         release_peers()
     with control_lock():
-        if not leases() and idle():
-            stop_server()
-            print('Stopped the local model: nobody uses it.')
-        elif leases():
+        if leases():
             print('The local model keeps running for: ' + ', '.join(leases()) + '.')
+            return
+        for _ in range(CANCEL_WAIT):
+            if idle():
+                stop_server()
+                print('Stopped the local model: nobody uses it.')
+                return
+            time.sleep(1)
+        print('The local model still answers a request: it stops once unused for '
+              f'{MANIFEST["settings"]["idle_stop_minutes"]} minutes.')
 
 
 def run_stop():

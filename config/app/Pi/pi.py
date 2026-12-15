@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run Pi: on Claude directly on the host; on a local model in a sandbox with no network but approved web requests."""
 import argparse
+import contextlib
 import hashlib
 import getpass
 import importlib.util
@@ -348,9 +349,17 @@ def other_local_sessions(sessions):
 def stop_local_model():
     """The last session is gone: give back the models this machine used (the other machine may still use ours)."""
     script=llm_script()
-    if script:
-        print('Releasing the local models...',flush=True)
-        subprocess.run([sys.executable,str(script),'release'])
+    if not script:return
+    def say(text):
+        # A closed tab or window ends the session too: its terminal is gone, and writing to it fails
+        with contextlib.suppress(OSError):print(text,end='',flush=True)
+    say('Releasing the local models...\n')
+    log=ROOT/'run/release.log'
+    with log.open('w') as output:
+        # In a session of its own: the closing terminal hangs up on everything in this one
+        subprocess.run([sys.executable,str(script),'release'],stdin=subprocess.DEVNULL,stdout=output,
+                       stderr=subprocess.STDOUT,start_new_session=True)
+    say(log.read_text())
 
 
 def run_session(command):

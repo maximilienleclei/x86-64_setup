@@ -240,8 +240,10 @@ those are the pinned commits and files above.
 model runs while someone holds a lease on it (`leases/`): `self` for this machine's Pi sessions,
 or another machine's name. `release` drops this machine's lease, closes its tunnels and drops its
 leases on the other machines; a model stops when its last lease goes. `stop` stops it regardless.
-A machine that crashed while using another's model leaves its lease there: `stop` on the serving
-machine clears it. A switch waits for a running generation, stops the previous server, and
+Without a request for 30 minutes (`idle_stop_minutes` in `profiles.json`) the server stops by itself,
+whoever holds a lease (`wait_until_unused`); the next message loads the model again.
+A machine that crashed while using another's model leaves its lease there: that limit clears it,
+or `stop` on the serving machine. A switch waits for a running generation, stops the previous server, and
 refuses an unmanaged process on port 8080 (never killed). A failed start stops the server
 and leaves Pi's configuration unchanged. While Legion serves a model on mains power it
 switches to max-power and back: with `nvidia-powerd` (Dynamic Boost) its GPU may draw up
