@@ -6,3 +6,8 @@ TextWidthIndex=3
 # A new home's first Dolphin window adds the menu button to the toolbar even when
 # dolphinui.rc leaves it out. Ctrl+M still shows the menu bar.
 action/hamburger_menu=false
+
+[MainWindow]
+# Dolphin hides its menu bar in a new home's first window, but without the menu
+# button it doesn't remember it: the bar was back from the second one on.
+MenuBar=Disabled

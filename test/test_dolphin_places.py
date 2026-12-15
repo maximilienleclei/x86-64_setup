@@ -158,6 +158,10 @@ class DolphinPlacesTests(unittest.TestCase):
         self.assertIn(
             "action/hamburger_menu=false", (home / ".config/dolphinrc").read_text()
         )
+        # Without that button, it doesn't remember that the menu bar is hidden.
+        self.assertIn(
+            "MenuBar=Disabled", (home / ".config/dolphinrc").read_text()
+        )
 
 
 if __name__ == "__main__":
