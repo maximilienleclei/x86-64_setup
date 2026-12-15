@@ -16,9 +16,10 @@ log = logging.getLogger("ui.input.navigation")
 # in case a release never arrives (e.g. the window lost focus mid-hold); it must be
 # longer than any key repeat delay, or the page would load mid-hold.
 SCROLL_SETTLE_MS = 1500
-# Up twice quickly in the game list: scroll to the top (Down twice: to the bottom) at a constant speed
-# (the whole 1212-game list in ~6.7 s)
+# Up twice quickly in the game list: scroll to the top (Down twice: to the bottom) at a constant speed,
+# faster for a longer way: never more than TO_END_MAX_S (the whole 1212-game list in 1 s, not ~6.7 s)
 TO_END_ROWS_PER_SEC = 180
+TO_END_MAX_S = 1.0
 TO_END_FRAME_MS = 16
 DOUBLE_TAP_MS = 150  # Two presses of a direction (let go in between) this close: a double tap (300, 180 triggered while
 # stepping; 100 too quick to do; 130 a bit quick)
@@ -105,6 +106,7 @@ class NavigationManager(QObject):
         self._to_end_clock = QElapsedTimer()
         self._to_end_from = 0
         self._to_end_direction = 0  # -1: to the top, 1: to the bottom
+        self._to_end_rate = TO_END_ROWS_PER_SEC  # This trip's rows per second (_scroll_to_end)
 
         # Double taps: a direction pressed again (let go in between) within DOUBLE_TAP_MS
         self._tap_clock = QElapsedTimer()
@@ -584,7 +586,7 @@ class NavigationManager(QObject):
 
     def _scroll_to_end(self, direction: int):
         """Up (-1) or Down (1) twice quickly in the game list: scroll to its first or last game at a
-        constant TO_END_ROWS_PER_SEC, highlighting the games on the way (like holding Up / Down, just
+        constant TO_END_ROWS_PER_SEC, or faster so as to take TO_END_MAX_S at most, highlighting the games on the way (like holding Up / Down, just
         faster). The page loads once there."""
         lst = self._sidebar_list
         if not lst or lst.count() == 0:
@@ -593,6 +595,8 @@ class NavigationManager(QObject):
             return  # Already on its way
         self._to_end_from = lst.currentRow()
         self._to_end_direction = direction
+        rows = self._to_end_from if direction < 0 else lst.count() - 1 - self._to_end_from
+        self._to_end_rate = max(TO_END_ROWS_PER_SEC, rows / TO_END_MAX_S)
         self._to_end_clock.start()
         self._to_end_timer.start()
 
@@ -601,7 +605,7 @@ class NavigationManager(QObject):
         if not lst:
             self._stop_scroll_to_end()
             return
-        travelled = int(self._to_end_clock.elapsed() * TO_END_ROWS_PER_SEC / 1000)
+        travelled = int(self._to_end_clock.elapsed() * self._to_end_rate / 1000)
         if self._to_end_direction < 0:
             end, target = 0, max(0, self._to_end_from - travelled)
         else:

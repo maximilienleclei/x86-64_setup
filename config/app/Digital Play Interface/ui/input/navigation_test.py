@@ -455,3 +455,26 @@ def test_right_from_the_platforms_with_no_game_listed_goes_to_the_filter(ui):
     nav._cursor_height = lambda: y  # A platform level with the (empty) list
     _key(win, Qt.Key.Key_Right)
     assert nav._sidebar_zone == SidebarZone.FILTER
+
+
+def test_to_the_top_or_bottom_takes_one_second_at_most(app):
+    """Up / Down twice: TO_END_ROWS_PER_SEC, or faster for a way that would take longer than TO_END_MAX_S."""
+    from PyQt6.QtWidgets import QListWidget
+    from ui.input.navigation import NavigationManager, TO_END_MAX_S, TO_END_ROWS_PER_SEC
+    nav = NavigationManager()
+    nav._gamepad = None
+    lst = QListWidget()
+    lst.addItems([str(i) for i in range(1200)])
+    nav.set_sidebar_list(lst)
+    lst.setCurrentRow(0)
+    nav._scroll_to_end(1)  # 1199 rows: in TO_END_MAX_S
+    assert nav._to_end_rate == 1199 / TO_END_MAX_S
+    nav._stop_scroll_to_end()
+    lst.setCurrentRow(1150)
+    nav._scroll_to_end(1)  # 49 rows: as before, under a second
+    assert nav._to_end_rate == TO_END_ROWS_PER_SEC
+    nav._stop_scroll_to_end()
+    lst.setCurrentRow(1000)
+    nav._scroll_to_end(-1)  # Up: 1000 rows
+    assert nav._to_end_rate == 1000 / TO_END_MAX_S
+    nav._stop_scroll_to_end()
