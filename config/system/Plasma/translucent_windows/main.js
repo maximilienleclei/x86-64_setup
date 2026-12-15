@@ -1,7 +1,8 @@
-// Every application window (menu bar, tabs, contents) is 80 % opaque over the
-// wallpaper only. Maximized (or as large), or with another window under it, it
-// is 90 % opaque and what is behind it is blurred. Full screen, it is solid:
-// KWin then shows a game or a video without compositing it.
+// Only KDE's applications: the others are solid (a game's or a video's dark
+// scenes, a web page, would be seen through).
+// Their windows (menu bar, tabs, contents) are 80 % opaque over the wallpaper
+// only. Maximized (or as large), or with another window under it, one
+// is 90 % opaque and what is behind it is blurred. Full screen, it is solid.
 // The panel and the start menu are 80 % opaque too, and 90 % while a window is
 // maximized or full screen. They draw their backgrounds themselves; this
 // script tells them which.
@@ -15,6 +16,12 @@ const COVERING = 0.9;
 // little to see, it only has KWin blur what is behind them.
 const BLURRED = 0.99;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
+
+// KDE's applications are named org.kde.<name>, but for System Settings.
+function isKdeApplication(window) {
+    const name = String(window.desktopFileName);
+    return name.startsWith("org.kde.") || name === "systemsettings";
+}
 
 function onCurrentDesktop(window) {
     if (window.onAllDesktops) {
@@ -91,7 +98,7 @@ function wantedOpacity(window, stack, anyMaximized) {
     if (window.dock || window.appletPopup) {
         return anyMaximized ? BLURRED : 1;
     }
-    if (window.fullScreen) {
+    if (window.fullScreen || !isKdeApplication(window)) {
         return 1;
     }
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
@@ -116,10 +123,11 @@ function updateAll(gone = null) {
 }
 
 function watch(window) {
-    // Any window moving, appearing or leaving may put one under a translucent one.
+    // Any window moving, appearing or leaving may put one under a translucent
+    // one; a window's application may be known only after it appears.
     for (const signal of [
         "frameGeometryChanged", "minimizedChanged", "desktopsChanged", "hiddenChanged",
-        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged",
+        "maximizedChanged", "fullScreenChanged", "stackingOrderChanged", "desktopFileNameChanged",
     ]) {
         if (window[signal]) {
             window[signal].connect(() => updateAll());

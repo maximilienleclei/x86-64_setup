@@ -1,7 +1,7 @@
 {
     "KPackageStructure": "KWin/Script",
     "KPlugin": {
-        "Description": "Windows are translucent over the wallpaper only: solid when maximized, full screen or over another window",
+        "Description": "KDE applications are translucent, less so when maximized or over another window",
         "Id": "x86-64-setup-translucent-windows",
         "License": "GPL",
         "Name": "Translucent windows"

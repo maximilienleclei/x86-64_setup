@@ -23,7 +23,7 @@ _TRANSLUCENT_PANEL_FILES = (
     ("dialog-background.svg", "dialogs/background.svg"),
 )
 
-# A KWin script: windows are translucent over the wallpaper only
+# A KWin script: KDE's applications are translucent, less so over other windows
 # (config/system/Plasma/translucent_windows/).
 TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
 
@@ -81,6 +81,11 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     _install_translucent_panel_theme(username)
     _install_translucent_windows_script(username)
     _install_translucent_backgrounds_effect(username)
+    # The blur behind the almost solid ones: 1 to 15, KWin's own being 15.
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        "--group Effect-blur --key BlurStrength 4"
+    )
 
     # No hover tooltips: panel, launcher, tasks, tray and widgets (Delay -1
     # turns Plasma's off), and the window title bar buttons (KWin's own).

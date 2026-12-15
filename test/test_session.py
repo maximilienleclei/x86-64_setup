@@ -79,6 +79,8 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("const TRANSLUCENT = 0.8;", main)
             self.assertIn("const COVERING = 0.9;", main)
+            # KDE's applications only.
+            self.assertIn('name.startsWith("org.kde.") || name === "systemsettings"', main)
             # The start menu has the setting the script turns its background solid with.
             menu = PROJECT_ROOT / "config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/contents"
             self.assertIn('const START_MENU = "org.prosume.plasma.kickoffflat";', main)
@@ -92,6 +94,10 @@ class SessionSystemConfigurationTests(unittest.TestCase):
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
             "--key x86-64-setup-translucent-windowsEnabled true",
+            build.chroot_commands,
+        )
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength 4",
             build.chroot_commands,
         )
 
