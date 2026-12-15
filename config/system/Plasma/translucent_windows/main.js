@@ -2,11 +2,12 @@
 // scenes, a web page, would be seen through).
 // Their windows (menu bar, tabs, contents) are 80 % opaque over the wallpaper
 // only. Maximized (or as large), or with another window under it, one
-// is 90 % opaque and what is behind it is blurred. Full screen, it is solid.
+// is 90 % opaque and what is behind it is blurred. Full screen, or maximized
+// over another maximized window, it is solid.
 // The panel is 80 % opaque too. While one window is maximized or full screen it
-// is as opaque as that window, 90 % or solid; while several are, solid. The start menu is 80 % opaque, and
-// 90 % with a window under it. They draw their backgrounds themselves; this
-// script tells them which.
+// is as opaque as that window, 90 % or solid; while several are, solid. The
+// start menu is 80 % opaque, and 90 % with a window under it. They draw their
+// backgrounds themselves; this script tells them which.
 // Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
 // 90 % opaque is solid instead.
 // A window's opacity is that of all of it: the translucent backgrounds effect
@@ -122,8 +123,15 @@ function updatePlasma(panelCovering, menuCovering) {
     callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript", script);
 }
 
+// A shown maximized window below this one in the stacking order.
+function maximizedUnder(window, stack) {
+    return stack.slice(0, stack.indexOf(window))
+        .some((other) => other.normalWindow && shown(other) && maximized(other));
+}
+
 function windowOpacity(window, stack) {
-    if (window.fullScreen || !isTranslucentApplication(window)) {
+    if (window.fullScreen || !isTranslucentApplication(window)
+        || (maximized(window) && maximizedUnder(window, stack))) {
         return 1;
     }
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
