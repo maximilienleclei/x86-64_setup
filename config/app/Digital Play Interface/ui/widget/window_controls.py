@@ -1,7 +1,8 @@
 """In-app window chrome for the frameless main window.
 
 WindowControls: minimize / fullscreen / close buttons that float in the
-window's top-right corner (replacing the system title bar). There is no
+window's top-right corner (replacing the system title bar). Hovered or d-padded onto: minimize orange,
+fullscreen green (entering it) or yellow (leaving it), close red. There is no
 maximize button: leaving fullscreen lands in maximized, and the hero handles
 the rest (drag to the screen top to maximize, drag away to restore,
 double-click to toggle; dragging it while fullscreen leaves fullscreen and
@@ -47,6 +48,11 @@ def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", 
 
 
 BTN_STYLE, BTN_STYLE_FOCUSED = _styles()
+# Hovered or d-padded onto, each its colour: minimize orange, fullscreen green (entering it) or yellow (leaving it:
+# back to maximized), close red
+MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED = _styles(hover="#e07b1a", pressed="#b86414")
+ENTER_FULLSCREEN_BTN_STYLE, ENTER_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#2e9e44", pressed="#257f37")
+LEAVE_FULLSCREEN_BTN_STYLE, LEAVE_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#c9a000", pressed="#a38200")
 CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED = _styles(hover="#c42b1c", pressed="#a32517")
 
 _ICON_LOGICAL = 16
@@ -99,6 +105,7 @@ class WindowControls(QWidget):
     minimize_requested = pyqtSignal()
     fullscreen_requested = pyqtSignal()
     close_requested = pyqtSignal()
+    styles_changed = pyqtSignal(object)  # A button whose styles_for() changed (the fullscreen one: green / yellow)
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -113,6 +120,7 @@ class WindowControls(QWidget):
         self.fullscreen_button = self._make("", self.fullscreen_requested)
         self.fullscreen_button.setIconSize(QSize(_ICON_LOGICAL, _ICON_LOGICAL))
         self.close_button = self._make("✕", self.close_requested)
+        self._fullscreen = False
         self.update_state(fullscreen=False)
         for btn in self.buttons():
             layout.addWidget(btn)
@@ -134,11 +142,19 @@ class WindowControls(QWidget):
         """(normal, focused) stylesheet for a button."""
         if btn is self.close_button:
             return CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED
+        if btn is self.minimize_button:
+            return MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED
+        if btn is self.fullscreen_button:
+            return ((LEAVE_FULLSCREEN_BTN_STYLE, LEAVE_FULLSCREEN_BTN_STYLE_FOCUSED) if self._fullscreen
+                    else (ENTER_FULLSCREEN_BTN_STYLE, ENTER_FULLSCREEN_BTN_STYLE_FOCUSED))
         return BTN_STYLE, BTN_STYLE_FOCUSED
 
     def update_state(self, fullscreen: bool):
         btn = self.fullscreen_button
         btn.setIcon(self._icon_exit if fullscreen else self._icon_enter)
+        if fullscreen != self._fullscreen:
+            self._fullscreen = fullscreen
+            self.styles_changed.emit(btn)  # Green (to fullscreen) / yellow (out of it)
 
     def eventFilter(self, obj, event):
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:

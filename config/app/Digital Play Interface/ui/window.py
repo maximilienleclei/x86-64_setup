@@ -185,6 +185,8 @@ class MainWindow(QMainWindow):
         self.window_controls.close_requested.connect(self.close)
         for btn in self.window_controls.buttons():
             self.game_detail.add_nav_button(btn, *self.window_controls.styles_for(btn))
+        self.window_controls.styles_changed.connect(
+            lambda btn: self.game_detail.set_nav_button_styles(btn, *self.window_controls.styles_for(btn)))
         self.window_controls.update_state(self.isFullScreen())
         self.window_controls.place()
 

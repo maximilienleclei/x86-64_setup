@@ -626,6 +626,12 @@ class GameDetail(QScrollArea):
     #
     # self._focused_btn is the focused button, or self.storage_panel.
 
+    def set_nav_button_styles(self, btn: QPushButton, style: str, focused_style: str):
+        """A window button's styles changed (the fullscreen one: green to enter, yellow to leave)."""
+        if btn in self._extra_button_styles:
+            self._extra_button_styles[btn] = (style, focused_style)
+            self._update_button_highlight()
+
     def add_nav_button(self, btn: QPushButton, style: str, focused_style: str):
         """Add an external button to the window row (top-right corner)."""
         self._extra_button_styles[btn] = (style, focused_style)
