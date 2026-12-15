@@ -131,6 +131,9 @@ PLAY_BTN_STYLE_DISABLED = f"""
 """
 
 # Secondary button style (semi-transparent for overlay on hero)
+# A grey button hovered or d-padded onto: clearly lighter than its rgba(45, 45, 45, 0.8)
+SECONDARY_LIT = "rgba(100, 100, 100, 0.95)"
+
 SECONDARY_BTN_STYLE = f"""
     QPushButton {{
         background-color: rgba(45, 45, 45, 0.8);
@@ -141,7 +144,7 @@ SECONDARY_BTN_STYLE = f"""
         font-size: 11px;
     }}
     QPushButton:hover {{
-        background-color: rgba(64, 64, 64, 0.9);
+        background-color: {SECONDARY_LIT};
     }}
     QPushButton:disabled {{
         background-color: rgba(45, 45, 45, 0.5);
@@ -152,7 +155,7 @@ SECONDARY_BTN_STYLE = f"""
 
 SECONDARY_BTN_STYLE_FOCUSED = f"""
     QPushButton {{
-        background-color: rgba(64, 64, 64, 0.9);
+        background-color: {SECONDARY_LIT};
         color: {TEXT}; border: none; border-radius: 4px;
         padding: 6px 12px; font-size: 11px;
     }}
