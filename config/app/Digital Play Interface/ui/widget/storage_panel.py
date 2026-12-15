@@ -31,7 +31,8 @@ Play button acts on the selected row (none is selected when a page opens):
     Home only from another Home (identical to Proton Drive's there: nothing waiting to upload, checked
     first), then kept by Proton Drive (it finds the files: nothing downloads); a torrent game onto the
     desktop: its qBittorrent takes it, checks and seeds it (not a pack: the desktop's qBittorrent has those).
-    A game already on this machine is only copied (no service: its copy here is the source).
+    A game already on this machine: Steam's or copied (a torrent's is only copied: a second download would
+    take its torrent away from the first).
 A running job shows under the table (progress bar with what's going on written on it, Cancel Job), then
 its result does for a few seconds; the table is shorter meanwhile. A job keeps running when another game
 is shown.
@@ -484,7 +485,7 @@ class StoragePanel(QWidget):
     def _sources_for(self, dest: int) -> list["DownloadSource"]:
         loc = self._locations[dest]
         out = []
-        service = None if self._here() else self._service()  # On this machine: copied from here
+        service = self._offered_service()
         if service and (not self._remote(dest) or self._remote_installs(dest)):
             out.append(DownloadSource(service, mbps=SERVICE_MBPS[service], size=self.install_size()))
         proton_game = self._cloud_path() is not None
@@ -508,7 +509,7 @@ class StoragePanel(QWidget):
 
     def download_preview(self) -> list["DownloadSource"]:
         """With no place picked: the sources there could be (shown greyed out)."""
-        service = None if self._here() else self._service()
+        service = self._offered_service()
         out = [DownloadSource(service)] if service else []
         rows = sorted(r for r in self._copies if self._locations[r].available)
         return out + [DownloadSource("copy", r, self._row_color(r)) for r in rows]
@@ -672,7 +673,13 @@ class StoragePanel(QWidget):
 
     def install_source(self) -> str | None:
         """Where Download gets the game but the machines: "proton", "steam", "torrent" (None: from none)."""
-        return self._service() if self.needs_install() else None
+        return self._offered_service() if self.downloads() else None
+
+    def _offered_service(self) -> str | None:
+        """The service Download offers (_service()); the game already on this machine: Steam's only (a torrent's
+        second copy would take its torrent away from the first; copied from here instead)."""
+        service = self._service()
+        return None if self._here() and service != "steam" else service
 
     def install_size(self) -> int | None:
         """The size of what Download gets (None: not known yet)."""

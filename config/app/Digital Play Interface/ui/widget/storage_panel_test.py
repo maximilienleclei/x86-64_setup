@@ -69,8 +69,8 @@ def test_a_row_says_what_play_does(app, setup):
     panel._select(1)                                                     # Where it isn't: copied from here
     assert _what(panel) == "download"
     sources = panel.download_sources()
-    assert [(s.kind, s.row) for s in sources] == [("copy", 0)]  # On this machine: no Steam, its copy here
-    panel.start_download(sources[0])
+    assert [(s.kind, s.row) for s in sources] == [("steam", -1), ("copy", 0)]  # Steam's, or its copy here
+    panel.start_download(sources[1])
     _wait(app, service)
     assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
     panel._select(1)
@@ -399,8 +399,8 @@ def test_another_machines_home_is_a_row_to_copy_the_game_to(app, other_machine):
     panel._select(2)
     assert _what(panel) == "download"
     sources = panel.download_sources()
-    assert [(s.kind, s.row) for s in sources] == [("copy", 0)]  # From this machine's copy, no steamcmd there
-    panel.start_download(sources[0])
+    assert [(s.kind, s.row) for s in sources] == [("steam", -1), ("copy", 0)]  # Its steamcmd, or this machine's copy
+    panel.start_download(sources[1])
     assert calls == [("copy_in", panel.game, panel._locations[0], panel._locations[0].path / "Game",
                       panel._locations[2])]
 
@@ -543,3 +543,12 @@ def test_proton_drive_says_what_still_waits_to_upload(monkeypatch):
     assert proton_drive.pending("consume/c/Game") and not proton_drive.pending("consume/c/Other")
     monkeypatch.setattr(proton_drive, "protondrive", lambda *args, **kw: '{"total": 300, "items": []}')
     assert proton_drive.pending("consume/c/Other")  # More than it lists: can't tell, taken as yes
+
+
+def test_a_torrent_game_already_here_is_only_copied(app, setup):
+    """A second download would take its torrent away from the copy there is: copied instead."""
+    panel, service, a, b = setup
+    panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="ab" * 20))
+    panel._select(1)
+    assert [(s.kind, s.row) for s in panel.download_sources()] == [("copy", 0)]
+    assert panel.install_source() is None
