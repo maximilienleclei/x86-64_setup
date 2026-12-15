@@ -55,6 +55,7 @@ def n_setup_apps(
     services.setup_proton_drive(proton_drive or ProtonDriveSetup([], []), username)
     services.setup_git_checkouts()
     services.setup_controller_close()
+    services.setup_tv_screensaver()
     services.setup_backup(username)
     services.setup_forwarded_port()
     services.setup_vpn_watchdog()

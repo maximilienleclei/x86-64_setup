@@ -155,6 +155,7 @@ extra = [
     "qbittorrent",
     "python",
     "python-dbus",
+    "python-pyqt6", # The TV screensaver's window (config/service/tv_screensaver/)
     "python-pip",
     "rsync",
     "signal-desktop", # Signal Private Messenger desktop client
@@ -170,6 +171,7 @@ extra = [
     "vscodium", # CachyOS repository
     "wechat", # Tencent WeChat official Linux build (config/app/WeChat/package/wechat, from Tencent)
     "xdg-utils", # xdg-open: links and files opened in their default app
+    "swayidle", # The TV screensaver's idle and resume events (KWin's ext-idle-notify)
     "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)
     "xclip", # Pi clipboard access on X11
     "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality

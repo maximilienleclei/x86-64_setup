@@ -30,8 +30,7 @@ def o_configure_session(
     sddm.setup_sddm_default_session(username, default_session)
     sddm.setup_sddm_autologin(username, default_session)
     display.setup_aoc_brightness(hostname)
-    if hostname == "desktop":
-        display.setup_retroarch_on_aoc(username)
+    display.setup_kwin_rules(username, hostname)
     if hostname == "legion":
         display.setup_legion_display_shortcut(username)
     if hostname == "deck":

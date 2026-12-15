@@ -486,6 +486,20 @@ def setup_controller_close() -> None:
     enable_unit(build_path("/etc/systemd/user"), "plasma-workspace.target", unit)
 
 
+def setup_tv_screensaver() -> None:
+    """While the Sony TV is plugged in, an idle machine shows Commons' Featured pictures
+    instead of turning its screen off (config/service/tv_screensaver/tv_screensaver.py),
+    with every Plasma session."""
+    copy_project_file(
+        "config/service/tv_screensaver/tv_screensaver.py",
+        build_path("/usr/local/bin/x86-64-setup-tv-screensaver"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-tv-screensaver.service"
+    copy_project_file(f"config/service/tv_screensaver/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "plasma-workspace.target", unit)
+
+
 def setup_retroarch_settings() -> None:
     """The per-platform RetroArch settings chosen in the repository (config/app/RetroArch/shared/),
     written into the shared folder as the user once Proton Drive is ready: the hub's only."""

@@ -62,17 +62,30 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
 
     def test_retroarch_opens_on_the_desktops_aoc(self) -> None:
         with fake_build() as build:
-            display.setup_retroarch_on_aoc("max")
+            display.setup_kwin_rules("max", "desktop")
             commands = [c for c in build.chroot_commands if "kwinrulesrc" in c]
-            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key wmclass 'retroarch'", commands)
-            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key position '1280,0'", commands)
-            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key positionrule '2'", commands)
-            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key rules 1", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 2 --key wmclass 'retroarch'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 2 --key position '1280,0'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 2 --key positionrule '2'", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key rules 1,2", commands)
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key count 2", commands)
 
     def test_only_the_desktop_gets_the_retroarch_rule(self) -> None:
-        session = (display.__spec__.origin.rsplit("/", 1)[0] + "/o_configure_session.py")
-        text = open(session).read()
-        self.assertIn('if hostname == "desktop":\n        display.setup_retroarch_on_aoc(username)', text)
+        with fake_build() as build:
+            display.setup_kwin_rules("max", "legion")
+            commands = [c for c in build.chroot_commands if "kwinrulesrc" in c]
+            self.assertFalse(any("retroarch" in c for c in commands))
+            self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key rules 1", commands)
+
+    def test_the_tv_screensaver_stays_above_on_every_host(self) -> None:
+        for host in ("desktop", "legion", "macbook", "deck"):
+            with fake_build() as build:
+                display.setup_kwin_rules("max", host)
+                commands = [c for c in build.chroot_commands if "kwinrulesrc" in c]
+                self.assertIn(
+                    "sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key wmclass 'x86-64-setup-tv-screensaver'",
+                    commands)
+                self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group 1 --key aboverule '2'", commands)
 
     def test_configures_toronto_weather_widget(self) -> None:
         with fake_build() as build:

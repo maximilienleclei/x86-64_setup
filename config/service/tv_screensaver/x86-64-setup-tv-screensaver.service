@@ -1,0 +1,15 @@
+# Commons' Featured pictures on the TV instead of its screen turning off
+# (config/service/tv_screensaver/tv_screensaver.py). With every Plasma session.
+[Unit]
+Description=Pictures on the TV instead of its screen turning off
+PartOf=graphical-session.target
+After=plasma-workspace.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-tv-screensaver
+SyslogIdentifier=x86-64-setup-tv-screensaver
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=plasma-workspace.target

@@ -51,21 +51,46 @@ WantedBy=graphical-session.target
 _AOC_POSITION = "1280,0"
 
 
-def setup_retroarch_on_aoc(username: str) -> None:
-    """Open RetroArch on the AOC, the desktop's screen for games: a KWin rule forcing its
-    window's position there (its fullscreen follows the window)."""
-    rule = {
-        "Description": "RetroArch on the AOC",
-        "wmclass": "retroarch",
-        "wmclassmatch": "1",  # Exact
-        "position": _AOC_POSITION,
-        "positionrule": "2",  # Force
-    }
+_RETROARCH_ON_AOC = {
+    "Description": "RetroArch on the AOC",
+    "wmclass": "retroarch",
+    "wmclassmatch": "1",  # Exact
+    "position": _AOC_POSITION,
+    "positionrule": "2",  # Force
+}
+
+# The TV screensaver's pictures (config/service/tv_screensaver/tv_screensaver.py) above every other
+# window, focused as they open (the next key closes them), never in the task bar or Alt+Tab.
+_TV_SCREENSAVER_ABOVE = {
+    "Description": "TV screensaver above everything",
+    "wmclass": "x86-64-setup-tv-screensaver",  # Its Wayland app_id (APP_ID there)
+    "wmclassmatch": "1",  # Exact
+    "above": "true",
+    "aboverule": "2",  # Force
+    "fsplevel": "0",  # Focus stealing prevention: none
+    "fsplevelrule": "2",
+    "skiptaskbar": "true",
+    "skiptaskbarrule": "2",
+    "skipswitcher": "true",
+    "skipswitcherrule": "2",
+    "skippager": "true",
+    "skippagerrule": "2",
+}
+
+
+def setup_kwin_rules(username: str, hostname: HostName) -> None:
+    """KWin's window rules: the TV screensaver above everything (every host), and RetroArch
+    opening on the AOC, the desktop's screen for games (a forced position there: its
+    fullscreen follows the window)."""
+    rules = [_TV_SCREENSAVER_ABOVE]
+    if hostname == "desktop":
+        rules.append(_RETROARCH_ON_AOC)
     kwriteconfig = f"sudo -u {username} kwriteconfig6 --file kwinrulesrc"
-    chroot(f"{kwriteconfig} --group General --key count 1")
-    chroot(f"{kwriteconfig} --group General --key rules 1")
-    for key, value in rule.items():
-        chroot(f"{kwriteconfig} --group 1 --key {key} '{value}'")
+    chroot(f"{kwriteconfig} --group General --key count {len(rules)}")
+    chroot(f"{kwriteconfig} --group General --key rules {','.join(str(n) for n in range(1, len(rules) + 1))}")
+    for number, rule in enumerate(rules, start=1):
+        for key, value in rule.items():
+            chroot(f"{kwriteconfig} --group {number} --key {key} '{value}'")
 
 
 # Legion's shortcut for the TV's picture (config/host/legion/home/.local/share/applications/), for "no signal" after a
