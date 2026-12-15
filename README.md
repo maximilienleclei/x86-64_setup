@@ -3,6 +3,9 @@
 The complete operating system of my four machines, built from scratch from this one repository: packages, system
 configuration, sandboxed applications and the KDE Plasma desktop, on Arch Linux with CachyOS packages.
 
+![The desktop on legion: the game library, a terminal, the file manager and a local model, translucent over the wallpaper](doc/screenshot.webp)
+*The desktop, on `legion`: the game library, Konsole, Dolphin, and a coding agent on a local model.*
+
 | Machine | Hardware |
 | --- | --- |
 | `desktop` | Tower: Ryzen 7 7700X, Radeon RX 7800 XT (16 GB), 32 GB DDR5-6000, Gigabyte X670 AORUS ELITE AX; 3 TB of NVMe, 0.7 TB of SATA SSD, an 8 TB hard disk |
@@ -17,9 +20,6 @@ will stay so. Read it, take pieces of it, or fork/clone it and make it yours.
 > **Don't install it as is.** `build.py install` erases a disk, and the system it makes lets *my* SSH keys in, with
 > passwordless sudo. The build refuses hardware it doesn't know: before you add your machine, read
 > [If you fork it](#if-you-fork-it).
-
-![The desktop on legion: the game library, a terminal, the file manager and a local model, translucent over the wallpaper](doc/screenshot.webp)
-*The desktop, on `legion`: the game library, Konsole, Dolphin, and a coding agent on a local model.*
 
 ## How it works
 
