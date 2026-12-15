@@ -22,6 +22,9 @@ _TRANSLUCENT_PANEL_FILES = (
     ("panel-background.svg", "widgets/panel-background.svg"),
     ("dialog-background.svg", "translucent/dialogs/background.svg"),
     ("dialog-background.svg", "dialogs/background.svg"),
+    # The popups of an "opaque" panel, which it is while a window is maximized
+    # (config/system/Plasma/translucent_windows/).
+    ("dialog-background.svg", "solid/dialogs/background.svg"),
 )
 
 # A KWin script: KDE's applications are translucent, less so over other windows

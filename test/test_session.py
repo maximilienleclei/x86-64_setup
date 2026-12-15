@@ -54,6 +54,8 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             # Popups, the start menu among them, are as translucent.
             popup = (root / "translucent/dialogs/background.svg").read_text()
             self.assertEqual((root / "dialogs/background.svg").read_text(), popup)
+            # Next to a maximized window too: Plasma then takes the solid ones.
+            self.assertEqual((root / "solid/dialogs/background.svg").read_text(), popup)
             self.assertIn("opacity:0.8;fill:currentColor", popup)
             self.assertNotIn("opacity:0.85", popup)
             # Next to a maximized window, the panel is as opaque as that window.
