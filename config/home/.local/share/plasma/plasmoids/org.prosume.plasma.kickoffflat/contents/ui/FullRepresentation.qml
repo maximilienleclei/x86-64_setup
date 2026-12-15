@@ -30,11 +30,12 @@ EmptyPage {
     bottomPadding: -kickoff.backgroundMetrics.bottomPadding
     readonly property var appletInterface: kickoff
 
-    // Solid, covering the popup's frame as well: the translucent windows KWin
-    // script (translucent_windows/), which finds the popup by the title below,
-    // makes it translucent unless a window is maximized (its text and icons
-    // stay solid: translucent_backgrounds/).
+    // The popup's own background, the theme's, is as translucent as the panel's
+    // (translucent_panel/). This solid one covers it, frame included, while a
+    // window is maximized: the translucent windows KWin script
+    // (translucent_windows/) sets solidBackground along with the panel's opacity.
     background: Rectangle {
+        visible: Plasmoid.configuration.solidBackground
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
@@ -44,13 +45,6 @@ EmptyPage {
     rightInset: -kickoff.backgroundMetrics.margins.right
     topInset: -kickoff.backgroundMetrics.margins.top
     bottomInset: -kickoff.backgroundMetrics.margins.bottom
-
-    Binding {
-        target: root.Window.window
-        when: root.Window.window !== null
-        property: "title"
-        value: "x86-64-setup start menu"
-    }
 
     // The menu has one size, its smallest: it can't be resized.
     Layout.minimumWidth: implicitWidth

@@ -69,6 +69,10 @@
             <label>Whether to allow switching category items on hover</label>
             <default>false</default>
         </entry>
+        <entry name="solidBackground" type="Bool">
+            <label>Whether the popup's background is solid: set by the translucent windows KWin script while a window is maximized</label>
+            <default>false</default>
+        </entry>
         <entry name="highlightNewlyInstalledApps" type="Bool">
             <label>Whether to highlight newly-installed applications</label>
             <default>true</default>

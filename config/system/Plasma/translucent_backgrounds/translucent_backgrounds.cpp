@@ -1,7 +1,7 @@
-// The windows and the start menu that the translucent windows KWin script
-// (translucent_windows/) makes translucent, it makes so as a whole, text and
-// icons included. This KWin effect draws them with a shader (background.frag)
-// that makes whatever isn't dark background solid again, as on the panel.
+// The windows that the translucent windows KWin script (translucent_windows/)
+// makes translucent, it makes so as a whole, text and icons included. This
+// KWin effect draws them with a shader (background.frag) that makes whatever
+// isn't dark background solid again, close to how the panel looks.
 //
 // A plugin rather than a scripted effect: those only give a shader a snapshot
 // of the window, whose contents then stay frozen. KWin loads a plugin only if
@@ -75,7 +75,7 @@ private:
     // Only a translucent window is redirected: the others cost nothing.
     void update(EffectWindow *window)
     {
-        const bool translucent = (window->isNormalWindow() || window->isAppletPopup())
+        const bool translucent = window->isNormalWindow()
             && window->opacity() > 0.0 && window->opacity() < 1.0;
         if (translucent == m_windows.contains(window)) {
             return;

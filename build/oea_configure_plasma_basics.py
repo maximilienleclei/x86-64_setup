@@ -28,8 +28,8 @@ _TRANSLUCENT_PANEL_FILES = (
 # (config/system/Plasma/translucent_windows/).
 TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
 
-# A KWin effect: only the background of those windows and of the start menu is
-# translucent, not their text and icons (config/system/Plasma/translucent_backgrounds/).
+# A KWin effect: only the background of those windows is translucent, not
+# their text and icons (config/system/Plasma/translucent_backgrounds/).
 TRANSLUCENT_BACKGROUNDS_EFFECT = "x86-64-setup-translucent-backgrounds"
 
 _CRITICAL_BATTERY_LEVEL = 25
