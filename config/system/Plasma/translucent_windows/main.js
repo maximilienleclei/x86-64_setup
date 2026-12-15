@@ -6,8 +6,8 @@
 // over another maximized window, it is solid.
 // The panel is 80 % opaque too. While one window is maximized or full screen it
 // is as opaque as that window, 90 % or solid; while several are, solid. The
-// start menu follows the panel, but less opaque where the panel is 90 %: over
-// a window, that looked solid. They draw their backgrounds themselves; this
+// start menu follows the panel, but has no background, only the blur, where the
+// panel is 90 % opaque: over a window, that looked solid. They draw their backgrounds themselves; this
 // script tells them which.
 // Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
 // 90 % opaque is solid instead.
@@ -88,7 +88,7 @@ function windowUnder(window, stack) {
 // solid one it draws over it are.
 const START_MENU = "org.prosume.plasma.kickoffflat";
 const START_MENU_TITLE = "x86-64-setup start menu";
-const MENU_BLURRED = 0.4; // in all
+const MENU_BLURRED = 0; // in all: only the blur
 
 const PANEL = { translucent: "translucent", blurred: "blurred", solid: "solid" };
 
