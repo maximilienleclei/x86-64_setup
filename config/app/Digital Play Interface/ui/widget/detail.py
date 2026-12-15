@@ -4,7 +4,7 @@ over the hero (which the window-wide HeroBackdrop paints behind it).
 Layout (one grid, laid out for the 1280x720 reference size, see ScaledHost):
 
     [  Play   ] [ Change Art  ]      | backup table |      | rank table |
-    [Previous Title] [Next Title]    |              |      |            |
+    [Previous] [Next]               |              |      |            |
     [ storage panel              ]   |              |      |            |
 
 Controller / keyboard focus moves between the buttons and the storage panel
@@ -48,6 +48,7 @@ BLOCK_SPACING = 6   # Between the buttons, the backup table and the rank table
 SIDE_MARGIN = BLOCK_SPACING  # Left (after the game list) and right (the window's edge) of the panel's content
 ICON_SIZE = QSize(16, 16)
 DBOX_LOGO_HEIGHT = 9  # The D-BOX button's logo (its width follows: about 6 times as wide)
+DBOX_PADDING = 6  # Each side of the D-BOX button's logo (narrower than the other buttons': room for the rank table)
 DBOX_OFF = "#777777"  # Its logo while off (on: its own orange)
 LOGO_RENDER_SCALE = 4  # Logos drawn this many times larger than shown (sharp once the window is scaled up)
 
@@ -204,8 +205,8 @@ class GameDetail(QScrollArea):
         self.dbox_btn.toggled.connect(self._on_dbox_toggled)
         self._show_dbox(False)
         series_row.addWidget(self.dbox_btn)
-        self.prev_title_btn = self._make_button("Previous Title", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
-        self.next_title_btn = self._make_button("Next Title", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
+        self.prev_title_btn = self._make_button("Previous", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
+        self.next_title_btn = self._make_button("Next", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
         series_row.addWidget(self.prev_title_btn)
         series_row.addWidget(self.next_title_btn)
@@ -219,7 +220,9 @@ class GameDetail(QScrollArea):
         for btn in main_row + series + (self.online_btn, self.dbox_btn):
             btn.ensurePolished()
         online_size = self.prev_title_btn.sizeHint().height()
-        dbox_width = max(self.dbox_btn.sizeHint().width(), online_size)
+        # D-BOX: its logo and DBOX_PADDING each side (no logo: its name's width)
+        logo = self._dbox_icons[True]
+        dbox_width = max(logo[1].width() + 2 * DBOX_PADDING if logo else self.dbox_btn.sizeHint().width(), online_size)
         before_series = online_size + dbox_width + 2 * BUTTON_SPACING  # The wifi and D-BOX buttons, their gaps
         play_width = max(self.play_btn.sizeHint().width(), download_width(self.play_btn))
         span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
