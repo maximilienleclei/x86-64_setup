@@ -4,7 +4,6 @@ The complete operating system of my four machines, built from scratch from this 
 configuration, sandboxed applications and the KDE Plasma desktop, on Arch Linux with CachyOS packages.
 
 ![The desktop on legion: the game library, a terminal, the file manager and a local model, translucent over the wallpaper](doc/screenshot.webp)
-*The desktop, on `legion`: the game library, Konsole, Dolphin, and a coding agent on a local model.*
 
 | Machine | Hardware |
 | --- | --- |
