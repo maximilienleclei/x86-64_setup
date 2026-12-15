@@ -15,7 +15,7 @@ from test.test_llm import llm, on_host
 
 split = llm.split_engine
 PIN = llm.MANIFEST['split']
-NAME = 'ds4.1_748b-iq2xxs-128k'
+NAME = 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,128k'
 
 
 class SplitCase(unittest.TestCase):
@@ -33,7 +33,7 @@ class ManifestTests(SplitCase):
     def test_the_split_model_is_legions_preset_on_its_own_engine(self):
         self.assertEqual((self.profile['engine'], self.profile['context']), ('split', 131072))
         self.assertEqual((llm.mtp_label(self.profile), llm.cache_label(self.profile)), ('DSpark', 'FP4'))
-        self.assertEqual(llm.resolve_profile('legion', '4_35b-nvfp4-768k')['engine'], 'basalt')
+        self.assertEqual(llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')['engine'], 'basalt')
 
     def test_both_machines_have_every_layer_and_only_the_worker_the_ngram_table(self):
         spec = llm.MANIFEST['models']['DSV41_IQ2_XXS']

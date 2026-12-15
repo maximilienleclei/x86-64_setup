@@ -39,11 +39,12 @@ import strata_engine  # noqa: E402
 ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/LLM Serve'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/LLM Serve/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
+# A preset is called <model>,<quantization>,<context>: the first two as the model's file spells them
 MODEL_NAMES = {
-    'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
-    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4', 'DSV41_IQ2_XXS': 'ds4.1_748b-iq2xxs'},
-    'deck': {'QWEN35_9B_MTP': '3.5_9b'},
-    'macbook': {'QWEN35_4B': '3.5_4b'},
+    'desktop': {'QWEN4_Q4_K_XL': 'Qwen4-35B-A3B,UD-Q4_K_XL'},
+    'legion': {'QWEN4_NVFP4_BASALT': 'Qwen4-35B-A3B,NVFP4.basalt', 'DSV41_IQ2_XXS': 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS'},
+    'deck': {'QWEN35_9B_MTP': 'Qwen3.5-9B,Q4_K_M'},
+    'macbook': {'QWEN35_4B': 'Qwen3.5-4B,Q4_K_M'},
 }
 UNIT = 'x86-64-setup-llm-server.service'
 WORKER_UNIT = 'x86-64-setup-llm-worker.service'  # the desktop's half of Legion's split model
@@ -79,7 +80,7 @@ def context_label(size):
 
 
 def named_presets(mode):
-    return {f'{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key, size)
+    return {f'{MODEL_NAMES[mode][key]},{context_label(size).lower()}': (key, size)
             for key, sizes in MANIFEST['profiles'][mode]['context_presets'].items() for size in sizes}
 
 
@@ -88,7 +89,7 @@ def named_preset_choice(mode, name):
         return None
     name = name.lower()
     for label, choice in named_presets(mode).items():
-        if name in (label, label[:-1]):
+        if name in (label.lower(), label[:-1].lower()):
             return choice
     return None
 
@@ -96,7 +97,7 @@ def named_preset_choice(mode, name):
 def preset_label(profile):
     if 'name' in profile:  # a peer's preset, as the peer lists it
         return profile['name']
-    return f'{MODEL_NAMES[profile["mode"]][profile["model"]]}-{context_label(profile["context"]).lower()}'
+    return f'{MODEL_NAMES[profile["mode"]][profile["model"]]},{context_label(profile["context"]).lower()}'
 
 
 def cache_label(profile):
@@ -198,7 +199,7 @@ def start_profile(preset):
     if isinstance(preset, str):
         for peer in peers_of(host):
             for row in peer_rows(peer, host):
-                if preset.lower() in (row['name'], row['name'][:-1]):
+                if preset.lower() in (row['name'].lower(), row['name'][:-1].lower()):
                     return {'mode': peer, 'name': row['name'], 'context': row['context'], 'engine': row.get('engine')}
     example = next(iter(named_presets(host)))
     raise argparse.ArgumentTypeError(f'Unknown preset on this machine. Run llm.py profiles for choices; e.g. {example}.')
@@ -1335,7 +1336,7 @@ def main():
         if args.json:
             print(json.dumps([row for rows in groups for row in rows]))
             return
-        header = f'  {"tok/s":5} {"name":26} {"runs on":8} engine'
+        header = f'  {"tok/s":5} {"name":40} {"runs on":8} engine'
         print(header)
         print('-'*len(header))
         for index, rows in enumerate(groups):
@@ -1343,7 +1344,7 @@ def main():
                 print('-'*len(header))
             for row in rows:
                 label = f'~{row["tps"]:.0f}' if row['tps'] is not None else '?'
-                print(f'  {label:5} {row["name"]:26} {row["host"]:8} {row["engine"]}')
+                print(f'  {label:5} {row["name"]:40} {row["host"]:8} {row["engine"]}')
         return
     profile = args.preset
     if args.dry_run and profile['mode'] != local_host():

@@ -11,8 +11,8 @@ agent, tried `curl -X PUT` to an Alibaba Cloud bucket), and only a sandbox stops
 
 The local presets are listed under the `local` provider in `/model`, with context size and
 measured speed: the machine's own model, then the desktop's and Legion's Qwen4
-(`4_35b-q4kxl-128k` runs on the desktop on Strata, `4_35b-nvfp4-768k` on Legion on Basalt), offered on every machine;
-the Deck adds its `3.5_9b-128k`, the MacBook its `3.5_4b-64k`. Sessions on different models run
+(`Qwen4-35B-A3B,UD-Q4_K_XL,128k` runs on the desktop on Strata, `Qwen4-35B-A3B,NVFP4.basalt,768k` on Legion on Basalt), offered on every machine;
+the Deck adds its `Qwen3.5-9B,Q4_K_M,128k`, the MacBook its `Qwen3.5-4B,Q4_K_M,64k`. Sessions on different models run
 at the same time.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
@@ -35,7 +35,7 @@ The repository installs `pi` on every host. From a project directory:
 
 ```sh
 pi                                      # Claude on the host; pick another Claude model in /model
-pi --model 4_35b-nvfp4-768k              # a local preset (Legion's), in the sandbox
+pi --model Qwen4-35B-A3B,NVFP4.basalt,768k              # a local preset (Legion's), in the sandbox
 pi --sandbox                            # Claude, but in the sandbox
 pi --read-only                          # in the sandbox, the project read-only too
 pi --set-anthropic-key                   # hidden prompt; stored privately

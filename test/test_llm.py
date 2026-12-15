@@ -60,16 +60,16 @@ class PresetTests(unittest.TestCase):
 
     def test_a_peers_presets_are_the_ones_it_lists_itself(self):
         # Legion's image is newer than the desktop's: its own list counts, not the desktop's copy.
-        listed = [{'name': '4_35b-new-1024k', 'mode': 'legion', 'host': 'legion', 'port': 8080, 'context': 1048576}]
+        listed = [{'name': 'Qwen4-35B-A3B,new,1024k', 'mode': 'legion', 'host': 'legion', 'port': 8080, 'context': 1048576}]
         asked = []
         with on_host('desktop'), patch.object(llm, 'online_machines', return_value={'legion'}), \
              patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer) or listed):
             rows = [row for group in llm.profile_groups() for row in group]
-            self.assertEqual([(row['name'], row['port']) for row in rows], [('4_35b-q4kxl-128k', 8080), ('4_35b-new-1024k', 8081)])
-            profile = llm.start_profile('4_35b-new-1024')
-            self.assertEqual((profile['mode'], llm.preset_label(profile)), ('legion', '4_35b-new-1024k'))
+            self.assertEqual([(row['name'], row['port']) for row in rows], [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 8080), ('Qwen4-35B-A3B,new,1024k', 8081)])
+            profile = llm.start_profile('qwen4-35b-a3b,NEW,1024')
+            self.assertEqual((profile['mode'], llm.preset_label(profile)), ('legion', 'Qwen4-35B-A3B,new,1024k'))
             with self.assertRaises(llm.argparse.ArgumentTypeError):
-                llm.start_profile('4_35b-nvfp4-768k')  # the desktop's copy names it; Legion no longer offers it
+                llm.start_profile('Qwen4-35B-A3B,NVFP4.basalt,768k')  # the desktop's copy names it; Legion no longer offers it
         self.assertEqual(asked, ['legion'])  # reused for a minute
 
     def test_a_peer_that_cannot_be_asked_is_offered_from_this_machines_copy_for_a_minute(self):
@@ -83,7 +83,7 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(asked, ['legion', 'legion'])
 
     def test_asking_a_peer_runs_its_controller_and_checks_the_answer(self):
-        rows = [{'name': '4_35b-nvfp4-768k', 'mode': 'legion', 'context': 786432}]
+        rows = [{'name': 'Qwen4-35B-A3B,NVFP4.basalt,768k', 'mode': 'legion', 'context': 786432}]
         for stdout, expected in ((json.dumps(rows), rows), ('[{"name": 1}]', None), ('not json', None)):
             with self.subTest(stdout=stdout), patch.object(llm.subprocess, 'run',
                                                            return_value=subprocess.CompletedProcess([], 0, stdout, '')) as run:
@@ -94,16 +94,16 @@ class PresetTests(unittest.TestCase):
     def test_own_lists_only_this_machines_presets(self):
         with patch.object(llm, 'online_machines', return_value=set(HOSTS)):
             code, out, _ = run_cli('profiles', '--json', '--own', host='desktop')
-        self.assertEqual([row['name'] for row in json.loads(out)], ['4_35b-q4kxl-128k'])
+        self.assertEqual([row['name'] for row in json.loads(out)], ['Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
 
     def test_a_machine_off_the_tailnet_offers_nothing(self):
         def names(online):
             with on_host('deck'), patch.object(llm, 'online_machines', return_value=online):
                 return [row['name'] for rows in llm.profile_groups() for row in rows]
-        self.assertEqual(names({'desktop'}), ['3.5_9b-128k', '4_35b-q4kxl-128k'])
-        self.assertEqual(names(set()), ['3.5_9b-128k'])
+        self.assertEqual(names({'desktop'}), ['Qwen3.5-9B,Q4_K_M,128k', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
+        self.assertEqual(names(set()), ['Qwen3.5-9B,Q4_K_M,128k'])
         # Tailscale cannot tell: nothing is hidden.
-        self.assertEqual(names(None), ['3.5_9b-128k', *(row['name'] for row in llm.rows_for('legion')), '4_35b-q4kxl-128k'])
+        self.assertEqual(names(None), ['Qwen3.5-9B,Q4_K_M,128k', *(row['name'] for row in llm.rows_for('legion')), 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
 
     def test_tailscales_view_of_the_machines(self):
         status = {'Self': {'HostName': 'desktop', 'Online': True},
@@ -116,25 +116,25 @@ class PresetTests(unittest.TestCase):
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
-        legion = ['4_35b-nvfp4-768k', 'ds4.1_748b-iq2xxs-128k']  # fastest first
-        remote = [*((name, 'legion', 8081) for name in legion), ('4_35b-q4kxl-128k', 'desktop', 8082)]
-        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), *remote[:-1]],
+        legion = ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,128k']  # fastest first
+        remote = [*((name, 'legion', 8081) for name in legion), ('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8082)]
+        expected = {'desktop': [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8080), *remote[:-1]],
                     'legion': [*((name, 'legion', 8080) for name in legion), remote[-1]],
-                    'deck': [('3.5_9b-128k', 'deck', 8080), *remote], 'macbook': [('3.5_4b-64k', 'macbook', 8080), *remote]}
+                    'deck': [('Qwen3.5-9B,Q4_K_M,128k', 'deck', 8080), *remote], 'macbook': [('Qwen3.5-4B,Q4_K_M,64k', 'macbook', 8080), *remote]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host), patch.object(llm, 'online_machines', return_value=set(HOSTS)):
                 self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
                                  expected[host])
         with on_host('desktop'):
-            self.assertEqual(llm.start_profile('4_35b-nvfp4-768k')['mode'], 'legion')
+            self.assertEqual(llm.start_profile('Qwen4-35B-A3B,NVFP4.basalt,768k')['mode'], 'legion')
 
     def test_the_desktop_runs_qwen4_on_strata_and_legion_on_basalt(self):
-        desktop = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
+        desktop = llm.resolve_profile('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k')
         self.assertEqual((desktop['engine'], desktop['backend'], desktop['context'], desktop['model']),
                          ('strata', 'hip', 131072, 'QWEN4_Q4_K_XL'))
         self.assertEqual((desktop['reserve_vram_mib'], desktop['engine_vram_reserve_mib'], desktop['reserve_ram_mib'],
                           desktop['kv']), (256, 1536, 1024, 'int8'))
-        legion = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        legion = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
         self.assertEqual((legion['engine'], legion['backend'], legion['context'], legion['model']),
                          ('basalt', 'cuda', 786432, 'QWEN4_NVFP4_BASALT'))
         self.assertEqual((legion['reserve_vram_mib'], legion['reserve_ram_mib'], legion['engine_ram_reserve_mib'],
@@ -145,7 +145,7 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(profile['reasoning_efforts'], {'none': 'off', 'minimal': 'low', 'medium': 'high'})
 
     def test_deck_and_macbook_run_llama_cpp(self):
-        for host, name in (('deck', '3.5_9b-128k'), ('macbook', '3.5_4b-64k')):
+        for host, name in (('deck', 'Qwen3.5-9B,Q4_K_M,128k'), ('macbook', 'Qwen3.5-4B,Q4_K_M,64k')):
             with self.subTest(host=host):
                 profile = llm.resolve_profile(host, name)
                 self.assertEqual(profile['engine'], 'llama')
@@ -157,22 +157,23 @@ class PresetTests(unittest.TestCase):
 
     def test_names_accept_the_k_suffix_or_not_and_reject_others(self):
         with on_host('legion'):
-            self.assertEqual(llm.start_profile('4_35b-nvfp4-768')['context'], 786432)
+            self.assertEqual(llm.start_profile('Qwen4-35B-A3B,NVFP4.basalt,768')['context'], 786432)
+            self.assertEqual(llm.start_profile('qwen4-35b-a3b,nvfp4.basalt,768K')['context'], 786432)
             with self.assertRaises(llm.argparse.ArgumentTypeError):
                 llm.start_profile('3.8_27b-q2kxl-64k')
         with self.assertRaisesRegex(ValueError, 'legion presets'):
-            llm.resolve_profile('legion', '4_35b-q4kxl-128k')
+            llm.resolve_profile('legion', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k')
 
     def test_tuning_settings_are_checked_per_engine(self):
         tuning = llm.MANIFEST['profiles']['legion']['context_tuning']['QWEN4_NVFP4_BASALT']['786432']['settings']
         with patch.dict(tuning, mtp_depth=2), self.assertRaisesRegex(ValueError, 'Unsupported tuning settings for basalt'):
-            llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+            llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
         for key in ('reserve_ram_mib', 'kv_resident'):
             with self.subTest(key=key), patch.dict(tuning, {key: -1}), self.assertRaisesRegex(ValueError, 'nonnegative'):
-                llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+                llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
 
     def test_ngram_drafting_is_checked(self):
-        profile = {**llm.resolve_profile('deck', '3.5_9b-128k'), 'ngram': 'ngram-mod'}
+        profile = {**llm.resolve_profile('deck', 'Qwen3.5-9B,Q4_K_M,128k'), 'ngram': 'ngram-mod'}
         args = llm.server_command(profile)
         self.assertIn('ngram-mod', args[args.index('--spec-type') + 1])
         with self.assertRaisesRegex(ValueError, 'ngram'):
@@ -182,10 +183,10 @@ class PresetTests(unittest.TestCase):
         code, out, _ = run_cli('profiles', '--json', host='desktop')
         self.assertEqual(code, 0)
         row = json.loads(out)[0]
-        self.assertEqual((row['name'], row['engine'], row['mtp']), ('4_35b-q4kxl-128k', 'strata', 'MTP'))
+        self.assertEqual((row['name'], row['engine'], row['mtp']), ('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'strata', 'MTP'))
         code, out, _ = run_cli('profiles', host='deck')
         self.assertEqual(code, 0)
-        self.assertIn('3.5_9b-128k', out)
+        self.assertIn('Qwen3.5-9B,Q4_K_M,128k', out)
         self.assertIn('llama', out)
 
     def test_the_speed_shown_is_the_first_code_and_edit_answers(self):
@@ -194,7 +195,7 @@ class PresetTests(unittest.TestCase):
 
     def test_dry_run_has_no_side_effects(self):
         with patch.object(llm, 'run_start') as start, patch.object(llm, 'prepare_engine') as prepare:
-            code, out, _ = run_cli('start', '3.5_9b-128k', '--dry-run', host='deck')
+            code, out, _ = run_cli('start', 'Qwen3.5-9B,Q4_K_M,128k', '--dry-run', host='deck')
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)['profile']['context'], 131072)
         start.assert_not_called()
@@ -272,7 +273,7 @@ class StrataTests(unittest.TestCase):
 
     def test_the_run_config_carries_the_presets_context_cache_and_reserve(self):
         self.write_setup_config()
-        profile = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
+        profile = llm.resolve_profile('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k')
         args = strata.server_command(self.root, profile)
         self.assertEqual(args[0], str(strata.source(self.root) / 'terminal/.venv/bin/python'))
         self.assertEqual(args[args.index('--config') + 1], str(strata.home(self.root) / 'run-131072.json'))
@@ -295,7 +296,7 @@ class StrataTests(unittest.TestCase):
         self.assertTrue(strata.engine_folder(self.root, self.pin, 'hip').exists())
 
     def test_qwen4_files_live_with_strata(self):
-        profile = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
+        profile = llm.resolve_profile('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k')
         paths = [llm.model_path(part) for part in llm.model_files(profile)]
         self.assertEqual({path.parent for path in paths}, {strata.gguf_dir(llm.ROOT)})
         self.assertEqual([path.name for path in paths], ['Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf',
@@ -308,7 +309,7 @@ class BasaltTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.pin = llm.MANIFEST['basalt']
-        self.profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        self.profile = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
 
     def complete(self, commit=None):
         folder = basalt.install(self.root, {**self.pin, 'commit': commit or self.pin['commit']})
@@ -381,8 +382,8 @@ class BasaltTests(unittest.TestCase):
 class WarmupTests(unittest.TestCase):
     def test_each_engine_gets_its_own_effort_fields(self):
         # Strata reads the request's own reasoning_effort; Basalt and llama.cpp the template's.
-        for host, name, top_level in (('desktop', '4_35b-q4kxl-128k', 'off'), ('legion', '4_35b-nvfp4-768k', None),
-                                      ('deck', '3.5_9b-128k', None)):
+        for host, name, top_level in (('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'off'), ('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k', None),
+                                      ('deck', 'Qwen3.5-9B,Q4_K_M,128k', None)):
             with self.subTest(host=host), patch.object(llm, 'api', return_value={}) as api:
                 llm.warm(llm.resolve_profile(host, name))
                 body = api.call_args.args[1]
@@ -567,7 +568,7 @@ class StartTests(unittest.TestCase):
         return profile
 
     def test_a_start_within_both_reserves_is_published(self):
-        profile = self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+        profile = self.start('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['context'], profile['context'])
         llm.delete_stale_tmp.assert_called_once()
         llm.make_room.assert_not_called()
@@ -577,7 +578,7 @@ class StartTests(unittest.TestCase):
         log = llm.ROOT / 'server.log'
         log.write_text('[server] warning: 3578 experts on SSD (5.9 GiB) · free 5.9 GiB RAM\n')
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
-            self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+            self.start('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
         llm.make_room.assert_called_once_with(1600 + 5.9 * 1024 + 1024)  # RAM before the first load, the lack, a margin
         self.assertEqual(llm.start_unit.call_count, 2)
         self.assertIn('read from the SSD', err.getvalue())  # still short after the second load: said so
@@ -609,7 +610,7 @@ class StartTests(unittest.TestCase):
             return {'ActiveState': 'failed' if self.exited else 'active'}
         with patch.object(llm, 'unit_state', side_effect=state), contextlib.redirect_stdout(io.StringIO()) as out, \
              contextlib.redirect_stderr(io.StringIO()):
-            profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+            profile = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
             healthy = self.api(profile['context'])
 
             def api(path, body=None, timeout=5):
@@ -646,7 +647,7 @@ class StartTests(unittest.TestCase):
     def test_a_small_shortfall_is_not_worth_a_reload_nor_a_warning(self):
         (llm.ROOT / 'server.log').write_text('[server] warning: 301 experts on SSD (0.5 GiB)\n')  # the cap's rest
         with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
-            self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+            self.start('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
         self.assertEqual(llm.start_unit.call_count, 1)
         llm.make_room.assert_not_called()
         self.assertNotIn('read from the SSD', err.getvalue())
@@ -654,7 +655,7 @@ class StartTests(unittest.TestCase):
     def test_only_a_preset_that_asks_makes_room(self):
         (llm.ROOT / 'server.log').write_text('[server] warning: 3578 experts on SSD (5.9 GiB)\n')
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
-            self.start('desktop', '4_35b-q4kxl-128k', {'free_mib': 2000, 'used_mib': 14000}, 4000)
+            self.start('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k', {'free_mib': 2000, 'used_mib': 14000}, 4000)
         llm.delete_stale_tmp.assert_not_called()
         llm.make_room.assert_not_called()
 
@@ -662,18 +663,18 @@ class StartTests(unittest.TestCase):
         for gpu, ram, message in (({'free_mib': 200, 'used_mib': 16000}, 4000, 'free VRAM'),
                                   ({'free_mib': 2000, 'used_mib': 14000}, 900, 'RAM headroom')):
             with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
-                self.start('desktop', '4_35b-q4kxl-128k', gpu, ram)
+                self.start('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k', gpu, ram)
             self.assertFalse((llm.ROOT / 'active.json').exists())
             self.assertEqual(self.stops, 2)
 
     def test_unified_memory_machines_are_checked_against_ram_only(self):
-        self.start('deck', '3.5_9b-128k', None, 1100)
+        self.start('deck', 'Qwen3.5-9B,Q4_K_M,128k', None, 1100)
         (llm.ROOT / 'active.json').unlink()
         with self.assertRaisesRegex(RuntimeError, 'RAM headroom'):
-            self.start('deck', '3.5_9b-128k', None, 900)
+            self.start('deck', 'Qwen3.5-9B,Q4_K_M,128k', None, 900)
 
     def test_a_server_that_exits_reports_its_log(self):
-        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        profile = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
         (llm.ROOT / 'server.log').write_text('out of memory')
         with on_host('legion'), patch.object(llm, 'api', side_effect=OSError), patch.object(llm, 'stop_server'), \
              patch.object(llm, 'unit_state', return_value={'ActiveState': 'failed'}), \
@@ -682,7 +683,7 @@ class StartTests(unittest.TestCase):
 
     def test_basalt_is_built_only_after_the_running_model_stops(self):
         order = []
-        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        profile = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
         with on_host('legion'), patch.object(llm.basalt_engine, 'ready', return_value=False), \
              patch.object(llm, 'prepare_engine', side_effect=lambda profile: order.append('build')), \
              patch.object(llm, 'stop_server', side_effect=lambda: order.append('stop')), \
@@ -702,13 +703,13 @@ class StartTests(unittest.TestCase):
             code, out, _ = run_cli('status', host='legion')
         self.assertEqual(code, 0)
         self.assertIn('No active managed profile.', out)
-        profile = self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 400, 'used_mib': 11000}, 2400)
+        profile = self.start('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k', {'free_mib': 400, 'used_mib': 11000}, 2400)
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['model'], profile['model'])
 
     def test_an_unmanaged_listener_is_refused(self):
         with patch.object(llm, 'port_busy', return_value=True), patch.object(llm, 'stop_server'), on_host('deck'), \
              self.assertRaisesRegex(RuntimeError, 'unmanaged process'):
-            llm.run_start(llm.resolve_profile('deck', '3.5_9b-128k'))
+            llm.run_start(llm.resolve_profile('deck', 'Qwen3.5-9B,Q4_K_M,128k'))
 
 
 class ReleaseServerTests(unittest.TestCase):
@@ -804,19 +805,19 @@ class PeerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
         with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=run), \
              patch.object(llm, 'api', return_value={'status': 'ok'}) as api:
-            llm.run_start(llm.start_profile('4_35b-nvfp4-768k'))
+            llm.run_start(llm.start_profile('Qwen4-35B-A3B,NVFP4.basalt,768k'))
         self.assertEqual(calls[0][:5], ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'])
         self.assertEqual(calls[0][5], 'legion')
-        self.assertTrue(calls[0][6].endswith('llm.py start 4_35b-nvfp4-768k --for desktop'))
+        self.assertTrue(calls[0][6].endswith('llm.py start Qwen4-35B-A3B,NVFP4.basalt,768k --for desktop'))
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', calls[1])
         self.assertEqual(api.call_args.kwargs['port'], 8081)
         with on_host('desktop'):
-            self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['4_35b-nvfp4-768k'])
+            self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['Qwen4-35B-A3B,NVFP4.basalt,768k'])
         code, out, _ = run_cli('current', host='desktop')
-        self.assertEqual(out.split(), ['4_35b-nvfp4-768k'])
+        self.assertEqual(out.split(), ['Qwen4-35B-A3B,NVFP4.basalt,768k'])
 
     def test_a_running_preset_only_gains_a_lease(self):
-        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        profile = llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')
         llm.atomic_json(llm.ROOT / 'active.json', profile)
         self.units[llm.UNIT] = 'active'
         llm.take_lease('self')
@@ -848,15 +849,15 @@ class PeerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
         with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=run), \
              patch.object(llm, 'api', return_value={'status': 'ok'}):
-            llm.run_start(llm.start_profile('4_35b-nvfp4-768k'))
-            llm.run_start(llm.start_profile('4_35b-q4kxl-128k'))
+            llm.run_start(llm.start_profile('Qwen4-35B-A3B,NVFP4.basalt,768k'))
+            llm.run_start(llm.start_profile('Qwen4-35B-A3B,UD-Q4_K_XL,128k'))
         tunnels = [command for command in calls if command[0] == 'systemd-run']
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', tunnels[0])
         self.assertEqual(tunnels[0][-1], 'legion')
         self.assertIn('127.0.0.1:8082:127.0.0.1:8080', tunnels[1])
         self.assertEqual(tunnels[1][-1], 'desktop')
         code, out, _ = run_cli('current', host='deck')
-        self.assertEqual(out.split(), ['4_35b-nvfp4-768k', '4_35b-q4kxl-128k'])
+        self.assertEqual(out.split(), ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
         calls.clear()
         with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:
                                              (calls.append(command), subprocess.CompletedProcess(command, 0))[1]), \
@@ -876,7 +877,7 @@ class PeerTests(unittest.TestCase):
         self.assertEqual(llm.leases(), [])
 
     def test_lease_holders_are_machines(self):
-        for command in (('start', '3.5_9b-128k', '--for', 'phone'), ('release', '--for', 'phone')):
+        for command in (('start', 'Qwen3.5-9B,Q4_K_M,128k', '--for', 'phone'), ('release', '--for', 'phone')):
             with self.subTest(command=command[0]), self.assertRaisesRegex(ValueError, 'names a machine'):
                 run_cli(*command, host='deck')
 
@@ -935,11 +936,11 @@ class PinnedModelTests(unittest.TestCase):
                 self.assertRegex(spec['revision'], r'^[0-9a-f]{40}$')
                 self.assertRegex(spec['sha256'], r'^[0-9a-f]{64}$')
                 self.assertGreater(spec['bytes'], 0)
-        profile = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
+        profile = llm.resolve_profile('desktop', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k')
         self.assertIn('/unsloth/Qwen4-35B-A3B-GGUF/resolve/' + profile['revision'] + '/UD-Q4_K_XL/', llm.model_url(profile))
 
     def test_an_unpinned_model_is_refused(self):
-        profile = {k: v for k, v in llm.resolve_profile('deck', '3.5_9b-128k').items() if k != 'sha256'}
+        profile = {k: v for k, v in llm.resolve_profile('deck', 'Qwen3.5-9B,Q4_K_M,128k').items() if k != 'sha256'}
         with self.assertRaisesRegex(RuntimeError, 'not pinned'):
             llm.model_metadata(profile)
 
@@ -1004,7 +1005,7 @@ class MakeRoomTests(unittest.TestCase):
             llm.make_room(6000)
 
     def test_only_legion_asks_for_room(self):
-        self.assertIs(llm.resolve_profile('legion', '4_35b-nvfp4-768k')['make_room'], True)
+        self.assertIs(llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')['make_room'], True)
         for host in ('desktop', 'deck', 'macbook'):
             for name in llm.named_presets(host):
                 self.assertNotIn('make_room', llm.resolve_profile(host, name))

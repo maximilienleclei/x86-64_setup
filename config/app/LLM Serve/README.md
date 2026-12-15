@@ -14,7 +14,7 @@ session releases it ([Pi's README](../../app/Pi/README.md)). The OpenAI-compatib
 `http://127.0.0.1:8080/v1` for the machine's own model.
 
 Every machine also offers the desktop's and Legion's models: Pi on the desktop can use
-Legion's `4_35b-nvfp4-768k`, Legion's Pi the desktop's `4_35b-q4kxl-128k`, and the Deck and the
+Legion's `Qwen4-35B-A3B,NVFP4.basalt,768k`, Legion's Pi the desktop's `Qwen4-35B-A3B,UD-Q4_K_XL,128k`, and the Deck and the
 MacBook both. The controller starts the model there over SSH (Tailscale, from anywhere) and
 reaches it through a tunnel: Legion's model on `http://127.0.0.1:8081/v1`, the desktop's on
 `http://127.0.0.1:8082/v1`. Sessions on different models run at the same time, each at its
@@ -35,8 +35,8 @@ directly (or `python3 "config/app/LLM Serve/llm.py"` from the checkout):
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
 python3 $LLM profiles                          # this machine's presets
 python3 $LLM status                            # server, VRAM and RAM
-python3 $LLM start 4_35b-nvfp4-768k --dry-run  # resolved settings, starts nothing
-python3 $LLM start 4_35b-nvfp4-768k            # what Pi's /model does
+python3 $LLM start Qwen4-35B-A3B,NVFP4.basalt,768k --dry-run  # resolved settings, starts nothing
+python3 $LLM start Qwen4-35B-A3B,NVFP4.basalt,768k            # what Pi's /model does
 python3 $LLM current                           # the presets reachable now: own, then the other machines'
 python3 $LLM release                           # what Pi runs when its last session closes
 python3 $LLM stop                              # stop this machine's model whoever uses it
@@ -45,25 +45,25 @@ python3 $LLM update                            # download, build or prepare ever
 
 ## Presets
 
-A preset name (`<model>-<context>k`) fixes the model, quantization, context and engine
+A preset name (`<model>,<quantization>,<context>k`, the first two as the model's file spells them) fixes the model, quantization, context and engine
 settings together; it is the only way to choose them. Names are case insensitive and the
 `k` suffix is optional. K is 1,024 tokens, shared by input and output.
 
 | Machine | Preset | Engine | Context | Cache | Coding tok/s (empty; with 8K) |
 | --- | --- | --- | --- | --- | --- |
-| Legion | `4_35b-nvfp4-768k` | Basalt | 768K | int8 | 276; 245 |
-| Legion + desktop | `ds4.1_748b-iq2xxs-128k` | Strata, split | 128K | FP4 | 22 (with 37K in use: 16) |
-| desktop | `4_35b-q4kxl-128k` | Strata | 128K | int8 | 89; 96 |
-| deck | `3.5_9b-128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
-| macbook | `3.5_4b-64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
+| Legion | `Qwen4-35B-A3B,NVFP4.basalt,768k` | Basalt | 768K | int8 | 276; 245 |
+| Legion + desktop | `DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,128k` | Strata, split | 128K | FP4 | 22 (with 37K in use: 16) |
+| desktop | `Qwen4-35B-A3B,UD-Q4_K_XL,128k` | Strata | 128K | int8 | 89; 96 |
+| deck | `Qwen3.5-9B,Q4_K_M,128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
+| macbook | `Qwen3.5-4B,Q4_K_M,64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
 
 Coding tok/s is the mean of the first code and edit answers of the suite. Long contexts stay
 fast: 235 tok/s on Legion with about 120K in context (prompts read at about 4,500 tok/s), and
 89 on the desktop (Strata at 128K, prompts at about 2,000 tok/s).
 
-`4_35b` is Qwen4-35B-A3B (MoE, 3B active, sparse attention). The desktop's `q4kxl` is
-unsloth's UD-Q4_K_XL file: two files, the second only its 10.7 GiB n-gram table. Legion's
-`nvfp4` is Basalt's own file (one 46 GB `.basalt`: NVFP4 experts, the n-gram table in Q8_0,
+Qwen4-35B-A3B is a MoE (3B active, sparse attention). The desktop's `UD-Q4_K_XL` is
+unsloth's: two files, the second only its 10.7 GiB n-gram table. Legion's
+`NVFP4.basalt` is Basalt's own file (one 46 GB `.basalt`: NVFP4 experts, the n-gram table in Q8_0,
 read from the SSD), closer to Qwen's full model (mean KLD 0.023 against 0.038). Both engines
 keep the most used experts in VRAM, the others in RAM (computing some of them on the CPU
 there), and most of the context cache in RAM too: Strata past the newest 16K tokens, Basalt
@@ -74,7 +74,7 @@ too little VRAM and RAM (512K ran at 61; 48 tok/s). On Legion, Basalt kept its s
 ([the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md)). Pi's thinking levels are
 translated to Qwen4's (medium → high, minimal → low, none → off), which both engines take.
 
-`3.5_9b` (the Deck) and `3.5_4b` (the MacBook) are Qwen3.5 9B and 4B (dense, Q4_K_M); on the
+Qwen3.5-9B (the Deck) and Qwen3.5-4B (the MacBook) are dense models; on the
 Deck, unsloth's MTP build (`unsloth/Qwen3.5-9B-MTP-GGUF`) at MTP depth 6, unsloth's. The Deck's 4B
 (27.2; 22.7 tok/s) was dropped: the 9B is the better coder at a usable speed. The MacBook runs on its
 Iris Plus 640 (Vulkan, Mesa's ANV): prefill about 15 tok/s, so a fresh Pi session's first
@@ -85,7 +85,7 @@ and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md).
 
 ## DeepSeek-V4.1-Flash on two machines
 
-`ds4.1_748b` is DeepSeek-V4.1-Flash-1214: 748B parameters, 552B of them in the model and 196B in an n-gram
+DeepSeek-V4.1-Flash-1214 has 748B parameters, 552B of them in the model and 196B in an n-gram
 table that stays on the SSD. The weights of its GGUF (unsloth's UD-IQ2_XXS) take 165 GB; the two machines
 have about 60 GB of VRAM and RAM for them. So:
 
