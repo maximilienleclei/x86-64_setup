@@ -267,7 +267,7 @@ def test_windows_only_game_greys_out_play(detail):
     d.reset_button_focus()
     assert not d.play_btn.isEnabled()
     assert d._focused_btn is d.change_cover_btn
-    assert d.storage_panel.is_active()  # Copy / move still possible
+    assert d.storage_panel.is_active()  # Downloading / deleting still possible
 
 
 def test_emulated_game_has_storage(detail, monkeypatch):
@@ -464,3 +464,20 @@ def test_download_text_and_logo_share_their_middle(detail):
             assert abs(middle(logo.left(), logo.right()) - middle(word, word + text_w)) <= 0.5
     finally:
         app.setStyleSheet(old)
+
+
+def test_play_reads_delete_for_a_row_with_the_game(detail):
+    d = detail
+    first = _games()[0]
+    _start(d, first)
+    pressed = []
+    d.delete_requested.connect(pressed.append)
+    d.set_game_delete("Delete", True, False)
+    assert d.play_btn.text() == "Delete" and d.play_btn.isEnabled() and d.play_btn.icon().isNull()
+    d._set_focus_button(d.play_btn)
+    d.activate_focused()
+    assert pressed == [first]
+    d.set_game_delete("Confirm", True, True)
+    assert d.play_btn.text() == "Confirm"
+    d.set_game_playable(True)  # The row unselected: Play again
+    assert d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()

@@ -1,4 +1,4 @@
-"""Storage panel + service: copy/move/delete a game between (temporary) locations."""
+"""Storage panel + service: a row picked, Play deletes the game there or downloads / copies it there."""
 
 import os
 import time
@@ -56,58 +56,53 @@ def _wait(app, service, timeout=10):
     app.processEvents()
 
 
-def _texts(panel):
-    return [b.text() for b in panel._buttons]
+def _what(panel):
+    """What Play does: "delete", "download" or "play"."""
+    return "delete" if panel.deletes() else "download" if panel.downloads() else "play"
 
 
-def _enabled(panel):
-    return [b.isEnabled() for b in panel._buttons]
-
-
-def test_move_with_the_mouse(app, setup):
+def test_a_row_says_what_play_does(app, setup):
     panel, service, a, b = setup
-    assert panel.selected_row() == -1  # No default row
-    assert _enabled(panel) == [False, False, False]
+    assert panel.selected_row() == -1 and _what(panel) == "play"  # No default row: Play
     panel._select(0)
-    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
-    assert _enabled(panel) == [False, False, True]   # Where it already is: no copy/move
-    panel._select(1)                                 # Where it isn't: straight from the only copy
-    assert _enabled(panel) == [True, True, False]
-    panel._buttons[1].click()
+    assert _what(panel) == "delete" and panel.delete_text() == "Delete"  # Where it is
+    panel._select(1)                                                     # Where it isn't: copied from here
+    assert _what(panel) == "download"
+    sources = panel.download_sources()
+    assert [(s.kind, s.row) for s in sources] == [("copy", 0)]  # On this machine: no Steam, its copy here
+    panel.start_download(sources[0])
     _wait(app, service)
-    assert (b / "Game" / "game.exe").exists() and not (a / "Game").exists()
-    assert panel._message == ("Moved to B", True)
+    assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
     panel._select(1)
-    assert _enabled(panel) == [False, False, True]
-
-
-def test_move_from_several_copies_picks_a_destination(app, setup):
-    panel, service, a, b = setup
-    panel._select(1)
-    panel._buttons[0].click()                        # Copy to B
-    _wait(app, service)
-    assert (a / "Game").exists() and (b / "Game").exists()
-    panel._select(0)
-    assert _enabled(panel) == [False, True, True]    # Move keeps the long way
-    panel._buttons[1].click()
-    assert panel._pick is not None and _texts(panel) == ["Move Here", "Cancel"]
+    assert _what(panel) == "delete"
+    assert panel.unselect() and _what(panel) == "play" and not panel.unselect()
 
 
 def test_delete_needs_confirming(app, setup):
     panel, service, a, b = setup
     panel._select(0)
-    delete = panel._buttons[2]
-    delete.click()
-    assert delete.text() == "Confirm" and (a / "Game").exists()
-    delete.click()
+    panel.delete()
+    assert panel.confirming() and panel.delete_text() == "Confirm" and (a / "Game").exists()
+    panel.delete()
     _wait(app, service)
     assert not (a / "Game").exists()
-    # Nowhere now: Download is Play's (to the selected row), the panel only says where
-    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"] and not any(_enabled(panel))
-    assert panel.needs_install()
+    # Nowhere now: Download, to the selected row
+    assert _what(panel) == "download" and panel.needs_install()
     assert panel.install_location() is panel._locations[0]
     panel.table.clearSelection()
     assert panel.install_location() is None   # No row picked: Download greyed out
+
+
+def test_another_row_or_play_losing_the_focus_asks_again(app, setup):
+    panel, service, a, b = setup
+    panel._select(0)
+    panel.delete()
+    panel._select(1)
+    panel._select(0)
+    assert not panel.confirming()
+    panel.delete()
+    panel.reset_confirm()
+    assert panel.delete_text() == "Delete"
 
 
 def test_install_logs_in_first_when_needed(app, setup, monkeypatch):
@@ -141,35 +136,32 @@ def test_install_still_not_logged_in(app, setup, monkeypatch):
 def test_controller(app, setup):
     panel, service, a, b = setup
     panel.set_focused(True)
-    panel._select(1)
-    panel.activate()                    # Row B -> its buttons
-    assert panel._nav.name == "ACTIONS" and panel._button_index == 0
-    panel.activate()                    # Copy To...: straight away
-    _wait(app, service)
-    assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
-
+    assert panel.selected_row() == 0   # Navigated in: the first row
+    assert panel.activate()             # A on a row: on to Play
+    assert panel.nav_down() and panel.selected_row() == 1
+    assert not panel.nav_left() and not panel.nav_right()
     panel._select(0)
     assert not panel.nav_up()           # Top row: leave upwards
-    assert panel.back() is False        # On the rows: nothing to back out of
+    assert panel.back() is True and panel.selected_row() == -1  # B: no row (Play again)
+    assert panel.back() is False        # Then nothing to back out of
 
 
-def test_job_takes_the_buttons_place(app, setup):
+def test_the_job_shows_under_the_table_while_it_runs(app, setup):
     from ui.interface.storage import Job
     panel, service, a, b = setup
-    height = panel.sizeHint().height()
+    assert panel._job_box.isHidden()  # The table takes all the height
     service.job = Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B")
     panel._show_job()
     try:
-        assert panel._actions_widget.isHidden() and not panel._job_box.isHidden()
+        assert not panel._job_box.isHidden()
         assert panel.job_bar.format() == "Copying to B (42%)"
-        assert panel.sizeHint().height() == height  # The panel never grows
     finally:
         service.job = None
     panel._message = ("Copied to B", True)
     panel._show_job()
     assert not panel.job_label.isHidden() and panel.cancel_job_btn.isHidden()
     panel._clear_message()  # (After MESSAGE_MS)
-    assert not panel._actions_widget.isHidden() and panel._job_box.isHidden()
+    assert panel._job_box.isHidden()
 
 
 def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
@@ -180,10 +172,9 @@ def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
     monkeypatch.setattr(config, "_scanned", {t: [("19851120 Windows", path)] for t in ("game", "game 2", "game 3")})
     panel.refresh()
     panel._select(0)
-    delete = panel._buttons[2]
-    delete.click()
-    assert delete.text() == "Delete ×3" and (a / "Game").exists()
-    delete.click()
+    panel.delete()
+    assert panel.delete_text() == "Delete ×3" and (a / "Game").exists()
+    panel.delete()
     _wait(app, service)
     assert not (a / "Game").exists()
 
@@ -314,12 +305,11 @@ def test_unsync_on_the_proton_row(app, proton_setup, monkeypatch):
     monkeypatch.setattr(proton_sync, "_cloud_only", {})
     panel.refresh()
     panel._select(1)
-    assert _texts(panel) == ["Copy To...", "Move To...", "Unsync"]
-    panel._buttons[2].click()           # Once: it stays in Proton Drive
+    assert _what(panel) == "delete"
+    panel.delete()
+    panel.delete()                      # Confirmed: it stays in Proton Drive
     _wait(app, service)
     assert calls == [("unsync", b / "Game")] and not (b / "Game").exists()
-    panel._select(0)
-    assert _texts(panel)[2] == "Delete"  # Other drives: Delete
 
 
 def test_a_game_whose_platform_is_only_in_proton(app, setup, monkeypatch):
@@ -404,11 +394,15 @@ def test_another_machines_home_is_a_row_to_copy_the_game_to(app, other_machine):
     panel, service, desktop, calls, _ = other_machine
     assert [loc.name for loc in panel._locations] == ["A", "B", "Desktop"]
     assert panel.table.item(2, 2).text() == storage.format_size(500 * 10**9)  # Its space, as it said
+    monkeypatch = other_machine[4]
+    monkeypatch.setattr(service, "copy_in", lambda *args, **kw: calls.append(("copy_in", *args)))
     panel._select(2)
-    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
-    assert _enabled(panel) == [True, False, False]  # Copied there, never moved: deleting there is its own choice
-    panel._buttons[0].click()
-    assert calls == [("copy_to_device", panel.game, panel._locations[0].path / "Game", panel._locations[2])]
+    assert _what(panel) == "download"
+    sources = panel.download_sources()
+    assert [(s.kind, s.row) for s in sources] == [("copy", 0)]  # From this machine's copy, no steamcmd there
+    panel.start_download(sources[0])
+    assert calls == [("copy_in", panel.game, panel._locations[0], panel._locations[0].path / "Game",
+                      panel._locations[2])]
 
 
 def test_a_game_on_another_machine_only_is_downloaded_here_or_copied_from_there(app, other_machine):
@@ -428,17 +422,17 @@ def test_a_game_on_another_machine_only_is_downloaded_here_or_copied_from_there(
     panel._select(2)  # The machine that has it: not where Download puts it (it's there)
     assert panel.install_location() is None
     assert panel.table.item(2, 3).text() == storage.format_size(1234)
-    panel._select(1)  # Here: copied from the desktop
-    panel._buttons[0].click()
-    assert calls[-1][0] == "copy_from_device" and calls[-1][3] == "Game"
+    panel._select(1)  # Here: Steam, or copied from the desktop
+    assert [(s.kind, s.row) for s in panel.download_sources()] == [("steam", -1), ("copy", 2)]
     from save import proton_drive
-    panel._select(2)  # On the desktop: Unsync while Proton Drive can't say (never deleted everywhere)...
-    assert _texts(panel)[2] == "Unsync"
-    monkeypatch.setattr(proton_drive, "in_cloud", lambda path: False)
-    panel._rebuild_actions()  # ...Delete once it says it doesn't have it
-    assert _texts(panel)[2] == "Delete"
-    panel._buttons[2].click()
-    panel._buttons[2].click()
+    panel._select(2)  # On the desktop: unsynced while Proton Drive can't say (never deleted everywhere)...
+    assert _what(panel) == "delete"
+    panel.delete()
+    panel.delete()
+    assert calls[-1][0] == "remote_remove" and calls[-1][-1] is True
+    monkeypatch.setattr(proton_drive, "in_cloud", lambda path: False)  # ...deleted once it says it hasn't it
+    panel.delete()
+    panel.delete()
     assert calls[-1][0] == "remote_remove" and calls[-1][-1] is False
 
 
@@ -524,6 +518,7 @@ def test_a_proton_drive_game_goes_into_a_home_only_from_another_home(app, other_
     from pathlib import Path
     panel, service, desktop, calls, monkeypatch = other_machine
     monkeypatch.setattr(panel, "_cloud_path", lambda: Path("/cloud/19851120 Windows/Game"))
+    monkeypatch.setattr(panel, "_here", lambda: False)  # (Its copy on A as if on a place that isn't this machine)
     monkeypatch.setattr(panel, "_is_home", lambda loc: loc.name in ("B", "Desktop"))
     panel._copies = {0: panel._locations[0].path / "Game", 2: Path("/home/max/consume/x/Game")}
     kinds = [(s.kind, s.row) for s in panel._sources_for(1)]  # Into B, a Home: not from A (a drive), from the desktop's

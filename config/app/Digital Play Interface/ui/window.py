@@ -264,6 +264,8 @@ class MainWindow(QMainWindow):
         self._download_sources: list = []
         self.game_detail.download_chosen.connect(self._on_download_chosen)
         self.game_detail.download_cancel.connect(lambda game: self.storage_service.cancel())
+        self.game_detail.delete_requested.connect(
+            lambda game: game is self.game_detail.storage_panel.game and self.game_detail.storage_panel.delete())
         self.storage_service.progress.connect(self._on_storage_progress)
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.storage_panel.set_service(self.storage_service)
@@ -580,7 +582,14 @@ class MainWindow(QMainWindow):
         panel = self.game_detail.storage_panel
         job = self.storage_service.job
         this_job = job is not None and job.game.normalized_title == game.normalized_title
-        if panel.game is game and (panel.needs_install() or this_job):
+        running = self.game_runner.running_title
+        if panel.game is game and panel.deletes() and not this_job:
+            # Its storage row with the game selected: Delete (Confirm once pressed), not while a job runs or
+            # it is being played
+            self.game_detail.set_game_delete(panel.delete_text(), job is None and running != game.normalized_title,
+                                             panel.confirming())
+            return
+        if panel.game is game and (panel.downloads() or this_job):
             # Download: a button per source (Proton Drive / Steam / qBittorrent, then the places that have it), to
             # the storage panel's selected row (one job at a time), the size; its job running: Cancel
             sources = panel.download_sources()
@@ -591,7 +600,6 @@ class MainWindow(QMainWindow):
                 size_loading=panel.install_size_loading(),
                 sources=[(s.kind, s.color) for s in shown], job=job.fraction if this_job else False)
             return
-        running = self.game_runner.running_title
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
         storage_busy = self.storage_service.busy_title == game.normalized_title

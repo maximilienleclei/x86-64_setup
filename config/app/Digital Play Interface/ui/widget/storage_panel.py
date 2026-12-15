@@ -1,5 +1,5 @@
 """Storage panel (detail page, under Previous/Next Title, its bottom level with the
-tables'): where a game is, free space everywhere, copy / move / delete.
+tables'): where a game is, free space everywhere; a row picked says what Play does there.
 
 A table like the rank and backup tables (without a title row), one row per location
 for the game's platform folder (Windows, or e.g. PlayStation for an emulated game;
@@ -10,19 +10,19 @@ destination): every machine's Home first (a line under them), named after it, it
 colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
 their bar in the storage's colour (theme.STORAGE_COLORS; the sidebar's ovals use the
 same colours), the space left, and the size of this game's copy there.
-The panel fills the height under the series row, whatever the number of
-locations (more drives: thinner rows), like the rank table. Under it, buttons
-acting on the selected row:
-  game there:     Copy To...  Move To...  Delete (pressed twice: Confirm; a folder of 3 games: Delete ×3)
-                  (on the Proton Drive row: Unsync, which takes it off this machine only)
-A game that is nowhere here is downloaded from the detail page's Play button, which
-reads Download then (needs_install(), install()):
+The table fills the height under the series row, whatever the number of
+locations (more drives: thinner rows), like the rank table. No buttons of its own: the detail page's
+Play button acts on the selected row (none is selected when a page opens):
+  none:                Play for a game on this machine, else Download (as below, to Proton Drive or greyed out)
+  a row with the game: Delete (pressed twice: Confirm; a folder of 3 games: Delete ×3); a copy Proton Drive has
+                       (deleting it would delete it everywhere): taken off that machine only (unsynced)
+  a row without it:    Download to that row (needs_install(), install_location(), download_sources()):
   - one in Proton Drive but not synced to this machine (play.proton_sync; the Proton Drive row
     shows Proton Drive's logo and its size there: install_source(), install_size()): to the
     selected row, downloaded straight from Proton Drive (a plain copy there); nothing or the
     Proton Drive row selected: Proton Drive syncs it to this machine again
-  - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
-    (install_location()), logging in to the game's own account first if needed.
+  - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row, logging in to the game's
+    own account first if needed.
   - a torrent (games.tsv Source its infohash): to the selected row, by that machine's qBittorrent,
     laid out as in the qBittorrent that has it (play.qbittorrent.download()).
   - from a place that has it (another machine's, a drive), each a button of its own after the above
@@ -31,17 +31,13 @@ reads Download then (needs_install(), install()):
     Home only from another Home (identical to Proton Drive's there: nothing waiting to upload, checked
     first), then kept by Proton Drive (it finds the files: nothing downloads); a torrent game onto the
     desktop: its qBittorrent takes it, checks and seeds it (not a pack: the desktop's qBittorrent has those).
-On a row without the game, Copy To... / Move To... (the latter only when the game is in
-one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
-Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
-buttons' place (progress bar with what's going on written on it, Cancel Job), then
-its result does for a few seconds: the panel never grows (it fits under the series
-row of a 720p window). A job keeps running when another game is shown.
+    A game already on this machine is only copied (no service: its copy here is the source).
+A running job shows under the table (progress bar with what's going on written on it, Cancel Job), then
+its result does for a few seconds; the table is shorter meanwhile. A job keeps running when another game
+is shown.
 
-Controller / keyboard (GameDetail passes them on): Up/Down move along the rows,
-then down to the buttons and Cancel Job; A on a row goes to its buttons (picks it
-as the destination while choosing one); B backs out (buttons -> rows, picking ->
-not picking).
+Controller / keyboard (GameDetail passes them on): Up/Down move along the rows, then down to Cancel
+Job; A on a row goes to Play (activate() True); B unselects the row (Play again), then leaves.
 """
 
 import threading
@@ -81,13 +77,6 @@ _SELECTED = "rgb(50, 50, 50)"
 _SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
 _HOVER = QColor(62, 62, 62)  # A hovered row: the same shade
 _SEPARATOR = QColor(85, 85, 85)  # The line between the machines' Homes and the drives
-
-_DANGER_STYLE = """
-    QPushButton {
-        background-color: #8b0000; color: white; border: none; border-radius: 4px;
-        padding: 6px 12px; font-size: 11px;
-    }
-"""
 
 _JOB_BAR_STYLE = f"""
     QProgressBar {{
@@ -225,8 +214,7 @@ class StorageTable(InfoTable):
 
 class _Nav(Enum):
     ROWS = 0
-    ACTIONS = 1
-    JOB = 2
+    JOB = 1
 
 
 @dataclass(frozen=True)
@@ -246,45 +234,25 @@ SERVICE_MBPS = {"steam": 40.0, "proton": 30.0, "torrent": 15.0}
 READ_MBPS = {"nvme": 2000.0, "proton": 1500.0, "main": 1500.0, "ssd480": 500.0, "ssd240": 500.0, "hdd": 180.0,
              "ehdd": 100.0}
 
-# Storages from fastest to slowest to read from (the source of a copy with several to choose from)
-READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "hdd", "ehdd"]
-
 
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
-
-
-# Every label of the buttons' row (all as wide: the widest's): Copy To... / Copy Here, Move To... / Move Here,
-# Delete / Unsync (asking again: Confirm, a folder of several games "Delete ×3"), Cancel
-_LABELS = ("Copy To...", "Move To...", "Copy Here", "Move Here", "Cancel", "Delete", "Unsync", "Confirm", "Delete ×99")
-
-
-def _label_width(text: str) -> int:
-    """The width a button of the buttons' row needs for text (its styles' padding included)."""
-    widths = []
-    for style in (SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, _DANGER_STYLE):
-        probe = QPushButton(text)
-        probe.setStyleSheet(style)
-        probe.ensurePolished()
-        widths.append(probe.sizeHint().width())
-    return max(widths)
 
 
 class StoragePanel(QWidget):
     """See the module docstring. set_service() before use; set_game() per page."""
 
-    actions_changed = pyqtSignal()  # Selected row / where the game is / job: install_location() may differ
+    actions_changed = pyqtSignal()  # Selected row / where the game is / job: what Play does may differ
 
     @staticmethod
     def needed_width() -> int:
-        """As narrow as it can be: its buttons' row with its longest labels (the first two equal), and
-        its table with the longest location name (a drive's, or Proton Drive) and its other columns."""
-        buttons = 3 * max(_label_width(t) for t in _LABELS) + 2 * SPACING
+        """As narrow as it can be: its table with the longest location name (a drive's, or Proton Drive)
+        and its other columns."""
         font = QFont(QPushButton().font())
         font.setPixelSize(FONT_PX)
         metrics = QFontMetrics(font)
         names = [p.name for paths_ in scan.STORAGES.values() for p in paths_ if p.parent == paths.MNT]
         name = max(metrics.horizontalAdvance(f" {n}") for n in names + ["Proton Drive"]) + 2 * StorageTable.TEXT_MARGIN
-        return max(buttons, name + sum(StorageTable.FIXED_WIDTHS))
+        return name + sum(StorageTable.FIXED_WIDTHS)
 
     def __init__(self, width: int, parent=None):
         super().__init__(parent)
@@ -297,11 +265,8 @@ class StoragePanel(QWidget):
         self._locations_by_platform: dict[str, list] = {}
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
-        self._pick: tuple[str, Path] | None = None  # ("copy"/"move", source): choosing a destination
-        self._confirm_delete: QPushButton | None = None
-        self._buttons: list[QPushButton] = []
+        self._confirming = False  # Delete pressed once: Play reads Confirm
         self._nav = _Nav.ROWS
-        self._button_index = 0
         self._focused = False
         self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok)
         self._sizes: dict[Path, int] = {}
@@ -317,14 +282,7 @@ class StoragePanel(QWidget):
         self.table.cellClicked.connect(self._on_cell_clicked)
         layout.addWidget(self.table, 1)
 
-        # One row under the table: the buttons, or (instead of them) the running
-        # job / a finished job's result, so the panel never grows
-        self._actions_widget = QWidget()
-        self._actions_box = QHBoxLayout(self._actions_widget)
-        self._actions_box.setContentsMargins(0, 0, 0, 0)
-        self._actions_box.setSpacing(SPACING)
-        layout.addWidget(self._actions_widget)
-
+        # Under the table while there is one: the running job / a finished job's result
         self._job_box = QWidget()
         job_row = QHBoxLayout(self._job_box)
         job_row.setContentsMargins(0, 0, 0, 0)
@@ -344,8 +302,7 @@ class StoragePanel(QWidget):
         self._job_box.hide()
         self.cancel_job_btn.ensurePolished()
         row_height = self.cancel_job_btn.sizeHint().height()
-        for widget in (self._actions_widget, self._job_box):
-            widget.setFixedHeight(row_height)
+        self._job_box.setFixedHeight(row_height)
 
         self._message_timer = QTimer(self)
         self._message_timer.setSingleShot(True)
@@ -443,7 +400,7 @@ class StoragePanel(QWidget):
             self._build_rows()
         self.game = game
         self.table.clearSelection()  # No default row: nothing is picked until the user does
-        self._pick = None
+        self._confirming = False
         self._message = None
         self._message_timer.stop()
         self._nav = _Nav.ROWS
@@ -481,19 +438,28 @@ class StoragePanel(QWidget):
         return bool(self.game and self.game.torrent_hash and not self.game.windows_only)
 
     def install_location(self) -> "storage.Location | None":
-        """Where Download puts the game: the selected row, if it can hold it and hasn't it (another
-        machine's that has it: Download is greyed out); none selected: Proton Drive for a game in it, else
+        """Where Download puts the game: the selected row, if it can hold it and hasn't it (the game on this
+        machine too: a copy there); none selected: Proton Drive for a game in it and nowhere here, else
         nowhere (Download is greyed out)."""
-        if not self.needs_install():
+        if self.game is None:
             return None
         row = self.selected_row()
         if row in self._copies:
-            return None  # Already there (another machine's: Copy To... brings it here)
+            return None  # Already there: Play reads Delete
         if self._selectable(row) and self._sources_for(row):
             return self._locations[row]
-        if self._cloud_path() is not None:
+        if self.needs_install() and self._cloud_path() is not None:
             return next((loc for loc in self._locations if loc.storage == "proton"), None)
         return None
+
+    def downloads(self) -> bool:
+        """Play reads Download: the game is nowhere here (needs_install()), or a row without it is selected."""
+        row = self.selected_row()
+        return self.needs_install() or (self.game is not None and row >= 0 and row not in self._copies)
+
+    def deletes(self) -> bool:
+        """Play reads Delete: a row with the game is selected."""
+        return self.game is not None and self.selected_row() in self._copies
 
     def _remote_installs(self, row: int) -> bool:
         """Download can put the game there: a Steam game or a torrent anywhere (its steamcmd, its qBittorrent),
@@ -518,7 +484,7 @@ class StoragePanel(QWidget):
     def _sources_for(self, dest: int) -> list["DownloadSource"]:
         loc = self._locations[dest]
         out = []
-        service = self._service()
+        service = None if self._here() else self._service()  # On this machine: copied from here
         if service and (not self._remote(dest) or self._remote_installs(dest)):
             out.append(DownloadSource(service, mbps=SERVICE_MBPS[service], size=self.install_size()))
         proton_game = self._cloud_path() is not None
@@ -542,7 +508,8 @@ class StoragePanel(QWidget):
 
     def download_preview(self) -> list["DownloadSource"]:
         """With no place picked: the sources there could be (shown greyed out)."""
-        out = [DownloadSource(self._service())] if self._service() else []
+        service = None if self._here() else self._service()
+        out = [DownloadSource(service)] if service else []
         rows = sorted(r for r in self._copies if self._locations[r].available)
         return out + [DownloadSource("copy", r, self._row_color(r)) for r in rows]
 
@@ -664,7 +631,7 @@ class StoragePanel(QWidget):
             size.setText(self._row_size_text(row, copy) if copy is not None else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for r, c in self._copies.items() if c not in self._sizes and not self._remote(r)])
-        self._rebuild_actions()
+        self._changed()
         self._show_job()
 
     def _show_space(self, row: int, loc: "storage.Location", space: "storage.Space | None"):
@@ -741,64 +708,53 @@ class StoragePanel(QWidget):
             self.table.item(row, StorageTable.SIZE).setText(self._row_size_text(row, copy))
         self.actions_changed.emit()  # (Download shows the size of what it gets)
 
-    # --- buttons for the selected row ---
+    # --- Delete (Play, on a row with the game) ---
 
-    def _rebuild_actions(self):
-        busy = self.service is not None and self.service.job is not None
-        row = self.selected_row()
-        loc = self._locations[row] if 0 <= row < len(self._locations) else None
-        copy = self._copies.get(row)
-        specs: list[tuple[str, callable, bool]] = []
-        if self._pick:
-            op, src = self._pick
-            valid = loc is not None and self._can_use(row) and copy is None
-            specs = [("Copy Here" if op == "copy" else "Move Here", self._run_pick, valid),
-                     ("Cancel", self._end_pick, True)]
-        else:
-            # Always there (greyed out on rows without the game), so nothing jumps
-            there = copy is not None
-            # In Proton Drive: off this machine only (deleting it here would delete it everywhere). A game this
-            # machine added to its Home (today's layout: never uploaded) is deleted as on any drive. Another
-            # machine's Home: the same, judged by where the game is in Proton Drive (its drives: deleted).
-            unsync = there and loc.storage in ("proton", "remote") and self._in_cloud(self._cloud_twin(row, copy))
-            # On a row without the game, copying (or moving, when it's in one place only)
-            # takes it straight from where it is (copy: the fastest source). Between this machine and
-            # another one: a copy only, one end here (never moved: deleting there is its own choice)
-            remote = self._remote(row)
-            free = (loc is not None and self._can_use(row) and not there and bool(self._copies)
-                    and self._copy_source(row) is not None)
-            movable = not remote and not any(self._remote(r) for r in self._copies)
-            specs = [("Copy To...", self._copy_here if free else lambda: self._start_pick("copy"),
-                      free),
-                     ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
-                      movable and ((free and len(self._copies) == 1) or (there and len(self._copies) > 1))),
-                     ("Unsync", self._unsync, there) if unsync or (loc is not None and loc.storage == "proton"
-                                                                   and not there)
-                     else ("Delete", self._delete, there)]
-
-        for btn in self._buttons:
-            self._actions_box.removeWidget(btn)
-            btn.hide()
-            btn.deleteLater()
-        self._confirm_delete = None
-        self._buttons = []
-        # Equal widths filling the table's width (the last: what's left)
-        room = self._width - (len(specs) - 1) * SPACING
-        widths = [room // len(specs)] * len(specs) if specs else []
-        if widths:
-            widths[-1] = room - sum(widths[:-1])
-        for i, (text, slot, enabled) in enumerate(specs):
-            btn = QPushButton(text)
-            btn.clicked.connect(lambda _=False, s=slot: s())
-            btn.setEnabled(enabled and not busy)
-            btn.setFixedWidth(widths[i])
-            self._actions_box.addWidget(btn)
-            self._buttons.append(btn)
-        if self._nav == _Nav.ACTIONS and not self._enabled_buttons():
-            self._nav = _Nav.ROWS
-        self._button_index = min(self._button_index, max(0, len(self._enabled_buttons()) - 1))
+    def _changed(self):
         self._update_highlight()
         self.actions_changed.emit()
+
+    def delete_text(self) -> str:
+        """Play's label on a row with the game: Delete, then Confirm (a folder of several games: Delete ×3)."""
+        if not self._confirming:
+            return "Delete"
+        bundled = len(games_at(self._copies[self.selected_row()])) if self.deletes() else 1
+        return f"Delete ×{bundled}" if bundled > 1 else "Confirm"
+
+    def confirming(self) -> bool:
+        return self._confirming
+
+    def _unsyncs(self, row: int) -> bool:
+        """Proton Drive has this copy: taken off that machine only (deleting it would delete it everywhere). A
+        game a machine added to its Home (today's layout: never uploaded) is deleted as on any drive; another
+        machine's Home is judged by where the game is in Proton Drive (its drives: deleted)."""
+        loc = self._locations[row]
+        return loc.storage in ("proton", "remote") and self._in_cloud(self._cloud_twin(row, self._copies[row]))
+
+    def delete(self):
+        """Play reading Delete pressed: the first time it asks again (Confirm), the second it deletes."""
+        row = self.selected_row()
+        if not self.deletes() or self.service is None or self.service.job is not None:
+            return
+        if not self._confirming:
+            self._confirming = True
+            self._changed()
+            return
+        self._confirming = False
+        loc, copy = self._locations[row], self._copies[row]
+        unsync = self._unsyncs(row)
+        if self._remote(row):
+            self.service.remote_remove(self.game, loc, copy, unsync=unsync)
+        elif unsync:
+            self.service.unsync(self.game, copy)
+        else:
+            self.service.delete(self.game, copy)
+
+    def reset_confirm(self):
+        """Delete asks again (Play lost the focus, another row...)."""
+        if self._confirming:
+            self._confirming = False
+            self._changed()
 
     def _cloud_twin(self, row: int, copy: Path) -> Path:
         """Where a copy would be in this machine's Proton Drive folder (another machine's Home: the same
@@ -814,125 +770,19 @@ class StoragePanel(QWidget):
         except proton_drive.ProtonDriveError:
             return True
 
-    def _enabled_buttons(self) -> list[QPushButton]:
-        return [b for b in self._buttons if b.isEnabled()]
-
     def _on_selection_changed(self):
-        self._rebuild_actions()
+        self._confirming = False
+        self._changed()
 
     def _on_cell_clicked(self, row: int, _col: int):
         self._select(row)
 
-    # --- actions ---
-
-    def _start_pick(self, op: str):
-        self._pick = (op, self._copies[self.selected_row()])
-        self._nav = _Nav.ROWS
-        # Start on the first place it could go
-        for row, loc in enumerate(self._locations):
-            if self._can_use(row) and row not in self._copies:
-                self._select(row)
-                break
-        self._rebuild_actions()
-
-    def _copy_source(self, dest_row: int) -> int | None:
-        """The row a copy to dest_row takes the game from: the fastest of this machine's; to this machine,
-        another machine's if it has none (online). None: from nowhere it can (between two other machines)."""
-        def speed(row: int) -> int:
-            name = self._locations[row].storage
-            return READ_SPEED_ORDER.index(name) if name in READ_SPEED_ORDER else len(READ_SPEED_ORDER)
-        local = [r for r in self._copies if not self._remote(r)]
-        if local:
-            return min(local, key=speed)
-        if self._remote(dest_row):
-            return None
-        return next((r for r in self._copies if self._locations[r].available), None)
-
-    def _copy(self, src_row: int, dest_row: int):
-        """A copy from a row to another, wherever each is (this machine, another)."""
-        src, loc = self._copies[src_row], self._locations[dest_row]
-        if self._remote(dest_row):
-            self.service.copy_to_device(self.game, src, loc)
-        elif self._remote(src_row):
-            self.service.copy_from_device(self.game, self._locations[src_row], src.name, loc)
-        else:
-            self.service.copy(self.game, src, loc)
-
-    def _direct(self, op: str, src_row: int):
-        row = self.selected_row()
-        if not self._selectable(row) or row in self._copies or self.service is None:
-            return
-        if op == "copy":
-            self._copy(src_row, row)
-        else:
-            self.service.move(self.game, self._copies[src_row], self._locations[row])
-
-    def _copy_here(self):
-        source = self._copy_source(self.selected_row())
-        if source is not None:
-            self._direct("copy", source)
-
-    def _move_here(self):
-        if len(self._copies) == 1:
-            self._direct("move", next(iter(self._copies)))
-
-    def _end_pick(self):
-        """Back to the Copy To... / Move To... that started picking."""
-        op, src = self._pick
-        self._pick = None
-        row = next((r for r, c in self._copies.items() if c == src), 0)
-        self._select(row)
-        self._rebuild_actions()
-        self._nav = _Nav.ACTIONS
-        self._button_index = 0 if op == "copy" else 1
-        self._update_highlight()
-
-    def _run_pick(self):
-        row = self.selected_row()
-        if not self._pick or not self._selectable(row) or row in self._copies or self.service is None:
-            return
-        loc = self._locations[row]
-        op, src = self._pick
-        self._pick = None
-        self._nav = _Nav.ROWS
-        src_row = next(r for r, c in self._copies.items() if c == src)
-        if op == "copy":
-            if self._remote(src_row) and self._remote(row):
-                return  # Between two other machines: not from here
-            self._copy(src_row, row)
-        else:
-            self.service.move(self.game, src, loc)
-
-    def _delete(self):
-        btn = next((b for b in self._buttons if b.text().startswith(("Delete", "Confirm"))), None)
-        if btn is None:
-            return
-        if self._confirm_delete is not btn:
-            self._confirm_delete = btn  # First press: ask again
-            # A folder bundling several games ("DOOM, DOOM II, Final DOOM") goes as a whole
-            bundled = len(games_at(self._copies[self.selected_row()]))
-            btn.setText(f"Delete ×{bundled}" if bundled > 1 else "Confirm")
-            self._update_highlight()
-            return
-        self._confirm_delete = None
-        row = self.selected_row()
-        if self.service and self._remote(row):
-            self.service.remote_remove(self.game, self._locations[row], self._copies[row], unsync=False)
-        elif self.service:
-            self.service.delete(self.game, self._copies[row])
-
-    def _unsync(self):
-        row = self.selected_row()
-        if self.service and row in self._copies and self._remote(row):
-            self.service.remote_remove(self.game, self._locations[row], self._copies[row], unsync=True)
-        elif self.service and row in self._copies:
-            self.service.unsync(self.game, self._copies[row])
-
-    def _reset_confirm(self):
-        if self._confirm_delete is not None:
-            self._confirm_delete.setText("Delete")
-            self._confirm_delete = None
-            self._update_highlight()
+    def unselect(self) -> bool:
+        """No row selected: Play plays again (True: one was)."""
+        if self.selected_row() < 0:
+            return False
+        self.table.clearSelection()
+        return True
 
     def _cancel_job(self):
         if self.service:
@@ -941,8 +791,7 @@ class StoragePanel(QWidget):
     # --- job line ---
 
     def _show_job(self):
-        """The running job (or for MESSAGE_MS, the last one's result) takes the
-        button row's place."""
+        """The running job (or for MESSAGE_MS, the last one's result) under the table."""
         job = self.service.job if self.service else None
         running = job is not None
         if running:
@@ -971,10 +820,7 @@ class StoragePanel(QWidget):
         self.job_label.setVisible(not running and self._message is not None)
         showing = running or self._message is not None
         self._job_box.setVisible(showing)
-        self._actions_widget.setVisible(not showing)
         if self._nav == _Nav.JOB and not running:
-            self._nav = _Nav.ROWS
-        if self._nav == _Nav.ACTIONS and showing:
             self._nav = _Nav.ROWS
         self._update_highlight()
 
@@ -984,6 +830,7 @@ class StoragePanel(QWidget):
 
     def _on_job_started(self, job: Job):
         self._message = None
+        self._confirming = False
         self.refresh()
         if self._focused:
             self._nav = _Nav.JOB  # Everything else waits for it
@@ -1015,30 +862,17 @@ class StoragePanel(QWidget):
             # Navigated in (nothing is picked by default): on the first usable row
             self._select(next((r for r in range(len(self._locations)) if self._selectable(r)), -1))
         if not focused:
-            self._reset_confirm()
             self._nav = _Nav.ROWS
         self._update_highlight()
 
     def _update_highlight(self):
-        enabled = self._enabled_buttons()
-        focused_btn = None
         shown = self._focused and focus_shown()  # The focus drawn: keys were the last input used
-        if shown and self._nav == _Nav.ACTIONS and enabled:
-            focused_btn = enabled[min(self._button_index, len(enabled) - 1)]
-        elif shown and self._nav == _Nav.JOB:
-            focused_btn = self.cancel_job_btn
-        for btn in self._buttons + [self.cancel_job_btn]:
-            if btn is self._confirm_delete:
-                set_style(btn, _DANGER_STYLE)
-            else:
-                set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if btn is focused_btn else SECONDARY_BTN_STYLE)
+        focused = shown and self._nav == _Nav.JOB
+        set_style(self.cancel_job_btn, SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
         self.table.set_focused(shown and self._nav == _Nav.ROWS)
 
-    def _set_nav(self, nav: _Nav, index: int = 0):
-        if self._nav == _Nav.ACTIONS and (nav != _Nav.ACTIONS or index != self._button_index):
-            self._reset_confirm()
+    def _set_nav(self, nav: _Nav):
         self._nav = nav
-        self._button_index = index
         self._update_highlight()
 
     def _job_focusable(self) -> bool:
@@ -1047,9 +881,6 @@ class StoragePanel(QWidget):
     def nav_up(self) -> bool:
         """False: at the top (leave the panel upwards)."""
         if self._nav == _Nav.JOB:
-            self._set_nav(_Nav.ACTIONS if self._enabled_buttons() else _Nav.ROWS, self._button_index)
-            return True
-        if self._nav == _Nav.ACTIONS:
             self._set_nav(_Nav.ROWS)
             return True
         row = next((r for r in range(self.selected_row() - 1, -1, -1) if self._selectable(r)), None)
@@ -1064,50 +895,28 @@ class StoragePanel(QWidget):
                         if self._selectable(r)), None)
             if row is not None:
                 self._select(row)
-            elif self._enabled_buttons():
-                self._set_nav(_Nav.ACTIONS)
             elif self._job_focusable():
                 self._set_nav(_Nav.JOB)
-            return True
-        if self._nav == _Nav.ACTIONS and self._job_focusable():
-            self._set_nav(_Nav.JOB)
         return True
 
     def nav_left(self) -> bool:
         """False: leave the panel (to the game list)."""
-        if self._nav == _Nav.ACTIONS and self._button_index > 0:
-            self._set_nav(_Nav.ACTIONS, self._button_index - 1)
-            return True
         return False
 
     def nav_right(self) -> bool:
         """False: leave the panel (to the tables)."""
-        if self._nav == _Nav.ACTIONS and self._button_index < len(self._enabled_buttons()) - 1:
-            self._set_nav(_Nav.ACTIONS, self._button_index + 1)
-            return True
         return False
 
-    def activate(self):
-        if self._nav == _Nav.ROWS:
-            if self._pick:
-                self._run_pick()  # This row is the destination
-            elif self._enabled_buttons():
-                self._set_nav(_Nav.ACTIONS)
-            return
-        if self._nav == _Nav.ACTIONS:
-            enabled = self._enabled_buttons()
-            if enabled:
-                enabled[min(self._button_index, len(enabled) - 1)].click()
-            return
+    def activate(self) -> bool:
+        """A / Enter. True: on a row: on to Play (what it does there)."""
         if self._nav == _Nav.JOB:
             self._cancel_job()
+            return False
+        return self.selected_row() >= 0
 
     def back(self) -> bool:
         """B / Escape. False: nothing to back out of here."""
-        if self._pick:
-            self._end_pick()
-            return True
         if self._nav != _Nav.ROWS:
             self._set_nav(_Nav.ROWS)
             return True
-        return False
+        return self.unselect()

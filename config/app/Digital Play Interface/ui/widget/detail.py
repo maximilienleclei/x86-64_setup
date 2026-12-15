@@ -25,7 +25,8 @@ from save.proton_drive import SyncStatus
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
-    INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, get_play_button_style, set_style,
+    INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, DELETE_BTN_STYLE, DELETE_BTN_STYLE_FOCUSED,
+    DELETE_BTN_STYLE_CONFIRM, PLAY_BTN_STYLE_DISABLED, get_play_button_style, set_style,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
@@ -75,6 +76,7 @@ class GameDetail(QScrollArea):
     install_requested = pyqtSignal(Game)  # (Unused: Download's sources say which, download_chosen)
     download_chosen = pyqtSignal(Game, int)  # One of Download's sources pressed (its index)
     download_cancel = pyqtSignal(Game)  # Download's Cancel pressed (the job running for this game)
+    delete_requested = pyqtSignal(Game)  # Play reading Delete / Confirm pressed (the storage panel's selected row)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
 
     def __init__(self, parent=None):
@@ -88,6 +90,7 @@ class GameDetail(QScrollArea):
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
+        self._delete: tuple[str, bool] | None = None  # Play reads Delete (its label, confirming): set_game_delete
         self._source_icons: dict[str | None, QIcon] = {}  # Download's logos (Proton Drive, Steam, qBittorrent), made once
 
         self.setWidgetResizable(True)
@@ -359,7 +362,7 @@ class GameDetail(QScrollArea):
         self.online_btn.setChecked(plays_online(game))
         self._show_online(self.online_btn.isChecked())
         self.online_btn.show()
-        # Where it is / install / copy / move: every game with a platform folder
+        # Where it is / what Play does there (download, delete): every game with a platform folder
         # (not Web Browser ones)
         self.storage_panel.set_game(game)
         self.storage_panel.setVisible(self.storage_panel.game is not None)
@@ -398,6 +401,7 @@ class GameDetail(QScrollArea):
         self._game_playable = playable and not running
         self._game_running = running
         self._install = install
+        self._delete = None
         if install:
             # Its own buttons (a source each: a logo, or a place's dot), the size and the ring painted over it
             if sources is None:
@@ -424,7 +428,27 @@ class GameDetail(QScrollArea):
         self._ensure_focus_valid()
         self._update_button_highlight()
 
+    def set_game_delete(self, text: str, enabled: bool, confirming: bool):
+        """Play reads Delete: the storage panel's selected row has the game (text: Delete, or Confirm /
+        Delete ×3 once pressed; enabled: no job running, the game not being played)."""
+        self._game_playable = enabled
+        self._game_running = False
+        self._install = False
+        self._delete = (text, confirming)
+        self.download_label.hide()
+        self.play_btn.setIcon(QIcon())
+        self.play_btn.setText(text)
+        self.play_btn.setToolTip("Delete it from the selected place (pressed again: done)")
+        self.play_btn.setEnabled(enabled)
+        self._play_glow.stop()
+        self._ensure_focus_valid()
+        self._update_button_highlight()
+
     def _play_style(self) -> str:
+        if self._delete is not None:
+            if not self._game_playable:
+                return PLAY_BTN_STYLE_DISABLED
+            return DELETE_BTN_STYLE_CONFIRM if self._delete[1] else DELETE_BTN_STYLE
         return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable,
                                                                                          self._install)
 
@@ -472,7 +496,9 @@ class GameDetail(QScrollArea):
     def _on_play_clicked(self):
         if not self.current_game:
             return
-        if self._install:
+        if self._delete is not None:
+            self.delete_requested.emit(self.current_game)
+        elif self._install:
             self.download_label.activate()  # (Enter / A: the source the focus is on, or Cancel)
         else:
             self.play_requested.emit(self.current_game)
@@ -589,6 +615,8 @@ class GameDetail(QScrollArea):
 
     def _set_focus_button(self, btn):
         """Focus a button or the storage panel."""
+        if btn is not self.play_btn:
+            self.storage_panel.reset_confirm()  # Delete asks again
         self._focused_btn = btn
         if btn in self._main_buttons():
             self._last_main_btn = btn
@@ -601,6 +629,10 @@ class GameDetail(QScrollArea):
             if btn in self._extra_button_styles:
                 style, focused_style = self._extra_button_styles[btn]
                 set_style(btn, focused_style if focused else style)
+            elif btn is self.play_btn and self._delete is not None:
+                self._play_glow.stop()
+                set_style(btn, DELETE_BTN_STYLE_FOCUSED if focused and self._game_playable and not self._delete[1]
+                          else self._play_style())
             elif btn is self.play_btn and self._install:
                 self._play_glow.stop()
                 set_style(btn, DOWNLOAD_HOST_STYLE)  # Its buttons are painted (and lit) by the label
@@ -685,7 +717,8 @@ class GameDetail(QScrollArea):
     def activate_focused(self):
         """A / Enter: press the focused button."""
         if self._in_storage_panel():
-            self.storage_panel.activate()
+            if self.storage_panel.activate() and self.play_btn.isEnabled():
+                self._set_focus_button(self.play_btn)  # On to what Play does on that row
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
 
@@ -702,8 +735,8 @@ class GameDetail(QScrollArea):
         return None
 
     def handle_back(self) -> bool:
-        """B / Escape inside the storage panel (leave its buttons, stop picking a
-        destination). False: not handled (back to the game list)."""
+        """B / Escape inside the storage panel (leave Cancel Job, unselect its row: Play plays
+        again). False: not handled (back to the game list)."""
         if self._in_storage_panel() and self._buttons_active:
             return self.storage_panel.back()
         return False

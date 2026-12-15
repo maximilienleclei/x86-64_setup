@@ -103,6 +103,17 @@ INSTALL_BTN_STYLE_FOCUSED = INSTALL_BTN_STYLE.replace(
 DOWNLOAD_HOST_STYLE = INSTALL_BTN_STYLE.replace(f"background-color: {INSTALL_BUTTON_BLUE_HOVER};", "background-color: transparent;").replace(
     f"background-color: {INSTALL_BUTTON_BLUE};", "background-color: transparent;")
 
+# Play reading Delete (a storage row with the game selected): red; Confirm (pressed once) brighter
+DELETE_BUTTON_RED = "#8b1c1c"
+DELETE_BUTTON_RED_HOVER = "#a32424"
+DELETE_BUTTON_CONFIRM = "#c62828"
+DELETE_BTN_STYLE = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, DELETE_BUTTON_RED_HOVER).replace(
+    PLAY_BUTTON_GREEN, DELETE_BUTTON_RED)
+DELETE_BTN_STYLE_FOCUSED = DELETE_BTN_STYLE.replace(
+    f"background-color: {DELETE_BUTTON_RED};", f"background-color: {DELETE_BUTTON_RED_HOVER};", 1)
+DELETE_BTN_STYLE_CONFIRM = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, DELETE_BUTTON_CONFIRM).replace(
+    PLAY_BUTTON_GREEN, DELETE_BUTTON_CONFIRM)
+
 PLAY_BTN_STYLE_DISABLED = f"""
     QPushButton {{
         background-color: {SETUP_BUTTON_GREY};
