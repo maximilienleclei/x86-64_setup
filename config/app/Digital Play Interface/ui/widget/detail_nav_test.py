@@ -534,3 +534,27 @@ def test_download_with_only_greyed_out_sources_is_skipped(detail):
     assert d._focused_btn is d.play_btn
     d.set_game_playable(False, install=True, sources=[("steam", "")], job=0.5)  # Its job running: Cancel
     assert d._focused_btn is d.play_btn
+
+
+def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, monkeypatch):
+    """A on a storage row goes to Play (its Download / Delete there); B from Play: back to that row."""
+    import paths
+    from play import storage
+    from play.storage import Location
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # (This machine's rows only)
+    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", tmp_path, tmp_path)])
+    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
+    d = detail
+    d.storage_panel.reload_locations()
+    _start(d, _games()[1])
+    d._buttons_active = True
+    d._set_focus_button(d.storage_panel)  # (Entering it: its first usable row)
+    row = d.storage_panel.selected_row()
+    assert row >= 0
+    d.activate_focused()
+    assert d._focused_btn is d.play_btn
+    assert d.handle_back() is True
+    assert d._focused_btn is d.storage_panel and d.storage_panel.selected_row() == row
+    d.storage_panel.unselect()  # No row: B from Play goes back to the game list as before
+    d._set_focus_button(d.play_btn)
+    assert d.handle_back() is False
