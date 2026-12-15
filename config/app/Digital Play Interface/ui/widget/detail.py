@@ -832,17 +832,25 @@ class GameDetail(QScrollArea):
         return None
 
     def handle_back(self) -> bool:
-        """B / Escape on Play while it acts on the storage panel's selected row (its Download / Delete): back to
-        that row. False: not handled, back to the game list (from the storage panel: its row unselected, Play
-        plays again)."""
-        if self._in_storage_panel() and self._buttons_active:
-            self.storage_panel.unselect()
+        """B / Escape: to Play when the game can be played, from anywhere but Play and the window buttons (from
+        the storage panel its row unselected first: Play plays again); on Play while it acts on the storage
+        panel's selected row (its Download / Delete): back to that row. False: not handled, back to the game list."""
+        if not self._buttons_active or self._focused_btn in self._window_buttons:
             return False
-        if (self._focused_btn is self.play_btn and self._buttons_active and self.storage_panel.is_active()
-                and self.storage_panel.selected_row() >= 0):
-            self._set_focus_button(self.storage_panel)
+        if self._focused_btn is self.play_btn:
+            if self.storage_panel.is_active() and self.storage_panel.selected_row() >= 0:
+                self._set_focus_button(self.storage_panel)
+                return True
+            return False
+        self.storage_panel.unselect()  # (The window then says what Play does: set_game_playable)
+        if self._plays():
+            self._set_focus_button(self.play_btn)
             return True
         return False
+
+    def _plays(self) -> bool:
+        """Play can start the game now (it isn't Download, Delete, Playing nor greyed out)."""
+        return self._game_playable and not self._install and self._delete is None and self._focusable(self.play_btn)
 
     def focus_down(self) -> bool:
         """Window row -> main row -> series row -> storage panel."""

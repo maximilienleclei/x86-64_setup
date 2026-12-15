@@ -683,7 +683,7 @@ class NavigationManager(QObject):
             return
         if self._panel == FocusPanel.DETAIL:
             if self._detail and self._detail.handle_back():
-                return  # Backed out of something in the detail panel (storage)
+                return  # Gone to Play (the game can be played), or from Play to the storage row it acts on
             self.set_focus(FocusPanel.SIDEBAR)
         elif self._sidebar_zone != SidebarZone.LIST:
             self._set_sidebar_zone(SidebarZone.LIST)

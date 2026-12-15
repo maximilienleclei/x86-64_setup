@@ -582,3 +582,24 @@ def test_leaving_the_storage_panel_with_the_d_pad_unselects_its_row(detail, tmp_
             assert result is False  # (The navigation then moves to the list)
         else:
             assert d._focused_btn is not d.storage_panel
+
+
+def test_back_goes_to_play_when_the_game_can_be_played(detail):
+    """From anywhere but Play and the window buttons; else (and from Play) back to the game list."""
+    d = detail
+    _start(d, _games()[1])
+    others = (d.change_cover_btn, d.online_btn, d.dbox_btn, d.prev_title_btn, d.next_title_btn, d.storage_panel)
+    for target in others:
+        d.focus_target(target)
+        assert d.handle_back() is True and d._focused_btn is d.play_btn
+    assert d.handle_back() is False  # From Play: the game list
+    for btn in d.window_btns:
+        d.focus_target(btn)
+        assert d.handle_back() is False
+    d.set_game_playable(False)
+    for target in others:
+        d.focus_target(target)
+        assert d.handle_back() is False
+    d.set_game_playable(True, install=True, sources=[("steam", "")])  # Download: not playable here
+    d.focus_target(d.change_cover_btn)
+    assert d.handle_back() is False

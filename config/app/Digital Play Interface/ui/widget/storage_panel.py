@@ -38,7 +38,7 @@ The table alone: a job's progress and Cancel are the Download button's (its game
 panel's. A job keeps running when another game is shown.
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
-A on a row goes to Play (activate() True); B leaves to the game list, no row selected (Play again).
+A on a row goes to Play (activate() True); B leaves, no row selected (to Play if it plays, else the game list).
 """
 
 import threading

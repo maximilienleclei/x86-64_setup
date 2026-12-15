@@ -549,6 +549,7 @@ def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui
 
 
 def test_escape_from_the_storage_table_goes_to_the_game_list_at_once(ui, tmp_path, monkeypatch):
+    """(The game not playable here; else to Play first: detail_nav_test.)"""
     import paths
     from play import storage
     from play.storage import Location
@@ -561,6 +562,7 @@ def test_escape_from_the_storage_table_goes_to_the_game_list_at_once(ui, tmp_pat
     monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
     detail.storage_panel.reload_locations()
     detail.set_game(sidebar.games[1])
+    detail.set_game_playable(False)
     sidebar.show_current(sidebar.games[1])
     sidebar.platform_bar.choose("platform", "Windows")
     nav.set_focus(FocusPanel.DETAIL)
