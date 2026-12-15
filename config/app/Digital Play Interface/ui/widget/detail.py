@@ -612,7 +612,8 @@ class GameDetail(QScrollArea):
     #   series:  [wifi] [D-BOX]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows
     #            games; D-BOX: on / off, does nothing yet)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
-    # Left / Right: along the row; Left from the leftmost button of any row -> back
+    # Left / Right: along the row; Right from the end of the main or series row, or from the storage panel ->
+    #   Minimize (past the tables); Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search
     #   box / filter comes back to Minimize).
     # Down: window row -> Change Art; Play -> wifi (else Previous Title, else Next
@@ -775,10 +776,10 @@ class GameDetail(QScrollArea):
 
 
     def focus_next_button(self) -> bool:
-        """Move focus right. Returns False if already at the end."""
+        """Move focus right; from the end of the main or series row, or from the storage panel, to Minimize (the
+        tables right of them are never focused). Returns False if already at the end (Close)."""
         if self._in_storage_panel():
-            self.storage_panel.nav_right()
-            return True
+            return self.storage_panel.nav_right() or self.focus_window_row()
         if self._focused_btn is self.play_btn and self._install and self.download_label.move(1):
             return True  # The next of Download's sources
         row = self._row_of(self._focused_btn)
@@ -786,7 +787,9 @@ class GameDetail(QScrollArea):
         if 0 <= i < len(row) - 1:
             self._set_focus_button(row[i + 1])
             return True
-        return False
+        if self._focused_btn in self._window_buttons:
+            return False
+        return self.focus_window_row()
 
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge

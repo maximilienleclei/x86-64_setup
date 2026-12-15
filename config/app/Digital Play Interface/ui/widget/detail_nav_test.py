@@ -183,7 +183,8 @@ def test_main_row_is_play_and_change_art(detail):
     d.reset_button_focus()
     assert d._focused_btn is d.play_btn and not hasattr(d, "setup_btn")
     assert d.focus_next_button() is True and d._focused_btn is d.change_cover_btn
-    assert d.focus_next_button() is False
+    assert d.focus_next_button() is True and d._focused_btn is d.window_btns[0]  # On to Minimize
+    d._set_focus_button(d.change_cover_btn)
     d.set_game_playable(False)  # Not installed
     assert d._focused_btn is d.change_cover_btn
     d.reset_button_focus()
@@ -191,13 +192,16 @@ def test_main_row_is_play_and_change_art(detail):
 
 
 def test_tables_are_never_focused(detail):
-    """Backup and rank tables are information only: Right from a row's end stays put."""
+    """Backup and rank tables are information only: Right from a row's end, or from the storage panel, goes past
+    them to Minimize; from Close, nowhere."""
     d = detail
     _with_tables(d)
-    for btn in (d.change_cover_btn, d.next_title_btn):
-        if btn.isEnabled():
-            d._set_focus_button(btn)
-            assert d.focus_next_button() is False and d._focused_btn is btn
+    _start(d, _games()[1])
+    for btn in (d.change_cover_btn, d.next_title_btn, d.storage_panel):
+        d._set_focus_button(btn)
+        assert d.focus_next_button() is True and d._focused_btn is d.window_btns[0]
+    d._set_focus_button(d.window_btns[-1])
+    assert d.focus_next_button() is False and d._focused_btn is d.window_btns[-1]
 
 
 def test_backup_table_fills_and_shows_blank_row(detail):
