@@ -62,7 +62,8 @@ class NavigationManager(QObject):
              The last input used shows (input_mode): an action hides the pointer and the hover, the
              mouse moved, clicked or scrolled hides the focus.
     Global:  B returns to SIDEBAR list and clears the platform, the source and the search (not the
-             order; not when it backs out of something in the detail panel), shoulders cycle the filter's platforms. No controller combo quits the
+             order; not when it backs out of something in the detail panel; typing in the search box with
+             text in it: only that text, the next B the rest), shoulders cycle the filter's platforms. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
 
@@ -301,7 +302,7 @@ class NavigationManager(QObject):
             self._sidebar.set_platforms_highlighted(zone == SidebarZone.PLATFORMS)
             self._sidebar.set_sources_highlighted(zone == SidebarZone.SOURCES)
             self._sidebar.set_search_highlighted(zone == SidebarZone.SEARCH)
-            if old == SidebarZone.SEARCH and self._sidebar_list:
+            if old == SidebarZone.SEARCH and self._sidebar_list is not None:  # (Even empty)
                 self._sidebar_list.setFocus()  # Done typing: keys back to navigation
             # Dim the game list selection when focus leaves LIST
             self._sidebar.set_sidebar_focused(zone == SidebarZone.LIST)
@@ -365,7 +366,7 @@ class NavigationManager(QObject):
             lst = self._sidebar_list
             if self._double and lst and lst.currentRow() > 0:
                 self._scroll_to_end(-1)
-            elif lst and lst.currentRow() <= 0:
+            elif lst is not None and lst.currentRow() <= 0:  # (An empty list too)
                 # At top of list — move to the filter dropdown
                 self._set_sidebar_zone(SidebarZone.FILTER)
             else:
@@ -644,6 +645,9 @@ class NavigationManager(QObject):
             self._detail.focus_next_button()
 
     def _on_back(self):
+        if self._search_has_focus() and self._sidebar.search_box.text():
+            self._sidebar.search_box.clear()  # Typing: its text first (still typing); again: every filter
+            return
         if self._panel == FocusPanel.DETAIL:
             if self._detail and self._detail.handle_back():
                 return  # Backed out of something in the detail panel (storage)
@@ -656,4 +660,7 @@ class NavigationManager(QObject):
             self._sidebar.clear_filters()  # Every platform and source, nothing searched
 
     def _search_has_focus(self) -> bool:
-        return bool(self._sidebar and self._sidebar_list and self._sidebar.search_box.hasFocus())
+        if self._sidebar is None:  # (Not "not self._sidebar_list": an empty list widget is falsy)
+            return False
+        box = self._sidebar.search_box
+        return box.hasFocus() or focus_widget() is box  # (Inside the scaled host hasFocus() can say no)

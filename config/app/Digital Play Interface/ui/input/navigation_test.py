@@ -480,3 +480,37 @@ def test_to_the_top_or_bottom_takes_one_second_at_most(app):
     nav._scroll_to_end(-1)  # Up: 1000 rows
     assert nav._to_end_rate == 1000 / TO_END_MAX_S
     nav._stop_scroll_to_end()
+
+
+def test_escape_while_typing_clears_the_text_first_then_the_filters(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.platform_bar.choose("platform", "Windows")
+    nav._set_sidebar_zone(SidebarZone.SEARCH)
+    _key(win, Qt.Key.Key_Return)  # Typing
+    QTest.keyClicks(sidebar.search_box, "ab")  # (No game matches: the list empty)
+    _key(win, Qt.Key.Key_Escape)  # The text only: still typing, the platform kept
+    assert sidebar.search_box.text() == "" and sidebar.search_box.hasFocus()
+    assert sidebar.platform_bar.platform == "Windows"
+    _key(win, Qt.Key.Key_Escape)  # Then every filter, back to the list
+    assert sidebar.platform_bar.platform is None and nav._sidebar_zone == SidebarZone.LIST
+    assert sidebar.game_list.hasFocus()
+
+
+def test_an_empty_list_still_leads_up_and_takes_the_keys_back(ui):
+    """No game listed (an empty list widget is falsy): Up still goes to the sorting row; leaving the search box
+    still gives the keys back to the list."""
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    nav._set_sidebar_zone(SidebarZone.SEARCH)
+    _key(win, Qt.Key.Key_Return)
+    QTest.keyClicks(sidebar.search_box, "zz")
+    assert sidebar.game_list.count() == 0
+    _key(win, Qt.Key.Key_Return)  # Done typing: on to the (empty) results
+    assert nav._sidebar_zone == SidebarZone.LIST and not sidebar.search_box.hasFocus()
+    _key(win, Qt.Key.Key_Up)
+    assert nav._sidebar_zone == SidebarZone.FILTER
