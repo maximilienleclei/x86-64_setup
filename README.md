@@ -18,6 +18,9 @@ will stay so. Read it, take pieces of it, or fork/clone it and make it yours.
 > passwordless sudo. The build refuses hardware it doesn't know: before you add your machine, read
 > [If you fork it](#if-you-fork-it).
 
+![The desktop on legion: the game library, a terminal, the file manager and a local model, translucent over the wallpaper](doc/screenshot.webp)
+*The desktop, on `legion`: the game library, Konsole, Dolphin, and a coding agent on a local model.*
+
 ## How it works
 
 - **The system is rebuilt, not maintained.** `sudo python build.py update` assembles a whole new system image while

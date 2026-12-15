@@ -96,8 +96,6 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 
 - **Clipboard Sync**: one clipboard for text, images and files, on computers and Android.
 - **Remote control** of any machine's screen from another's menu, over the private network only.
-- **Android screens** shown and controlled from the menu, over the best link available.
-- **adb Tunnel**: the phone's adb, wherever the phone is **(desktop)**.
 
 ## Network
 
@@ -106,7 +104,6 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Tailscale and Proton VPN together**, Tailscale's traffic going through the VPN.
 - **VPN watchdog**: reconnects Proton VPN when it hangs.
 - **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it.
-- **FortiGate VPN** with SAML sign-in, from a tray icon **(all but the deck)**.
 - **Post-quantum SSH host keys** between the machines.
 
 ## Media and web
@@ -126,17 +123,15 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Panel repair**: the taskbar is put back if lost, and stays on the right screen.
 - **Dark theme**, in the sandboxed Qt apps too.
 - **Night Light** from sunset to sunrise, computed offline.
-- **Accented letters on the numpad**.
+- **French accented letters on the numpad**.
 - **Passwordless wallet**: KWallet opens by itself, for every app that stores secrets.
 - **Bug fixes** to KWin, KRDP, the network icon, the weather widget and popups, as patches.
 
 ## Hardware
 
 - **80% battery limit**, with a menu entry to switch it to 100% **(legion, macbook, deck)**.
-- **Sleep or shutdown at 25% battery**, whichever the machine does reliably **(legion, macbook, deck)**.
-- **NVIDIA GPU kept awake on mains**, free to sleep on battery, with Dynamic Boost **(legion)**.
+- **Interruptible sleep or shutdown at 25% battery**, whichever the machine does reliably **(legion, macbook, deck)**.
 - **MT7927 Wi-Fi and Bluetooth driver**, patched **(legion)**.
 - **Charge limit and power tuning** for an Intel MacBook **(macbook)**.
 - **Wi-Fi and Bluetooth fixes**: power saving, autosuspend and bad firmware **(desktop)**.
-- **More memory for the GPU**, so that it can hold a local model **(deck)**.
 - **Responsive during downloads**: disk writes tuned so that big downloads don't slow the rest.
