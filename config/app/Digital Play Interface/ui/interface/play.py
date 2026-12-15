@@ -12,6 +12,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from log_files import game_log
 from play import launch
+from play.config import LaunchConfig
 
 log = logging.getLogger("ui.interface.play")
 
@@ -36,14 +37,14 @@ class GameRunner(QObject):
         return self._title
 
     def start(self, normalized_title: str, command: str | None = None, online: bool = False,
-              steam: bool = False) -> str | None:
-        """Start a game: its launch config's command (online or not), or the given
-        one (e.g. an emulator's). Returns an error message, or None once it's running."""
+              steam: bool = False, config: LaunchConfig | None = None) -> str | None:
+        """Start a game: its launch config's command (online or not; config: this one
+        instead of the saved one), or the given one (e.g. an emulator's). Returns an error message, or None once it's running."""
         if self._process is not None:
             return "Another game is already running"
         try:
             if command is None:
-                command = launch.game_command(normalized_title, online, steam)
+                command = launch.game_command(normalized_title, online, steam, config)
             self._process = launch.start(command, game_log(normalized_title))
         except (ValueError, OSError) as e:
             return str(e)

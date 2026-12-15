@@ -9,7 +9,7 @@ from pathlib import Path
 import paths
 
 from . import hooks
-from .config import LaunchType, game_folder_of, get_config, get_install_locations
+from .config import LaunchConfig, LaunchType, game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
 
@@ -23,12 +23,14 @@ log = logging.getLogger("play.launch")
 INHIBIT = ("kde-inhibit", "--power", "--screenSaver", "--")
 
 
-def game_command(normalized_title: str, online: bool = False, steam: bool = False) -> str:
-    """The shell command from a game's launch config (ValueError if it has none),
+def game_command(normalized_title: str, online: bool = False, steam: bool = False,
+                 config: LaunchConfig | None = None) -> str:
+    """The shell command from a game's launch config (ValueError if it has none; config: this
+    one instead, play.config.config_to_play()'s),
     online or not (play/online.py plays_online()), through the Steam client or not
     (play/online.py through_steam()), after the before_launch hook (play/hooks.py)
     when there is one."""
-    config = get_config(normalized_title)
+    config = config or get_config(normalized_title)
     if not config:
         raise ValueError("Game not configured")
     installs = [path for _, path in get_install_locations(normalized_title)]

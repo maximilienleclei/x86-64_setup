@@ -7,7 +7,7 @@ import logging
 from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
-from play.config import LaunchConfig, get_config, guessed_config, is_usable
+from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -17,7 +17,8 @@ log = logging.getLogger("ui.interface.auto_config")
 
 
 class AutoConfigJob(BackgroundWorker):
-    """done(game, config, made, steam): its usable config (made False), a new one
+    """done(game, config, made, steam): its usable config, its exe in the copy
+    to play (made False), a new one
     from the guessed exe (made True: not saved yet), or None if there's none; steam:
     the game plays online through the Steam client (play/online.py through_steam())."""
 
@@ -30,7 +31,7 @@ class AutoConfigJob(BackgroundWorker):
 
     def run(self):
         game = self._game
-        config = get_config(game.normalized_title)
+        config = config_to_play(get_config(game.normalized_title), self._folders)
         if is_usable(config):
             self.done.emit(game, config, False, self._through_steam(config))
             return

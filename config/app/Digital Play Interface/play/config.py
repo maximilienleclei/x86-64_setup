@@ -4,7 +4,7 @@ import json
 import re
 import shlex
 import sys
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -269,6 +269,27 @@ def is_usable(config: LaunchConfig | None) -> bool:
     return True
 
 
+def config_to_play(config: LaunchConfig | None, folders: list[str]) -> LaunchConfig | None:
+    """config with its exe in the copy to play: the first of folders (get_install_locations()'s order) that has
+    it. The rest of it as it is, and launch.json too: every machine shares it, each with its own drives. One
+    whose exe is there but in none of folders was picked by hand: kept. Looks at the disk: not on the UI thread."""
+    if config is None or config.launch_type != LaunchType.EXECUTABLE or not config.executable_path:
+        return config
+    exe = Path(config.executable_path)
+    inside = next((exe.relative_to(f) for f in folders if exe.is_relative_to(f)), None)
+    if inside is None and exe.is_file():
+        return config
+    for folder in map(Path, folders):
+        relative = inside
+        if relative is None:  # Another machine's drive: the same game folder there
+            if folder.name not in exe.parts[:-1]:
+                continue
+            relative = Path(*exe.parts[exe.parts.index(folder.name) + 1:])
+        if (folder / relative).is_file():
+            return replace(config, executable_path=str(folder / relative))
+    return config
+
+
 def guessed_config(title: str, names: list[str], steam_id: int | None, folders: list[str],
                    index: dict | None = None) -> LaunchConfig | None:
     """A Proton config for a Windows game installed in folders: its exe guessed
@@ -291,10 +312,12 @@ _scanned: dict[str, list[tuple[str, str]]] = {}
 
 def set_scanned(installed: dict[str, list[tuple[str, str]]]):
     global _scanned
-    _scanned = installed
+    from play.scan import in_play_order
+    _scanned = {title: in_play_order(locations) for title, locations in installed.items()}
 
 
 def get_install_locations(normalized_title: str) -> list[tuple[str, str]]:
+    """(platform, path) of every copy on this machine, the one to play first (play.scan.PLAY_ORDER)."""
     return _scanned.get(normalized_title, [])
 
 

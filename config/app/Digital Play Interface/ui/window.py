@@ -673,10 +673,10 @@ class MainWindow(QMainWindow):
         if made:
             set_config(game.normalized_title, config)
             self._on_config_saved(game.normalized_title, config)
-        self._start_game(game, None, steam)
+        self._start_game(game, None, steam, config)
 
-    def _start_game(self, game: Game, command: str | None, steam: bool = False):
-        """Start an installed game: command (an emulator's), or its launch config's."""
+    def _start_game(self, game: Game, command: str | None, steam: bool = False, config=None):
+        """Start an installed game: command (an emulator's), or config's (its launch config)."""
         if self._saves_syncing(game):
             return  # (Play is greyed out meanwhile)
         if self._tracks_saves(game):
@@ -690,7 +690,8 @@ class MainWindow(QMainWindow):
 
         if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
             self._retroarch_played = (game, time.time())
-        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
+        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
+                                       config=config)
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)

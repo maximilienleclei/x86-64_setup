@@ -154,3 +154,34 @@ def test_old_steam_client_configs_are_emptied(tmp_path, monkeypatch):
     assert config.get_config("old") is None and config.get_config("kept").custom_command == "x"
     config.set_config("other", LaunchConfig(LaunchType.CUSTOM, custom_command="y"))
     assert json.loads(file.read_text())["old"] == {}
+
+
+def test_the_copy_played_is_the_first_in_play_order_whatever_the_scan_order(monkeypatch):
+    from paths import CLOUD_CONTENT, MNT
+    monkeypatch.setattr(config, "_scanned", {})
+    home, nvme = str(CLOUD_CONTENT / "19851120 Windows/G"), str(MNT / "NVMe_SSD_1000GB/G")
+    hdd, usb = str(MNT / "SATA_HDD_8000GB/play#digital#content/19851120 Windows/G"), str(MNT / "USB_HDD_2000GB/G")
+    config.set_scanned({"g": [("W", p) for p in (usb, hdd, nvme, home)]})
+    assert [p for _, p in config.get_install_locations("g")] == [home, nvme, hdd, usb]
+
+
+def test_config_to_play_starts_the_same_exe_in_the_first_copy_that_has_it(tmp_path):
+    fast, slow, other = (tmp_path / d / "G" for d in ("fast", "slow", "other"))
+    for folder in (fast, slow, other):
+        (folder / "bin").mkdir(parents=True)
+    (slow / "bin/g.exe").write_text("")
+    saved = config.LaunchConfig(config.LaunchType.EXECUTABLE, executable_path=str(slow / "bin/g.exe"),
+                                proton_version="P", steam_app_id=3)
+    folders = [str(fast), str(slow)]
+    assert config.config_to_play(saved, folders) == saved  # The fast one hasn't the exe (incomplete)
+    (fast / "bin/g.exe").write_text("")
+    played = config.config_to_play(saved, folders)
+    assert played.executable_path == str(fast / "bin/g.exe") and (played.proton_version, played.steam_app_id) == ("P", 3)
+    assert saved.executable_path == str(slow / "bin/g.exe")  # The saved one isn't touched
+    # Saved by another machine, on a drive that isn't here: the same game folder here
+    elsewhere = config.LaunchConfig(config.LaunchType.EXECUTABLE, executable_path="/nowhere/G/bin/g.exe")
+    assert config.config_to_play(elsewhere, folders).executable_path == str(fast / "bin/g.exe")
+    # Picked by hand, in none of the copies: kept
+    (other / "bin/g.exe").write_text("")
+    by_hand = config.LaunchConfig(config.LaunchType.EXECUTABLE, executable_path=str(other / "bin/g.exe"))
+    assert config.config_to_play(by_hand, folders) == by_hand

@@ -47,6 +47,9 @@ STORAGES = {
     "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
 }
 
+# Which copy of a game plays, when this machine has several: the first of these that has it
+PLAY_ORDER = ["proton", "main", "nvme", "ssd480", "ssd240", "hdd", "ehdd"]
+
 CACHE_FILE = CACHE_DIR / "installed.json"
 MAME_NAMES_FILE = Path(__file__).parent / "mame_names.json"
 
@@ -215,6 +218,14 @@ def storage_of(path: str | Path) -> str | None:
         if any(path.startswith(f"{root}/") for root in roots):
             return label
     return None
+
+
+def in_play_order(locations: list[Location]) -> list[Location]:
+    """A game's copies, the one to play first (PLAY_ORDER; scans list them in any order)."""
+    def rank(location: Location) -> tuple[int, str]:
+        label = storage_of(location[1])
+        return (PLAY_ORDER.index(label) if label in PLAY_ORDER else len(PLAY_ORDER), location[1])
+    return sorted(locations, key=rank)
 
 
 # --- Matching scanned names to library games ---
