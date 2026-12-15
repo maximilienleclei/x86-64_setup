@@ -2,6 +2,7 @@ import logging
 import shutil
 from dataclasses import dataclass
 
+from config.hosts import REPOSITORY_KWIN_HOSTS
 from util.shell import (
     run_cmd, chroot, chroot_user, copy_project_file, write_file,
     build_path, BUILD_ROOT, PROJECT_ROOT,
@@ -108,7 +109,8 @@ _PATCHED_PACKAGES = (
     # by itself it only does so for those that ask for it. The new build is used
     # from the next login.
     # Not on the macbook: the tablet is never plugged into it, and building
-    # KWin there takes hours at each new KWin release. Nothing is blurred there.
+    # KWin there takes hours at each new KWin release. Nothing is blurred there, so
+    # that script leaves those windows solid.
     PatchedPackage(
         "kwin",
         "kwin.patch",
@@ -122,7 +124,7 @@ _PATCHED_PACKAGES = (
             "wayland-protocols",
             "xorg-xwayland",
         ),
-        skipped_on=frozenset({"macbook"}),
+        skipped_on=REPOSITORY_KWIN_HOSTS,
     ),
 )
 

@@ -27,3 +27,7 @@ TAILSCALE_HOSTS = frozenset(HOSTS)
 #: Display connector that must hold the Plasma panel; hosts not listed use
 #: whichever screen Plasma considers primary.
 PLASMA_PANEL_OUTPUT: dict[str, str] = {"desktop": "DP-1"}
+
+#: Hosts that keep the repositories' KWin, without this setup's patches
+#: (building KWin takes hours there): it can't blur what is behind a window.
+REPOSITORY_KWIN_HOSTS = frozenset({"macbook"})

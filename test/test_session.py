@@ -78,7 +78,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("const TRANSLUCENT = 0.8;", main)
-            self.assertIn("const COVERING = 0.9;", main)
+            self.assertIn("const COVERING = BLUR ? 0.9 : 1;", main)
             # KDE's applications only, without those that show pictures.
             self.assertIn('const SOLID = ["org.kde.krita", "org.kde.krdc"];', main)
             self.assertIn('name.startsWith("org.kde.") || name === "systemsettings"', main)
@@ -91,10 +91,10 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             effect = PROJECT_ROOT / "config/system/Plasma/translucent_backgrounds/translucent_backgrounds.cpp"
             self.assertIn("const PANEL_SOLID = 0.98;", main)
             self.assertIn("PANEL_SOLID = 0.98;", effect.read_text())
-            self.assertIn('menu.writeConfig("solidBackground", ', main)
-            self.assertIn('<entry name="solidBackground" type="Bool">', (menu / "config/main.xml").read_text())
+            self.assertIn('menu.writeConfig("coverOpacity", ', main)
+            self.assertIn('<entry name="coverOpacity" type="Double">', (menu / "config/main.xml").read_text())
             self.assertIn(
-                "visible: Plasmoid.configuration.solidBackground",
+                "opacity: Plasmoid.configuration.coverOpacity",
                 (menu / "ui/FullRepresentation.qml").read_text(),
             )
             self.assertIn("panel.opacity = ", main)
@@ -107,6 +107,16 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             "sudo -u max kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength 4",
             build.chroot_commands,
         )
+
+    def test_windows_are_solid_over_others_where_kwin_cannot_blur(self) -> None:
+        for host, blur in (("macbook", "false"), ("legion", "true")):
+            with self.subTest(host=host), fake_build() as build:
+                plasma_basics._setup_plasma_basics("max", host)
+            self.assertIn(
+                "sudo -u max kwriteconfig6 --file kwinrc "
+                f"--group Script-x86-64-setup-translucent-windows --key Blur {blur}",
+                build.chroot_commands,
+            )
 
     def test_the_translucent_backgrounds_effect_is_built_and_enabled(self) -> None:
         source = "/var/tmp/x86-64-setup-translucent-backgrounds"

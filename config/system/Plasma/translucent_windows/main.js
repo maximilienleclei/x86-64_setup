@@ -7,15 +7,18 @@
 // maximized or full screen: 90 % or solid. The start menu is 80 % opaque, and
 // 90 % with a window under it. They draw their backgrounds themselves; this
 // script tells them which.
+// Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
+// 90 % opaque is solid instead.
 // A window's opacity is that of all of it: the translucent backgrounds effect
 // (translucent_backgrounds/) makes its text and icons solid again.
 const TRANSLUCENT = 0.8;
+const BLUR = String(readConfig("Blur", true)) !== "false";
 // KWin's blur effect, as patched here (package/kwin/kwin.patch), blurs what is
 // behind windows, panels and popups with an opacity from 0.85 to 1, excluded.
-const COVERING = 0.9;
+const COVERING = BLUR ? 0.9 : 1;
 // For the panel and its popups, whose own background is translucent: too
 // little to see, it only has KWin blur what is behind them.
-const BLURRED = 0.99;
+const BLURRED = BLUR ? 0.99 : 1;
 // For the panel: the translucent backgrounds effect draws it solid.
 const PANEL_SOLID = 0.98;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
@@ -78,10 +81,12 @@ function windowUnder(window, stack) {
 }
 
 // The start menu, a widget of the panel: its popup has this title (its
-// FullRepresentation.qml), and it has a setting for what it draws
-// (solidBackground, in its main.xml).
+// FullRepresentation.qml), and it has a setting (coverOpacity, in its main.xml)
+// for how opaque what it draws over the theme's background, 80 % opaque, is.
 const START_MENU = "org.prosume.plasma.kickoffflat";
 const START_MENU_TITLE = "x86-64-setup start menu";
+
+const MENU_COVER = BLUR ? 0.5 : 1; // 90 or 100 % opaque in all
 
 // Where the start menu last opened: it opens there again, so that its
 // background is already the right one by then.
@@ -107,7 +112,7 @@ function updatePlasma(panelCovering, menuCovering) {
         panel.opacity = "${panelCovering ? "opaque" : "translucent"}";
         panel.widgets("${START_MENU}").forEach((menu) => {
             menu.currentConfigGroup = ["General"];
-            menu.writeConfig("solidBackground", ${menuCovering});
+            menu.writeConfig("coverOpacity", ${menuCovering ? MENU_COVER : 0});
         });
     });`;
     if (script === sent) {

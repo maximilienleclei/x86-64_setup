@@ -34,10 +34,9 @@ EmptyPage {
     // (translucent_panel/), 80 % opaque. This one over it, frame included, makes
     // that 90 % with a window under the popup: the translucent windows KWin
     // script (translucent_windows/), which finds the popup by the title below,
-    // sets solidBackground.
+    // sets coverOpacity. Where KWin can't blur, that makes it solid instead.
     background: Rectangle {
-        visible: Plasmoid.configuration.solidBackground
-        opacity: 0.5
+        opacity: Plasmoid.configuration.coverOpacity
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false

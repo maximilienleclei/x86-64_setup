@@ -2,6 +2,7 @@ import json
 import logging
 import shutil
 
+from config.hosts import REPOSITORY_KWIN_HOSTS
 from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file, read_project_file, write_file
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     )
 
     _install_translucent_panel_theme(username)
-    _install_translucent_windows_script(username)
+    _install_translucent_windows_script(username, hostname)
     _install_translucent_backgrounds_effect(username)
     # The blur behind the almost solid ones: 1 to 15, KWin's own being 15.
     chroot(
@@ -199,8 +200,11 @@ def _install_translucent_panel_theme(username: str) -> None:
     )
 
 
-def _install_translucent_windows_script(username: str) -> None:
-    """Install the KWin script that makes windows translucent over the wallpaper only, and enable it."""
+def _install_translucent_windows_script(username: str, hostname: HostName) -> None:
+    """Install the KWin script that makes KDE's applications translucent, and enable it.
+
+    Where KWin can't blur what is behind them, they are solid over other windows.
+    """
     script = build_path(f"/usr/share/kwin/scripts/{TRANSLUCENT_WINDOWS_SCRIPT}")
     source = "config/system/Plasma/translucent_windows"
     copy_project_file(f"{source}/metadata.json", script / "metadata.json")
@@ -208,6 +212,11 @@ def _install_translucent_windows_script(username: str) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file kwinrc "
         f"--group Plugins --key {TRANSLUCENT_WINDOWS_SCRIPT}Enabled true"
+    )
+    blur = "false" if hostname in REPOSITORY_KWIN_HOSTS else "true"
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        f"--group Script-{TRANSLUCENT_WINDOWS_SCRIPT} --key Blur {blur}"
     )
 
 
