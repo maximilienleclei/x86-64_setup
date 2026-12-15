@@ -393,7 +393,8 @@ class Sidebar(QFrame):
             self._game_items[game.id] = item
             self.game_list.addItem(item)
         if self._current_game is not None and self._current_game.id in self._game_items:
-            self.select_game(self._current_game)  # The shown game stays the selected one
+            self.game_list.setCurrentItem(self._game_items[self._current_game.id])  # The shown game stays selected...
+        self.game_list.scrollToTop()  # ...the list showing its top
 
         QTimer.singleShot(100, self._emit_visible_games)
 

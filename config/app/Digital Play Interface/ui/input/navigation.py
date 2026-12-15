@@ -472,13 +472,15 @@ class NavigationManager(QObject):
             self._detail.activate_focused()
 
     def _enter_list(self):
-        """Down into the game list (or Enter from the search box): on a game at once, the selected one, else
-        as _into_list() (a list just rebuilt has none)."""
+        """Down into the game list from the filter (or Enter from the search box): on its first game, shown."""
         lst = self._sidebar_list
-        if lst is not None and lst.currentRow() < 0 and lst.count() and self._sidebar is not None:
-            self._into_list()
-        else:
-            self._set_sidebar_zone(SidebarZone.LIST)
+        self._set_sidebar_zone(SidebarZone.LIST)
+        if lst is None or lst.count() == 0:
+            return
+        lst.scrollToTop()
+        if lst.currentRow() != 0:
+            lst.setCurrentRow(0)
+            lst.itemClicked.emit(lst.item(0))  # Its page
 
     def _into_list(self):
         """The game list, on the game shown if it's in it, else on its first game (shown)."""
