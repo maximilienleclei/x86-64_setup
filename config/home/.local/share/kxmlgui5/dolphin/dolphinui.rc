@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<!-- Dolphin's toolbar without its view settings, split view and menu buttons.
+     Only the toolbar is here, and the version stays below Dolphin's own: KDE then
+     takes everything else from the dolphinui.rc that Dolphin ships.
+     config/home/.config/dolphinrc keeps the menu button from coming back. -->
+<gui name="dolphin" version="1">
+    <ToolBar noMerge="1" name="mainToolBar">
+        <text context="@title:menu">Main Toolbar</text>
+        <Action name="go_back" />
+        <Action name="go_forward" />
+        <Action name="url_navigators" />
+        <Action name="split_stash" />
+        <Action name="toggle_search" />
+    </ToolBar>
+</gui>

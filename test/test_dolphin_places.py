@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 
 places = importlib.import_module("build.of_configure_dolphin_places")
@@ -138,6 +139,25 @@ class DolphinPlacesTests(unittest.TestCase):
 
         self.assertIn("[IconsMode]", config)
         self.assertIn("TextWidthIndex=3", config)
+
+    def test_toolbar_leaves_out_view_settings_split_view_and_menu(self) -> None:
+        home = Path(__file__).parents[1] / "config/home"
+        gui = ElementTree.parse(
+            home / ".local/share/kxmlgui5/dolphin/dolphinui.rc"
+        ).getroot()
+        names = {action.get("name") for action in gui.iter("Action")}
+
+        self.assertIn("url_navigators", names)
+        self.assertFalse(names & {"view_settings", "split_view", "hamburger_menu"})
+        # Below Dolphin's own version, or KDE would not merge in the shipped menus.
+        self.assertEqual(gui.get("version"), "1")
+        # Dolphin adds the menu button back on a new home's first start.
+        self.assertIn(
+            "[KDE Action Restrictions]", (home / ".config/dolphinrc").read_text()
+        )
+        self.assertIn(
+            "action/hamburger_menu=false", (home / ".config/dolphinrc").read_text()
+        )
 
 
 if __name__ == "__main__":

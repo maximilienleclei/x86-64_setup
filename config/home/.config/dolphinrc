@@ -1,3 +1,8 @@
 [IconsMode]
 # Give long folder and file names more room in Dolphin's main icon view.
 TextWidthIndex=3
+
+[KDE Action Restrictions]
+# A new home's first Dolphin window adds the menu button to the toolbar even when
+# dolphinui.rc leaves it out. Ctrl+M still shows the menu bar.
+action/hamburger_menu=false
