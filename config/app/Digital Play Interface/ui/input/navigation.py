@@ -391,7 +391,7 @@ class NavigationManager(QObject):
             self._set_sidebar_zone(SidebarZone.FILTER)
         elif self._sidebar_zone == SidebarZone.FILTER:
             if not (self._sidebar and self._sidebar.filter_bar.move(1, 0)):
-                self._set_sidebar_zone(SidebarZone.LIST)
+                self._enter_list()
         elif self._sidebar_zone == SidebarZone.PLATFORMS:
             if self._sidebar:
                 bar = self._sidebar.platform_bar
@@ -460,7 +460,7 @@ class NavigationManager(QObject):
             elif self._sidebar_zone == SidebarZone.SEARCH and self._sidebar:
                 box = self._sidebar.search_box
                 if box.hasFocus():
-                    self._set_sidebar_zone(SidebarZone.LIST)  # Enter: done typing, on to the results
+                    self._enter_list()  # Enter: done typing, on to the results
                 else:
                     box.setFocus()  # Start typing
                     box.selectAll()
@@ -470,6 +470,15 @@ class NavigationManager(QObject):
                 self.set_focus(FocusPanel.DETAIL)  # On to the game's page (as Right)
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.activate_focused()
+
+    def _enter_list(self):
+        """Down into the game list (or Enter from the search box): on a game at once, the selected one, else
+        as _into_list() (a list just rebuilt has none)."""
+        lst = self._sidebar_list
+        if lst is not None and lst.currentRow() < 0 and lst.count() and self._sidebar is not None:
+            self._into_list()
+        else:
+            self._set_sidebar_zone(SidebarZone.LIST)
 
     def _into_list(self):
         """The game list, on the game shown if it's in it, else on its first game (shown)."""

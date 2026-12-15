@@ -417,3 +417,22 @@ def test_enter_on_a_platform_goes_to_its_games_and_enter_on_a_game_to_its_page(u
     _key(win, Qt.Key.Key_Return)  # Chosen again: the game shown stays the one selected
     assert nav._sidebar_zone == SidebarZone.LIST
     assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[2]
+
+
+def test_one_down_from_the_filter_lands_on_a_game(ui):
+    """An order chosen rebuilds the list (nothing selected): Down once is on a game, the shown one if listed."""
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    nav._set_sidebar_zone(SidebarZone.FILTER)
+    sidebar.filter_bar.choose("order", "__alphabetical__")
+    assert sidebar.game_list.currentRow() == -1  # (No game shown yet)
+    _key(win, Qt.Key.Key_Down)
+    assert nav._sidebar_zone == SidebarZone.LIST and sidebar.game_list.currentRow() == 0
+    sidebar.show_current(sidebar.games[2])
+    nav._set_sidebar_zone(SidebarZone.FILTER)
+    sidebar.filter_bar.choose("order", "__date__")  # Rebuilt: the shown game stays selected
+    assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[2]
+    _key(win, Qt.Key.Key_Down)
+    assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[2]

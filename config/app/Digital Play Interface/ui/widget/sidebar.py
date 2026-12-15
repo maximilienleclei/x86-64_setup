@@ -392,6 +392,8 @@ class Sidebar(QFrame):
                 item.setIcon(self._game_icons[game.id])
             self._game_items[game.id] = item
             self.game_list.addItem(item)
+        if self._current_game is not None and self._current_game.id in self._game_items:
+            self.select_game(self._current_game)  # The shown game stays the selected one
 
         QTimer.singleShot(100, self._emit_visible_games)
 
