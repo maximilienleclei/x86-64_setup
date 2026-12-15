@@ -118,6 +118,10 @@ class DownloadLabel(QWidget):
     def spinning(self) -> bool:
         return self._spin.state() == QVariantAnimation.State.Running
 
+    def usable(self) -> bool:
+        """Something can be pressed: a source (a place picked, no other job running), or Cancel."""
+        return self._job is not False or (self._enabled and bool(self._sources))
+
     def count(self) -> int:
         """How many buttons it has now (the Cancel button while a job runs)."""
         return 1 if self._job is not False else len(self._sources)

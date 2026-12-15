@@ -511,3 +511,22 @@ def test_dbox_button_is_one_switch_for_every_game(detail):
     d.dbox_btn.click()
     _start(d, _games()[2])
     assert not d.dbox_btn.isChecked()
+
+
+def test_download_with_only_greyed_out_sources_is_skipped(detail):
+    """No place picked yet: Download's sources are greyed out; the d-pad goes past it, the mouse still hovers it."""
+    d = detail
+    _start(d, _games()[1])
+    d.set_game_playable(False, install=True, sources=[("steam", ""), ("copy", "#ff0000")])
+    assert d.play_btn.isEnabled()  # (For the mouse)
+    d.reset_button_focus()
+    assert d._focused_btn is d.change_cover_btn
+    assert d.focus_prev_button() is False  # Left from Change Art: back to the game list, not onto Download
+    d._set_focus_button(d.prev_title_btn)
+    d.focus_up()
+    assert d._focused_btn is d.change_cover_btn
+    d.set_game_playable(True, install=True, sources=[("steam", ""), ("copy", "#ff0000")])  # A place picked
+    d.reset_button_focus()
+    assert d._focused_btn is d.play_btn
+    d.set_game_playable(False, install=True, sources=[("steam", "")], job=0.5)  # Its job running: Cancel
+    assert d._focused_btn is d.play_btn

@@ -632,7 +632,7 @@ class GameDetail(QScrollArea):
     def _rows(self) -> tuple[list[QPushButton], list[QPushButton], list[QPushButton]]:
         """(window, main, series) rows: their buttons that can take the focus."""
         window = [b for b in self._window_buttons if b.isVisible()]
-        main = [b for b in self._main_buttons() if b.isVisible() and b.isEnabled()]
+        main = [b for b in self._main_buttons() if self._focusable(b)]
         series = [b for b in self._series_buttons() if b.isVisible() and b.isEnabled()]
         return window, main, series
 
@@ -725,13 +725,20 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
         self._buttons_active = saved
 
+    def _focusable(self, btn: QPushButton) -> bool:
+        """The controller can land on it: shown, not greyed out; Download, while one of its sources (or Cancel)
+        can be pressed (greyed-out sources leave it enabled only for the mouse's hover)."""
+        if btn.isHidden() or not btn.isEnabled():
+            return False
+        return not (btn is self.play_btn and self._install) or self.download_label.usable()
+
     def _first_main_button(self) -> QPushButton:
         """Play, unless it's greyed out: Change Art."""
-        return self.play_btn if self.play_btn.isEnabled() else self.change_cover_btn
+        return self.play_btn if self._focusable(self.play_btn) else self.change_cover_btn
 
     def _last_or_first_main_button(self) -> QPushButton:
         """The main row button last focused, if it can still be."""
-        return self._last_main_btn if self._last_main_btn.isEnabled() else self._first_main_button()
+        return self._last_main_btn if self._focusable(self._last_main_btn) else self._first_main_button()
 
     def reset_button_focus(self):
         self._buttons_active = True
@@ -754,7 +761,7 @@ class GameDetail(QScrollArea):
             _, _, series = self._rows()
             series.sort(key=lambda b: (b is self.online_btn, b is self.dbox_btn))
             self._set_focus_button(series[0] if series else self._last_or_first_main_button())
-        elif btn is self.play_btn and not btn.isEnabled():
+        elif btn is self.play_btn and not self._focusable(btn):
             self._set_focus_button(self._first_main_button())
 
 
@@ -789,7 +796,7 @@ class GameDetail(QScrollArea):
     def activate_focused(self):
         """A / Enter: press the focused button."""
         if self._in_storage_panel():
-            if self.storage_panel.activate() and self.play_btn.isEnabled():
+            if self.storage_panel.activate() and self._focusable(self.play_btn):
                 self._set_focus_button(self.play_btn)  # On to what Play does on that row
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
