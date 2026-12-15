@@ -70,6 +70,8 @@ class StartInTrayTests(unittest.TestCase):
             self.assertIn("/usr/local/bin/x86-64-setup-proton-pass &", text)
             # After Proton VPN: its session doesn't resume while the VPN connects
             self.assertLess(text.index("vpn_connected && break"), text.index("x86-64-setup-proton-pass &"))
+            # and after the network settles (Tailscale changes it after the VPN)
+            self.assertLess(text.index("! server_answers"), text.index("x86-64-setup-proton-pass &"))
             script = build.read("/usr/local/lib/x86-64-setup/proton_pass_to_tray.js")
             self.assertIn('"proton-pass"', script)
             self.assertIn("closeWindow()", script)

@@ -1,10 +1,12 @@
 #!/bin/bash
 # Proton Pass at login (its autostart entry): after Proton VPN, in the tray.
 #
-# Proton VPN starts at login too. Proton Pass started with it resumes its
-# session while the VPN connects and its kill switch swaps the routes, and
-# then often says "An error occurred while resuming your session". So it
-# waits for the VPN (proton0 up), up to 90 s, and a few seconds more.
+# Proton VPN and Tailscale start at login too, and each changes the routes and
+# the DNS. When Proton Pass can't reach its server while it resumes its session,
+# it says "An error occurred while resuming your session" or asks for the
+# password (its offline mode), even with no lock set. So it waits, up to 90 s,
+# for the VPN (proton0 up), then for its server to answer with the machine's
+# addresses unchanged for 10 s (Tailscale comes up some 7 s after the VPN).
 #
 # Proton Pass has no option to start hidden: a KWin script (to_tray.js)
 # closes its first window, which only hides it to the tray. The script is
@@ -23,11 +25,28 @@ kwin() {
     qdbus6 org.kde.KWin /Scripting "org.kde.kwin.Scripting.$1" "${@:2}"
 }
 
-for _ in $(seq 90); do
+server_answers() {
+    curl --silent --fail --max-time 3 --output /dev/null https://pass.proton.me/api/tests/ping
+}
+
+deadline=$((SECONDS + 90))
+while [ "$SECONDS" -lt "$deadline" ]; do
     vpn_connected && break
     sleep 1
 done
-sleep 3
+
+addresses=
+steady_since=$SECONDS
+while [ "$SECONDS" -lt "$deadline" ]; do
+    now=$(ip -brief address 2>/dev/null)
+    if [ "$now" != "$addresses" ] || ! server_answers; then
+        addresses=$now
+        steady_since=$SECONDS
+    elif [ $((SECONDS - steady_since)) -ge 10 ]; then
+        break
+    fi
+    sleep 1
+done
 
 kwin unloadScript "$name" >/dev/null 2>&1
 if id=$(kwin loadScript "$script" "$name" 2>/dev/null); then
