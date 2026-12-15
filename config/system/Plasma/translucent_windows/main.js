@@ -6,8 +6,9 @@
 // over another maximized window, it is solid.
 // The panel is 80 % opaque too. While one window is maximized or full screen it
 // is as opaque as that window, 90 % or solid; while several are, solid. The
-// start menu is 80 % opaque, and 90 % with a window under it. They draw their
-// backgrounds themselves; this script tells them which.
+// start menu follows the panel, but less opaque where the panel is 90 %: over
+// a window, that looked solid. They draw their backgrounds themselves; this
+// script tells them which.
 // Where KWin can't blur (the macbook keeps the repositories' KWin), all that is
 // 90 % opaque is solid instead.
 // A window's opacity is that of all of it: the translucent backgrounds effect
@@ -82,25 +83,21 @@ function windowUnder(window, stack) {
 }
 
 // The start menu, a widget of the panel: its popup has this title (its
-// FullRepresentation.qml), and it has a setting (coverOpacity, in its main.xml)
-// for how opaque what it draws over the theme's background, 80 % opaque, is.
+// FullRepresentation.qml), and it has settings (frameOpacity and coverOpacity,
+// in its main.xml) for how opaque the theme's background, 80 % opaque, and the
+// solid one it draws over it are.
 const START_MENU = "org.prosume.plasma.kickoffflat";
 const START_MENU_TITLE = "x86-64-setup start menu";
+const MENU_BLURRED = 0.6; // in all
 
-const MENU_COVER = BLUR ? 0.5 : 1; // 90 or 100 % opaque in all
+const PANEL = { translucent: "translucent", blurred: "blurred", solid: "solid" };
 
-// Where the start menu last opened: it opens there again, so that its
-// background is already the right one by then.
-let startMenuGeometry = null;
-
-function underStartMenu(stack) {
-    const menu = stack.find((window) => window.appletPopup && String(window.caption) === START_MENU_TITLE);
-    if (menu) {
-        const { x, y, width, height } = menu.frameGeometry;
-        startMenuGeometry = { x, y, width, height };
+function panelState(stack) {
+    const allMaximized = stack.filter((window) => window.normalWindow && shown(window) && maximized(window));
+    if (allMaximized.length === 0) {
+        return PANEL.translucent;
     }
-    return startMenuGeometry !== null
-        && stack.some((window) => shown(window) && overlap(startMenuGeometry, window.frameGeometry));
+    return allMaximized.length > 1 || windowOpacity(allMaximized[0], stack) === 1 ? PANEL.solid : PANEL.blurred;
 }
 
 // The panel is translucent (panel-setup.js); this script turns it "opaque",
@@ -108,12 +105,14 @@ function underStartMenu(stack) {
 // where Plasma's own "adaptive" mode would whenever any window touches it.
 let sent = null;
 
-function updatePlasma(panelCovering, menuCovering) {
+function updatePlasma(state) {
+    const frame = state === PANEL.blurred ? MENU_BLURRED / TRANSLUCENT : 1;
     const script = `panels().forEach((panel) => {
-        panel.opacity = "${panelCovering ? "opaque" : "translucent"}";
+        panel.opacity = "${state === PANEL.translucent ? "translucent" : "opaque"}";
         panel.widgets("${START_MENU}").forEach((menu) => {
             menu.currentConfigGroup = ["General"];
-            menu.writeConfig("coverOpacity", ${menuCovering ? MENU_COVER : 0});
+            menu.writeConfig("frameOpacity", ${frame});
+            menu.writeConfig("coverOpacity", ${state === PANEL.solid ? 1 : 0});
         });
     });`;
     if (script === sent) {
@@ -137,12 +136,12 @@ function windowOpacity(window, stack) {
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
 }
 
-function wantedOpacity(window, stack, allMaximized) {
+function wantedOpacity(window, stack, state) {
     if (window.dock) {
-        if (allMaximized.length === 0) {
-            return 1;
-        }
-        return allMaximized.length > 1 || windowOpacity(allMaximized[0], stack) === 1 ? PANEL_SOLID : BLURRED;
+        return { translucent: 1, blurred: BLURRED, solid: PANEL_SOLID }[state];
+    }
+    if (window.appletPopup && String(window.caption) === START_MENU_TITLE) {
+        return state === PANEL.blurred ? BLURRED : 1;
     }
     if (window.appletPopup) {
         return windowUnder(window, stack) ? BLURRED : 1;
@@ -155,13 +154,13 @@ function wantedOpacity(window, stack, allMaximized) {
 function updateAll(gone = null) {
     const stack = workspace.stackingOrder // bottom to top
         .filter((window) => window !== gone && !window.deleted);
-    const allMaximized = stack.filter((window) => window.normalWindow && shown(window) && maximized(window));
-    updatePlasma(allMaximized.length > 0, underStartMenu(stack));
+    const state = panelState(stack);
+    updatePlasma(state);
     for (const window of stack) {
         if (!window.normalWindow && !window.dock && !window.appletPopup) { // dialogs, menus and the like stay solid
             continue;
         }
-        const opacity = wantedOpacity(window, stack, allMaximized);
+        const opacity = wantedOpacity(window, stack, state);
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }

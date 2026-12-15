@@ -69,6 +69,10 @@
             <label>Whether to allow switching category items on hover</label>
             <default>false</default>
         </entry>
+        <entry name="frameOpacity" type="Double">
+            <label>How opaque the popup's own background is, of the theme's 80 %: set by the translucent windows KWin script</label>
+            <default>1</default>
+        </entry>
         <entry name="coverOpacity" type="Double">
             <label>How opaque the background drawn over the popup's own is: set by the translucent windows KWin script</label>
             <default>0</default>

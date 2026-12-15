@@ -31,10 +31,10 @@ EmptyPage {
     readonly property var appletInterface: kickoff
 
     // The popup's own background, the theme's, is as translucent as the panel's
-    // (translucent_panel/), 80 % opaque. This one over it, frame included, makes
-    // that 90 % with a window under the popup: the translucent windows KWin
-    // script (translucent_windows/), which finds the popup by the title below,
-    // sets coverOpacity. Where KWin can't blur, that makes it solid instead.
+    // (translucent_panel/), 80 % opaque. The translucent windows KWin script
+    // (translucent_windows/) makes the menu follow the panel: it finds the popup
+    // by the title below and sets frameOpacity, for the theme's background, and
+    // coverOpacity, for this one over it, frame included.
     background: Rectangle {
         opacity: Plasmoid.configuration.coverOpacity
         radius: Kirigami.Units.cornerRadius
@@ -52,6 +52,24 @@ EmptyPage {
         when: root.Window.window !== null
         property: "title"
         value: "x86-64-setup start menu"
+    }
+
+    // The popup's window holds the theme's background beside the menu.
+    readonly property Item frame: {
+        const items = root.Window.contentItem?.children ?? [];
+        for (const item of items) {
+            if (String(item).includes("DialogBackground")) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    Binding {
+        target: root.frame
+        when: root.frame !== null
+        property: "opacity"
+        value: Plasmoid.configuration.frameOpacity
     }
 
     // The menu has one size, its smallest: it can't be resized.

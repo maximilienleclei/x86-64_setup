@@ -94,6 +94,12 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertIn("const PANEL_SOLID = 0.98;", main)
             self.assertIn("PANEL_SOLID = 0.98;", effect.read_text())
             self.assertIn('menu.writeConfig("coverOpacity", ', main)
+            self.assertIn('menu.writeConfig("frameOpacity", ', main)
+            self.assertIn('<entry name="frameOpacity" type="Double">', (menu / "config/main.xml").read_text())
+            self.assertIn(
+                "value: Plasmoid.configuration.frameOpacity",
+                (menu / "ui/FullRepresentation.qml").read_text(),
+            )
             self.assertIn('<entry name="coverOpacity" type="Double">', (menu / "config/main.xml").read_text())
             self.assertIn(
                 "opacity: Plasmoid.configuration.coverOpacity",
