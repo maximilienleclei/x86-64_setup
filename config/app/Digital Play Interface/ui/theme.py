@@ -70,7 +70,7 @@ PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"
 # Play reading Download (a Steam game that is nowhere): Steam's blue
 INSTALL_BUTTON_BLUE = "#1a7fd4"
-INSTALL_BUTTON_BLUE_HOVER = "#2a8fe6"
+INSTALL_BUTTON_BLUE_HOVER = "#5cb2ff"  # Hovered or d-padded onto: clearly lighter than INSTALL_BUTTON_BLUE
 # The wifi button under Play (play/online.py): online / offline
 ONLINE_GREEN = "#4caf50"
 OFFLINE_RED = "#e53935"
