@@ -6,7 +6,7 @@ patch_root=/usr/share/x86-64-setup/kwin
 config_file=/etc/x86-64-setup/kwin.conf
 state_file=/var/lib/arch-setup/kwin.state
 lock_file=/run/lock/x86-64-setup-kwin.lock
-patch_file="$patch_root/kwin-tablet-startup-crash.patch"
+patch_file="$patch_root/kwin.patch"
 pkgbuild_template="$patch_root/PKGBUILD.in"
 
 log() {
@@ -127,7 +127,7 @@ cleanup() {
 trap cleanup EXIT
 
 /usr/bin/install -d -m 0755 "$workdir"
-/usr/bin/install -m 0644 "$patch_file" "$workdir/kwin-tablet-startup-crash.patch"
+/usr/bin/install -m 0644 "$patch_file" "$workdir/kwin.patch"
 /usr/bin/sed \
     -e "s/@PKGVER@/$source_pkgver/g" \
     -e "s/@PKGREL@/$target_pkgrel/g" \

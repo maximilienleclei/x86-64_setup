@@ -15,12 +15,12 @@ groups=(plasma)
 # KDE's CDN: download.kde.org sends each download to a nearby mirror, and one whose certificate had
 # expired stopped a build. The checksum still comes from download.kde.org (see the patch script)
 source=("https://cdn.download.kde.org/stable/plasma/@KDE_DIRVER@/kwin-${pkgver}.tar.xz"
-        'kwin-tablet-startup-crash.patch')
+        'kwin.patch')
 sha256sums=('@SOURCE_SHA256@'
             '@PATCH_SHA256@')
 
 prepare() {
-  patch -d "kwin-${pkgver}" -p1 < "$srcdir/kwin-tablet-startup-crash.patch"
+  patch -d "kwin-${pkgver}" -p1 < "$srcdir/kwin.patch"
 }
 
 build() {

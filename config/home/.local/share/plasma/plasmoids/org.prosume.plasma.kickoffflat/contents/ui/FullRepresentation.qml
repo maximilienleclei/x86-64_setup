@@ -31,11 +31,12 @@ EmptyPage {
     readonly property var appletInterface: kickoff
 
     // The popup's own background, the theme's, is as translucent as the panel's
-    // (translucent_panel/). This solid one covers it, frame included, while a
-    // window is maximized: the translucent windows KWin script
+    // (translucent_panel/), 80 % opaque. This one over it, frame included, makes
+    // that 90 % while a window is maximized, as the panel: the translucent windows KWin script
     // (translucent_windows/) sets solidBackground along with the panel's opacity.
     background: Rectangle {
         visible: Plasmoid.configuration.solidBackground
+        opacity: 0.5
         radius: Kirigami.Units.cornerRadius
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false

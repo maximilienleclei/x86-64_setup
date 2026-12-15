@@ -1,0 +1,79 @@
+--- a/src/backends/libinput/connection.cpp
++++ b/src/backends/libinput/connection.cpp
+@@ -231,6 +231,12 @@
+ static QPointF tabletToolPosition(TabletToolEvent *event)
+ {
+ #ifndef KWIN_BUILD_TESTING
++    // A pen near the tablet can queue events that are read while the input
++    // backend is added, before the workspace exists. The tablet handlers drop
++    // events until they are initialised, so no position is needed yet.
++    if (!workspace()) {
++        return QPointF();
++    }
+     if (event->device()->isMapToWorkspace()) {
+         return workspace()->geometry().topLeft() + event->transformedPosition(workspace()->geometry().size());
+     } else {
+@@ -238,7 +244,11 @@
+         if (backendOutput) {
+             return devicePointToGlobalPosition(event->transformedPosition(backendOutput->modeSize()), backendOutput);
+         }
+-        BackendOutput *output = workspace()->activeOutput()->backendOutput();
++        auto *activeOutput = workspace()->activeOutput();
++        if (!activeOutput) {
++            return QPointF();
++        }
++        BackendOutput *output = activeOutput->backendOutput();
+         return devicePointToGlobalPosition(event->transformedPosition(output->modeSize()), output);
+     }
+ #else
+--- a/src/plugins/blur/blur.cpp
++++ b/src/plugins/blur/blur.cpp
+@@ -265,6 +265,13 @@
+     effects->addRepaintFull();
+ }
+ 
++// x86-64_setup: a window, panel or popup made almost solid (its translucent
++// windows KWin script) is blurred behind as a whole, without asking for it.
++static bool isAlmostSolid(const EffectWindow *w)
++{
++    return (w->isNormalWindow() || w->isDock() || w->isAppletPopup()) && w->opacity() > 0.85 && w->opacity() < 1.0;
++}
++
+ void BlurEffect::updateBlurRegion(EffectWindow *w)
+ {
+     std::optional<RegionF> content;
+@@ -311,6 +318,11 @@
+         frame = decorationBlurRegion(w);
+     }
+ 
++    if (isAlmostSolid(w)) {
++        content.reset();
++        frame = RegionF(w->rect());
++    }
++
+     if (content.has_value() || frame.has_value()) {
+         BlurEffectData &data = m_windows[w];
+         data.content = content;
+@@ -330,6 +342,13 @@
+ 
+ void BlurEffect::slotWindowAdded(EffectWindow *w)
+ {
++    connect(w, &EffectWindow::windowOpacityChanged, this, &BlurEffect::updateBlurRegion);
++    connect(w, &EffectWindow::windowFrameGeometryChanged, this, [this](EffectWindow *w) {
++        if (isAlmostSolid(w)) {
++            updateBlurRegion(w);
++        }
++    });
++
+     SurfaceInterface *surf = w->surface();
+ 
+     if (surf) {
+@@ -576,7 +595,7 @@
+     const Rect backgroundRect = blurShape.boundingRect().rounded();
+     const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
+     const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
+-    const auto opacity = w->opacity() * data.opacity();
++    const auto opacity = (isAlmostSolid(w) ? 1.0 : w->opacity()) * data.opacity();
+ 
+     // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
+     QList<RectF> effectiveShape;

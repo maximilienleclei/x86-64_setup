@@ -56,8 +56,10 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertEqual((root / "dialogs/background.svg").read_text(), popup)
             self.assertIn("opacity:0.8;fill:currentColor", popup)
             self.assertNotIn("opacity:0.85", popup)
-            # The solid panel, when a window touches it, stays Breeze's.
-            self.assertFalse((root / "solid").exists())
+            # Next to a maximized window, the panel is as opaque as that window.
+            covering = (root / "solid/widgets/panel-background.svg").read_text()
+            self.assertIn("opacity:0.9;fill:currentColor", covering)
+            self.assertNotIn("opacity:0.8;", covering)
             plasmarc = (root / "plasmarc").read_text()
             self.assertIn("[BlurBehindEffect]\nenabled=false", plasmarc)
             self.assertIn("[ContrastEffect]\nenabled=false", plasmarc)
@@ -76,6 +78,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertIn('"Id": "x86-64-setup-translucent-windows"', (root / "metadata.json").read_text())
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("const TRANSLUCENT = 0.8;", main)
+            self.assertIn("const COVERING = 0.9;", main)
             # The start menu has the setting the script turns its background solid with.
             menu = PROJECT_ROOT / "config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/contents"
             self.assertIn('const START_MENU = "org.prosume.plasma.kickoffflat";', main)

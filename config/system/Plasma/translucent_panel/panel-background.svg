@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!-- Breeze's translucent panel background (libplasma 6.8, LGPL), changed to look like the translucent windows
      (translucent_windows/): its fill 80 % opaque, as they are, and no edge line along the panel (opacity:0).
-     Plasma draws it unless a window is maximized; then (translucent_windows/), it draws Breeze's solid/ panel, unchanged. -->
+     Plasma draws it unless a window is maximized; then (translucent_windows/), it draws solid/'s,
+     which the build makes from this one, 90 % opaque. -->
 <!-- Created with Inkscape (http://www.inkscape.org/) -->
 
 <svg

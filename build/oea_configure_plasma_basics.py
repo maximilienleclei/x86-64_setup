@@ -2,7 +2,7 @@ import json
 import logging
 import shutil
 
-from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file
+from util.shell import PROJECT_ROOT, HostName, build_path, chroot, copy_project_file, read_project_file, write_file
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,6 @@ _TRANSLUCENT_PANEL_FILES = (
     ("metadata.json", "metadata.json"),
     ("plasmarc", "plasmarc"),
     # Plasma looks in translucent/ first while compositing, in widgets/ otherwise.
-    # The solid panel (solid/) is Breeze's.
     ("panel-background.svg", "translucent/widgets/panel-background.svg"),
     ("panel-background.svg", "widgets/panel-background.svg"),
     ("dialog-background.svg", "translucent/dialogs/background.svg"),
@@ -185,6 +184,10 @@ def _install_translucent_panel_theme(username: str) -> None:
     theme = build_path(f"/usr/share/plasma/desktoptheme/{TRANSLUCENT_PANEL_THEME}")
     for source, destination in _TRANSLUCENT_PANEL_FILES:
         copy_project_file(f"config/system/Plasma/translucent_panel/{source}", theme / destination)
+    # The panel while a window is maximized, as opaque as that window
+    # (config/system/Plasma/translucent_windows/): the same drawing, 90 % opaque.
+    panel = read_project_file("config/system/Plasma/translucent_panel/panel-background.svg")
+    write_file(theme / "solid/widgets/panel-background.svg", panel.replace("opacity:0.8;", "opacity:0.9;"))
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasmarc "
         f"--group Theme --key name {TRANSLUCENT_PANEL_THEME}"

@@ -102,12 +102,16 @@ _PATCHED_PACKAGES = (
     # (Workspace::activeOutput() on a null workspace). The crash loop ends the
     # session and SDDM falls back to its login screen. The patch skips the
     # pen position until the workspace exists; the tablet handlers ignore
-    # those early events anyway. The new build is used from the next login.
+    # those early events anyway. The patch also has the blur effect blur what
+    # is behind the windows, panel and popups that the translucent windows
+    # script (config/system/Plasma/translucent_windows/) makes almost solid;
+    # by itself it only does so for those that ask for it. The new build is used
+    # from the next login.
     # Not on the macbook: the tablet is never plugged into it, and building
-    # KWin there takes hours at each new KWin release.
+    # KWin there takes hours at each new KWin release. Nothing is blurred there.
     PatchedPackage(
         "kwin",
-        "kwin-tablet-startup-crash.patch",
+        "kwin.patch",
         (
             "extra-cmake-modules",
             "kdoctools",

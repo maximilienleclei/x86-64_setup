@@ -1,12 +1,19 @@
-// Every application window (menu bar, tabs, contents) is translucent over the
-// wallpaper only: solid when maximized (or as large), full screen, or when
-// another window is under it, so no window is ever seen through another.
-// The panel and the start menu are translucent, but solid while a window is
-// maximized or full screen, as that window is. They draw their backgrounds
-// themselves; this script tells them which.
+// Every application window (menu bar, tabs, contents) is 80 % opaque over the
+// wallpaper only. Maximized (or as large), or with another window under it, it
+// is 90 % opaque and what is behind it is blurred. Full screen, it is solid:
+// KWin then shows a game or a video without compositing it.
+// The panel and the start menu are 80 % opaque too, and 90 % while a window is
+// maximized or full screen. They draw their backgrounds themselves; this
+// script tells them which.
 // A window's opacity is that of all of it: the translucent backgrounds effect
 // (translucent_backgrounds/) makes its text and icons solid again.
 const TRANSLUCENT = 0.8;
+// KWin's blur effect, as patched here (package/kwin/kwin.patch), blurs what is
+// behind windows, panels and popups with an opacity from 0.85 to 1, excluded.
+const COVERING = 0.9;
+// For the panel and its popups, whose own background is translucent: too
+// little to see, it only has KWin blur what is behind them.
+const BLURRED = 0.99;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
 function onCurrentDesktop(window) {
@@ -54,16 +61,16 @@ function windowUnder(window, stack) {
     return false;
 }
 
-// The panel is translucent (panel-setup.js); this script turns it solid while
-// a window is maximized, where Plasma's own "adaptive" mode would turn it
-// solid whenever any window merely touches it.
+// The panel is translucent (panel-setup.js); this script turns it "opaque",
+// which translucent_panel/ draws 90 % opaque, while a window is maximized,
+// where Plasma's own "adaptive" mode would whenever any window touches it.
 // The start menu, a widget of the panel, has a setting for it
 // (solidBackground, in its main.xml).
 const START_MENU = "org.prosume.plasma.kickoffflat";
 let panelOpacity = null;
 
-function updatePanel(solid) {
-    const opacity = solid ? "opaque" : "translucent";
+function updatePanel(covering) {
+    const opacity = covering ? "opaque" : "translucent";
     if (opacity === panelOpacity) {
         return;
     }
@@ -74,10 +81,20 @@ function updatePanel(solid) {
             panel.opacity = "${opacity}";
             panel.widgets("${START_MENU}").forEach((menu) => {
                 menu.currentConfigGroup = ["General"];
-                menu.writeConfig("solidBackground", ${solid});
+                menu.writeConfig("solidBackground", ${covering});
             });
         });`,
     );
+}
+
+function wantedOpacity(window, stack, anyMaximized) {
+    if (window.dock || window.appletPopup) {
+        return anyMaximized ? BLURRED : 1;
+    }
+    if (window.fullScreen) {
+        return 1;
+    }
+    return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
 }
 
 // A closed window stays in the stacking order while it fades out, deleted
@@ -88,11 +105,10 @@ function updateAll(gone = null) {
     const anyMaximized = stack.some((window) => window.normalWindow && shown(window) && maximized(window));
     updatePanel(anyMaximized);
     for (const window of stack) {
-        if (!window.normalWindow) { // dialogs, menus and the like stay solid
+        if (!window.normalWindow && !window.dock && !window.appletPopup) { // dialogs, menus and the like stay solid
             continue;
         }
-        const solid = maximized(window) || windowUnder(window, stack);
-        const opacity = solid ? 1 : TRANSLUCENT;
+        const opacity = wantedOpacity(window, stack, anyMaximized);
         if (window.opacity !== opacity) {
             window.opacity = opacity;
         }

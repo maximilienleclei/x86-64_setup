@@ -1,6 +1,7 @@
 # Nothing behind the panel or its popups is blurred or dimmed: the wallpaper
-# shows through as it is, as through the translucent windows. The panel turns
-# solid while a window is maximized. Every image this theme lacks comes from
+# shows through as it is, as through the translucent windows. While a window is
+# maximized the panel is 90 % opaque, and KWin blurs what is behind it without
+# being asked (translucent_windows/). Every image this theme lacks comes from
 # Breeze (default), coloured by the Breeze Dark colour scheme.
 [BlurBehindEffect]
 enabled=false
