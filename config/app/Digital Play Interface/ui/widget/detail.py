@@ -191,14 +191,17 @@ class GameDetail(QScrollArea):
         self._show_online(False)
         self._online_applies = False
         series_row.addWidget(self.online_btn)
-        # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it); does nothing yet; its
+        # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it; a red one's: greyed
+        # out, off); does nothing yet; its
         # logo (data/brand_logos/D-BOX.svg), else its name
         self.dbox_btn = QPushButton()
         self.dbox_btn.setCheckable(True)
         self.dbox_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.dbox_btn.hide()
         self._dbox_icons = {on: brand_icon("D-BOX", DBOX_LOGO_HEIGHT, None if on else DBOX_OFF) for on in (True, False)}
-        self.dbox_btn.toggled.connect(self._show_dbox)
+        self._dbox_on = False  # Its state, every game's but the red ones' (greyed out and off there)
+        self._incompatible: set[str] = set()  # The red games' (set_incompatible_games)
+        self.dbox_btn.toggled.connect(self._on_dbox_toggled)
         self._show_dbox(False)
         series_row.addWidget(self.dbox_btn)
         self.prev_title_btn = self._make_button("Previous Title", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
@@ -402,6 +405,13 @@ class GameDetail(QScrollArea):
         self.online_btn.setChecked(plays_online(game))
         self._show_online(self.online_btn.isChecked())
         self.online_btn.show()
+        # D-BOX: greyed out and off for a game that doesn't run here (red in the list), else the state of all
+        red = game.normalized_title in self._incompatible
+        self.dbox_btn.setEnabled(not red)
+        self.dbox_btn.blockSignals(True)  # (Its state stays as it is: shown again on the next game that isn't red)
+        self.dbox_btn.setChecked(self._dbox_on and not red)
+        self.dbox_btn.blockSignals(False)
+        self._show_dbox(self.dbox_btn.isChecked())
         self.dbox_btn.show()
         # Where it is / what Play does there (download, delete): every game with a platform folder
         # (not Web Browser ones)
@@ -543,6 +553,14 @@ class GameDetail(QScrollArea):
             self.download_label.activate()  # (Enter / A: the source the focus is on, or Cancel)
         else:
             self.play_requested.emit(self.current_game)
+
+    def set_incompatible_games(self, titles: set[str]):
+        """The games that don't run here (red in the list; normalized titles): their D-BOX button greyed out."""
+        self._incompatible = set(titles)
+
+    def _on_dbox_toggled(self, on: bool):
+        self._dbox_on = on
+        self._show_dbox(on)
 
     def _show_dbox(self, on: bool):
         """The D-BOX button's look: its logo orange (on) or grey (off). It does nothing yet."""

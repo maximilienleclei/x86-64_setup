@@ -209,6 +209,7 @@ class MainWindow(QMainWindow):
         # incompatible.json, and games.tsv "Windows Steam" and "Battle.net" games (don't run here)
         incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
         self.sidebar.set_incompatible_games(incompatible)
+        self.game_detail.set_incompatible_games(incompatible)  # (Their D-BOX button greyed out)
         self.sidebar.set_configured_games(configured)
 
         # Show last scan's installed games instantly, then rescan drives in the background
