@@ -369,3 +369,21 @@ def test_the_last_input_used_shows_the_other_is_hidden(ui):
     _key(win, Qt.Key.Key_Left)  # Shown again, and moved
     assert mode.keys and detail.play_btn is detail._focused_btn
     assert detail.change_cover_btn.styleSheet() == SECONDARY_BTN_STYLE
+
+
+def test_escape_clears_platform_source_and_search(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.show_current(sidebar.games[1])
+    sidebar.platform_bar.choose("platform", "Windows")
+    sidebar.source_bar.source = "steam_peak"
+    sidebar.filter_bar.choose("order", "release")
+    sidebar.search_box.setText("zzz")
+    assert sidebar.game_list.count() == 0
+    _key(win, Qt.Key.Key_Escape)
+    assert sidebar.platform_bar.platform is None and sidebar.source_bar.source is None
+    assert sidebar.search_box.text() == ""
+    assert sidebar.filter_bar.order == "release"  # The order stays
+    assert sidebar.game_list.count() == 3
+    assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[1]

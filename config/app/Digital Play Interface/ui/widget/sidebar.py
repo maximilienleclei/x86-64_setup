@@ -428,6 +428,26 @@ class Sidebar(QFrame):
 
     # --- filter ---
 
+    def clear_filters(self) -> bool:
+        """B / Escape: every platform, every source, nothing searched (the order stays), the detail
+        page's game selected again (True: something was cleared)."""
+        widgets = (self.platform_bar, self.source_bar, self.search_box)
+        for w in widgets:
+            w.blockSignals(True)
+        try:
+            changed = self.platform_bar.reset()
+            changed = self.source_bar.reset() or changed
+            if self.search_box.text():
+                self.search_box.clear()
+                changed = True
+        finally:
+            for w in widgets:
+                w.blockSignals(False)
+        if changed:
+            self._rebuild_list()
+            self.select_game(self._current_game)
+        return changed
+
     def cycle_filter(self, delta: int):
         """The next (+1) / previous (-1) platform (the shoulder buttons); none chosen before the first."""
         self.platform_bar.step_platform(delta)

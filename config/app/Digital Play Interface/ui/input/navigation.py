@@ -57,7 +57,8 @@ class NavigationManager(QObject):
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
              The last input used shows (input_mode): an action hides the pointer and the hover, the
              mouse moved, clicked or scrolled hides the focus.
-    Global:  B returns to SIDEBAR list, shoulders cycle the filter's platforms. No controller combo quits the
+    Global:  B returns to SIDEBAR list and clears the platform, the source and the search (not the
+             order; not when it backs out of something in the detail panel), shoulders cycle the filter's platforms. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
 
@@ -612,6 +613,8 @@ class NavigationManager(QObject):
             self._set_sidebar_zone(SidebarZone.LIST)
         elif self._search_has_focus():
             self._sidebar_list.setFocus()
+        if self._sidebar:
+            self._sidebar.clear_filters()  # Every platform and source, nothing searched
 
     def _search_has_focus(self) -> bool:
         return bool(self._sidebar and self._sidebar_list and self._sidebar.search_box.hasFocus())
