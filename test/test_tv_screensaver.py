@@ -7,9 +7,13 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QImage
 
 from util.testing import fake_build
 
@@ -73,6 +77,38 @@ class PicturesTests(unittest.TestCase):
             (cache / "featured.json").write_text("[]")
             tv_screensaver.prune_cache(keep=2, cache=cache)
             self.assertEqual(sorted(p.name for p in cache.iterdir()), ["featured.json", "middle.jpg", "new.jpg"])
+
+    def shown_from_cache(self, names) -> None:
+        """A cached picture is shown while names (picture_names) has none to give."""
+        with tempfile.TemporaryDirectory() as tmp:
+            image = QImage(8, 4, QImage.Format.Format_RGB32)
+            image.fill(0)
+            self.assertTrue(image.save(str(Path(tmp) / "lake.jpg")))
+            (Path(tmp) / "broken.jpg").write_bytes(b"")
+            shown = threading.Event()
+            with mock.patch.object(tv_screensaver, "CACHE", Path(tmp)), \
+                    mock.patch.object(tv_screensaver, "picture_names", names):
+                pictures = tv_screensaver.Pictures()
+                pictures.ready.connect(lambda _: shown.set(), Qt.ConnectionType.DirectConnection)
+                try:
+                    self.assertTrue(shown.wait(10))
+                finally:
+                    pictures.stop()
+                    pictures.thread.join(10)
+                self.assertFalse(pictures.thread.is_alive())
+
+    def test_cached_pictures_are_shown_while_the_list_is_made(self) -> None:
+        made = threading.Event()
+        self.addCleanup(made.set)
+
+        def names():
+            made.wait(30)
+            return []
+
+        self.shown_from_cache(names)
+
+    def test_cached_pictures_are_shown_without_a_list(self) -> None:
+        self.shown_from_cache(list)
 
 
 class ScreenTests(unittest.TestCase):

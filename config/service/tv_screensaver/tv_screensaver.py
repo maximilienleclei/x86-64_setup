@@ -16,7 +16,8 @@ photographs (a JPEG with its camera's make or model) in landscape, at least
 MIN_WIDTH wide: about 13,000 of 23,000. Their names are listed in CACHE/featured.json,
 made again from Commons' API when older than LIST_MAX_AGE (an old list is kept while
 Commons can't be reached). Each picture is downloaded scaled to MIN_WIDTH just
-before it is shown, a few ahead; CACHE_KEEP of them stay.
+before it is shown, a few ahead; CACHE_KEEP of them stay, shown while the list is
+being made (minutes) or can't be.
 Read its log with journalctl --user -t x86-64-setup-tv-screensaver.
 """
 
@@ -222,7 +223,9 @@ class Pictures(QObject):
     def run(self) -> None:
         CACHE.mkdir(parents=True, exist_ok=True)
         while not self.stopped.is_set():
-            names = picture_names()
+            names = self.listed()
+            if self.stopped.is_set():
+                return
             random.shuffle(names)
             shown = 0
             for name in names:
@@ -235,8 +238,38 @@ class Pictures(QObject):
                     continue
                 self.ready.emit(picture)
                 shown += 1
-            if not shown and self.stopped.wait(60):  # Offline, or no list yet
-                return
+            if not shown:  # Offline, or no list yet
+                retry = time.monotonic() + 60
+                self.show_cached(lambda: time.monotonic() >= retry)
+
+    def listed(self) -> list[str]:
+        """picture_names(), the pictures already downloaded shown while it makes the list."""
+        names = []
+        listing = threading.Thread(target=lambda: names.extend(picture_names()), daemon=True)
+        listing.start()
+        listing.join(1)  # A fresh list is read at once
+        self.show_cached(lambda: not listing.is_alive())
+        return names
+
+    def show_cached(self, done) -> None:
+        """Show the pictures already downloaded, again and again, until done() or stopped."""
+        while not done() and not self.stopped.is_set():
+            cached = list(CACHE.glob("*.jpg"))
+            random.shuffle(cached)
+            if not cached:
+                self.stopped.wait(1)
+            for path in cached:
+                while not self.wanted.acquire(timeout=1):
+                    if done():
+                        return
+                if self.stopped.is_set():
+                    return
+                picture = QImage(str(path))
+                if picture.isNull():
+                    path.unlink(missing_ok=True)
+                    self.wanted.release()
+                    continue
+                self.ready.emit(picture)
 
     def load(self, name: str) -> QImage | None:
         path = CACHE / f"{hashlib.sha1(name.encode()).hexdigest()}.jpg"
