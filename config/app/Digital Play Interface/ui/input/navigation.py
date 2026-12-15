@@ -576,7 +576,9 @@ class NavigationManager(QObject):
             bar = sidebar.filter_bar
             bar.cursor_to_height(bar.mapFrom(sidebar, QPoint(0, round(y))).y())
         elif lst.count() == 0:
-            self._set_sidebar_zone(SidebarZone.FILTER)  # No game listed: the sorting row, its first cell
+            # No game listed: the sorting row, its last line's first cell (from the side: not its chosen one)
+            self._set_sidebar_zone(SidebarZone.FILTER)
+            sidebar.filter_bar.cursor_to_height(sidebar.filter_bar.height())
         else:
             self._set_sidebar_zone(SidebarZone.LIST)
             at = lst.viewport().mapFrom(sidebar, QPoint(0, round(y)))

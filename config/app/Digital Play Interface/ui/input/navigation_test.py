@@ -453,8 +453,10 @@ def test_right_from_the_platforms_with_no_game_listed_goes_to_the_filter(ui):
     lst = sidebar.game_list
     y = lst.mapTo(sidebar, QPoint(0, lst.height() // 2)).y()
     nav._cursor_height = lambda: y  # A platform level with the (empty) list
+    sidebar.filter_bar.choose("order", "__alphabetical__")  # (Not the first cell)
     _key(win, Qt.Key.Key_Right)
     assert nav._sidebar_zone == SidebarZone.FILTER
+    assert sidebar.filter_bar._cursor == 0  # From the side: its first cell, not the chosen one
 
 
 def test_to_the_top_or_bottom_takes_one_second_at_most(app):
