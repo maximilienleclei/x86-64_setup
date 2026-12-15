@@ -2,7 +2,8 @@
 
 One look for both kinds of game: date | what | machine, the "what" coloured by
 the state of the saves:
-  green  up to date (Synced, Restored; a RetroArch file Proton Drive isn't moving)
+  green  up to date (Synced; a RetroArch file Proton Drive isn't moving)
+  teal   up to date, brought from another machine (Restored): between the green and the cyan
   pink   leaving this machine (Playing, Backing up..., Uploading...; a file being sent)
   cyan   coming to this machine (Downloading..., Restoring...; a file being brought)
   red    Failed
@@ -20,6 +21,7 @@ from .info_table import InfoTable
 from .sync_status import SyncBorder
 
 GREEN = "#27AE60"
+TEAL = "#25BBA0"
 PINK = "#F062B0"
 CYAN = "#22C7E0"
 RED = "#E74C3C"
@@ -43,7 +45,7 @@ class LudusaviStatus(Enum):
 
 STATUS_STYLES = {
     LudusaviStatus.SYNCED: (GREEN, "Synced"),
-    LudusaviStatus.RESTORED: (GREEN, "Restored"),
+    LudusaviStatus.RESTORED: (TEAL, "Restored"),
     LudusaviStatus.FAILED: (RED, "Failed"),
     LudusaviStatus.PLAYING: (PINK, "Playing"),
     LudusaviStatus.BACKING_UP: (PINK, "Backing up..."),
