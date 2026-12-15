@@ -1,6 +1,7 @@
 # Local inference on every machine
 
-Each machine runs its own local model and serves only itself:
+Each machine runs its own local model and serves only itself, and the desktop and Legion together run one
+that neither could hold ([DeepSeek-V4.1-Flash](#deepseek-v41-flash-on-two-machines)):
 
 - the desktop (AMD RX 7800 XT) and Legion (RTX 5070 Ti Laptop) run Qwen4-35B-A3B on engines for
   mixture-of-experts models whose experts do not all fit in VRAM: the desktop on
@@ -51,6 +52,8 @@ settings together; it is the only way to choose them. Names are case insensitive
 | Machine | Preset | Engine | Context | Cache | Coding tok/s (empty; with 8K) |
 | --- | --- | --- | --- | --- | --- |
 | Legion | `4_35b-nvfp4-768k` | Basalt | 768K | int8 | 276; 245 |
+| Legion + desktop | `ds4.1_748b-iq1s-128k` | llama.cpp, split | 128K | F16 | 20 (with 55K in use: 16-18) |
+| Legion + desktop | `ds4.1_748b-iq1m-128k` | llama.cpp, split | 128K | F16 | 15 |
 | desktop | `4_35b-q4kxl-128k` | Strata | 128K | int8 | 89; 96 |
 | deck | `3.5_9b-128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
 | macbook | `3.5_4b-64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
@@ -81,6 +84,40 @@ RAM (`config/host/deck/ttm-gpu-memory.conf`). Measurements and rejected models (
 Inkling 2 Mini, Gemma 4 E4B, ...): [the small-machine report](../../../doc/llm-trials/SMALL_HOSTS_2026_11_29.md)
 and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md).
 
+## DeepSeek-V4.1-Flash on two machines
+
+`ds4.1_748b` is DeepSeek-V4.1-Flash-1214: 748B parameters, 552B of them in the model and 196B in an n-gram
+table that stays on the SSD. The weights of its smallest GGUF (unsloth's UD-IQ1_S) take 122 GB; the two
+machines have about 80 GB of VRAM and RAM for them. So:
+
+- **Legion** runs the server, layers 20-39, the output and DeepSeek's DSpark drafter; **the desktop** the
+  token embeddings, the n-gram table and layers 0-19. A step crosses the cable once each way: token ids
+  there, the state after layer 19 back (80 KB a token). Layer 20 is where the model starts a new shared
+  context cache, so neither half needs anything else from the other.
+- **Experts live in three tiers** on each machine: VRAM (the ones in use now), RAM (the next ones; what VRAM
+  evicts is copied back), and the SSD, read with direct I/O. The desktop reads from its two SSDs at once: a
+  checked copy of its layers is on the 1 TB one (`split.second_ssd`; skipped when that would leave less than
+  40 GiB free there). While a layer is computed, the experts the next two will probably need are loaded.
+- The drafter only changes the speed, never the answer: the model checks every draft.
+
+| | `iq1s` | `iq1m` |
+| --- | ---: | ---: |
+| tok/s, mean of six kinds of answers | 20 | 16 |
+| Prompt reading, 1.6K; 55K tokens | 160; 190 tok/s | 100 tok/s; – |
+| unsloth's mean of 6 benchmarks (full model: 87.7) | 83.5 | 85.6 |
+| unsloth's Aider polyglot | 36.5 % | 42.1 % |
+
+It is Legion's preset: started anywhere, Legion's controller starts the desktop's half over SSH
+(`x86-64-setup-llm-worker`, its log in `worker.log`), and stops it however its own half ends. Both
+machines are taken: the desktop's own model is stopped first, and starting that one again gives DeepSeek
+back (refused while another machine uses it). The cable must be plugged in. Both machines need the same
+version of the engine. Both raise their clocks while it is loaded (`raise_clocks`: the GPUs get bursts of a
+few ms, too short for their governors; without it 15 tok/s) and put them back after.
+
+The first start downloads 130 GB on Legion and 210 GB on the desktop, builds the engine and copies 54 GB to
+the second SSD; the next ones take about a minute. Images are not supported. How it was made and measured:
+[the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md).
+
 ## Memory headroom
 
 A start is refused, and the server stopped, unless after its first answer:
@@ -94,7 +131,10 @@ A start is refused, and the server stopped, unless after its first answer:
   (`engine_vram_reserve_mib`): on this AMD card its prompt buffers then take 0.7–1.1 GiB of it,
   and the desktop's own use varies (1 GiB left 241 MiB after warm-up one day: the load failed);
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is checked:
-  1 GiB free.
+  1 GiB free;
+- DeepSeek's two halves size their experts to the memory free at the start, less what the rest of the engine
+  needs (measured) and a reserve (`split` in `profiles.json`): about 3.5 GB of RAM stays free on Legion and
+  4.5 GB on the desktop. With too little free, the start is refused.
 
 Nothing is killed, and later application growth is not reserved against.
 
@@ -147,6 +187,9 @@ Everything is pinned in `profiles.json`:
   that commit's `requirements.txt`. Each commit is built in its own folder; a receipt written
   last marks it complete, and the builds of other commits are removed. A start that needs a
   build stops the running model first: the build needs the RAM a loaded model holds.
+- **The split engine** (`"split"`): llama.cpp at a pinned commit plus `split_engine.patch`, built once per version
+  on both machines (`split_engine.py`). The patch adds the layer split (`src/llama-stage.*`), the expert tiers
+  (`src/llama-moe-tier.h`, `src/llama-moe-cache.cpp`) and the CPU's writes to mapped VRAM (Vulkan).
 - **llama.cpp** on the Deck and the MacBook: v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   built on first use (`engine_setup.py`); a rebuild keeps the new build and the one it replaced.
 - **Models**: every file pinned to its Hugging Face revision, size and SHA-256, downloaded
@@ -155,6 +198,7 @@ Everything is pinned in `profiles.json`:
 Files live under `/home/max/app/LLM Serve`: `strata/` on the desktop (checkout, `gguf/` with
 Qwen4's files and what Strata derives from them, `data/`, `components/` with the engine),
 `basalt/` on Legion (`models/`, one folder per built commit, the run config and `build.log`),
+`split/` on the desktop and Legion (DeepSeek's `models/` and one folder per engine build),
 `llama.cpp/` on the Deck and the MacBook, the server log, `active.json` and the download receipts in
 `verified/`.
 
@@ -174,6 +218,10 @@ run can be anyone's. So the server runs in Bubblewrap (`sandboxed` in `llm.py`):
   stops), so nothing the engine writes reaches what `llm.py` later runs here on the host with network
   (Strata's setup, `pip`, Basalt's build). Its `~/.cache` is `engine-cache/`, which persists: compile caches,
   Basalt's log and conversation cache (`~/.cache/basalt`, hard-coded).
+
+The desktop's half of DeepSeek runs in the same sandbox, without a port: the two halves talk through
+`run/stage.sock`, which `socat` carries over the cable (the desktop's end listens on 10.42.0.1 and lets only
+10.42.0.2 in).
 
 Measured on 2026-12-06: same speed as without it on the desktop (Strata), Legion (Basalt) and the
 Deck (llama.cpp). Preparing an engine (downloads, builds, Strata's setup) still runs on the host:
@@ -200,10 +248,11 @@ Machine setup installs the controller under `/usr/local/lib/x86-64-setup-llm`
 (`build/na_setup_app_wrappers.py`).
 
 ```sh
-python3 -m unittest tests.test_llm tests.test_llm_engine tests.test_llm_idle
+python3 -m unittest test.test_llm test.test_llm_engine test.test_llm_idle test.test_llm_split
 ```
 
 Measurement reports are in [`doc/llm-trials/`](../../../doc/llm-trials/); the newest are
+[the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md) (DeepSeek-V4.1-Flash on two machines),
 [the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md) (Basalt against Strata on
 Legion, and how far its context goes) and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md)
 (Qwen4, Strata, and the end of legtop, Flash-Next and the 27B presets).

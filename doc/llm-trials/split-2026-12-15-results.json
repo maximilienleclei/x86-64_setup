@@ -1,0 +1,23 @@
+{
+ "final": {
+  "ds4.1_748b-iq1s-128k": {
+   "runs": [
+    {"code": 21.06, "prose": 17.21, "maths_thinking": 20.77, "french": 20.10, "edit": 18.80, "json": 20.88, "mean": 19.81, "edit_prompt_tps": 164.4},
+    {"code": 22.09, "prose": 16.90, "maths_thinking": 25.06, "edit": 16.97, "json": 21.91, "mean": 20.08, "edit_prompt_tps": 160.8}
+   ],
+   "with_55k_in_context": {"prompt_tps": 187.4, "follow_ups_tps": [16.2, 16.5, 17.9], "hidden_word_found": true},
+   "free_after": {"legion_vram_mib": 408, "legion_ram_mib": 3638, "desktop_vram_mib": 599, "desktop_ram_mib": 4881}
+  },
+  "ds4.1_748b-iq1m-128k": {
+   "runs": [{"code": 15.60, "prose": 13.47, "maths_thinking": 20.54, "french": 14.60, "edit": 14.86, "json": 16.18, "mean": 15.78, "edit_prompt_tps": 103.4}],
+   "free_after": {"legion_vram_mib": 454, "legion_ram_mib": 3553, "desktop_vram_mib": 521, "desktop_ram_mib": 4435}
+  }
+ },
+ "drafter": {
+  "mxfp4_sm120": {"mean_tps": 17.78, "ms_per_step": 10.26, "acceptance": [0.857, 0.537, 0.345]},
+  "mxfp4_sm120a": {"mean_tps": 17.71, "ms_per_step": 8.86, "acceptance": [0.857, 0.537, 0.345]},
+  "q2_k_sm120a": {"mean_tps": 18.15, "ms_per_step": 7.47, "acceptance": [0.866, 0.466, 0.307]}
+ },
+ "guesses_found_among_missing_from_vram_top8": {"desktop": {"next_layer": 0.60, "second_next": 0.53}, "legion": {"next_layer": 0.77, "second_next": 0.66}},
+ "ssd_gb_per_s_2304kb_reads": {"legion_samsung_luks": 11.6, "desktop_1tb_plain": 6.1, "desktop_2tb_luks": 4.4, "desktop_both": 8.6}
+}

@@ -83,6 +83,26 @@
     "commit": "22d2323f7b0287b626368e2993d1779bacbe16aa",
     "release": "main of 2026-12-04, before 0.7.0 (the first release that reads this model file)"
   },
+  "split": {
+    "repository": "https://github.com/ggml-org/llama.cpp.git",
+    "commit": "0da2b846c5ab3a009f8ee022e065c95a3c4f4ac4",
+    "worker": "desktop",
+    "split_layer": 20,
+    "layers": 40,
+    "link": {
+      "worker": "10.42.0.1",
+      "head": "10.42.0.2",
+      "port": 50060
+    },
+    "second_ssd": {
+      "folder": "/home/max/mnt/NVMe_SSD_1000GB/llm-v41",
+      "speeds": [
+        4.4,
+        6.1
+      ],
+      "keep_free_gib": 40
+    }
+  },
   "models": {
     "QWEN4_Q4_K_XL": {
       "file": "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
@@ -133,6 +153,162 @@
       "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
       "directory": "qwen3.5-4b",
       "mtp_depth": 0
+    },
+    "DSV41_IQ1_S": {
+      "engine": "split",
+      "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00001-of-00005.gguf",
+      "bytes": 5782365,
+      "sha256": "db57d7c49eae10aeb69c8b15ebfe103716b22e8bebe247de19456f3396f8c6e8",
+      "remote_dir": "UD-IQ1_S",
+      "repository": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+      "revision": "d84dcdef7b153330554f89c54070152486b12b8f",
+      "head": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00002-of-00005.gguf",
+          "bytes": 49120285760,
+          "sha256": "ca57e3c3ff9bb4181b349c55e8da6ccba8ee25fa8ae5366801a3c35d227a95c5"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00003-of-00005.gguf",
+          "bytes": 48899707968,
+          "sha256": "dc2afbeda2a6ffc1fa8a214efd8517c7f0a709885e1ae9cd8357dc29183231ce"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00004-of-00005.gguf",
+          "bytes": 24358546240,
+          "sha256": "389ee98fcaa99d103585c9bd869b8fbf9469b968697466a9b74333a79948481c"
+        }
+      ],
+      "worker": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00002-of-00005.gguf",
+          "bytes": 49120285760,
+          "sha256": "ca57e3c3ff9bb4181b349c55e8da6ccba8ee25fa8ae5366801a3c35d227a95c5"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00003-of-00005.gguf",
+          "bytes": 48899707968,
+          "sha256": "dc2afbeda2a6ffc1fa8a214efd8517c7f0a709885e1ae9cd8357dc29183231ce"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
+          "bytes": 110595290592,
+          "sha256": "64315411878314acf0910127e2c8693ad854d37517953218bf9570ac8bff5371"
+        }
+      ],
+      "stubs": {
+        "head": [
+          {
+            "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
+            "bytes": 110595290592,
+            "header_bytes": 1048576,
+            "header_sha256": "86cdaefeb106797a6bb65cc34e0f51b70bf944c0d9d9cd72bde75921597c1658"
+          }
+        ],
+        "worker": [
+          {
+            "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00004-of-00005.gguf",
+            "bytes": 24358546240,
+            "header_bytes": 1048576,
+            "header_sha256": "742e1460de08133143750cde5d0fc31760e088066d1f6d7fa8e76e9c035cf9c6"
+          }
+        ]
+      },
+      "draft": {
+        "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+        "bytes": 7976914912,
+        "sha256": "adb95a4eaf057dfbf5b7431e6479e56eaa83ca83af2587675de6d2f0d974c887",
+        "remote_dir": "",
+        "experts": "q2_k",
+        "built": "dspark-DeepSeek-V4.1-Flash-1214-Q2_K.gguf"
+      },
+      "reasoning_efforts": {
+        "minimal": "low",
+        "xhigh": "max"
+      },
+      "mirror": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00002-of-00005.gguf",
+          "copied": 49120285760
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00003-of-00005.gguf",
+          "copied": 8388608000
+        }
+      ]
+    },
+    "DSV41_IQ1_M": {
+      "engine": "split",
+      "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00001-of-00005.gguf",
+      "bytes": 5782365,
+      "sha256": "0043c09c0d63783321477d5fafd0193f005630fb1c57e949b491e33548cbb183",
+      "remote_dir": "UD-IQ1_M",
+      "repository": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+      "revision": "d84dcdef7b153330554f89c54070152486b12b8f",
+      "head": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00002-of-00005.gguf",
+          "bytes": 49707334240,
+          "sha256": "36bc7270971093bad1e2300ef99302121973e85c5b124c96bbc5608fa4f406eb"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00003-of-00005.gguf",
+          "bytes": 49292779104,
+          "sha256": "630f1151db692d98b0f40d3c24c780233f741e5de2be0379454b51c57e3e3dc4"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00004-of-00005.gguf",
+          "bytes": 40803169120,
+          "sha256": "0d67a5048cb6c18923149553d6690c5baf0b7fa4870aaf356b88d43ffd06e751"
+        }
+      ],
+      "worker": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00002-of-00005.gguf",
+          "bytes": 49707334240,
+          "sha256": "36bc7270971093bad1e2300ef99302121973e85c5b124c96bbc5608fa4f406eb"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00003-of-00005.gguf",
+          "bytes": 49292779104,
+          "sha256": "630f1151db692d98b0f40d3c24c780233f741e5de2be0379454b51c57e3e3dc4"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00005-of-00005.gguf",
+          "bytes": 110595290592,
+          "sha256": "64315411878314acf0910127e2c8693ad854d37517953218bf9570ac8bff5371"
+        }
+      ],
+      "stubs": {
+        "head": [
+          {
+            "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00005-of-00005.gguf",
+            "bytes": 110595290592,
+            "header_bytes": 1048576,
+            "header_sha256": "86cdaefeb106797a6bb65cc34e0f51b70bf944c0d9d9cd72bde75921597c1658"
+          }
+        ],
+        "worker": [
+          {
+            "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_M-00004-of-00005.gguf",
+            "bytes": 40803169120,
+            "header_bytes": 1048576,
+            "header_sha256": "514709a33fb4b7f93183586effee671b37a26818adb4b28f3edc5ffba04b1173"
+          }
+        ]
+      },
+      "draft": {
+        "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+        "bytes": 7976914912,
+        "sha256": "adb95a4eaf057dfbf5b7431e6479e56eaa83ca83af2587675de6d2f0d974c887",
+        "remote_dir": "",
+        "experts": "q2_k",
+        "built": "dspark-DeepSeek-V4.1-Flash-1214-Q2_K.gguf"
+      },
+      "reasoning_efforts": {
+        "minimal": "low",
+        "xhigh": "max"
+      }
     }
   },
   "profiles": {
@@ -191,11 +367,19 @@
     },
     "legion": {
       "contexts": {
-        "QWEN4_NVFP4_BASALT": 786432
+        "QWEN4_NVFP4_BASALT": 786432,
+        "DSV41_IQ1_S": 131072,
+        "DSV41_IQ1_M": 131072
       },
       "context_presets": {
         "QWEN4_NVFP4_BASALT": [
           786432
+        ],
+        "DSV41_IQ1_S": [
+          131072
+        ],
+        "DSV41_IQ1_M": [
+          131072
         ]
       },
       "context_tuning": {
@@ -236,9 +420,127 @@
               "conditions": "HDMI connected, on mains (max-power). Empty: 206 / 346 tok/s; with 120K: 207 / 263, prompts read at 4,500-5,400 tok/s. In the trial (doc/llm-trials/BASALT_2026_12_04.md) contexts up to 876K kept at least 1.9 GB of RAM free; 928K and above lose speed."
             }
           }
+        },
+        "DSV41_IQ1_S": {
+          "131072": {
+            "settings": {
+              "reserve_vram_mib": 256,
+              "reserve_ram_mib": 1536,
+              "split": {
+                "microbatch": 1024,
+                "draft": {
+                  "tokens": 5,
+                  "p_min": 0.5,
+                  "vram_mib": 1000,
+                  "ram_mib": 1400
+                },
+                "head": {
+                  "vram_mib": 7100,
+                  "reserve_vram_mib": 500,
+                  "least_vram_mib": 3300,
+                  "ram_mib": 4300,
+                  "reserve_ram_mib": 2700,
+                  "least_ram_mib": 12000,
+                  "most_ram_mib": 24000
+                },
+                "worker": {
+                  "vram_mib": 4700,
+                  "reserve_vram_mib": 700,
+                  "least_vram_mib": 6000,
+                  "ram_mib": 1200,
+                  "reserve_ram_mib": 4000,
+                  "least_ram_mib": 10000,
+                  "most_ram_mib": 23000,
+                  "pinned_mib": 10000,
+                  "least_free_vram_mib": 256,
+                  "least_free_ram_mib": 1536
+                }
+              }
+            },
+            "validation": {
+              "report": "split-2026-12-15",
+              "report_path": "doc/llm-trials/split-2026-12-15-results.json",
+              "engine": "llama.cpp 0da2b84 with split_engine.patch",
+              "coding_tps": [
+                21.06,
+                18.8,
+                22.09,
+                16.97
+              ],
+              "min_sampled_free_vram_mib": {
+                "legion": 408,
+                "desktop": 599
+              },
+              "min_sampled_available_ram_mib": {
+                "legion": 3638,
+                "desktop": 4881
+              },
+              "validation_scope": "Six single answers of 350-500 tokens (code, prose, maths, French, an edit of 1.6K tokens of C++, JSON), greedy, through the controller; IQ1_S also with 55K tokens in context (a hidden word found, follow-ups at 16-18 tok/s) and with parallel tool calls.",
+              "measured_at": "2026-12-15",
+              "conditions": "Both machines otherwise idle, on mains, clocks raised (split_engine.raise_clocks)."
+            }
+          }
+        },
+        "DSV41_IQ1_M": {
+          "131072": {
+            "settings": {
+              "reserve_vram_mib": 256,
+              "reserve_ram_mib": 1536,
+              "split": {
+                "microbatch": 1024,
+                "draft": {
+                  "tokens": 5,
+                  "p_min": 0.5,
+                  "vram_mib": 1000,
+                  "ram_mib": 1400
+                },
+                "head": {
+                  "vram_mib": 7300,
+                  "reserve_vram_mib": 500,
+                  "least_vram_mib": 3300,
+                  "ram_mib": 4300,
+                  "reserve_ram_mib": 2700,
+                  "least_ram_mib": 12000,
+                  "most_ram_mib": 24000
+                },
+                "worker": {
+                  "vram_mib": 4700,
+                  "reserve_vram_mib": 700,
+                  "least_vram_mib": 6000,
+                  "ram_mib": 1200,
+                  "reserve_ram_mib": 4000,
+                  "least_ram_mib": 10000,
+                  "most_ram_mib": 23000,
+                  "pinned_mib": 10000,
+                  "least_free_vram_mib": 256,
+                  "least_free_ram_mib": 1536
+                }
+              }
+            },
+            "validation": {
+              "report": "split-2026-12-15",
+              "report_path": "doc/llm-trials/split-2026-12-15-results.json",
+              "engine": "llama.cpp 0da2b84 with split_engine.patch",
+              "coding_tps": [
+                15.6,
+                14.86
+              ],
+              "min_sampled_free_vram_mib": {
+                "legion": 454,
+                "desktop": 521
+              },
+              "min_sampled_available_ram_mib": {
+                "legion": 3553,
+                "desktop": 4435
+              },
+              "validation_scope": "Six single answers of 350-500 tokens (code, prose, maths, French, an edit of 1.6K tokens of C++, JSON), greedy, through the controller; IQ1_S also with 55K tokens in context (a hidden word found, follow-ups at 16-18 tok/s) and with parallel tool calls.",
+              "measured_at": "2026-12-15",
+              "conditions": "Both machines otherwise idle, on mains, clocks raised (split_engine.raise_clocks)."
+            }
+          }
         }
       },
-      "notes": "Basalt, Qwen4 NVFP4 (its own file). Every expert stays in VRAM or page-locked RAM; Basalt sizes its RAM copy of them to leave engine_ram_reserve_mib free, so the RAM left is about the same at any context. Only the newest 20K tokens of the context cache stay in VRAM (kv_resident), the rest in RAM. 896K was the largest context that kept its speed (928K: no room left to swap experts, 189 tok/s); 768K leaves margin."
+      "notes": "Basalt, Qwen4 NVFP4 (its own file). Every expert stays in VRAM or page-locked RAM; Basalt sizes its RAM copy of them to leave engine_ram_reserve_mib free, so the RAM left is about the same at any context. Only the newest 20K tokens of the context cache stay in VRAM (kv_resident), the rest in RAM. 896K was the largest context that kept its speed (928K: no room left to swap experts, 189 tok/s); 768K leaves margin. DeepSeek-V4.1-Flash (DSV41_*) runs on Legion and the desktop together: split_engine.py; `split` holds what each half needs beside its experts, measured, and the reserves."
     },
     "deck": {
       "contexts": {

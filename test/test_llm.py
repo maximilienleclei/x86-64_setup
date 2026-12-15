@@ -76,7 +76,7 @@ class PresetTests(unittest.TestCase):
         asked = []
         with on_host('desktop'), patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer)):
             for _ in range(2):
-                self.assertEqual([row['name'] for row in llm.peer_rows('legion', 'desktop')], ['4_35b-nvfp4-768k'])
+                self.assertEqual([row['name'] for row in llm.peer_rows('legion', 'desktop')], list(llm.named_presets('legion')))
             self.assertEqual(asked, ['legion'])
             os.utime(llm.peer_list_file('legion'), (0, 0))
             llm.peer_rows('legion', 'desktop')
@@ -103,7 +103,7 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(names({'desktop'}), ['3.5_9b-128k', '4_35b-q4kxl-128k'])
         self.assertEqual(names(set()), ['3.5_9b-128k'])
         # Tailscale cannot tell: nothing is hidden.
-        self.assertEqual(names(None), ['3.5_9b-128k', '4_35b-nvfp4-768k', '4_35b-q4kxl-128k'])
+        self.assertEqual(names(None), ['3.5_9b-128k', *(row['name'] for row in llm.rows_for('legion')), '4_35b-q4kxl-128k'])
 
     def test_tailscales_view_of_the_machines(self):
         status = {'Self': {'HostName': 'desktop', 'Online': True},
@@ -116,9 +116,10 @@ class PresetTests(unittest.TestCase):
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
-        remote = [('4_35b-nvfp4-768k', 'legion', 8081), ('4_35b-q4kxl-128k', 'desktop', 8082)]
-        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), remote[0]],
-                    'legion': [('4_35b-nvfp4-768k', 'legion', 8080), remote[1]],
+        legion = ['4_35b-nvfp4-768k', 'ds4.1_748b-iq1s-128k', 'ds4.1_748b-iq1m-128k']  # fastest first
+        remote = [*((name, 'legion', 8081) for name in legion), ('4_35b-q4kxl-128k', 'desktop', 8082)]
+        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), *remote[:-1]],
+                    'legion': [*((name, 'legion', 8080) for name in legion), remote[-1]],
                     'deck': [('3.5_9b-128k', 'deck', 8080), *remote], 'macbook': [('3.5_4b-64k', 'macbook', 8080), *remote]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host), patch.object(llm, 'online_machines', return_value=set(HOSTS)):
@@ -533,7 +534,7 @@ class StartTests(unittest.TestCase):
             p = patch.object(llm, name, value)
             p.start()
             self.addCleanup(p.stop)
-        for name in ('prepare_model', 'prepare_engine', 'check_cuda_device', 'start_unit', 'make_room', 'delete_stale_tmp'):
+        for name in ('prepare_model', 'prepare_engine', 'check_cuda_device', 'start_unit', 'make_room', 'delete_stale_tmp', 'free_worker'):
             p = patch.object(llm, name)
             p.start()
             self.addCleanup(p.stop)
@@ -923,8 +924,8 @@ class ControllerTests(unittest.TestCase):
              patch.object(wrappers, 'write_file', side_effect=lambda p, t, mode: writes.append((p, t, mode))):
             wrappers.install_llm_wrapper()
         self.assertEqual({p for p, _, _ in writes}, {'/usr/local/lib/x86-64-setup-llm/' + name for name in
-                         ('llm.py', 'strata_engine.py', 'basalt_engine.py', 'engine_setup.py', 'profiles.json',
-                          'README.md')})
+                         ('llm.py', 'strata_engine.py', 'basalt_engine.py', 'split_engine.py', 'split_engine.patch',
+                          'engine_setup.py', 'profiles.json', 'README.md')})
 
 
 class PinnedModelTests(unittest.TestCase):

@@ -19,6 +19,7 @@
 ./home/max/app/LLM Serve/flash-next
 ./home/max/app/LLM Serve/rpc-cache
 ./home/max/app/LLM Serve/models
+./home/max/app/LLM Serve/split
 ./home/max/app/Codex CLI/packages
 ./home/max/app/Claude Code/.local/share/claude
 ./home/max/app/Proton/version

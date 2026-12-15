@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Local model presets: Qwen4 on Strata (the desktop) and Basalt (Legion), llama.cpp on the Deck and the MacBook.
+"""Local model presets: Qwen4 on Strata (the desktop) and Basalt (Legion), llama.cpp on the Deck and the MacBook,
+and DeepSeek-V4.1-Flash on the desktop and Legion together (Legion's presets: split_engine.py).
 
 Each machine serves its model on http://127.0.0.1:8080/ (Pi's /model switches presets). Each also offers
 the presets of the machines it may use (its "peers": the desktop and Legion each other, the Deck and the
@@ -32,6 +33,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import basalt_engine  # noqa: E402
+import split_engine  # noqa: E402
 import strata_engine  # noqa: E402
 
 ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/LLM Serve'))
@@ -39,11 +41,12 @@ ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/LLM Serve/llama.c
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
-    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4'},
+    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4', 'DSV41_IQ1_S': 'ds4.1_748b-iq1s', 'DSV41_IQ1_M': 'ds4.1_748b-iq1m'},
     'deck': {'QWEN35_9B_MTP': '3.5_9b'},
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
 UNIT = 'x86-64-setup-llm-server.service'
+WORKER_UNIT = 'x86-64-setup-llm-worker.service'  # the desktop's half of Legion's split model
 SELF = Path(__file__).resolve()
 # The controller the other machine runs (its installed copy, as Pi uses it).
 PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm/llm.py')
@@ -51,7 +54,8 @@ TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
                    'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'},
                    'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib',
-                              'make_room', 'resident_budget_gib'}}
+                              'make_room', 'resident_budget_gib'},
+                   'split': {'reserve_vram_mib', 'reserve_ram_mib', 'split'}}
 
 
 def local_host():
@@ -63,6 +67,11 @@ def local_host():
 
 def engine_of(host):
     return MANIFEST['hosts'][host]['engine']
+
+
+def engine_for(host, model):
+    """The machine's engine, unless the model runs on one of its own."""
+    return MANIFEST['models'][model].get('engine', engine_of(host))
 
 
 def context_label(size):
@@ -94,6 +103,8 @@ def cache_label(profile):
     """The context cache type: Strata's or Basalt's kv, or llama.cpp's K and V types (shown apart when they differ)."""
     if profile['engine'] in ('strata', 'basalt'):
         return profile.get('kv', 'int8').upper()
+    if profile['engine'] == 'split':
+        return 'F16'
     default = MANIFEST['settings']['cache']
     k, v = (profile.get('cache_k', default), profile.get('cache_v', default))
     return (k if k == v else f'K {k} / V {v}').upper().replace('_0', '')
@@ -103,6 +114,8 @@ def mtp_label(profile):
     """The drafter: Strata's MTP, Basalt's DFlash 2 (its default on one card), or llama.cpp's MTP at its depth."""
     if profile['engine'] == 'basalt':
         return 'DFlash2'
+    if profile['engine'] == 'split':
+        return 'DSpark'
     return 'MTP' if profile['engine'] == 'strata' else f'MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
 
 
@@ -210,7 +223,7 @@ def resolve_profile(mode, name):
         raise ValueError(f'{mode} presets: {", ".join(named_presets(mode))}')
     model, context = selected
     spec = MANIFEST['profiles'][mode]
-    engine = engine_of(mode)
+    engine = engine_for(mode, model)
     profile = {'mode': mode, 'model': model, 'context': context, 'engine': engine,
                'backend': MANIFEST['hosts'][mode]['backend'],
                'reserve_vram_mib': spec.get('reserve_vram_mib', MANIFEST['settings']['reserve_mib']),
@@ -323,6 +336,8 @@ def model_path(spec):
         return strata_engine.gguf_dir(ROOT) / spec['file']
     if spec.get('engine') == 'basalt':
         return basalt_engine.models(ROOT) / spec['file']
+    if spec.get('engine') == 'split':
+        return split_engine.models(ROOT) / spec['file']
     return ENGINE / spec.get('directory', 'models') / spec['file']
 
 
@@ -348,6 +363,11 @@ def model_files(spec):
 
 def prepare_model(spec):
     spec = model_metadata(spec)
+    if spec.get('engine') == 'split':
+        role = split_engine.role_of(MANIFEST['split'], local_host())
+        paths = [prepare_file(part) for part in split_engine.files(spec, role)]
+        split_engine.write_stubs(ROOT, spec, role, model_url)
+        return paths[0]
     return [prepare_file(part) for part in model_files(spec)][0]
 
 
@@ -425,12 +445,19 @@ def server_command(profile):
         return strata_engine.server_command(ROOT, profile)
     if profile['engine'] == 'basalt':
         return basalt_engine.server_command(ROOT, MANIFEST['basalt'], profile)
+    if profile['engine'] == 'split':
+        return split_engine.server_command(ROOT, MANIFEST['split'], profile)
     return llama_command(profile)
 
 
 def prepare_engine(profile):
     """Build (llama.cpp, Basalt) or prepare (Strata) the engine; all are pinned in profiles.json."""
     with long_task():
+        if profile['engine'] == 'split':
+            split_engine.build(ROOT, MANIFEST['split'], split_engine.role_of(MANIFEST['split'], local_host()), note_activity)
+            if local_host() != MANIFEST['split']['worker']:
+                split_engine.build_draft(ROOT, MANIFEST['split'], profile, note_activity)
+            return
         if profile['engine'] == 'basalt':
             basalt_engine.build(ROOT, MANIFEST['basalt'], note_activity)
             return
@@ -626,7 +653,7 @@ def engine_socket():
 GPU_DEVICES = ('/dev/dri', '/dev/kfd', '/dev/nvidia*', '/dev/nvidia-caps')
 
 
-def sandboxed(payload):
+def sandboxed(payload, operation='_serve'):
     """The engine in Bubblewrap: its own network namespace (no route out; its port only through
     engine_socket), no host sockets (/run, /tmp), the GPU's device nodes, files read-only. Its own folder
     (ROOT: the engines, their virtual environments and the models) is writable only in a throwaway layer, so
@@ -646,7 +673,7 @@ def sandboxed(payload):
         command += ['--dev-bind', device, device]
     for name in ('DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'DISPLAY', 'WAYLAND_DISPLAY', 'SSH_AUTH_SOCK'):
         command += ['--unsetenv', name]
-    return command + internal('_serve', payload)
+    return command + internal(operation, payload)
 
 
 def serve(payload):
@@ -660,6 +687,11 @@ def serve(payload):
         bridge.terminate()
 
 
+def run_engine(payload):
+    """Inside the sandbox: an engine without an HTTP port (the split model's worker)."""
+    return subprocess.run(payload['command'], env={**os.environ, **payload.get('environment', {})}).returncode
+
+
 def watch(payload):
     """systemd owns the process group: run the server in its sandbox, logging to server.log, and the host's
     end of the bridge to it on 127.0.0.1:8080."""
@@ -667,6 +699,8 @@ def watch(payload):
     with (ROOT / 'server.log').open('w') as output:
         bridge = subprocess.Popen(['socat', 'TCP4-LISTEN:8080,bind=127.0.0.1,reuseaddr,fork', f'UNIX-CONNECT:{engine_socket()}'],
                                   stderr=subprocess.DEVNULL)
+        # A split model: the cable to its other half
+        link = subprocess.Popen(['socat', '-b', '1048576', *payload['link']], stderr=subprocess.DEVNULL) if payload.get('link') else None
         child = subprocess.Popen(sandboxed(payload), stdout=output, stderr=subprocess.STDOUT)
         atomic_json(ROOT / 'server-process.json', {'pid': child.pid, 'command': payload['command']})
 
@@ -685,6 +719,8 @@ def watch(payload):
                     child.kill()
                     child.wait()
             bridge.terminate()
+            if link:
+                link.terminate()
 
 
 PLATFORM_PROFILE = Path('/sys/firmware/acpi/platform_profile')
@@ -739,20 +775,151 @@ def internal(operation, data=None):
     return ['/usr/bin/python3', str(SELF), operation, payload]
 
 
+def test_script():
+    """A controller under test on the other machine (LLM_PEER_SCRIPT): the units must ask that one too."""
+    return [f'--setenv=LLM_PEER_SCRIPT={PEER_SCRIPT}'] if 'LLM_PEER_SCRIPT' in os.environ else []
+
+
 def start_unit(profile):
     if unit_state().get('ActiveState') in ('active', 'activating'):
         raise RuntimeError(f'{UNIT} is already running.')
     environment = strata_engine.environment(ROOT) if profile['engine'] == 'strata' else {}
-    extra = []
+    extra, link = [], None
+    if profile['engine'] == 'split':
+        environment, link = split_environment(profile, 'head'), split_engine.link(ROOT, MANIFEST['split'], 'head')
+        # However this half ends, the desktop's ends too. Its RAM holds experts: in zram they would only take more.
+        extra += ['--property=MemorySwapMax=0', '--property=ExecStopPost=' + shlex.join(internal('_split_stopped')),
+                  '--property=TimeoutStopSec=60']
+        split_engine.raise_clocks(ROOT, 'head', clock_state())
     if legion_max_power():
         extra.append('--property=ExecStopPost=' + shlex.join(internal('_power_restore')))
     try:
         subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + UNIT,
-                        '--property=KillMode=control-group', '--property=TimeoutStopSec=15', *extra,
-                        *internal('_watch', {'command': server_command(profile), 'environment': environment})], check=True)
+                        '--property=KillMode=control-group', '--property=TimeoutStopSec=15', *test_script(), *extra,
+                        *internal('_watch', {'command': server_command(profile), 'environment': environment, 'link': link})], check=True)
     except BaseException:
         restore_legion_power()
+        split_engine.lower_clocks(clock_state())
         raise
+
+
+def clock_state():
+    return ROOT / 'clocks.json'
+
+
+def split_environment(profile, role):
+    disk = MANIFEST['split'].get('second_ssd') if role == 'worker' else None
+    gpu = gpu_memory()
+    return split_engine.environment(ROOT, MANIFEST['split'], profile, role, gpu['free_mib'] if gpu else 0, available_ram_mib(), disk)
+
+
+def split_stopped():
+    """After Legion's half stopped: its clocks, then the desktop's half."""
+    split_engine.lower_clocks(clock_state())
+    subprocess.run(ssh_command(MANIFEST['split']['worker'], 'worker', 'stop'), timeout=45, check=False)
+
+
+@contextlib.contextmanager
+def worker_lock():
+    """Apart from control_lock: a start from the desktop holds that one here while Legion asks for this half."""
+    ROOT.mkdir(parents=True, exist_ok=True)
+    with (ROOT / 'worker.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def worker_log():
+    path = ROOT / 'worker.log'
+    return path.read_text(errors='replace')[-20000:] if path.exists() else ''
+
+
+def run_worker(action, preset=None, build=None):
+    """The desktop's half of a split model, for Legion (over SSH): 'prepare' its files and engine, 'start' it,
+    'check' the memory it leaves once the model answered, 'stop' it."""
+    pin = MANIFEST['split']
+    if local_host() != pin['worker']:
+        raise RuntimeError(f'The other half of a split model runs on {pin["worker"]}.')
+    if action == 'stop':
+        with worker_lock():
+            stop_worker()
+        return
+    if build != split_engine.build_id(pin):
+        raise RuntimeError('This machine and Legion have different versions of the split engine: update the older one.')
+    profile = resolve_profile(next(host for host in MANIFEST['profiles'] if named_preset_choice(host, preset)), preset)
+    if action == 'prepare':
+        with worker_lock():
+            prepare_model(profile)
+            prepare_engine(profile)
+            with long_task():
+                split_engine.prepare_mirror(ROOT, profile, pin.get('second_ssd'), note_activity)
+        return
+    if action == 'check':
+        check_headroom(profile['split']['worker'])
+        return
+    with worker_lock():
+        stop_worker()
+        stop_when_idle()  # this machine's own model
+        before = available_ram_mib()
+        split_engine.raise_clocks(ROOT, 'worker', clock_state())
+        try:
+            payload = {'command': split_engine.worker_command(ROOT, pin, profile), 'environment': split_environment(profile, 'worker'),
+                       'link': split_engine.link(ROOT, pin, 'worker')}
+            subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + WORKER_UNIT, '--property=KillMode=control-group',
+                            '--property=TimeoutStopSec=15', '--property=MemorySwapMax=0',
+                            '--property=ExecStopPost=' + shlex.join(internal('_clocks_restore')), *internal('_worker', payload)], check=True)
+            deadline = time.monotonic() + 120
+            while 'listening on' not in worker_log():
+                if unit_state(WORKER_UNIT).get('ActiveState') not in ('active', 'activating') or time.monotonic() > deadline:
+                    raise RuntimeError('The desktop\'s half did not start: ' + worker_log()[-2000:])
+                time.sleep(0.5)
+        except BaseException:
+            stop_worker()
+            split_engine.lower_clocks(clock_state())
+            raise
+        print(f'The desktop\'s half is ready ({before / 1024:.0f} GiB of RAM were free).', flush=True)
+
+
+def stop_worker():
+    if unit_state(WORKER_UNIT).get('ActiveState') not in ('inactive', None):
+        subprocess.run(['systemctl', '--user', 'stop', WORKER_UNIT], check=True, stdout=sys.stderr, stderr=sys.stderr)
+
+
+def watch_worker(payload):
+    """systemd owns the process group: the worker in its sandbox, logging to worker.log, and the cable's end."""
+    split_engine.link_socket(ROOT).unlink(missing_ok=True)
+    with (ROOT / 'worker.log').open('w') as output:
+        link = subprocess.Popen(['socat', '-b', '1048576', *payload['link']], stderr=subprocess.DEVNULL)
+        child = subprocess.Popen(sandboxed(payload, '_run'), stdout=output, stderr=subprocess.STDOUT)
+        signal.signal(signal.SIGTERM, lambda signum, frame: child.terminate())
+        try:
+            return child.wait()
+        finally:
+            link.terminate()
+
+
+def free_worker():
+    """This machine starts its own model: the half it computes for Legion must go first, if only this machine uses it."""
+    if local_host() != MANIFEST['split']['worker'] or unit_state(WORKER_UNIT).get('ActiveState') not in ('active', 'activating'):
+        return
+    print('Giving back the model shared with Legion...', flush=True)
+    stop_tunnel('legion')
+    subprocess.run(ssh_command('legion', 'release', '--for', local_host()), check=False)
+    if unit_state(WORKER_UNIT).get('ActiveState') in ('active', 'activating'):
+        raise RuntimeError('This machine computes half of Legion\'s model, which is still in use. Close that session, or run llm.py stop on Legion.')
+
+
+def start_split_worker(profile, action):
+    worker = MANIFEST['split']['worker']
+    if subprocess.run(ssh_command(worker, 'worker', action, preset_label(profile), '--build', split_engine.build_id(MANIFEST['split']))).returncode:
+        raise RuntimeError(f'The {worker} could not {action} its half of {preset_label(profile)}; see its output above.')
+
+
+def check_headroom(need):
+    gpu = gpu_memory()
+    if not gpu or gpu['free_mib'] < need['least_free_vram_mib']:
+        raise RuntimeError(f'Insufficient free VRAM ({gpu["free_mib"] if gpu else 0:.0f} MiB free; {need["least_free_vram_mib"]} MiB required).')
+    if available_ram_mib() < need['least_free_ram_mib']:
+        raise RuntimeError(f'Insufficient RAM headroom ({available_ram_mib():.0f} MiB available; {need["least_free_ram_mib"]} MiB required).')
 
 
 def state():
@@ -791,7 +958,8 @@ def drop_lease(holder):
 
 def ssh_command(host, *arguments):
     return ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', MANIFEST['hosts'][host]['ssh'],
-            shlex.join(['python3', PEER_SCRIPT, *arguments])]
+            shlex.join([*(['env', f'LLM_PEER_SCRIPT={PEER_SCRIPT}'] if 'LLM_PEER_SCRIPT' in os.environ else []),
+                        'python3', PEER_SCRIPT, *arguments])]
 
 
 def idle():
@@ -924,8 +1092,13 @@ def run_start(profile, holder='self'):
             return
         if profile['mode'] == 'legion':
             check_cuda_device()
+        free_worker()
         print('Checking model files...', flush=True)
         prepare_model(profile)
+        if profile['engine'] == 'split':
+            if not split_engine.ready(ROOT, MANIFEST['split'], 'head'):
+                stop_when_idle()  # the build needs the RAM a loaded model holds
+            start_split_worker(profile, 'prepare')
         if profile['engine'] == 'basalt' and not basalt_engine.ready(ROOT, MANIFEST['basalt']):
             # The build needs the RAM a loaded model holds (a build beside one ran Legion out of memory).
             stop_when_idle()
@@ -939,6 +1112,8 @@ def run_start(profile, holder='self'):
             print(f'Legion GPU: {waited["status"]} after {waited["waited_s"]:.0f}s; existing power policy retained.', flush=True)
         if profile.get('make_room'):
             delete_stale_tmp()  # swap cannot free these: their memory is freed only by deleting them
+        if profile['engine'] == 'split':
+            start_split_worker(profile, 'start')
         before_load = available_ram_mib()
         print(f'{preset_label(profile)}: {profile["engine"]}, {mtp_label(profile)}, {cache_label(profile)} cache, text only.', flush=True)
         try:
@@ -962,12 +1137,16 @@ def run_start(profile, holder='self'):
             if available < profile['reserve_ram_mib']:
                 raise RuntimeError(f'Insufficient application RAM headroom ({available:.0f} MiB available; '
                                    f'{profile["reserve_ram_mib"]} MiB required).')
+            if profile['engine'] == 'split':
+                start_split_worker(profile, 'check')
             atomic_json(ROOT / 'active.json', profile)
             take_lease(holder)
             print('Ready: http://127.0.0.1:8080/ — Pi selects presets from /model and switches on its first message.', flush=True)
         except BaseException:
             try:
                 stop_server()
+                if profile['engine'] == 'split':
+                    split_stopped()  # also when the server never started
             except Exception as error:
                 print(f'Cleanup: {error}', file=sys.stderr)
             raise
@@ -1055,6 +1234,8 @@ def run_status():
     for peer in peer_states():
         print(f'{preset_label(peer)} on {peer["mode"]}, through the tunnel on port {port_of(peer["mode"], local_host())}')
     print(f'{local_host()}: server={unit_state().get("ActiveState", "unknown")}')
+    if local_host() == MANIFEST['split']['worker'] and unit_state(WORKER_UNIT).get('ActiveState') == 'active':
+        print('  Computes half of Legion\'s model.')
     gpu = gpu_memory()
     if gpu:
         print(f'  VRAM: {gpu["used_mib"]:.0f} MiB used, {gpu["free_mib"]:.0f} MiB free')
@@ -1095,8 +1276,16 @@ def main():
             sys.exit(watch(payload))
         elif operation == '_serve':
             sys.exit(serve(payload))
+        elif operation == '_worker':
+            sys.exit(watch_worker(payload))
+        elif operation == '_run':
+            sys.exit(run_engine(payload))
         elif operation == '_power_restore':
             restore_legion_power()
+        elif operation == '_split_stopped':
+            split_stopped()
+        elif operation == '_clocks_restore':
+            split_engine.lower_clocks(clock_state())
         else:
             raise ValueError('Unknown internal operation')
         return
@@ -1114,6 +1303,10 @@ def main():
     commands.add_parser('current', help='Print the presets this machine reaches now: its own, then its peer\'s')
     commands.add_parser('update', help='Build or prepare the pinned engine of this machine')
     commands.add_parser('stop', help='Stop the managed preset')
+    worker = commands.add_parser('worker', help=argparse.SUPPRESS)  # asked by Legion for a split model
+    worker.add_argument('operation', choices=('prepare', 'start', 'check', 'stop'))
+    worker.add_argument('preset', nargs='?')
+    worker.add_argument('--build')
     commands.add_parser('status', help='Show the server, VRAM and RAM of this machine')
     args = parser.parse_args()
     if args.action == 'update':
@@ -1127,6 +1320,8 @@ def main():
         return
     if args.action == 'stop':
         return run_stop()
+    if args.action == 'worker':
+        return run_worker(args.operation, args.preset, args.build)
     if args.action == 'release':
         if args.holder != 'self' and args.holder not in MANIFEST['hosts']:
             raise ValueError('release --for names a machine.')
