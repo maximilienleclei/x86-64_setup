@@ -319,10 +319,16 @@ class StatusLineTest(unittest.TestCase):
 
     def test_what_moves(self):
         syncing = lambda transfers: tray.status_line(status(state="syncing", activeTransfers=transfers))  # noqa: E731
-        self.assertEqual(syncing([]), ("Checking for changes…", "protondrive-tray-syncing"))
+        self.assertEqual(syncing([]), ("Checking for changes…", "protondrive-tray-checking"))
+        self.assertEqual(syncing([transfer("upload")])[1], "protondrive-tray-syncing")
         self.assertEqual(syncing([transfer("upload")] * 3)[0], "Uploading 3 files")
         self.assertEqual(syncing([transfer("download", "docs/report.pdf")])[0], "Downloading report.pdf")
         self.assertEqual(syncing([transfer("upload")] * 2 + [transfer("download")])[0], "Syncing 3 files")
+
+    def test_a_file_waiting_to_upload_is_not_only_checking(self):
+        waiting = lambda n: tray.status_line(status(state="syncing", pendingUploads=n))  # noqa: E731
+        self.assertEqual(waiting(1), ("1 file waiting to upload", "protondrive-tray-syncing"))
+        self.assertEqual(waiting(2), ("2 files waiting to upload", "protondrive-tray-syncing"))
 
     def test_never_shows_engine_text(self):
         text, _icon = tray.status_line(status(state="syncing", currentAction="Listing /my-files/deployment"))
@@ -433,8 +439,8 @@ class PollTest(unittest.TestCase):
     def test_syncing_turns_the_badge_until_it_is_done(self):
         tray.GLib.reset_mock()
         tray.GLib.timeout_add.return_value = 42
-        ind = self.poll(status(state="syncing"))
-        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-0", "Checking for changes…")
+        ind = self.poll(status(state="syncing", activeTransfers=[{"direction": "upload", "relPath": "b.txt"}]))
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-0", "Uploading b.txt")
         tray.GLib.timeout_add.assert_called_once()
         interval, step = tray.GLib.timeout_add.call_args.args
         self.assertEqual(interval, tray.SYNCING_FRAME_MS)
@@ -443,7 +449,7 @@ class PollTest(unittest.TestCase):
         for n in range(1, tray.SYNCING_FRAMES + 1):
             self.assertTrue(step())
             ind.indicator.set_icon_full.assert_called_with(
-                f"protondrive-tray-syncing-{n % tray.SYNCING_FRAMES}", "Checking for changes…")
+                f"protondrive-tray-syncing-{n % tray.SYNCING_FRAMES}", "Uploading b.txt")
 
         # Still syncing: the same animation goes on (no second timer), with the new line
         self.poll_again(ind, status(state="syncing", activeTransfers=[{"direction": "upload", "relPath": "a.txt"}]))
@@ -456,6 +462,24 @@ class PollTest(unittest.TestCase):
         self.poll_again(ind, status())
         tray.GLib.source_remove.assert_called_once_with(42)
         ind.indicator.set_icon_full.assert_called_with("protondrive-tray-idle", "Up to date")
+
+    def test_a_walk_with_nothing_moving_has_a_still_icon_of_its_own(self):
+        tray.GLib.reset_mock()
+        tray.GLib.timeout_add.return_value = 42
+        ind = self.poll(status(state="syncing"))
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-checking", "Checking for changes…")
+        tray.GLib.timeout_add.assert_not_called()
+
+        # A file moves during the walk: the arrow turns, until only the walk is left
+        self.poll_again(ind, status(state="syncing", activeTransfers=[{"direction": "download", "relPath": "a.txt"}]))
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-0", "Downloading a.txt")
+        self.poll_again(ind, status(state="syncing"))
+        tray.GLib.source_remove.assert_called_once_with(42)
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-checking", "Checking for changes…")
+
+    def test_the_checking_icon_is_shipped(self):
+        assets = Path(__file__).resolve().parents[2] / "assets/app-icon/tray"
+        self.assertTrue((assets / f"{tray.CHECKING_ICON}.png").is_file())
 
     def test_every_syncing_frame_is_shipped(self):
         assets = Path(__file__).resolve().parents[2] / "assets/app-icon/tray"

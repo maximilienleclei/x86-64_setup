@@ -37,7 +37,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 
 - **Two-way sync** with a plain folder, or chosen folders of the home.
 - **Choose files**: a window to tick what is kept on this computer; the rest stays online.
-- **Tray icon** with the sync status, and a command line (`proton_drive`).
+- **Tray icon** with the sync status, telling files moving from a mere check for changes, and a command line (`proton_drive`).
 - **Fast propagation**: machines tell each other when something changed.
 - **Local by default where wanted**: in chosen folders, new files upload only when published.
 - **Conflict guards**: a file changed elsewhere isn't lost to a deletion here.

@@ -31,8 +31,11 @@ except (ValueError, ImportError):
 DAEMON_URL = os.environ.get("PROTON_DRIVE_DAEMON_URL", "http://127.0.0.1:49152")
 # While syncing, the badge's arrow turns: protondrive-tray-syncing-<n>.png, made by scripts/tray_syncing_frames.py
 SYNCING_ICON = "protondrive-tray-syncing"
-SYNCING_FRAMES = 12
-SYNCING_FRAME_MS = 125  # A turn in 1.5 s
+SYNCING_FRAMES = 45
+SYNCING_FRAME_MS = 33  # 30 a second: a turn in 1.5 s
+# While it only looks for changes (a full walk, which can take an hour) and no file moves: a still icon, made by
+# scripts/tray_checking_icon.py
+CHECKING_ICON = "protondrive-tray-checking"
 
 # #98: the drive itself is what people open most
 OPEN_DRIVE_LABEL = "Open Proton Drive"
@@ -336,7 +339,13 @@ def status_line(status: dict, now=None):
     if isinstance(vfs, dict) and vfs.get("reason") == "moving":
         return "Moving files…", "protondrive-tray-syncing"
     if status.get("state") == "syncing":
-        return _transfers_line(status.get("activeTransfers") or []), "protondrive-tray-syncing"
+        transfers = status.get("activeTransfers") or []
+        waiting = int(status.get("pendingUploads") or 0)
+        if transfers:
+            return _transfers_line(transfers), SYNCING_ICON
+        if waiting:
+            return f"{waiting} file{'' if waiting == 1 else 's'} waiting to upload", SYNCING_ICON
+        return _transfers_line([]), CHECKING_ICON
     if problem_count(status):
         # The count is on the clickable item just below (problems_label), so this line doesn't repeat it
         return "Needs attention", "protondrive-tray-error"

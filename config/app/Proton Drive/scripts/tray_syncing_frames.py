@@ -10,7 +10,7 @@ from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QImage, QPainter, QPainterPath
 
 TRAY = Path(__file__).resolve().parent.parent / "assets/app-icon/tray"
-FRAMES = 12  # Kept in step with SYNCING_FRAMES in linux/tray/proton_drive_tray.py
+FRAMES = 45  # Kept in step with SYNCING_FRAMES in linux/tray/proton_drive_tray.py
 CENTRE = QPointF(45.75, 44.15)  # The badge's centre in the 64x64 icon
 RADIUS = 12.5  # Its blue disc with the arrow, inside the dark ring (which stays as it is)
 
