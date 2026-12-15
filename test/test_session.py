@@ -79,7 +79,8 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("const TRANSLUCENT = 0.8;", main)
             self.assertIn("const COVERING = 0.9;", main)
-            # KDE's applications only.
+            # KDE's applications only, without those that show pictures.
+            self.assertIn('const SOLID = ["org.kde.krita", "org.kde.krdc"];', main)
             self.assertIn('name.startsWith("org.kde.") || name === "systemsettings"', main)
             # The start menu has the setting the script turns its background solid with.
             menu = PROJECT_ROOT / "config/home/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/contents"

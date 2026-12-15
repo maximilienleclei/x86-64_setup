@@ -17,9 +17,15 @@ const COVERING = 0.9;
 const BLURRED = 0.99;
 const MAXIMIZE_FULL = 3; // KWin::MaximizeMode: vertical | horizontal
 
+// Solid too: the dark parts of a drawing or of a remote screen would be seen through.
+const SOLID = ["org.kde.krita", "org.kde.krdc"];
+
 // KDE's applications are named org.kde.<name>, but for System Settings.
-function isKdeApplication(window) {
+function isTranslucentApplication(window) {
     const name = String(window.desktopFileName);
+    if (SOLID.includes(name)) {
+        return false;
+    }
     return name.startsWith("org.kde.") || name === "systemsettings";
 }
 
@@ -98,7 +104,7 @@ function wantedOpacity(window, stack, anyMaximized) {
     if (window.dock || window.appletPopup) {
         return anyMaximized ? BLURRED : 1;
     }
-    if (window.fullScreen || !isKdeApplication(window)) {
+    if (window.fullScreen || !isTranslucentApplication(window)) {
         return 1;
     }
     return maximized(window) || windowUnder(window, stack) ? COVERING : TRANSLUCENT;
