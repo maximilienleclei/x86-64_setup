@@ -31,6 +31,9 @@ tuned on these same prompts. Steps below 10 % are therefore weak evidence.
   0-19). In tok/s it gave 22.0 against 21.0: within the noise.
 - **CUDA deadlocks** met: code loaded on a kernel's first use, or the BLAS's start, while a kernel waits for a copy.
   Hence `CUDA_MODULE_LOADING=EAGER` and the warm-up at load.
+- **The n-gram table**: first UD-IQ1_S's (IQ4_NL, 111 GB), then UD-Q8_K_XL's (MXFP8, 203 GB). No difference was
+  measured: over 7,967 tokens of prose, documents and code the mean loss is 1.0244 and 1.0246 (the same run twice)
+  with IQ4_NL and 1.0230 with MXFP8, +-0.0026. Kept for its precision; it costs only disk.
 - **Not done**: images; more than one request at a time; a soak test.
 
 ## The first engine

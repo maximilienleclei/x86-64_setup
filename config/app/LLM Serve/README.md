@@ -107,8 +107,8 @@ have about 60 GB of VRAM and RAM for them. So:
 | Prompt reading, 0.4K; 1.6K; 8K; 37K tokens | 47; 120-150; 350; 400 tok/s |
 | unsloth's mean of 6 benchmarks (full model: 87.7) | 86.6 |
 
-Two departures from a plain run of that GGUF: the n-gram table is the IQ4_NL one of unsloth's smaller quants (the
-engine cannot read UD-IQ2_XXS's Q5_K one), and of a long prompt only the last 512 tokens go through layers 21-39
+Two departures from a plain run of that GGUF: the n-gram table is UD-Q8_K_XL's (MXFP8, 203 GB; the engine
+cannot read UD-IQ2_XXS's Q5_K one), and of a long prompt only the last 512 tokens go through layers 21-39
 (logits: KL 0.002 to the full read, no larger than the engine's numeric noise; DeepSeek's own serving uses 128).
 
 It is Legion's preset: started anywhere, Legion's controller starts the desktop's half over SSH
@@ -118,7 +118,7 @@ back (refused while another machine uses it). The cable must be plugged in. Both
 version of the engine. Both raise their clocks while it is loaded (`raise_clocks`: the GPUs get bursts of a
 few ms, too short for their governors) and put them back after.
 
-The first start downloads 173 GB on Legion and 276 GB on the desktop, builds the engine and copies 74 GB to
+The first start downloads 173 GB on Legion and 368 GB on the desktop, builds the engine and copies 74 GB to
 the second SSD; the next ones take about a minute. Images are not supported. How it was made and measured:
 [the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md).
 

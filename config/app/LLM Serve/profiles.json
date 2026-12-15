@@ -199,13 +199,13 @@
           "sha256": "0ad37bcc349a6b025b689431a88cf6c90e60b2e7aa1649ba186225444c588773"
         }
       ],
-      "engram": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
+      "engram": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
       "worker": [
         {
-          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
-          "bytes": 110595290592,
-          "sha256": "64315411878314acf0910127e2c8693ad854d37517953218bf9570ac8bff5371",
-          "remote_dir": "UD-IQ1_S"
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
+          "bytes": 202758032592,
+          "sha256": "bf9480107e99f7ed867aa116468d6339433b62d9f39d222b05f18d73d6321d97",
+          "remote_dir": "UD-Q8_K_XL"
         }
       ],
       "head": [
@@ -219,11 +219,11 @@
       "stubs": {
         "head": [
           {
-            "file": "DeepSeek-V4.1-Flash-1214-UD-IQ1_S-00005-of-00005.gguf",
-            "bytes": 110595290592,
+            "file": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
+            "bytes": 202758032592,
             "header_bytes": 1048576,
-            "header_sha256": "86cdaefeb106797a6bb65cc34e0f51b70bf944c0d9d9cd72bde75921597c1658",
-            "remote_dir": "UD-IQ1_S"
+            "header_sha256": "7c184a08f26b0bbd1f81b420407be200fda6707f6b588faeba0ebee526280243",
+            "remote_dir": "UD-Q8_K_XL"
           }
         ],
         "worker": []
