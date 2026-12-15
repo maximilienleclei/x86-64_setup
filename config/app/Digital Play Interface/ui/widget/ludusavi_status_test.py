@@ -44,9 +44,21 @@ def test_windows_now_then_events():
     _app = QApplication.instance() or QApplication([])
     panel = BackupSection()
     panel.set_history([("2026-12-06T20:44:00", "Synced", "legion"), ("2026-12-06T19:00:00", "Restored", "desktop")])
-    assert [_row(panel, row)[1:] for row in range(2)] == [("Synced", "legion"), ("Restored", "desktop")]
+    assert [_row(panel, row)[1:] for row in range(2)] == [("Synced", ""), ("Restored", "desktop")]
     panel.set_live(LudusaviStatus.UPLOADING, "legion")
-    assert _row(panel, 0) == ("Now", "Uploading...", "legion")
+    assert _row(panel, 0) == ("Now", "Uploading...", "")  # Only ever this machine's: not named
+    panel.set_live(LudusaviStatus.DOWNLOADING, "desktop")
+    assert _row(panel, 0) == ("Now", "Downloading...", "desktop")
+    panel.set_live(LudusaviStatus.UPLOADING, "legion")
     assert _color(panel, 0) == PINK.upper()
     panel.set_live(None)  # Done: only the events
     assert _row(panel, 0)[1] == "Synced"
+
+
+def test_a_failure_says_whose_saves():
+    """This machine's name: its backup failed; another's: restoring its saves did."""
+    app = QApplication.instance() or QApplication([])
+    panel = BackupSection()
+    panel.set_history([("2026-12-06T19:00:00", "Failed", "legion"), ("2026-12-06T20:44:00", "Failed", "desktop")])
+    assert [_row(panel, row)[1:] for row in range(2)] == [("Failed", "desktop"), ("Failed", "legion")]
+    app.processEvents()

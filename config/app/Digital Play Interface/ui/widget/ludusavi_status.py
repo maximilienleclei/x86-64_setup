@@ -7,6 +7,7 @@ the state of the saves:
   pink   leaving this machine (Playing, Backing up..., Uploading...; a file being sent)
   cyan   coming to this machine (Downloading..., Restoring...; a file being brought)
   red    Failed
+The machine is whose saves they were; not shown for what is only ever this machine's (Synced, Playing...).
 """
 
 from datetime import datetime
@@ -54,6 +55,9 @@ STATUS_STYLES = {
     LudusaviStatus.DOWNLOADING: (CYAN, "Downloading..."),
     LudusaviStatus.RESTORING: (CYAN, "Restoring..."),
 }
+# Only ever about this machine's own saves: its name isn't shown (the others say whose saves they were)
+_OWN = {STATUS_STYLES[s][1] for s in (LudusaviStatus.SYNCED, LudusaviStatus.PLAYING, LudusaviStatus.BACKING_UP,
+                                      LudusaviStatus.UPLOADING, LudusaviStatus.LOCAL_NEWER)}
 _EVENT_COLORS = {text: color for color, text in STATUS_STYLES.values()}
 
 
@@ -131,12 +135,12 @@ class BackupSection(InfoTable):
 
     def _update_display(self):
         if self._files is None:
-            rows = [(self._format_timestamp(ts), text, _EVENT_COLORS.get(text, TEXT), machine, "")
+            rows = [(self._format_timestamp(ts), text, _EVENT_COLORS.get(text, TEXT), "" if text in _OWN else machine, "")
                     for ts, text, machine in reversed(self._history)]
             if self._live:
                 status, machine = self._live
                 color, text = STATUS_STYLES[status]
-                rows.insert(0, ("Now", text, color, machine, ""))
+                rows.insert(0, ("Now", text, color, "" if text in _OWN else machine, ""))
         elif not self._files:
             rows = []
         else:
