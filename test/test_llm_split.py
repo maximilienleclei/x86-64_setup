@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -139,18 +140,27 @@ class CommandTests(SplitCase):
             self.assertEqual(split.engine_environment(self.root, PIN, self.profile, 'worker', PIN['second_ssd'])['DS4_MIRROR'], '/ssd')
 
     def test_the_connections_are_the_fixed_descriptors_and_close(self):
-        with split.socket.create_server(('127.0.0.1', 0)) as free:
-            port = free.getsockname()[1]
-        if port > 65000:
-            self.skipTest('no three ports in a row')
-        with split.connections({'role': 'worker', 'host': '127.0.0.1', 'ports': [port, port + 1, port + 2]}) as fds:
-            self.assertEqual(fds, split.FDS)
-            with split.socket.create_connection(('127.0.0.1', port + 2)):
-                pass
-        with self.assertRaises(OSError):
-            os.fstat(split.FDS[0])
-        with split.connections(None) as fds:
-            self.assertEqual(fds, ())
+        # In a process of its own: here the numbers may belong to another test's files
+        code = """if True:
+            import os, socket, sys
+            sys.path.insert(0, sys.argv[1])
+            import split_engine as split
+            where = {'role': 'worker', 'host': '127.0.0.1', 'ports': [0, 0, 0]}  # any free ones
+            with split.connections(where) as fds:
+                assert fds == split.FDS
+                address = socket.socket(fileno=os.dup(fds[2])).getsockname()
+                socket.create_connection(address).close()
+            for fd in split.FDS:
+                try:
+                    os.fstat(fd)
+                except OSError:
+                    continue
+                raise AssertionError(f'{fd} is still open')
+            with split.connections(None) as fds:
+                assert fds == ()
+            """
+        done = subprocess.run([sys.executable, '-c', code, str(Path(split.__file__).parent)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_the_server_command(self):
         command = llm.server_command(self.profile)
