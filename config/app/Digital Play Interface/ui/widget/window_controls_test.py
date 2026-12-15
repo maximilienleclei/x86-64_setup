@@ -23,7 +23,7 @@ def test_each_window_button_lights_in_its_colour(app):
         detail.add_nav_button(btn, *controls.styles_for(btn))
     controls.styles_changed.connect(lambda btn: detail.set_nav_button_styles(btn, *controls.styles_for(btn)))
     minimize, fullscreen, close = controls.buttons()
-    assert "#dca11b" in controls.styles_for(minimize)[1]
+    assert "#de8f1b" in controls.styles_for(minimize)[1]
     assert "#c42b1c" in controls.styles_for(close)[1]
     assert "#2e9e44" in controls.styles_for(fullscreen)[1]  # Pressing it enters fullscreen: green
     controls.update_state(fullscreen=True)

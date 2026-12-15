@@ -52,7 +52,7 @@ def _styles(hover="rgba(255, 255, 255, 45)", pressed: str | None = None, font=16
 BTN_STYLE, BTN_STYLE_FOCUSED = _styles()
 # Hovered, d-padded onto or pressed, each its colour: minimize amber, fullscreen green (entering it) or yellow
 # (leaving it: back to maximized; its icon dark then), close red
-MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED = _styles(hover="#dca11b")  # Between orange and the yellow
+MINIMIZE_BTN_STYLE, MINIMIZE_BTN_STYLE_FOCUSED = _styles(hover="#de8f1b")  # Amber, nearer orange than yellow
 ENTER_FULLSCREEN_BTN_STYLE, ENTER_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#2e9e44")
 LEAVE_FULLSCREEN_BTN_STYLE, LEAVE_FULLSCREEN_BTN_STYLE_FOCUSED = _styles(hover="#d8c81c")  # Yellow, not orange-ish
 LEAVE_FULLSCREEN_ICON_LIT = "#202020"  # Its icon on that yellow (white hardly shows)
