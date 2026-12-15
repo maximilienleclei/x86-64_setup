@@ -50,7 +50,8 @@ class NavigationManager(QObject):
              it.  Right from the sources, search, or the filter's last cell of a line, goes to the
              window buttons (Left from Minimize comes back, to the sources). Left from the list, the search box or the filter's first
              cell enters the platforms' column on the platform level with it (up/down, A chooses;
-             Right goes to what's level with it: the search box, the filter's line or that game;
+             Right goes to what's level with it: the search box, the filter's line or that game (no game
+             listed: the filter);
              A on a platform chooses it and goes to its games (the shown game if it's one, else the first);
              B back to the list). Right, or A, from the list enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
@@ -571,10 +572,10 @@ class NavigationManager(QObject):
             self._set_sidebar_zone(SidebarZone.FILTER)
             bar = sidebar.filter_bar
             bar.cursor_to_height(bar.mapFrom(sidebar, QPoint(0, round(y))).y())
+        elif lst.count() == 0:
+            self._set_sidebar_zone(SidebarZone.FILTER)  # No game listed: the sorting row, its first cell
         else:
             self._set_sidebar_zone(SidebarZone.LIST)
-            if lst.count() == 0:
-                return
             at = lst.viewport().mapFrom(sidebar, QPoint(0, round(y)))
             index = lst.indexAt(QPoint(1, max(0, at.y())))
             row = index.row() if index.isValid() else lst.count() - 1  # Below the last game: the last

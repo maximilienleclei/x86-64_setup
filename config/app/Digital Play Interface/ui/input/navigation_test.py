@@ -436,3 +436,19 @@ def test_one_down_from_the_filter_lands_on_the_first_game(ui):
     _key(win, Qt.Key.Key_Down)
     assert nav._sidebar_zone == SidebarZone.LIST and lst.currentRow() == 0
     assert shown == [lst.item(0).data(Qt.ItemDataRole.UserRole)]
+
+
+def test_right_from_the_platforms_with_no_game_listed_goes_to_the_filter(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.search_box.setText("no such game")
+    assert sidebar.game_list.count() == 0
+    sidebar.list_scrollbar.setFocus()
+    nav._set_sidebar_zone(SidebarZone.PLATFORMS)
+    lst = sidebar.game_list
+    y = lst.mapTo(sidebar, QPoint(0, lst.height() // 2)).y()
+    nav._cursor_height = lambda: y  # A platform level with the (empty) list
+    _key(win, Qt.Key.Key_Right)
+    assert nav._sidebar_zone == SidebarZone.FILTER
