@@ -41,7 +41,7 @@ ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/LLM Serve/llama.c
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
-    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4', 'DSV41_IQ1_S': 'ds4.1_748b-iq1s', 'DSV41_IQ1_M': 'ds4.1_748b-iq1m'},
+    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4', 'DSV41_IQ2_XXS': 'ds4.1_748b-iq2xxs'},
     'deck': {'QWEN35_9B_MTP': '3.5_9b'},
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
@@ -104,7 +104,7 @@ def cache_label(profile):
     if profile['engine'] in ('strata', 'basalt'):
         return profile.get('kv', 'int8').upper()
     if profile['engine'] == 'split':
-        return 'F16'
+        return 'FP4'  # as DeepSeek packs it: FP4 beyond the last 128 tokens, FP8 for those
     default = MANIFEST['settings']['cache']
     k, v = (profile.get('cache_k', default), profile.get('cache_v', default))
     return (k if k == v else f'K {k} / V {v}').upper().replace('_0', '')
@@ -454,9 +454,9 @@ def prepare_engine(profile):
     """Build (llama.cpp, Basalt) or prepare (Strata) the engine; all are pinned in profiles.json."""
     with long_task():
         if profile['engine'] == 'split':
-            split_engine.build(ROOT, MANIFEST['split'], split_engine.role_of(MANIFEST['split'], local_host()), note_activity)
-            if local_host() != MANIFEST['split']['worker']:
-                split_engine.build_draft(ROOT, MANIFEST['split'], profile, note_activity)
+            role = split_engine.role_of(MANIFEST['split'], local_host())
+            split_engine.build(ROOT, MANIFEST['split'], role, note_activity)
+            split_engine.build_pack(ROOT, MANIFEST['split'], profile, role, note_activity)
             return
         if profile['engine'] == 'basalt':
             basalt_engine.build(ROOT, MANIFEST['basalt'], note_activity)
@@ -682,14 +682,15 @@ def serve(payload):
     socket_path.unlink(missing_ok=True)
     bridge = subprocess.Popen(['socat', f'UNIX-LISTEN:{socket_path},fork', 'TCP4:127.0.0.1:8080'], stderr=subprocess.DEVNULL)
     try:
-        return subprocess.run(payload['command'], env={**os.environ, **payload.get('environment', {})}).returncode
+        return run_engine(payload)
     finally:
         bridge.terminate()
 
 
 def run_engine(payload):
-    """Inside the sandbox: an engine without an HTTP port (the split model's worker)."""
-    return subprocess.run(payload['command'], env={**os.environ, **payload.get('environment', {})}).returncode
+    """Inside the sandbox: the engine itself, with the connections to a split model's other half."""
+    return subprocess.run(payload['command'], env={**os.environ, **payload.get('environment', {})},
+                          pass_fds=split_engine.FDS if payload.get('link') else ()).returncode
 
 
 def watch(payload):
@@ -699,9 +700,8 @@ def watch(payload):
     with (ROOT / 'server.log').open('w') as output:
         bridge = subprocess.Popen(['socat', 'TCP4-LISTEN:8080,bind=127.0.0.1,reuseaddr,fork', f'UNIX-CONNECT:{engine_socket()}'],
                                   stderr=subprocess.DEVNULL)
-        # A split model: the cable to its other half
-        link = subprocess.Popen(['socat', '-b', '1048576', *payload['link']], stderr=subprocess.DEVNULL) if payload.get('link') else None
-        child = subprocess.Popen(sandboxed(payload), stdout=output, stderr=subprocess.STDOUT)
+        with split_engine.connections(payload.get('link')) as link:  # a split model: the cable to its other half
+            child = subprocess.Popen(sandboxed(payload), stdout=output, stderr=subprocess.STDOUT, pass_fds=link)
         atomic_json(ROOT / 'server-process.json', {'pid': child.pid, 'command': payload['command']})
 
         def terminate(signum, frame):
@@ -719,8 +719,6 @@ def watch(payload):
                     child.kill()
                     child.wait()
             bridge.terminate()
-            if link:
-                link.terminate()
 
 
 PLATFORM_PROFILE = Path('/sys/firmware/acpi/platform_profile')
@@ -786,7 +784,7 @@ def start_unit(profile):
     environment = strata_engine.environment(ROOT) if profile['engine'] == 'strata' else {}
     extra, link = [], None
     if profile['engine'] == 'split':
-        environment, link = split_environment(profile, 'head'), split_engine.link(ROOT, MANIFEST['split'], 'head')
+        environment, link = split_environment(profile, 'head'), split_engine.link(MANIFEST['split'], 'head')
         # However this half ends, the desktop's ends too. Its RAM holds experts: in zram they would only take more.
         extra += ['--property=MemorySwapMax=0', '--property=ExecStopPost=' + shlex.join(internal('_split_stopped')),
                   '--property=TimeoutStopSec=60']
@@ -810,7 +808,8 @@ def clock_state():
 def split_environment(profile, role):
     disk = MANIFEST['split'].get('second_ssd') if role == 'worker' else None
     gpu = gpu_memory()
-    return split_engine.environment(ROOT, MANIFEST['split'], profile, role, gpu['free_mib'] if gpu else 0, available_ram_mib(), disk)
+    split_engine.check_memory(profile, role, gpu['free_mib'] if gpu else 0, available_ram_mib())
+    return split_engine.environment(ROOT, MANIFEST['split'], profile, role, disk)
 
 
 def split_stopped():
@@ -863,12 +862,12 @@ def run_worker(action, preset=None, build=None):
         split_engine.raise_clocks(ROOT, 'worker', clock_state())
         try:
             payload = {'command': split_engine.worker_command(ROOT, pin, profile), 'environment': split_environment(profile, 'worker'),
-                       'link': split_engine.link(ROOT, pin, 'worker')}
+                       'link': split_engine.link(pin, 'worker')}
             subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + WORKER_UNIT, '--property=KillMode=control-group',
                             '--property=TimeoutStopSec=15', '--property=MemorySwapMax=0',
                             '--property=ExecStopPost=' + shlex.join(internal('_clocks_restore')), *internal('_worker', payload)], check=True)
             deadline = time.monotonic() + 120
-            while 'listening on' not in worker_log():
+            while 'worker ready' not in worker_log():
                 if unit_state(WORKER_UNIT).get('ActiveState') not in ('active', 'activating') or time.monotonic() > deadline:
                     raise RuntimeError('The desktop\'s half did not start: ' + worker_log()[-2000:])
                 time.sleep(0.5)
@@ -886,15 +885,11 @@ def stop_worker():
 
 def watch_worker(payload):
     """systemd owns the process group: the worker in its sandbox, logging to worker.log, and the cable's end."""
-    split_engine.link_socket(ROOT).unlink(missing_ok=True)
     with (ROOT / 'worker.log').open('w') as output:
-        link = subprocess.Popen(['socat', '-b', '1048576', *payload['link']], stderr=subprocess.DEVNULL)
-        child = subprocess.Popen(sandboxed(payload, '_run'), stdout=output, stderr=subprocess.STDOUT)
+        with split_engine.connections(payload['link']) as link:
+            child = subprocess.Popen(sandboxed(payload, '_run'), stdout=output, stderr=subprocess.STDOUT, pass_fds=link)
         signal.signal(signal.SIGTERM, lambda signum, frame: child.terminate())
-        try:
-            return child.wait()
-        finally:
-            link.terminate()
+        return child.wait()
 
 
 def free_worker():
@@ -987,8 +982,8 @@ def warm(profile):
     effort = reasoning_effort(profile, 'none')
     body = {'model': 'local', 'messages': [{'role': 'user', 'content': 'Reply with exactly: READY'}], 'max_tokens': 16,
             'temperature': 0, 'chat_template_kwargs': {'enable_thinking': False, 'reasoning_effort': effort}}
-    if profile['engine'] == 'strata':
-        body['reasoning_effort'] = effort  # Strata reads the request's own field
+    if profile['engine'] in ('strata', 'split'):
+        body['reasoning_effort'] = effort  # Strata's server reads the request's own field
     return api('/v1/chat/completions', body, timeout=120)
 
 

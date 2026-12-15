@@ -52,8 +52,7 @@ settings together; it is the only way to choose them. Names are case insensitive
 | Machine | Preset | Engine | Context | Cache | Coding tok/s (empty; with 8K) |
 | --- | --- | --- | --- | --- | --- |
 | Legion | `4_35b-nvfp4-768k` | Basalt | 768K | int8 | 276; 245 |
-| Legion + desktop | `ds4.1_748b-iq1s-128k` | llama.cpp, split | 128K | F16 | 20 (with 55K in use: 16-18) |
-| Legion + desktop | `ds4.1_748b-iq1m-128k` | llama.cpp, split | 128K | F16 | 15 |
+| Legion + desktop | `ds4.1_748b-iq2xxs-128k` | Strata, split | 128K | FP4 | 22 (with 37K in use: 16) |
 | desktop | `4_35b-q4kxl-128k` | Strata | 128K | int8 | 89; 96 |
 | deck | `3.5_9b-128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
 | macbook | `3.5_4b-64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
@@ -87,8 +86,8 @@ and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md).
 ## DeepSeek-V4.1-Flash on two machines
 
 `ds4.1_748b` is DeepSeek-V4.1-Flash-1214: 748B parameters, 552B of them in the model and 196B in an n-gram
-table that stays on the SSD. The weights of its smallest GGUF (unsloth's UD-IQ1_S) take 122 GB; the two
-machines have about 80 GB of VRAM and RAM for them. So:
+table that stays on the SSD. The weights of its GGUF (unsloth's UD-IQ2_XXS) take 165 GB; the two machines
+have about 60 GB of VRAM and RAM for them. So:
 
 - **Legion** runs the server, layers 20-39, the output and DeepSeek's DSpark drafter; **the desktop** the
   token embeddings, the n-gram table and layers 0-19. A step crosses the cable once each way: token ids
@@ -97,24 +96,29 @@ machines have about 80 GB of VRAM and RAM for them. So:
 - **Experts live in three tiers** on each machine: VRAM (the ones in use now), RAM (the next ones; what VRAM
   evicts is copied back), and the SSD, read with direct I/O. The desktop reads from its two SSDs at once: a
   checked copy of its layers is on the 1 TB one (`split.second_ssd`; skipped when that would leave less than
-  40 GiB free there). While a layer is computed, the experts the next two will probably need are loaded.
+  40 GiB free there). While a layer is computed, the experts the next three will probably need are loaded.
+- **The machine that waits works for the other**: it computes a share of the experts outside VRAM, from its own
+  RAM and SSD (a question and its answer take about 0.3 ms of cable). So both have the files of every layer.
 - The drafter only changes the speed, never the answer: the model checks every draft.
 
-| | `iq1s` | `iq1m` |
-| --- | ---: | ---: |
-| tok/s, mean of six kinds of answers | 20 | 16 |
-| Prompt reading, 1.6K; 55K tokens | 160; 190 tok/s | 100 tok/s; – |
-| unsloth's mean of 6 benchmarks (full model: 87.7) | 83.5 | 85.6 |
-| unsloth's Aider polyglot | 36.5 % | 42.1 % |
+| | `iq2xxs` |
+| --- | ---: |
+| tok/s, mean of six kinds of answers (prose 15, code 22, JSON 27) | 21.6 |
+| Prompt reading, 0.4K; 1.6K; 8K; 37K tokens | 47; 120-150; 350; 400 tok/s |
+| unsloth's mean of 6 benchmarks (full model: 87.7) | 86.6 |
+
+Two departures from a plain run of that GGUF: the n-gram table is the IQ4_NL one of unsloth's smaller quants (the
+engine cannot read UD-IQ2_XXS's Q5_K one), and of a long prompt only the last 512 tokens go through layers 21-39
+(logits: KL 0.002 to the full read, no larger than the engine's numeric noise; DeepSeek's own serving uses 128).
 
 It is Legion's preset: started anywhere, Legion's controller starts the desktop's half over SSH
 (`x86-64-setup-llm-worker`, its log in `worker.log`), and stops it however its own half ends. Both
 machines are taken: the desktop's own model is stopped first, and starting that one again gives DeepSeek
 back (refused while another machine uses it). The cable must be plugged in. Both machines need the same
 version of the engine. Both raise their clocks while it is loaded (`raise_clocks`: the GPUs get bursts of a
-few ms, too short for their governors; without it 15 tok/s) and put them back after.
+few ms, too short for their governors) and put them back after.
 
-The first start downloads 130 GB on Legion and 210 GB on the desktop, builds the engine and copies 54 GB to
+The first start downloads 173 GB on Legion and 276 GB on the desktop, builds the engine and copies 74 GB to
 the second SSD; the next ones take about a minute. Images are not supported. How it was made and measured:
 [the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md).
 
@@ -132,9 +136,8 @@ A start is refused, and the server stopped, unless after its first answer:
   and the desktop's own use varies (1 GiB left 241 MiB after warm-up one day: the load failed);
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is checked:
   1 GiB free;
-- DeepSeek's two halves size their experts to the memory free at the start, less what the rest of the engine
-  needs (measured) and a reserve (`split` in `profiles.json`): about 3.5 GB of RAM stays free on Legion and
-  4.5 GB on the desktop. With too little free, the start is refused.
+- DeepSeek's two halves fill the memory free at the start with experts, less a reserve (`split` in
+  `profiles.json`); part of that reserve the engine then uses. With too little free, the start is refused.
 
 Nothing is killed, and later application growth is not reserved against.
 
@@ -187,9 +190,12 @@ Everything is pinned in `profiles.json`:
   that commit's `requirements.txt`. Each commit is built in its own folder; a receipt written
   last marks it complete, and the builds of other commits are removed. A start that needs a
   build stops the running model first: the build needs the RAM a loaded model holds.
-- **The split engine** (`"split"`): llama.cpp at a pinned commit plus `split_engine.patch`, built once per version
-  on both machines (`split_engine.py`). The patch adds the layer split (`src/llama-stage.*`), the expert tiers
-  (`src/llama-moe-tier.h`, `src/llama-moe-cache.cpp`) and the CPU's writes to mapped VRAM (Vulkan).
+- **The split engine** (`"split"`): Strata at the last commit with its DeepSeek engine, plus `split_engine.patch`,
+  built once per version on both machines (`split_engine.py`; ROCm on the desktop, CUDA on Legion). The patch adds
+  the two halves (`ds4_link.hpp`), the expert tiers and the shared work (`ds4_tiers.hpp`). Its guesses of the next
+  layers' experts use corrections fitted to the model, in `split/lookahead/` on each machine: not in this
+  repository (64 MB each) and made by hand, with `DS4_XG_DUMP` and the patch's `tools/dsv41/fit_ahead.py`. Without
+  them it guesses with the layers' own routers (measured 5 % slower, within the noise).
 - **llama.cpp** on the Deck and the MacBook: v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   built on first use (`engine_setup.py`); a rebuild keeps the new build and the one it replaced.
 - **Models**: every file pinned to its Hugging Face revision, size and SHA-256, downloaded

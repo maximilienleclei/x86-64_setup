@@ -106,6 +106,8 @@ extra = [
     "syncthing", # RetroArch saves and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
     "python-pyfuse3", # Syncthing's view of the folders, ":" as Android stores it (colon_view.py)
+    "hipblas", # ROCm: the Radeon's half of the split language model (config/app/LLM Serve/split_engine.py)
+    "hipblaslt", # Its faster matrix kernels for RDNA 3
     "vulkan-icd-loader",
     "vulkan-radeon", # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]

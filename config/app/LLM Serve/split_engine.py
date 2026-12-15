@@ -1,12 +1,13 @@
 """DeepSeek-V4.1-Flash split over the desktop and Legion, through the cable between them.
 
-llama.cpp at a pinned commit plus split_engine.patch (pinned in profiles.json, "split"), built once on each
-machine. Legion is the head: its server, layers 20-39, the output and the drafter. The desktop is the worker:
-the token embeddings, the n-gram (Engram) table and layers 0-19. For each step the head sends token ids and
-the worker answers with the state after layer 19. Neither machine holds its half: the most used experts are
-in VRAM, the next ones in RAM, the rest are read from the NVMe SSDs while the model runs.
+Strata's DeepSeek engine at the last commit that had it, plus split_engine.patch (both pinned in profiles.json,
+"split"), built once on each machine: for the Radeon with ROCm, for the GeForce with CUDA. Legion is the head:
+the API server, layers 20-39, the output and the drafter. The desktop is the worker: the token embeddings, the
+n-gram (Engram) table and layers 0-19. For each step the head sends token ids and the worker answers with the
+state after layer 19. Neither machine holds its half: the most used experts are in VRAM, the next ones in RAM,
+the rest are read from the NVMe SSDs while the model runs; the machine that waits for its turn computes a share
+of the other's experts (so both have every layer's files).
 
-Each machine keeps only the files it reads; of the others, a stub with the file's header and a hole.
 doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md has the measurements.
 """
 import contextlib
@@ -14,15 +15,21 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 from engine_setup import logged
 
 PATCH = Path(__file__).resolve().with_name('split_engine.patch')
 NVCC = Path('/opt/cuda/bin/nvcc')
-TARGETS = {'head': ('llama-server', 'llama-quantize'), 'worker': ('llama-stage-worker',)}
+ROCM = Path('/opt/rocm')
+TARGETS = {'head': ('strata-dsv41', 'ds4_requant'), 'worker': ('strata-dsv41',)}
 BLOCK = 16 << 20
+FDS = (20, 21, 22)  # the three connections between the halves, opened outside the engines' sandboxes
 
 
 def home(root):
@@ -41,12 +48,9 @@ def role_of(pin, host):
 
 
 def files(spec, role):
-    """What this machine downloads: the metadata shard, the shards with its layers, the head's drafter."""
-    common = {key: value for key, value in spec.items() if key not in ('head', 'worker', 'stubs', 'mirror', 'draft')}
-    parts = [common, *({**common, **part} for part in spec[role])]
-    if role == 'head':
-        parts.append({**common, **{key: spec['draft'][key] for key in ('file', 'bytes', 'sha256', 'remote_dir')}})
-    return parts
+    """What this machine downloads: the metadata shard and the experts' shards; the worker the n-gram table, the head the drafter."""
+    common = {key: value for key, value in spec.items() if key not in ('shared', 'head', 'worker', 'stubs', 'mirror', 'draft')}
+    return [common, *({**common, **part} for part in [*spec['shared'], *spec[role]])]
 
 
 def write_stubs(root, spec, role, url):
@@ -67,8 +71,9 @@ def write_stubs(root, spec, role, url):
         partial.replace(path)
 
 
-def draft_path(root, spec):
-    return models(root) / spec['draft']['built']
+def shards(spec):
+    """The model's own files, in order, without the n-gram table (another quant's: spec['engram'])."""
+    return [spec['file'], *(part['file'] for part in spec['shared'])]
 
 
 def signature(path):
@@ -83,20 +88,68 @@ def read_json(path):
         return None
 
 
-def build_draft(root, pin, spec, progress):
-    """DeepSeek's drafter with smaller experts: it accepts as many drafts, and the memory goes to the model."""
-    out, draft = draft_path(root, spec), spec['draft']
-    receipt = out.with_suffix('.json')
-    want = {'source': draft['sha256'], 'experts': draft['experts']}
-    if out.is_file() and read_json(receipt) == {**want, 'signature': signature(out)}:
+def pack(root, spec):
+    return home(root) / 'packs' / spec['model']
+
+
+def lookahead(root, pin, role):
+    """The fitted look-ahead of this machine's layers, where there is one (README.md, "The split engine")."""
+    return home(root) / 'lookahead' / f'ahead.{0 if role == "worker" else pin["split_layer"]}'
+
+
+def pack_receipt(root, pin, spec, role):
+    names = [*shards(spec), spec['engram'], *([spec['draft']['file']] if role == 'head' else [])]
+    return {'build': build_id(pin), 'experts': spec['draft']['experts'] if role == 'head' else None,
+            'files': {name: signature(models(root) / name) for name in names}}
+
+
+def build_pack(root, pin, spec, role, progress):
+    """The engine's index of the model's files (no weights copied), but for the drafter's experts: those are made
+    smaller, they draft as well and the memory goes to the model."""
+    folder = pack(root, spec)
+    want = pack_receipt(root, pin, spec, role)
+    if read_json(folder / 'pack.json') == want:
         return
-    progress('Preparing the drafter...')
-    partial = out.with_suffix('.partial')
+    progress('Indexing the model\'s files...')
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
     log = home(root) / 'build.log'
-    logged([str(install(root, pin) / 'bin/llama-quantize'), '--allow-requantize', '--tensor-type', f'ffn_.*_exps={draft["experts"]}',
-            str(models(root) / draft['file']), str(partial), 'Q8_0', str(min(16, os.cpu_count() or 4))], log, progress)
-    partial.replace(out)
-    receipt.write_text(json.dumps({**want, 'signature': signature(out)}) + '\n')
+    source = install(root, pin) / 'source'
+    command = [sys.executable, str(source / 'tools/dsv41/pack_gguf.py'), '--model', str(models(root)), '--shards', *shards(spec),
+               '--engram', str(models(root) / spec['engram']), '--out', str(folder)]
+    if role == 'head':
+        command += ['--dspark-gguf', str(models(root) / spec['draft']['file'])]
+    logged(['env', 'DS4_ENGRAM_OF=1', *command], log, progress)
+    if role == 'head':
+        shrink_drafter(root, pin, spec, folder)
+    (folder / 'pack.json').write_text(json.dumps(want) + '\n')
+
+
+def shrink_drafter(root, pin, spec, folder):
+    """The drafter's routed experts from MXFP4 to Q2_K, in a file of their own the index then names."""
+    index = folder / 'tensors.txt'
+    lines = index.read_text().splitlines()
+    chosen = [i for i, line in enumerate(lines) if line.startswith('t mtp.') and '.ffn.experts.' in line]
+    # t <name> <type> <file> <offset> <bytes> <rows> <columns>
+    fields = {i: lines[i].split(' ') for i in chosen}
+    if {field[2] for field in fields.values()} != {'MXFP4'}:
+        raise RuntimeError('The drafter\'s experts are not of the expected type.')
+    made = folder / 'drafter-experts.bin'
+    listing = ''.join(f'{f[4]} {f[6]} {f[7]}\n' for f in fields.values())
+    subprocess.run([str(install(root, pin) / 'bin/ds4_requant'), '39', '10', str(models(root) / spec['draft']['file']), str(made)],
+                   input=listing.encode(), check=True, stdout=subprocess.DEVNULL)
+    number = sum(line.startswith('file ') for line in lines)
+    offset = 0
+    for i, f in fields.items():
+        size = int(f[6]) * int(f[7]) // 256 * 84
+        lines[i] = ' '.join([*f[:2], 'Q2_K', str(number), str(offset), str(size), *f[6:]])
+        offset += size
+    if made.stat().st_size != offset:
+        raise RuntimeError('The drafter\'s smaller experts are incomplete.')
+    last = max(i for i, line in enumerate(lines) if line.startswith('file '))
+    lines.insert(last + 1, f'file {number} {os.path.relpath(made, models(root))}')
+    index.write_text('\n'.join(lines) + '\n')
 
 
 # The copy of the worker's layers on its second SSD
@@ -197,7 +250,7 @@ def install(root, pin):
 
 def ready(root, pin, role):
     folder = install(root, pin)
-    return read_json(folder / 'built.json') == {'build': build_id(pin), 'role': role} and all(
+    return read_json(folder / 'built.json') == {'build': build_id(pin), 'role': role, 'python': pin['python'] if role == 'head' else None} and all(
         (folder / 'bin' / name).is_file() for name in TARGETS[role])
 
 
@@ -209,6 +262,8 @@ def build(root, pin, role, progress):
         raise RuntimeError('Missing build tools: ' + ', '.join(missing) + '.')
     if role == 'head' and not NVCC.exists():
         raise RuntimeError('CUDA compiler missing. Install the cuda package on Legion.')
+    if role == 'worker' and not (ROCM / 'lib/cmake/hipblas').is_dir():
+        raise RuntimeError('ROCm missing. Install the hipblas and hipblaslt packages on the desktop.')
     folder = install(root, pin)
     if folder.exists():
         shutil.rmtree(folder)  # a build that did not finish
@@ -221,20 +276,25 @@ def build(root, pin, role, progress):
     logged(['git', '-C', str(source), 'fetch', '--quiet', '--depth=1', pin['repository'], pin['commit']], log, progress)
     logged(['git', '-C', str(source), 'checkout', '--quiet', '--detach', pin['commit']], log, progress)
     logged(['git', '-C', str(source), 'apply', str(PATCH)], log, progress)
-    options = {'worker': ['-DGGML_VULKAN=ON'],
-               # 120a: Blackwell's own instructions, FP4 among them
-               'head': ['-DGGML_CUDA=ON', '-DCMAKE_CUDA_ARCHITECTURES=120a-real', f'-DCMAKE_CUDA_COMPILER={NVCC}']}[role]
-    progress('Building the split engine (once per version, about 10 minutes)...')
-    logged(['cmake', '-S', str(source), '-B', str(folder / 'build'), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
-            '-DBUILD_SHARED_LIBS=OFF', '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_UI=OFF',
-            '-DLLAMA_USE_PREBUILT_UI=OFF', *options], log, progress)
-    logged(['cmake', '--build', str(folder / 'build'), '--parallel', str(min(12, os.cpu_count() or 2)),
-            '--target', *TARGETS[role]], log, progress)
+    options = {'worker': ['-DSTRATA_ENABLE_HIP=ON', '-DSTRATA_ENABLE_CUDA=OFF', f'-DCMAKE_HIP_ARCHITECTURES={pin["worker_gpu"]}'],
+               'head': ['-DSTRATA_ENABLE_CUDA=ON', f'-DCMAKE_CUDA_ARCHITECTURES={pin["head_gpu"]}', f'-DCMAKE_CUDA_COMPILER={NVCC}']}[role]
+    tools = ['env', f'PATH={ROCM}/bin:{ROCM}/llvm/bin:{os.environ.get("PATH", "/usr/bin")}', f'ROCM_PATH={ROCM}'] if role == 'worker' else []
+    progress('Building the split engine (once per version, a few minutes)...')
+    with tempfile.TemporaryDirectory(prefix='split-engine-') as short:  # ROCm's compiler splits a path at its spaces
+        path = Path(short) / 'engine'
+        path.symlink_to(folder)
+        logged([*tools, 'cmake', '-S', str(path / 'source'), '-B', str(path / 'build'), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+                '-DSTRATA_BUILD_DSV41=ON', '-DSTRATA_NATIVE_EXPERTS=ON', '-DBUILD_TESTING=OFF', *options], log, progress)
+        logged([*tools, 'cmake', '--build', str(path / 'build'), '--parallel', str(min(12, os.cpu_count() or 2)),
+                '--target', *TARGETS[role]], log, progress)
     (folder / 'bin').mkdir()
     for name in TARGETS[role]:
-        shutil.copy2(folder / 'build/bin' / name, folder / 'bin' / name)
+        shutil.copy2(folder / 'build' / name, folder / 'bin' / name)
     shutil.rmtree(folder / 'build')
-    (folder / 'built.json').write_text(json.dumps({'build': build_id(pin), 'role': role}) + '\n')
+    if role == 'head':  # its API server's packages
+        logged([sys.executable, '-m', 'venv', str(folder / 'venv')], log, progress)
+        logged([str(folder / 'venv/bin/python'), '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', *pin['python']], log, progress)
+    (folder / 'built.json').write_text(json.dumps({'build': build_id(pin), 'role': role, 'python': pin['python'] if role == 'head' else None}) + '\n')
     for other in home(root).iterdir():
         if other != folder and (other / 'built.json').is_file():
             shutil.rmtree(other)
@@ -243,76 +303,104 @@ def build(root, pin, role, progress):
 # The processes
 
 
-def link_socket(root):
-    """The two halves talk through this socket; on the host, socat carries it over the cable (the engines'
-    sandboxes have no network)."""
-    return Path(root) / 'run/stage.sock'
-
-
-def sizes(profile, role, free_vram_mib, free_ram_mib):
-    """What the experts may take: what is free, less what the rest of the engine needs (measured) and the reserve."""
+def check_memory(profile, role, free_vram_mib, free_ram_mib):
+    """The engine fills what is free with experts, less its reserves: here, whether that is enough to be worth a start."""
     need = profile['split'][role]
-    vram = int(free_vram_mib - need['vram_mib'] - need['reserve_vram_mib'])
-    ram = int(min(need['most_ram_mib'], free_ram_mib - need['ram_mib'] - need['reserve_ram_mib']))
-    if vram < need['least_vram_mib'] or ram < need['least_ram_mib']:
+    if free_vram_mib < need['least_vram_mib'] or free_ram_mib < need['least_ram_mib']:
         raise RuntimeError(
-            f'Too little memory is free for the experts on the {"desktop" if role == "worker" else "Legion"}: '
-            f'{max(vram, 0) / 1024:.1f} GiB of VRAM and {max(ram, 0) / 1024:.1f} GiB of RAM (at least '
-            f'{need["least_vram_mib"] / 1024:.1f} and {need["least_ram_mib"] / 1024:.1f}). Close applications, then try again.')
-    return vram, ram
+            f'Too little memory is free on {"the desktop" if role == "worker" else "Legion"}: {free_vram_mib / 1024:.1f} GiB of VRAM and '
+            f'{free_ram_mib / 1024:.1f} GiB of RAM (at least {need["least_vram_mib"] / 1024:.1f} and {need["least_ram_mib"] / 1024:.1f}). '
+            'Close applications, then try again.')
 
 
-def environment(root, pin, profile, role, free_vram_mib, free_ram_mib, disk=None):
-    vram, ram = sizes(profile, role, free_vram_mib, free_ram_mib)
-    # The routing of earlier runs, to fill the memory at the start. engine-cache is ~/.cache in the sandbox, and persists.
-    (Path(root) / 'engine-cache/split').mkdir(parents=True, exist_ok=True)
-    scores = Path.home() / '.cache/split' / f'{profile["model"]}-{role}.bin'
-    result = {
-        'LLAMA_ARG_MOE_CACHE_MIB': str(vram),
-        'LLAMA_MOE_RAM_MIB': str(ram),
-        'LLAMA_MOE_PREDICT': '2',
-        'LLAMA_MOE_PROFILE': str(scores),
-        'LLAMA_MOE_STATS': '2000',
-        'LLAMA_STAGE': f'0:{pin["split_layer"]}' if role == 'worker' else f'{pin["split_layer"]}:{pin["layers"]}',
-    }
+def engine_arguments(root, pin, profile, role):
+    """Both halves' settings. The engine compares the ones that must agree when the halves meet."""
+    cut, need = pin['split_layer'], profile['split'][role]
+    scores = Path.home() / '.cache/split' / f'{profile["model"]}-{role}'  # what was used most, to fill the memory at the next start
+    arguments = ['--pack', str(pack(root, profile)), '--layers', f'0-{cut - 1}' if role == 'worker' else f'{cut}-{pin["layers"] - 1}',
+                 '--split', 'fd:' + ','.join(map(str, FDS)), '--experts', '6', '--tp', '1', '--vision', 'off',
+                 '--max-context', str(profile['context']), '--prefill-chunk', str(profile['split']['prompt_chunk']),
+                 '--reserve-mib', str(need['reserve_vram_mib']), '--expert-profile', str(scores)]
     if role == 'worker':
-        result.update(LLAMA_STAGE_BIND=f'unix:{link_socket(root)}', LLAMA_STAGE_ONCE='1',
-                      LLAMA_MOE_PINNED_MIB=str(profile['split'][role]['pinned_mib']))
-        folder = mirror_of(root, profile, disk)
-        if folder:
-            result.update(LLAMA_MOE_MIRROR=folder, LLAMA_MOE_DISK_SPEEDS=','.join(map(str, disk['speeds'])))
-    else:
-        draft = profile['split']['draft']
-        result.update(LLAMA_STAGE_PEER=f'unix:{link_socket(root)}', LLAMA_MOE_DFT_CACHE_MIB=str(draft['vram_mib']),
-                      LLAMA_MOE_DFT_RAM_MIB=str(draft['ram_mib']), LLAMA_MOE_DFT_PROFILE=str(scores.with_name('draft.bin')))
+        return [*arguments, '--split-peer', pin['link']['head'], '--once', '--verbose']
+    return [*arguments, '--dspark', 'on', '--dspark-conf', str(profile['split']['draft_confidence']), '--eos', '1']
+
+
+def engine_environment(root, pin, profile, role, disk=None):
+    result = {'DS4_STORE_FLOOR_GB': str(profile['split'][role]['reserve_ram_gb'])}
+    if lookahead(root, pin, role).is_file():
+        result['DS4_AHEAD_FIT'] = str(lookahead(root, pin, role))
+    folder = mirror_of(root, profile, disk) if role == 'worker' else None
+    if folder:
+        result.update(DS4_MIRROR=folder, DS4_MIRROR_SPEED=str(disk['speed']))
     return result
 
 
+def environment(root, pin, profile, role, disk=None):
+    """The unit's: engine-cache is ~/.cache in the sandbox, and persists."""
+    (Path(root) / 'engine-cache/split').mkdir(parents=True, exist_ok=True)
+    if role == 'worker':
+        return {**engine_environment(root, pin, profile, role, disk), 'LD_LIBRARY_PATH': str(ROCM / 'lib')}
+    cache = Path.home() / '.cache/split'
+    return {'STRATA_PASS_FDS': ','.join(map(str, FDS)), 'STRATA_ENGINE_NICE': '0',
+            # conversations set aside for another one, on the SSD: /tmp is RAM
+            'STRATA_DS4_SLOT_DIR': str(cache / 'conversations'), 'STRATA_DS4_SLOT_GB': '8'}
+
+
 def worker_command(root, pin, profile):
-    return [str(install(root, pin) / 'bin/llama-stage-worker'), '--model', str(models(root) / profile['file']),
-            '--n-gpu-layers', '99', '--cpu-moe', '--fit', 'off', '--threads', '8', '-lv', '4']
+    return [str(install(root, pin) / 'bin/strata-dsv41'), *engine_arguments(root, pin, profile, 'worker')]
 
 
 def server_command(root, pin, profile):
-    split = profile['split']
-    return [str(install(root, pin) / 'bin/llama-server'), '--model', str(models(root) / profile['file']), '--alias', 'local',
-            '--n-gpu-layers', '99', '--cpu-moe', '--fit', 'off', '--flash-attn', 'on', '--no-warmup', '--threads', '12',
-            '--ctx-size', str(profile['context']), '--parallel', '1', '--batch-size', '4096', '--ubatch-size', str(split['microbatch']),
-            '--model-draft', str(draft_path(root, profile)), '--spec-type', 'draft-dspark',
-            '--spec-draft-n-max', str(split['draft']['tokens']), '--spec-draft-p-min', str(split['draft']['p_min']),
-            '--spec-draft-ngl', '99', '--spec-draft-cpu-moe', '--spec-draft-n-ubatch', '8',
-            # DeepSeek's sampling, for requests that do not set their own
-            '--temp', '1.0', '--top-p', '1.0', '--top-k', '0', '--min-p', '0.0',
-            '--host', '127.0.0.1', '--port', '8080', '--ctx-checkpoints', '8', '--cache-ram', '0', '-lv', '4']
+    """Strata's API server, which starts the head's engine."""
+    folder, cache = install(root, pin), Path.home() / '.cache/split'
+    config = {'exe': str(folder / 'bin/strata-dsv41'), 'args': engine_arguments(root, pin, profile, 'head'), 'cwd': str(folder / 'source'),
+              'tokenizer': str(pack(root, profile) / 'tokenizer'), 'model_name': 'local', 'arch': 'deepseek41',
+              'lib_dirs': ['/opt/cuda/lib64'], 'log': str(cache / 'engine.log'), 'env': engine_environment(root, pin, profile, 'head'), 'port': 8080}
+    path = home(root) / f'run-{profile["model"]}.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(config, indent=1) + '\n')
+    return [str(folder / 'venv/bin/python'), str(folder / 'source/serve/server.py'), '--engine', 'strata', '--config', str(path),
+            '--host', '127.0.0.1', '--port', '8080', '--offline']
 
 
-def link(root, pin, role):
-    """socat's two ends on the host: the engine's socket and the cable. Only the other machine is let in."""
+def link(pin, role):
+    """Where the halves meet: the cable, three ports in a row (the steps; each machine's questions about experts)."""
     ends = pin['link']
-    if role == 'worker':
-        return [f'TCP4-LISTEN:{ends["port"]},bind={ends["worker"]},range={ends["head"]}/32,reuseaddr,fork,nodelay,keepalive',
-                f'UNIX-CONNECT:{link_socket(root)}']
-    return [f'UNIX-LISTEN:{link_socket(root)},unlink-early,fork', f'TCP4:{ends["worker"]}:{ends["port"]},nodelay,keepalive']
+    return {'role': role, 'host': ends['worker'], 'ports': [ends['port'] + i for i in range(len(FDS))]}
+
+
+@contextlib.contextmanager
+def connections(where, timeout=20):
+    """The sockets between the halves, as the fixed descriptors FDS for a process started inside (pass_fds). Opened here,
+    on the host: the engines' sandboxes have no network, and a relay would double the time of each question."""
+    if not where:
+        yield ()
+        return
+    opened = []
+    try:
+        for fd, port in zip(FDS, where['ports'], strict=True):
+            if where['role'] == 'worker':
+                end = socket.create_server((where['host'], port), backlog=1)
+            else:
+                deadline = time.monotonic() + timeout
+                while True:
+                    try:
+                        end = socket.create_connection((where['host'], port), timeout=5)
+                        break
+                    except OSError:
+                        if time.monotonic() > deadline:
+                            raise
+                        time.sleep(0.5)
+                end.settimeout(None)
+            os.dup2(end.fileno(), fd)
+            opened.append(fd)
+            end.close()
+        yield FDS
+    finally:
+        for fd in opened:
+            with contextlib.suppress(OSError):
+                os.close(fd)
 
 
 # The clocks. Each step wakes a GPU for a few ms at a time, too short for the governors to leave their low clocks:

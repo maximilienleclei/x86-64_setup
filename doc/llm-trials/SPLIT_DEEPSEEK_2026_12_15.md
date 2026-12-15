@@ -1,5 +1,40 @@
 # DeepSeek-V4.1-Flash-1214 on the desktop and Legion — night of December 15, 2026
 
+> **Replaced the same day.** The llama.cpp engine described below gave way to Strata's DeepSeek engine, split the
+> same way. The preset is now `ds4.1_748b-iq2xxs-128k`; the two below are gone. What changed is in the next section.
+
+## The second engine (morning of December 15)
+
+Asked for: as fast as possible on the best quant possible. Result: UD-IQ2_XXS (unsloth's mean of 6 benchmarks 86.6;
+IQ1_M 85.6, IQ1_S 83.5, full 87.7) at 21.6 tok/s through the API; UD-IQ1_S on it gave 23.1 in the benchmark where
+IQ2_XXS gave 20.7, so it was not kept. UD-Q2_K_XL (87.5) mixes expert types the engine does not take: not tried.
+
+Six prompts, 120-200 tokens each, greedy. Runs of one setting differ by about 5 % (up to 10 %), and the settings were
+tuned on these same prompts. Steps below 10 % are therefore weak evidence.
+
+| Step | Quant | tok/s |
+| --- | --- | ---: |
+| Strata's engine split in two, its own expert handling | IQ1_S | 15.2 |
+| One VRAM pool, pinned RAM, two SSDs (`ds4_tiers.hpp`) | IQ1_S | 20-22 |
+| Fewer guesses, and a few reader threads only for them | IQ1_S | 25-26 |
+| The same on the better quant | IQ2_XXS | 16.8 |
+| Second SSD's copy, the prompt path's VRAM given to experts | IQ2_XXS | 19.3 |
+| The waiting machine computes a share (16.5 without it, same settings) | IQ2_XXS | 20-22 |
+
+- **Limits now**: Legion's RAM bandwidth (its CPU reads 61 of 63 GB/s) and SSD; the dense part runs at the Radeon's
+  memory bandwidth. The desktop's CPU kernels for IQ1_S rows reach 24 of 57 GB/s: room left there.
+- **Prompts**: one chunk of up to 8,192 tokens, both SSDs, experts with 24 rows or more as FP16 products: 8,000
+  tokens in 23 s (130 tok/s before). Short prompts still cost seconds: most experts are read once.
+- **Last 512 rows through layers 21-39**: six prompts of 5,000 tokens, same top token in all, mean KL 0.002.
+- **Look-ahead**: the next layer's router on this layer's input finds 73-86 % of the picks in its 8 best guesses; a
+  fitted rank-128 correction makes the first guess of a cold expert right 92 % of the time instead of 54 % (layers
+  0-19). In tok/s it gave 22.0 against 21.0: within the noise.
+- **CUDA deadlocks** met: code loaded on a kernel's first use, or the BLAS's start, while a kernel waits for a copy.
+  Hence `CUDA_MODULE_LOADING=EAGER` and the warm-up at load.
+- **Not done**: images; more than one request at a time; a soak test.
+
+## The first engine
+
 Request: run [DeepSeek-V4.1-Flash-1214](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) on both
 machines over the cable, from [unsloth's GGUFs](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1214-GGUF) or
 [the Basalt pack](https://huggingface.co/jesdga/DeepSeek-V4.1-Flash-1214-Basalt), and get all the speed the
