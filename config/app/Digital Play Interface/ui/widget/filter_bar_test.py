@@ -188,7 +188,8 @@ def test_the_shown_game_s_platform_is_marked(app):
 
 
 def test_entering_the_sorting_row_lands_on_the_chosen_order(app):
-    """Not on its first cell: on the order sorting the list (from above, from below, from the side)."""
+    """Not on its first cell: on the order sorting the list (from above, from below); from the side (Right from
+    the platforms' column): its first cell, the one next to it."""
     from ui.widget.filter_bar import FilterBar
     bar = FilterBar()
     bar.resize(400, 24)
@@ -196,8 +197,9 @@ def test_entering_the_sorting_row_lands_on_the_chosen_order(app):
     values = [c.value for c in bar._cells]
     chosen = values[2]
     bar.choose("order", chosen)
-    for enter in (lambda: bar.set_lit(True), lambda: bar.set_lit(True, from_below=True),
-                  lambda: bar.cursor_to_height(5)):
+    for from_below in (False, True):
         bar.set_lit(False)
-        enter()
+        bar.set_lit(True, from_below)
         assert bar._cells[bar._cursor].value == chosen
+    bar.cursor_to_height(5)
+    assert bar._cursor == 0

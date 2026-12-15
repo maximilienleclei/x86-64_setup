@@ -218,11 +218,12 @@ class FilterBar(QWidget):
         return self._cells[self._cursor].rect.center().y()
 
     def cursor_to_height(self, y: float):
-        """The cursor on the line nearest y (down from the top), on its chosen cell, else its first."""
+        """The cursor on the line nearest y (down from the top), on its first cell (Right from the platforms'
+        column: the cell next to it, whichever is chosen)."""
         if not self._cells:
             return
         nearest = min(self._cells, key=lambda c: abs(c.rect.center().y() - y))
-        self._cursor = self._entry_cell(nearest.line)
+        self._cursor = next(i for i, c in enumerate(self._cells) if c.line == nearest.line)
         self._update_tip()
         self.update()
 
