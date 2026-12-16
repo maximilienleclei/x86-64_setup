@@ -62,9 +62,9 @@ def _torrent(names: list[str], length: int = 10) -> bytes:
 
 
 def test_a_ported_fastresume_downloads_into_the_hidden_folder_and_never_an_extra(tmp_path):
-    resume = _resume(["Game/game.exe", "zZzZz/Game/crack.exe"], "/desktop/path")
+    resume = _resume(["Game/game.exe", "zZzZz/Game/extra.exe"], "/desktop/path")
     resume[b"file_priority"] = [0, 0]  # Its files deleted on the desktop: none wanted there
-    files = qbittorrent.names(_torrent(["Release/game.exe", "Release/crack.exe"]), resume)
+    files = qbittorrent.names(_torrent(["Release/game.exe", "Release/extra.exe"]), resume)
     save = tmp_path / "19851120 Windows"
     hidden = qbittorrent.hidden_folder(save, H1)
     d = qbittorrent.ported(resume, files, save, hidden)
@@ -161,9 +161,9 @@ def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tm
 
 
 def test_a_torrents_size_is_every_file_but_the_extras_and_is_found_from_a_machine_that_has_it(tmp_path, monkeypatch):
-    resume = _resume(["Game/game.exe", "zZzZz/Game/crack.exe"], "/x")
+    resume = _resume(["Game/game.exe", "zZzZz/Game/extra.exe"], "/x")
     resume[b"file_priority"] = [0, 0]
-    torrent = _torrent(["Release/game.exe", "Release/crack.exe"], length=7)
+    torrent = _torrent(["Release/game.exe", "Release/extra.exe"], length=7)
     assert qbittorrent.wanted_size(torrent, bencode.encode(resume)) == 7
     state = tmp_path / "qBittorrent"
     (state / "desktop").mkdir(parents=True)

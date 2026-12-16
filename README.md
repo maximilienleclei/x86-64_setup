@@ -46,6 +46,21 @@ will stay so. Read it, take pieces of it, or fork/clone it and make it yours.
 
 Most of it expects `/home/max` and the rest of this setup around it: expect to edit what you take.
 
+## What isn't here
+
+The repository has how everything works, not what I keep in it. These paths are named in the code, but left out of git:
+
+| Missing | What it is | Without it |
+| --- | --- | --- |
+| `private/secrets/` | Passwords, keys and certificates | Each feature that needs one is skipped, with a warning. How to make yours: [`doc/RECIPES.md`](doc/RECIPES.md#make-your-own-secrets) |
+| `data/` of the [game library](config/app/Digital%20Play%20Interface/) | Where each game comes from, launch settings, artwork | The list ([`games.tsv`](config/app/Digital%20Play%20Interface/library/games.tsv), games to play, not all of which I have) still shows. Formats: [`doc/RECIPES.md`](doc/RECIPES.md#add-a-game-to-the-library) |
+| Its `data/hooks/` | What prepares the Steam games I bought to run offline | All else works the same, but a game that insists on Steam won't start offline |
+| BIOS, firmware and keys | Dump them from your own consoles | Some systems won't start: [`doc/RECIPES.md`](doc/RECIPES.md#give-the-emulators-their-bios-firmware-and-keys) |
+| The rest of `private/` | Personal notes and tools, and what keeps all this from being pushed by mistake | The build needs none of it |
+| Games, films and music | Bring your own | How I lay them out: [`library-layout.md`](.claude/skills/clean-torrents/library-layout.md) |
+
+`AArch64_setup`, named here and there, is the [same thing for my Android devices](https://codeberg.org/maximilienleclei/AArch64_setup).
+
 ## If you fork it
 
 It is written to be worked on with a coding agent: point yours at [`AGENTS.md`](AGENTS.md).
@@ -60,7 +75,7 @@ Replace these **before** adding your machine:
 6. The time zone and locale ([`build/j_configure_system.py`](build/j_configure_system.py)).
 7. The USB stick that [`build/install/flash_iso.sh`](build/install/flash_iso.sh) writes to.
 
-Then follow "Add a host" in [`doc/RECIPES.md`](doc/RECIPES.md), and remove the apps and services you don't want.
+Then follow "Add a host" and "Make your own secrets" in [`doc/RECIPES.md`](doc/RECIPES.md), and remove the apps and services you don't want.
 
 ## Documentation
 

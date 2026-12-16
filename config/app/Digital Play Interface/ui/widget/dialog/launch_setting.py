@@ -178,7 +178,7 @@ class SetupDialog(QDialog):
         self.prefix_label.setVisible(default_index > 0)
         exe_layout.addRow("", self.prefix_label)
 
-        # From games.tsv for a game from Steam: online through Steam and Proton's fixes need it
+        # From sources.tsv for a game from Steam: online through Steam and Proton's fixes need it
         self.exe_steam_app_id = QLineEdit(str(self.game.steam_app_id or ""))
         self.exe_steam_app_id.setPlaceholderText("Only for a game from Steam (e.g., 292030)")
         self.exe_steam_app_id.setVisible(default_index > 0)

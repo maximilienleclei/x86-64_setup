@@ -202,7 +202,7 @@ def _load():
         except json.JSONDecodeError:
             _raw = {}
     # Configs that started a game through the Steam client (games run without it
-    # now): emptied, so Play makes a new one (its Steam ID is in games.tsv)
+    # now): emptied, so Play makes a new one (its Steam ID is in sources.tsv)
     for title, data in _raw.items():
         if isinstance(data, dict) and data.get("launch_type") == "steam":
             _raw[title] = {}

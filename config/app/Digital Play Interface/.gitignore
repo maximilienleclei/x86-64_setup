@@ -5,7 +5,7 @@ save/data/
 venv
 # Personal data: data/ (paths.INTERFACE_DATA), never committed: this repository is public
 data/
-games.tsv
+sources.tsv
 launch.json
 incompatible.json
 steam_games.json

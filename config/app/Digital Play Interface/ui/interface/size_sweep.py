@@ -1,9 +1,10 @@
 """Runs play.size_sweep off the UI thread: once when the interface opens, again whenever
-games.tsv changes (a game added has its size found straight away), and every minute until
+games.tsv or sources.tsv changes (a game added has its size found straight away), and every minute until
 Proton Drive is ready to be asked when it wasn't. sized: a size was found (Download shows it)."""
 
 import logging
 import threading
+from pathlib import Path
 
 from PyQt6.QtCore import QFileSystemWatcher, QObject, QTimer, pyqtSignal
 
@@ -13,8 +14,12 @@ from play import size_sweep
 
 log = logging.getLogger("ui.interface.size_sweep")
 
-DEBOUNCE_MS = 2000  # games.tsv is written in a few steps
+DEBOUNCE_MS = 2000  # The files are written in a few steps
 RETRY_MS = 60_000   # Proton Drive not ready yet: asked again this often
+
+
+def _lists() -> tuple[Path, Path]:
+    return paths.GAMES_FILE, paths.SOURCES_FILE
 
 
 class SizeSweeper(QObject):
@@ -58,13 +63,15 @@ class SizeSweeper(QObject):
         threading.Thread(target=self._loop, name="SizeSweeper", daemon=True).start()
 
     def _watch(self):
-        wanted = [str(paths.GAMES_FILE), str(paths.GAMES_FILE.parent)]
-        missing = [p for p in wanted if p not in self._fs.files() + self._fs.directories()]
+        watched = self._fs.files() + self._fs.directories()
+        wanted = [p for file in _lists() for p in (file, file.parent)]
+        missing = [str(p) for p in wanted if str(p) not in watched and p.exists()]
         if missing:
-            self._fs.addPaths([p for p in missing if paths.GAMES_FILE.parent.is_dir()])
+            self._fs.addPaths(missing)
 
     def _on_games_changed(self, path: str):
-        if path == str(paths.GAMES_FILE.parent) and str(paths.GAMES_FILE) in self._fs.files():
+        lists = [file for file in _lists() if str(file.parent) == path]
+        if lists and all(str(file) in self._fs.files() for file in lists if file.exists()):
             return  # Another file of the folder
         self._watch()
         self._debounce.start()

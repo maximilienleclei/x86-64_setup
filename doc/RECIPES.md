@@ -16,7 +16,10 @@ Contents:
 [Apply a change](#apply-a-change) ·
 [Check a rebuild](#check-a-rebuild-without-rebooting) ·
 [Check a machine](#check-a-machine-after-an-install-or-a-rebuild) ·
+[Secrets](#make-your-own-secrets) ·
 [Package](#add-or-remove-a-package) ·
+[Game](#add-a-game-to-the-library) ·
+[BIOS and keys](#give-the-emulators-their-bios-firmware-and-keys) ·
 [Sandboxed app](#add-a-sandboxed-app) ·
 [Script qBittorrent](#script-the-running-qbittorrent) ·
 [Remove an app](#remove-an-app) ·
@@ -143,6 +146,28 @@ Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
 next update replaces both with the synced password. Without `private/secrets/`,
 `update` keeps the running system's login hash and leaves the disk alone. If the disk refuses a password, see
 `doc/BOOT_SAFETY.md`.
+
+## Make your own secrets
+
+`private/secrets/` is git-ignored: a clone has none. The build runs without it, skips what
+needs a missing file and warns; `x86-64-setup-check` then lists what the machine lacks. Make
+the folder `chmod 700`, and the files of the features you want:
+
+| File in `private/secrets/` | For | How to make it |
+| --- | --- | --- |
+| `login_password_hash`, `disk_password/`, `machine_keys/`, `password_changed` | The shared login and disk password | `sudo python change_password.py` ([above](#change-the-password)) |
+| `krdp_password` | Remote control between the machines | Any long random text: `openssl rand -hex 32` |
+| `location.json` | Night Light's sunset and sunrise | `{"latitude": 48.9, "longitude": 2.4}`, rough is enough |
+| `clipboard_push_key` | Clipboard Sync: the key its devices share | `openssl rand -hex 32` |
+| `clipboard_sync_tls.key`, `.crt` | Its hub's HTTPS certificate | The first `openssl req` command in `setup_clipboard_sync()` (`build/nb_setup_app_services.py`) |
+| `clipboard_sync_ca.key`, `.crt` | What signs its devices' certificates (Pi Remote's and adb Tunnel's too) | The second one there |
+| `clipboard_sync_devices/<host>.key`, `.crt` | Each other computer's certificate | `"config/app/Clipboard Sync/clipboard_sync_device_cert.sh" <host> private/secrets/clipboard_sync_devices`, on the hub |
+| `porkbun_api.json` | Headscale's and Jellyfin's DNS record and certificate | `{"apikey": "...", "secretapikey": "..."}`, from Porkbun's API page; another registrar means changing `config/app/Headscale/` |
+| `jellyfin_path` | The secret address Jellyfin answers at from the internet | 32 or more of `A-Z a-z 0-9 _ -`: `openssl rand -hex 32` |
+| `jellyfin_admin_password` | Only a note of it: nothing reads it | |
+| `steamgriddb_key` | The game library's artwork | A free API key from your SteamGridDB account's preferences |
+| `syncthing_devices.json` | The Android devices Syncthing shares with | `{"<name>": "<device ID>"}`, the ID as the device's Syncthing shows it |
+| `git_remotes/`, `state/` | What each machine records of itself | Made by the machines |
 
 ## Add or remove a package
 
@@ -272,6 +297,32 @@ screen layouts for its wide screen (`config/host/deck/retroarch/`), the other PC
 
 ## Add a game to the library
 
+The Digital Play Interface lists the games of two files in `config/app/Digital Play Interface/`,
+matched by Game and Date (a game renamed or redated: change both; the interface's log names the
+rows that don't match):
+
+- `library/games.tsv`, public: Follows (the previous game of its series, or empty), Game, System
+  (what runs it: `Windows`, or a name in `play/emulator.py`), Platform, Date.
+- `data/sources.tsv`, git-ignored: Game, Date, Source. Without it, every game shows but none can be
+  downloaded. Columns are separated by tabs:
+
+```
+Game	Date	Source
+Example on Steam	2020-01-31	Steam (123456, my_account)
+Example for Windows only	2020-01-31	Windows Steam (123456)
+Example by torrent	2020-01-31	0123456789abcdef0123456789abcdef01234567
+Example kept in Proton Drive	2020-01-31	Proton Drive
+Example I don't have	2020-01-31	N/A
+```
+
+A Source only says what the Download button does. A game that is already in a platform folder, named
+as in `games.tsv`, plays without one: a GOG offline installer's result, an itch.io download or
+freeware, for instance. The folders' layout:
+[`library-layout.md`](../.claude/skills/clean-torrents/library-layout.md#games).
+
+What a game needs before it starts, or after steamcmd installed it, can be done by a script of yours
+in `data/hooks/` (`play/hooks.py` says when each runs); none is needed.
+
 The game library's folders are frozen (`proton_drive_frozen` in `config/base.toml`): a
 game added on a machine stays on it, never uploaded. `proton_drive publish "<path to the
 game>"` uploads one game to the others; only a game is published, never a platform folder
@@ -284,6 +335,24 @@ with the Digital Play Interface's qBittorrent Download (the MAME ROMs and CHDs t
 are published, the user's choice (2026-12-13), so every PC can download them from Proton
 Drive, the desktop off too: the three MAME computer games below (`spacewar`, `icss`,
 `oregon`) and `pong.zip`, `breakout.zip`. The cloud's arcade folder holds only those.
+
+## Give the emulators their BIOS, firmware and keys
+
+None is in this repository. Dump them from your own consoles, then check each file against the
+checksum in the emulator's documentation ([libretro's](https://docs.libretro.com/) has a BIOS table
+for most cores): a bad dump or the wrong region is a common reason why a game won't start.
+
+| For | Where |
+| --- | --- |
+| RetroArch's cores | `~/consume/play/digital/app/RetroArch/system/`, under the name and subfolder the core's page gives |
+| PlayStation 2 | `.../RetroArch/system/pcsx2/bios/` |
+| Wii U | `.../RetroArch/system/Cemu/keys.txt` |
+| PlayStation 3, Xbox, Xbox 360 | `.../RetroArch/system/rpcs3/`, `xemu/`, `Xenia-Edge/` |
+| Switch (Eden), Switch 2 (Lichii) | `~/consume/play/digital/app/Eden/` and `Lichii/`: `keys/` for the keys, `nand/` for the firmware |
+
+Every machine shares these folders through Proton Drive. The Game Boy, Game Boy Advance, DS and
+Dreamcast cores run most games without one; the Family Computer's Disk System and the PC Engine's
+CD games need theirs. PPSSPP's files come with its package (`ppsspp-assets`).
 
 ## A MAME computer game (a machine with its software)
 

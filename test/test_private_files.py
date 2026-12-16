@@ -29,7 +29,14 @@ PUBLIC_PATTERNS = (
     r"(^|/)private/",
     r"\.(exe|dll)$",
     r"^config/app/Digital Play Interface/data/",
+    r"(^|/)sources\.tsv$",
+    # The skill's private half has been here: it is in private/clean_torrents/ now
+    r"^\.claude/skills/clean-torrents/(conventions\.md|reviewed-music\.txt|settings\.json|local\.md)$",
 )
+GAMES = ROOT / "config/app/Digital Play Interface/library/games.tsv"
+SKILL = ROOT / ".claude/skills/clean-torrents"
+# Where a game comes from: a link, a torrent's infohash, a store's ID
+A_SOURCE = re.compile(r"https?://|magnet:|\b[0-9a-f]{40}\b|\bSteam \(|Proton Drive|Battle\.net", re.IGNORECASE)
 
 
 def private_pattern() -> re.Pattern[str]:
@@ -55,13 +62,30 @@ class PrivateFilesTests(unittest.TestCase):
             self.assertIn(f'exec bash "{guard}" "$@"', hook.read_text().splitlines())
         self.assertEqual(Path(_git("config", "core.excludesFile").strip()).resolve(), (LEAK_GUARD / "gitignore").resolve())
 
+    def test_the_game_list_says_nothing_of_where_games_come_from(self) -> None:
+        header, *rows = GAMES.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(header.split("\t"), ["Follows", "Game", "System", "Platform", "Date"])
+        for number, row in enumerate(rows, 2):
+            with self.subTest(line=number):
+                self.assertEqual(row.count("\t"), 4)
+                self.assertNotRegex(row, A_SOURCE)
+
+    def test_the_skill_names_no_torrent(self) -> None:
+        for path in SKILL.iterdir():
+            if path.suffix in (".md", ".py", ".json"):
+                with self.subTest(path=path.name):
+                    self.assertNotRegex(path.read_text(encoding="utf-8"), r"magnet:|\b[0-9a-f]{40}\b")
+
     def test_the_public_patterns_catch_what_they_are_for(self) -> None:
         pattern = private_pattern()
         for path in ("private/notes.md", "private/tools/a/b.txt", "a/setup.EXE", "game/x64/lib.dll",
-                     "config/app/Digital Play Interface/data/launch.json"):
+                     "config/app/Digital Play Interface/data/launch.json",
+                     "config/app/Digital Play Interface/library/sources.tsv",
+                     ".claude/skills/clean-torrents/conventions.md"):
             with self.subTest(path=path):
                 self.assertRegex(path, pattern)
         for path in ("config/app/Proton/setup.sh", "config/app/Proton/Proton.sh", "config/app/Digital Play Interface/play/exe_guess.py",
-                     "doc/RECIPES.md", "config/app/Digital Play Interface/data_test.py"):
+                     "doc/RECIPES.md", "config/app/Digital Play Interface/data_test.py",
+                     "config/app/Digital Play Interface/library/games.tsv", ".claude/skills/clean-torrents/SKILL.md"):
             with self.subTest(path=path):
                 self.assertNotRegex(path, pattern)

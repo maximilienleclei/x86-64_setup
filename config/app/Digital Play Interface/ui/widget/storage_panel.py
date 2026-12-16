@@ -21,9 +21,9 @@ Play button acts on the selected row (none is selected when a page opens):
     shows Proton Drive's logo and its size there: install_source(), install_size()): to the
     selected row, downloaded straight from Proton Drive (a plain copy there); nothing or the
     Proton Drive row selected: Proton Drive syncs it to this machine again
-  - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row, logging in to the game's
+  - a Steam one (sources.tsv "Steam (APPID, account)"): to the selected row, logging in to the game's
     own account first if needed.
-  - a torrent (games.tsv Source its infohash): to the selected row, by that machine's qBittorrent,
+  - a torrent (sources.tsv Source its infohash): to the selected row, by that machine's qBittorrent,
     laid out as in the qBittorrent that has it (play.qbittorrent.download()).
   - from a place that has it (another machine's, a drive), each a button of its own after the above
     (download_sources(): fastest first, from the disk's speed and the network's, play.devices.link_speed();

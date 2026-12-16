@@ -1,8 +1,8 @@
 """Sizes of every game of games.tsv that Download could get, found once and kept for good.
 
 Proton Drive: each game of the content folder that games.tsv has, here or not (one kept here
-can be unsynced later). Steam: each games.tsv "Steam (APPID, account)" Windows game. A torrent: each
-games.tsv game whose Source is an infohash, and the torrents it goes with. One that is
+can be unsynced later). Steam: each sources.tsv "Steam (APPID, account)" Windows game. A torrent: each
+game whose sources.tsv Source is an infohash, and the torrents it goes with. One that is
 known is never asked again; one that couldn't be found is asked at the next sweep. A sweep runs
 when the interface opens and when games.tsv changes (ui.interface.size_sweep), off the UI
 thread. Plain Python (no Qt)."""
@@ -28,7 +28,7 @@ def steam_ids(games) -> list[int]:
 
 
 def _by_account(games, app_ids: list[int]) -> dict[str, list[int]]:
-    """Those Steam games by the games.tsv account that has them."""
+    """Those Steam games by the sources.tsv account that has them."""
     wanted, accounts = set(app_ids), {}
     for g in games:
         if g.steam_app_id in wanted and g.steam_account and g.steam_app_id not in accounts.get(g.steam_account, []):

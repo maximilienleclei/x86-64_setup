@@ -4,8 +4,8 @@ normalized titles). An offline game starts without network (play/config.py),
 and the before_launch hook (play/hooks.py) is told which it is.
 
 Only some games can go online (can_go_online): Windows games, but not those
-that don't run here (games.tsv "Windows Steam", "Battle.net") nor those whose
-games.tsv Source is a 40-hex-digit ID. The others always play offline."""
+that don't run here (sources.tsv "Windows Steam", "Battle.net") nor those whose
+sources.tsv Source is a 40-hex-digit ID. The others always play offline."""
 
 import json
 import logging

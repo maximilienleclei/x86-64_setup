@@ -49,7 +49,7 @@ Read these two files before changing anything non-trivial:
 | `build.py` | Entry point. Calls the steps in `build/` in alphabetical order. |
 | `build/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
-| `config/app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
+| `config/app/Digital Play Interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its game list is public (`library/games.tsv`); its personal data, where the games come from included (`sources.tsv`), is in its `data/`, gitignored and left off the install USB. |
 | `config/app/<App>/` | Everything of one app: its sandbox launcher (`<App>.sh`, copied to `/usr/local/bin`) and what the build installs for it, its background services included (`config/app/Syncthing/`); named like the app in `config/apps.py`. `config/app/lib/` holds what several launchers share (`sandbox.sh`). |
 | `config/service/<name>/` | Background jobs of this setup's own, nameless, with no home of their own (`media_ranking`, `git_checkouts`). A product-named one with its own `~/app` home is an app (`config/app/LLM Serve/`). |
 | `config/system/<topic>/` | The operating system's: boot, packages, hardware, network, the desktop (`mkinitcpio`, `battery`, `Plasma`). |
@@ -59,6 +59,7 @@ Read these two files before changing anything non-trivial:
 | `config/home/`, `config/host/<host>/home/` | Files copied verbatim into the user's home (host directory wins). |
 | `config/<group>/<owner>/package/<name>/` | A package's recipe, next to the app, part of the system or machine it is for (`config/app/osu!/package/osu-lazer/`, `config/host/legion/package/...`): a locally patched package, or one the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). The build finds a recipe by its name. |
 | `build/install/` | The live USB used for a fresh installation (`build/install/install`: its one command). |
+| `.claude/skills/clean-torrents/` | A skill: tidying the downloads into the library. Public, so only general rules and made-up examples; what it knows of this library is in `private/clean_torrents/`. |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `test/` | Unit tests. `python test.py` runs them. |
 | `private/secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
@@ -117,6 +118,10 @@ Read these two files before changing anything non-trivial:
    left off the install USB) is for private use: read its `README.md` before
    touching it. Never commit anything from it, Windows binaries, or a file,
    comment or commit message that names or describes what it holds.
+   **How things work is public; what the user has and where it came from is not.**
+   What may be said of `private/` is what `README.md` ("What isn't here") and the
+   clean-torrents skill say already: don't add to it. No site known for unlicensed
+   copies is named, or hinted at, anywhere; examples are made up or freely shared works.
    `test/test_private_files.py` fails if such a file is tracked; a local
    pre-push hook refuses a push that names it. Never push with `--no-verify`.
 13. **Keep `README.md` and `FEATURES.md` up to date**, in the same commit as the change.

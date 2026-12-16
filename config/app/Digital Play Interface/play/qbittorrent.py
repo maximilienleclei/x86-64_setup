@@ -1,6 +1,6 @@
 """qBittorrent: a game's download with it (download()), and notes when a game moves.
 
-Download. A game whose games.tsv Source is a torrent's infohash (Game.torrent_hash) is downloaded
+Download. A game whose sources.tsv Source is a torrent's infohash (Game.torrent_hash) is downloaded
 by the qBittorrent of the machine it goes to, which then seeds it. Each torrent is laid out (names,
 folders, skipped files) as in the qBittorrent that has it already (the desktop's): on that machine
 the torrent is pointed at the place and started; on another, its <hash>.torrent and <hash>.fastresume

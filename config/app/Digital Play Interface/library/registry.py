@@ -1,7 +1,8 @@
 """Central game registry: the games come from games.tsv, their ranks from merge.json.
 
-games.tsv (your play list) is the source of truth for which games exist and how
-they're named. merge.json (library/merge/run.py output) holds the scraped ranks;
+games.tsv (the play list, public) is the source of truth for which games exist and how
+they're named. Where each one comes from is in data/sources.tsv (personal, gitignored), a
+row matched to its game by Game and Date: without it, every game is listed, none can be downloaded. merge.json (library/merge/run.py output) holds the scraped ranks;
 each listed game is matched to an entry there to get its rankings.
 
 Identity: a game matched in merge.json keeps that entry's key as normalized_title
@@ -13,13 +14,16 @@ spelling and is what the UI shows.
 import csv
 import hashlib
 import json
+import logging
 import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from paths import GAMES_FILE
+from paths import GAMES_FILE, SOURCES_FILE
+
+log = logging.getLogger("library.registry")
 
 
 @dataclass
@@ -59,7 +63,7 @@ class Game:
     platform: str = ""      # games.tsv Platform column ("Nintendo GameCube": its platform folder's name, undated)
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
     follows: str = ""       # games.tsv Follows column: name of the previous title in the series
-    source: str = ""        # games.tsv Source column (a Web Browser game's URL)
+    source: str = ""        # sources.tsv Source column (a Web Browser game's URL)
     # Series links resolved from `follows` (see link_series)
     previous: "Game | None" = field(default=None, repr=False, compare=False)
     next_titles: list["Game"] = field(default_factory=list, repr=False, compare=False)
@@ -72,26 +76,26 @@ class Game:
 
     @property
     def steam_app_id(self) -> int | None:
-        """games.tsv Source "Steam (APPID, account)": installable with steamcmd."""
+        """sources.tsv Source "Steam (APPID, account)": installable with steamcmd."""
         return _steam_id({"Source": self.source})
 
     @property
     def steam_account(self) -> str | None:
-        """The Steam account steamcmd installs it with (games.tsv Source
+        """The Steam account steamcmd installs it with (sources.tsv Source
         "Steam (APPID, account)"; family-shared games: the account they're shared to)."""
         m = _STEAM_SOURCE.fullmatch(self.source.strip())
         return m.group(2) if m else None
 
     @property
     def torrent_hash(self) -> str | None:
-        """games.tsv Source a torrent's infohash (40 hex digits): downloadable with qBittorrent
+        """sources.tsv Source a torrent's infohash (40 hex digits): downloadable with qBittorrent
         (play/qbittorrent.py)."""
         source = self.source.strip().lower()
         return source if _TORRENT_SOURCE.fullmatch(source) else None
 
     @property
     def windows_only(self) -> bool:
-        """games.tsv Source "Windows Steam (APPID)" or "Battle.net": doesn't run here
+        """sources.tsv Source "Windows Steam (APPID)" or "Battle.net": doesn't run here
         (shown red, Play and Setup greyed out)."""
         return self.source.startswith(("Windows Steam", "Battle.net"))
 
@@ -126,19 +130,40 @@ class Game:
         return None
 
 
-# GAMES_FILE is in the interface's data/ (gitignored: personal), by the main checkout's absolute
-# path, so that a git worktree elsewhere finds it too
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None
 _load_lock = threading.Lock()
 
 
-def _read_games_tsv() -> list[dict]:
-    if not GAMES_FILE.exists():
+def _read_tsv(path: Path) -> list[dict]:
+    if not path.exists():
         return []
-    with open(GAMES_FILE, "r", encoding="utf-8-sig", newline="") as f:
+    with open(path, "r", encoding="utf-8-sig", newline="") as f:
         return [row for row in csv.DictReader(f, delimiter="\t") if (row.get("Game") or "").strip()]
+
+
+def _read_games_tsv() -> list[dict]:
+    """games.tsv's rows, each with its Source from sources.tsv."""
+    return add_sources(_read_tsv(GAMES_FILE), _read_tsv(SOURCES_FILE))
+
+
+def _row_key(row: dict) -> tuple[str, str]:
+    # The name alone isn't enough: DOOM is two games
+    return row["Game"].strip(), (row.get("Date") or "").strip()
+
+
+def add_sources(rows: list[dict], sources: list[dict]) -> list[dict]:
+    """The rows with their Source ("" without one). A row of either file that has none in the
+    other is logged: a name or date changed in one file only loses the game its source."""
+    by_key = {_row_key(row): (row.get("Source") or "").strip() for row in sources}
+    if sources:  # No sources.tsv at all: someone else's checkout, nothing to say
+        listed = {_row_key(row) for row in rows}
+        for name, date in sorted(listed - by_key.keys()):
+            log.warning(f"{name} ({date}) is in games.tsv, not in sources.tsv")
+        for name, date in sorted(by_key.keys() - listed):
+            log.warning(f"{name} ({date}) is in sources.tsv, not in games.tsv")
+    return [{**row, "Source": by_key.get(_row_key(row), "")} for row in rows]
 
 
 def _read_merged() -> dict:
@@ -222,13 +247,13 @@ def _names_year(entry: dict, key: str, row: dict) -> bool:
     return bool(year) and re.search(rf"\b{year}\b", text) is not None
 
 
-# games.tsv Source of a Steam game: "Steam (2280, account_b)" (app id, account)
+# sources.tsv Source of a Steam game: "Steam (2280, account_b)" (app id, account)
 _STEAM_SOURCE = re.compile(r"Steam \((\d+)(?:,\s*([^)\s]+))?\)")
 _TORRENT_SOURCE = re.compile(r"[0-9a-f]{40}")
 
 
 def _steam_id(row: dict) -> int | None:
-    """games.tsv Source "Steam (2280, account_b)" -> 2280."""
+    """sources.tsv Source "Steam (2280, account_b)" -> 2280."""
     m = _STEAM_SOURCE.fullmatch((row.get("Source") or "").strip())
     return int(m.group(1)) if m else None
 

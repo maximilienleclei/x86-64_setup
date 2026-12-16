@@ -57,7 +57,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Full controller support**, beside keyboard and mouse.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
 - **Automatic setup**: finds the game's executable and runs its redistributables.
-- **Online or offline per game**: no network unless you allow it.
+- **Games that need no installer**: put the folder in the library, and Play finds what to run.
+- **Online or offline per game**: no network unless you allow it. Steam games I bought start without Steam when
+  offline, and through the real client when they need it online.
 - **Rankings** merged from many sources, to sort and filter by.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
@@ -112,6 +114,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
+- **Torrent search** inside qBittorrent, switched on by the build; the search plugins are yours to choose.
+- **Downloads tidied by a coding agent**: a skill that proposes names and folders, and applies what you approve.
+- **Nicotine+ for music**: a sandboxed Soulseek client, good for rare, live and out-of-print recordings.
 - **Brave without the extras**: no rewards, wallet, AI, news or telemetry.
 - **Web apps**: websites with their own menu entry and icon.
 - **Media rankings published** from browser bookmarks to a public repository **(desktop)**.

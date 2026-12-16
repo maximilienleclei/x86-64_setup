@@ -102,7 +102,7 @@ class StorageService(QObject):
                            done=f"Downloaded on {loc.name}", remote=True)
 
     def install(self, game: Game, loc: storage.Location) -> bool:
-        """With the game's Steam account (games.tsv). Not logged in to it yet (no
+        """With the game's Steam account (sources.tsv). Not logged in to it yet (no
         cached credentials): the login terminal opens, then the install goes on."""
         dest = loc.path / _folder_name(game)
         account = game.steam_account

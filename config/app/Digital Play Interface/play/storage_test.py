@@ -121,11 +121,11 @@ def test_companions_go_with_their_game(tmp_path):
 def test_a_game_folder_takes_its_extras_folder(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     game = _game(a, "Elden Ring Nightreign")
-    (a / "zZzZz" / "Elden Ring Nightreign" / "_crack").mkdir(parents=True)
+    (a / "zZzZz" / "Elden Ring Nightreign" / "Artbook").mkdir(parents=True)
     _, progress = _progress()
     storage.move(game, _loc(b), progress, threading.Event())
     assert (b / "Elden Ring Nightreign" / "bin" / "game.exe").exists()
-    assert (b / "zZzZz" / "Elden Ring Nightreign" / "_crack").is_dir()
+    assert (b / "zZzZz" / "Elden Ring Nightreign" / "Artbook").is_dir()
 
 
 def test_scan_skips_extras_and_updates(tmp_path):

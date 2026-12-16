@@ -72,10 +72,14 @@ LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each g
 # that ended leaves its file behind, with the ID of a process gone.
 RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"
 
+# THE game list (library/registry.py), public like the code: this checkout's own
+GAMES_FILE = Path(__file__).parent / "library/games.tsv"
+
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
 INTERFACE_DATA = CLOUD_ROOT / "produce/x86-64_setup/config/app/Digital Play Interface/data"
-GAMES_FILE = INTERFACE_DATA / "games.tsv"                  # THE game list (library/registry.py)
+# Where each game of games.tsv comes from (library/registry.py): Game, Date, Source
+SOURCES_FILE = INTERFACE_DATA / "sources.tsv"
 # The Android devices' repository: each one's include list of the library (library/<device>.stignore)
 ANDROID_SETUP = CLOUD_ROOT / "produce/AArch64_setup"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)

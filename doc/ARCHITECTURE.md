@@ -30,6 +30,11 @@ Consequences that every change must respect:
   `~/Downloads`, `~/.ssh`, NetworkManager connections, and Proton Drive's
   folders (`~/consume`, `~/exist`, `~/produce`: `persisting_moved` mounts them
   from where they are kept, `/persist/home/max/cloud`).
+- **What the three Proton Drive folders hold:** `~/consume` what is read, watched,
+  listened to and played (`play/digital/content/` is the game library,
+  `play/digital/app/` the emulators' shared saves and settings, `app/` some
+  apps' state per machine); `~/produce` what is made, this repository included;
+  `~/exist` personal documents, which nothing here reads.
 - **Configuration is not persisted; it is rebuilt.** To change a setting
   permanently, change this repository and rebuild.
 - **Applications keep their state in `~/app/<Name>`.** Most GUI applications

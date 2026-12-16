@@ -18,7 +18,12 @@ trash/
 temp/
 .sync*
 .nextcloudsync*
-.claude/
+# Claude Code's own files, but for the skills published here. What a skill knows of this
+# library is in private/.
+**/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/clean-torrents/
 # The old place of private/secrets/ (until 2026-12-09): a machine still on an older
 # image may write there until its next build, and it must never be committed.
 /secrets

@@ -20,6 +20,8 @@ def sweeper(app, tmp_path, monkeypatch):
     games_file = tmp_path / "games.tsv"
     games_file.write_text("one\n")
     monkeypatch.setattr(paths, "GAMES_FILE", games_file)
+    (tmp_path / "data").mkdir()
+    monkeypatch.setattr(paths, "SOURCES_FILE", tmp_path / "data/sources.tsv")
     monkeypatch.setattr(service, "DEBOUNCE_MS", 10)
     monkeypatch.setattr(service, "get_all_games", lambda: games_file.read_text().split())
     sweeps = []
@@ -67,6 +69,20 @@ def test_games_tsv_replaced_by_a_rename_is_still_watched(app, sweeper, tmp_path)
         new.write_text("\n".join(names) + "\n")
         os.replace(new, games_file)  # As an editor saves
         _until(app, lambda: sweeps[-1] == names)
+
+
+def test_a_source_added_is_swept_but_not_another_file_beside_it(app, sweeper, tmp_path):
+    s, sweeps, _ = sweeper
+    s.start()
+    _until(app, lambda: len(sweeps) == 1)
+    (tmp_path / "data/steam_sizes.json").write_text("{}")  # What a sweep itself writes there
+    end = time.monotonic() + 0.3
+    while time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    assert len(sweeps) == 1
+    (tmp_path / "data/sources.tsv").write_text("one\n")
+    _until(app, lambda: len(sweeps) == 2)
 
 
 def test_proton_drive_not_ready_is_asked_again_later(app, sweeper, monkeypatch):

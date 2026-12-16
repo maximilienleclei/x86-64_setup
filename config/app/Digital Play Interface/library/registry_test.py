@@ -143,3 +143,30 @@ def test_steam_source():
     assert steam.steam_app_id == 2280 and steam.steam_account == "account_b" and not steam.windows_only
     assert windows.steam_app_id is None and windows.steam_account is None and windows.windows_only
     assert Game(id=3, title="StarCraft", normalized_title="starcraft", source="Battle.net").windows_only
+
+
+# --- sources.tsv -> each game's Source ---
+
+from library.registry import add_sources
+
+
+def _source(name, date, source):
+    return {"Game": name, "Date": date, "Source": source}
+
+
+def test_sources_go_by_name_and_date():
+    rows = [_row("DOOM", "1993-12-10"), _row("DOOM", "2016-05-13")]
+    old, new = add_sources(rows, [_source("DOOM", "2016-05-13", "Steam (1, me)"), _source("DOOM", "1993-12-10", "N/A")])
+    assert (old["Source"], new["Source"]) == ("N/A", "Steam (1, me)")
+
+
+def test_a_row_in_one_file_only_is_logged(caplog):
+    [row] = add_sources([_row("New", "2020-01-01")], [_source("Old", "2019-01-01", "N/A")])
+    assert row["Source"] == ""
+    assert "New (2020-01-01) is in games.tsv, not" in caplog.text and "Old (2019-01-01) is in sources.tsv, not" in caplog.text
+
+
+def test_without_sources_every_game_is_listed_and_nothing_logged(caplog):
+    rows = add_sources([_row("DOOM")], [])
+    [game] = build_games(rows, {}, {})
+    assert (game.name, game.source, caplog.text) == ("DOOM", "", "")
