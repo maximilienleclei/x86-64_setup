@@ -61,6 +61,7 @@ Read these two files before changing anything non-trivial:
 | `build/install/` | The live USB used for a fresh installation (`build/install/install`: its one command). |
 | `.claude/skills/clean-torrents/` | A skill: tidying the downloads into the library. Public, so only general rules and made-up examples; what it knows of this library is in `private/clean_torrents/`. |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
+| `doc/rom_hack/` | How the hacked ROMs are built (public): recipes with checksums, and the user's own patches. The games, others' patches and the detailed log are in `private/rom_hack/`: never copy a game or someone else's patch here. |
 | `test/` | Unit tests. `python test.py` runs them. |
 | `private/secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 

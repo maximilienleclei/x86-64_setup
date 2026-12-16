@@ -26,7 +26,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "CLOUD_ROOT", tmp_path)
     monkeypatch.setattr(paths, "CLOUD_CONTENT", library)
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
-    monkeypatch.setattr(devices, "STATUS_DIR", tmp_path / "consume/play/digital/devices")
+    monkeypatch.setattr(devices, "STATUS_DIR", tmp_path / "data/devices")
     monkeypatch.setattr(storage, "this_host", lambda: "legion")
     return tmp_path
 

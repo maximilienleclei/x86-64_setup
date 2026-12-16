@@ -83,6 +83,7 @@ Then follow "Add a host" and "Make your own secrets" in [`doc/RECIPES.md`](doc/R
 - [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE.md): how the build and the installed system work.
 - [`doc/RECIPES.md`](doc/RECIPES.md): step-by-step instructions for the common changes.
 - [`doc/BOOT_SAFETY.md`](doc/BOOT_SAFETY.md): what protects the boot, and how to recover.
+- [`doc/rom_hack/`](doc/rom_hack/README.md): the old games I play translated and fixed, and how to build them.
 
 ## License
 

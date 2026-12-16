@@ -1,0 +1,1763 @@
+diff --git a/audio/engine_1.asm b/audio/engine_1.asm
+index a0dfb69..cbced6d 100644
+--- a/audio/engine_1.asm
++++ b/audio/engine_1.asm
+@@ -1185,19 +1185,13 @@ Audio1_InitPitchSlideVars:
+ 	ld a, [hl]
+ 	sub e
+ 	ld e, a
+-
+-; Bug. Instead of borrowing from the high byte of the target frequency as it
+-; should, it borrows from the high byte of the current frequency instead.
+-; This means that the result will be 0x200 greater than it should be if the
+-; low byte of the current frequency is greater than the low byte of the
+-; target frequency.
+-	ld a, d
+-	sbc b
+-	ld d, a
++	push af ; save the borrow from the low byte
+ 
+ 	ld hl, wChannelPitchSlideTargetFrequencyHighBytes
+ 	add hl, bc
++	pop af
+ 	ld a, [hl]
++	sbc 0 ; borrow from the high byte of the target frequency
+ 	sub d
+ 	ld d, a
+ 	ld b, 0
+diff --git a/audio/engine_2.asm b/audio/engine_2.asm
+index 3ec5208..e7465ac 100644
+--- a/audio/engine_2.asm
++++ b/audio/engine_2.asm
+@@ -1248,19 +1248,13 @@ Audio2_InitPitchSlideVars:
+ 	ld a, [hl]
+ 	sub e
+ 	ld e, a
+-
+-; Bug. Instead of borrowing from the high byte of the target frequency as it
+-; should, it borrows from the high byte of the current frequency instead.
+-; This means that the result will be 0x200 greater than it should be if the
+-; low byte of the current frequency is greater than the low byte of the
+-; target frequency.
+-	ld a, d
+-	sbc b
+-	ld d, a
++	push af ; save the borrow from the low byte
+ 
+ 	ld hl, wChannelPitchSlideTargetFrequencyHighBytes
+ 	add hl, bc
++	pop af
+ 	ld a, [hl]
++	sbc 0 ; borrow from the high byte of the target frequency
+ 	sub d
+ 	ld d, a
+ 	ld b, 0
+diff --git a/audio/engine_3.asm b/audio/engine_3.asm
+index 4ed1f91..02a4652 100644
+--- a/audio/engine_3.asm
++++ b/audio/engine_3.asm
+@@ -1185,19 +1185,13 @@ Audio3_InitPitchSlideVars:
+ 	ld a, [hl]
+ 	sub e
+ 	ld e, a
+-
+-; Bug. Instead of borrowing from the high byte of the target frequency as it
+-; should, it borrows from the high byte of the current frequency instead.
+-; This means that the result will be 0x200 greater than it should be if the
+-; low byte of the current frequency is greater than the low byte of the
+-; target frequency.
+-	ld a, d
+-	sbc b
+-	ld d, a
++	push af ; save the borrow from the low byte
+ 
+ 	ld hl, wChannelPitchSlideTargetFrequencyHighBytes
+ 	add hl, bc
++	pop af
+ 	ld a, [hl]
++	sbc 0 ; borrow from the high byte of the target frequency
+ 	sub d
+ 	ld d, a
+ 	ld b, 0
+diff --git a/data/battle_anims/subanimations.asm b/data/battle_anims/subanimations.asm
+index 33a4a2f..1808cfd 100644
+--- a/data/battle_anims/subanimations.asm
++++ b/data/battle_anims/subanimations.asm
+@@ -547,7 +547,7 @@ Subanim_0Circle_1Square_TossBack:
+ 	db FRAMEBLOCK_47, BASECOORD_B0, FRAMEBLOCKMODE_00
+ 
+ Subanim_0CirclesCentering:
+-	subanim SUBANIMTYPE_COORDFLIP, 6 ; should be SUBANIMTYPE_HVFLIP
++	subanim SUBANIMTYPE_HVFLIP, 6
+ 	db FRAMEBLOCK_44, BASECOORD_64, FRAMEBLOCKMODE_00
+ 	db FRAMEBLOCK_45, BASECOORD_65, FRAMEBLOCKMODE_00
+ 	db FRAMEBLOCK_46, BASECOORD_66, FRAMEBLOCKMODE_00
+diff --git a/data/events/hidden_events.asm b/data/events/hidden_events.asm
+index 89c7492..4e7092f 100644
+--- a/data/events/hidden_events.asm
++++ b/data/events/hidden_events.asm
+@@ -68,9 +68,6 @@ HiddenEventMaps:
+ 	hidden_event_map UNUSED_MAP_6F
+ 	hidden_event_map BILLS_HOUSE
+ 	hidden_event_map VIRIDIAN_CITY
+-	hidden_event_map SAFARI_ZONE_WEST_REST_HOUSE
+-	hidden_event_map SAFARI_ZONE_EAST_REST_HOUSE
+-	hidden_event_map SAFARI_ZONE_NORTH_REST_HOUSE
+ 	hidden_event_map ROUTE_15_GATE_2F
+ 	hidden_event_map MR_FUJIS_HOUSE
+ 	hidden_event_map CELADON_MANSION_ROOF_HOUSE
+@@ -299,7 +296,6 @@ DEF ANY_FACING EQU $d0
+ 	db -1 ; end
+ 
+ 	hidden_events_for CELADON_HOTEL
+-	hidden_event 13,  3, OpenPokemonCenterPC, SPRITE_FACING_UP
+ 	hidden_event  0,  4, PrintBenchGuyText, SPRITE_FACING_LEFT
+ 	db -1 ; end
+ 
+@@ -492,21 +488,6 @@ DEF ANY_FACING EQU $d0
+ 	hidden_event 14,  4, HiddenItems, POTION
+ 	db -1 ; end
+ 
+-	hidden_events_for SAFARI_ZONE_WEST_REST_HOUSE
+-	hidden_event  0,  4, PrintBenchGuyText, SPRITE_FACING_LEFT
+-	hidden_event 13,  3, OpenPokemonCenterPC, SPRITE_FACING_UP
+-	db -1 ; end
+-
+-	hidden_events_for SAFARI_ZONE_EAST_REST_HOUSE
+-	hidden_event  0,  4, PrintBenchGuyText, SPRITE_FACING_LEFT
+-	hidden_event 13,  3, OpenPokemonCenterPC, SPRITE_FACING_UP
+-	db -1 ; end
+-
+-	hidden_events_for SAFARI_ZONE_NORTH_REST_HOUSE
+-	hidden_event  0,  4, PrintBenchGuyText, SPRITE_FACING_LEFT
+-	hidden_event 13,  3, OpenPokemonCenterPC, SPRITE_FACING_UP
+-	db -1 ; end
+-
+ 	hidden_events_for ROUTE_15_GATE_2F
+ 	hidden_event  1,  2, Route15GateLeftBinoculars, SPRITE_FACING_UP
+ 	db -1 ; end
+diff --git a/data/events/trades.asm b/data/events/trades.asm
+index 966d7de..d185cc7 100644
+--- a/data/events/trades.asm
++++ b/data/events/trades.asm
+@@ -7,14 +7,8 @@ ENDM
+ TradeMons:
+ ; entries correspond to TRADE_FOR_* constants
+ 	table_width 3 + NAME_LENGTH
+-	; The two instances of TRADE_DIALOGSET_EVOLUTION are a leftover
+-	; from the Japanese Blue trades, which used species that evolve.
+-	; TRADE_DIALOGSET_EVOLUTION did not refer to evolution in Japanese
+-	; Red/Green. Japanese Blue changed _AfterTrade2Text to say your Pokémon
+-	; "went and evolved" and also changed the trades to match. English
+-	; Red/Blue uses the original JP Red/Green trades but with the JP Blue
+-	; post-trade text. English Yellow changed _AfterTrade2Text to
+-	; not mention evolution.
++	; TRADE_DIALOGSET_EVOLUTION's post-trade text doesn't mention evolution,
++	; as in English Yellow: these trades use species that can't evolve this way.
+ 	npctrade NIDORINO,   NIDORINA,  TRADE_DIALOGSET_CASUAL,    "TERRY"      ; used in ROUTE_11_GATE_2F
+ 	npctrade ABRA,       MR_MIME,   TRADE_DIALOGSET_CASUAL,    "MARCEL"     ; used in ROUTE_2_TRADE_HOUSE
+ 	npctrade BUTTERFREE, BEEDRILL,  TRADE_DIALOGSET_HAPPY,     "CHIKUCHIKU" ; unused
+diff --git a/data/maps/dungeon_maps.asm b/data/maps/dungeon_maps.asm
+index d647923..0cf50f4 100644
+--- a/data/maps/dungeon_maps.asm
++++ b/data/maps/dungeon_maps.asm
+@@ -1,8 +1,3 @@
+-; GetBattleTransitionID_IsDungeonMap fails to recognize
+-; VICTORY_ROAD_2F, VICTORY_ROAD_3F, all ROCKET_HIDEOUT maps,
+-; POKEMON_MANSION_1F, SEAFOAM_ISLANDS_[B1F-B4F], POWER_PLANT,
+-; DIGLETTS_CAVE, and SILPH_CO_[9-11]F as dungeon maps
+-
+ ; GetBattleTransitionID_IsDungeonMap checks if wCurMap
+ ; is equal to one of these maps
+ DungeonMaps1:
+@@ -10,10 +5,16 @@ DungeonMaps1:
+ 	db ROCK_TUNNEL_1F
+ 	db SEAFOAM_ISLANDS_1F
+ 	db ROCK_TUNNEL_B1F
++	db POWER_PLANT
++	db POKEMON_MANSION_1F
++	db VICTORY_ROAD_2F
++	db DIGLETTS_CAVE
++	db VICTORY_ROAD_3F
+ 	db -1 ; end
+ 
+ ; GetBattleTransitionID_IsDungeonMap checks if wCurMap
+ ; is in between or equal to each pair of maps
++; (the pairs must be in increasing order)
+ DungeonMaps2:
+ 	; all MT_MOON maps
+ 	db MT_MOON_1F, MT_MOON_B2F
+@@ -21,7 +22,13 @@ DungeonMaps2:
+ 	db SS_ANNE_1F, HALL_OF_FAME
+ 	; all POKEMON_TOWER maps and Lavender Town buildings
+ 	db LAVENDER_POKECENTER, LAVENDER_CUBONE_HOUSE
++	; SEAFOAM_ISLANDS_[B1F-B4F]
++	db SEAFOAM_ISLANDS_B1F, SEAFOAM_ISLANDS_B4F
++	; all ROCKET_HIDEOUT maps
++	db ROCKET_HIDEOUT_B1F, ROCKET_HIDEOUT_B4F
+ 	; SILPH_CO_[2-8]F, POKEMON_MANSION[2F-B1F], SAFARI_ZONE, and
+ 	; CERULEAN_CAVE maps, except for SILPH_CO_1F
+ 	db SILPH_CO_2F, CERULEAN_CAVE_1F
++	; SILPH_CO_[9-11]F
++	db SILPH_CO_9F, SILPH_CO_11F
+ 	db -1 ; end
+diff --git a/data/maps/objects/Route17.asm b/data/maps/objects/Route17.asm
+index fb0a1fb..3d623f3 100644
+--- a/data/maps/objects/Route17.asm
++++ b/data/maps/objects/Route17.asm
+@@ -22,6 +22,7 @@ Route17_Object:
+ 	bg_event  9, 87, TEXT_ROUTE17_SIGN
+ 	bg_event  9, 111, TEXT_ROUTE17_NOTICE_SIGN2
+ 	bg_event  9, 141, TEXT_ROUTE17_CYCLING_ROAD_ENDS_SIGN
++	bg_event  5, -1, TEXT_ROUTE17_ROUTE16_SIGN ; Route 16's sign, read from its front
+ 
+ 	def_object_events
+ 	object_event 12, 19, SPRITE_BIKER, STAY, LEFT, TEXT_ROUTE17_BIKER1, OPP_CUE_BALL, 4
+diff --git a/data/text/text_7.asm b/data/text/text_7.asm
+index 54629fa..aaea3d7 100644
+--- a/data/text/text_7.asm
++++ b/data/text/text_7.asm
+@@ -138,12 +138,11 @@ _Thanks2Text::
+ 	done
+ 
+ _AfterTrade2Text::
+-	text "The @"
++	text "Hello there! Your"
++	line "old @"
+ 	text_ram wInGameTradeGiveMonName
+-	text " you"
+-	line "traded to me"
+-
+-	para "went and evolved!"
++	text " is"
++	cont "magnificent!"
+ 	done
+ 
+ _WannaTrade3Text::
+diff --git a/data/tilesets/door_tile_ids.asm b/data/tilesets/door_tile_ids.asm
+index 4b4a65e..ef47113 100644
+--- a/data/tilesets/door_tile_ids.asm
++++ b/data/tilesets/door_tile_ids.asm
+@@ -12,6 +12,7 @@ DoorTileIDPointers:
+ 	dbw LAB,         .LabDoorTileIDs
+ 	dbw FACILITY,    .FacilityDoorTileIDs
+ 	dbw PLATEAU,     .PlateauDoorTileIDs
++	dbw INTERIOR,    .InteriorDoorTileIDs
+ 	db -1 ; end
+ 
+ MACRO door_tiles
+@@ -53,3 +54,6 @@ ENDM
+ 
+ .PlateauDoorTileIDs:
+ 	door_tiles $3b, $1b
++
++.InteriorDoorTileIDs:
++	door_tiles $04, $15
+diff --git a/data/types/type_matchups.asm b/data/types/type_matchups.asm
+index 52e3d95..e270bfd 100644
+--- a/data/types/type_matchups.asm
++++ b/data/types/type_matchups.asm
+@@ -75,7 +75,7 @@ TypeEffects:
+ 	db ROCK,         BUG,          SUPER_EFFECTIVE
+ 	db ROCK,         ICE,          SUPER_EFFECTIVE
+ 	db GHOST,        NORMAL,       NO_EFFECT
+-	db GHOST,        PSYCHIC_TYPE, NO_EFFECT
++	db GHOST,        PSYCHIC_TYPE, SUPER_EFFECTIVE
+ 	db FIRE,         DRAGON,       NOT_VERY_EFFECTIVE
+ 	db WATER,        DRAGON,       NOT_VERY_EFFECTIVE
+ 	db ELECTRIC,     DRAGON,       NOT_VERY_EFFECTIVE
+diff --git a/engine/battle/animations.asm b/engine/battle/animations.asm
+index edc471e..5e99521 100644
+--- a/engine/battle/animations.asm
++++ b/engine/battle/animations.asm
+@@ -1341,11 +1341,9 @@ AdjustOAMBlockYPos2:
+ 	ld a, [hl]
+ 	add b
+ 	cp 112
+-	jr c, .skipSettingPreviousEntrysAttribute
+-	dec hl
+-	ld a, 160 ; bug, sets previous OAM entry's attribute
+-	ld [hli], a
+-.skipSettingPreviousEntrysAttribute
++	jr c, .storeYPos
++	ld a, 160 ; hide the sprite
++.storeYPos
+ 	ld [hl], a
+ 	add hl, de
+ 	dec c
+@@ -1835,10 +1833,7 @@ _AnimationSlideMonOff:
+ .PlayerNextTile
+ 	ld a, [hl]
+ 	add 7
+-; This is a bug. The lower right corner tile of the mon back pic is blanked
+-; while the mon is sliding off the screen. It should compare with the max tile
+-; plus one instead.
+-	cp $61
++	cp $61 + 1
+ 	ret c
+ 	ld a, ' '
+ 	ret
+@@ -1846,9 +1841,7 @@ _AnimationSlideMonOff:
+ .EnemyNextTile
+ 	ld a, [hl]
+ 	sub 7
+-; This has the same problem as above, but it has no visible effect because
+-; the lower right tile is in the first column to slide off the screen.
+-	cp $30
++	cp $30 + 1
+ 	ret c
+ 	ld a, ' '
+ 	ret
+@@ -1886,6 +1879,8 @@ AnimationWavyScreen:
+ 	ld c, $ff
+ 	ld hl, WavyScreenLineOffsets
+ .loop
++	ld a, [hl]
++	ldh [hSCX], a ; the top lines are drawn before the first H-blank
+ 	push hl
+ .innerLoop
+ 	call WavyScreen_SetSCX
+@@ -1902,6 +1897,7 @@ AnimationWavyScreen:
+ 	dec c
+ 	jr nz, .loop
+ 	xor a
++	ldh [hSCX], a
+ 	ldh [hWY], a
+ 	call SaveScreenTilesToBuffer2
+ 	call ClearScreen
+diff --git a/engine/battle/common_text.asm b/engine/battle/common_text.asm
+index 9e95487..55ccf76 100644
+--- a/engine/battle/common_text.asm
++++ b/engine/battle/common_text.asm
+@@ -184,6 +184,7 @@ PlayerMon2Text:
+ 	ld b, [hl]
+ 	ld a, [de]
+ 	sbc b
++	jr c, .gainedHP ; the enemy mon gained HP since the last switch in
+ 	ldh [hMultiplicand + 1], a
+ 	ld a, 25
+ 	ldh [hMultiplier], a
+@@ -202,11 +203,8 @@ PlayerMon2Text:
+ 	pop bc
+ 	pop de
+ 	ldh a, [hQuotient + 3] ; a = ((LastSwitchInEnemyMonHP - CurrentEnemyMonHP) / 25) / (EnemyMonMaxHP / 4)
+-; Assuming that the enemy mon hasn't gained HP since the last switch in,
+ ; a approximates the percentage that the enemy mon's total HP has decreased
+ ; since the last switch in.
+-; If the enemy mon has gained HP, then a is garbage due to wrap-around and
+-; can fall in any of the ranges below.
+ 	ld hl, EnoughText ; HP stayed the same
+ 	and a
+ 	ret z
+@@ -218,6 +216,11 @@ PlayerMon2Text:
+ 	ret c
+ 	ld hl, GoodText ; HP went down 70% or more
+ 	ret
++.gainedHP
++	pop bc
++	pop de
++	ld hl, EnoughText ; HP didn't go down
++	ret
+ 
+ EnoughText:
+ 	text_far _EnoughText
+diff --git a/engine/battle/core.asm b/engine/battle/core.asm
+index 3209147..c9aac6e 100644
+--- a/engine/battle/core.asm
++++ b/engine/battle/core.asm
+@@ -744,17 +744,9 @@ FaintEnemyPokemon:
+ .wild
+ 	ld hl, wPlayerBattleStatus1
+ 	res ATTACKING_MULTIPLE_TIMES, [hl]
+-; Bug. This only zeroes the high byte of the player's accumulated damage,
+-; setting the accumulated damage to itself mod 256 instead of 0 as was probably
+-; intended. That alone is problematic, but this mistake has another more severe
+-; effect. This function's counterpart for when the player mon faints,
+-; RemoveFaintedPlayerMon, zeroes both the high byte and the low byte. In a link
+-; battle, the other player's Game Boy will call that function in response to
+-; the enemy mon (the player mon from the other side's perspective) fainting,
+-; and the states of the two Game Boys will go out of sync unless the damage
+-; was congruent to 0 modulo 256.
+ 	xor a
+ 	ld [wPlayerBideAccumulatedDamage], a
++	ld [wPlayerBideAccumulatedDamage + 1], a
+ 	ld hl, wEnemyStatsToDouble ; clear enemy statuses
+ 	ld [hli], a
+ 	ld [hli], a
+@@ -791,11 +783,7 @@ FaintEnemyPokemon:
+ 	jr .sfxplayed
+ .wild_win
+ 	call EndLowHealthAlarm
+-	ld a, MUSIC_DEFEATED_WILD_MON
+-	call PlayBattleVictoryMusic
+ .sfxplayed
+-; bug: win sfx is played for wild battles before checking for player mon HP
+-; this can lead to odd scenarios where both player and enemy faint, as the win sfx plays yet the player never won the battle
+ 	ld hl, wBattleMonHP
+ 	ld a, [hli]
+ 	or [hl]
+@@ -809,6 +797,13 @@ FaintEnemyPokemon:
+ 	ld a, d
+ 	and a
+ 	ret z
++; the win music is only played for wild battles once the player is known to have won
++	ld a, [wIsInBattle]
++	dec a
++	jr nz, .noWinMusic
++	ld a, MUSIC_DEFEATED_WILD_MON
++	call PlayBattleVictoryMusic
++.noWinMusic
+ 	ld hl, EnemyMonFaintedText
+ 	call PrintText
+ 	call PrintEmptyString
+@@ -835,9 +830,25 @@ FaintEnemyPokemon:
+ ; give exp (divided evenly) to the mons that actually fought in battle against the enemy mon that has fainted
+ ; if exp all is in the bag, this will be only be half of the stat exp and normal exp, due to the above loop
+ .giveExpToMonsThatFought
++; GainExperience divides the exp data by the number of mons that fought,
++; so save it for the exp all share
++	ld hl, wEnemyMonBaseStats
++	ld b, wEnemyMonBaseExp + 1 - wEnemyMonBaseStats
++.saveExpDataLoop
++	ld a, [hli]
++	push af
++	dec b
++	jr nz, .saveExpDataLoop
+ 	xor a
+ 	ld [wBoostExpByExpAll], a
+ 	callfar GainExperience
++	ld hl, wEnemyMonBaseExp
++	ld b, wEnemyMonBaseExp + 1 - wEnemyMonBaseStats
++.restoreExpDataLoop
++	pop af
++	ld [hld], a
++	dec b
++	jr nz, .restoreExpDataLoop
+ 	pop af
+ 	ret z ; return if no exp all
+ 
+@@ -1189,6 +1200,11 @@ SlideDownFaintedMonPic:
+ 	push de
+ 	push hl
+ 	ld b, PIC_HEIGHT - 1 ; number of rows
++; don't transfer the tile map to VRAM while it's being updated
++	ldh a, [hAutoBGTransferEnabled]
++	push af
++	xor a
++	ldh [hAutoBGTransferEnabled], a
+ .rowLoop
+ 	push bc
+ 	push hl
+@@ -1213,6 +1229,8 @@ SlideDownFaintedMonPic:
+ 	add hl, bc
+ 	ld de, SevenSpacesText
+ 	call PlaceString
++	pop af
++	ldh [hAutoBGTransferEnabled], a
+ 	ld c, 2
+ 	call DelayFrames
+ 	pop hl
+@@ -1239,6 +1257,11 @@ SlideTrainerPicOffScreen:
+ 	push bc
+ 	push hl
+ 	ld b, PIC_HEIGHT ; number of rows
++; don't transfer the tile map to VRAM while it's being updated
++	ldh a, [hAutoBGTransferEnabled]
++	push af
++	xor a
++	ldh [hAutoBGTransferEnabled], a
+ .rowLoop
+ 	push hl
+ 	ldh a, [hSlideAmount]
+@@ -1264,6 +1287,8 @@ SlideTrainerPicOffScreen:
+ 	add hl, de
+ 	dec b
+ 	jr nz, .rowLoop
++	pop af
++	ldh [hAutoBGTransferEnabled], a
+ 	ld c, 2
+ 	call DelayFrames
+ 	pop hl
+@@ -2371,6 +2396,10 @@ PartyMenuOrRockOrRun:
+ 	predef StatusScreen
+ 	predef StatusScreen2
+ ; now we need to reload the enemy mon pic
++	ldh a, [hWhoseTurn]
++	push af
++	ld a, 1 ; the substitute and minimize animations apply to the enemy mon
++	ldh [hWhoseTurn], a
+ 	ld a, [wEnemyBattleStatus2]
+ 	bit HAS_SUBSTITUTE_UP, a ; does the enemy mon have a substitute?
+ 	ld hl, AnimationSubstitute
+@@ -2385,6 +2414,11 @@ PartyMenuOrRockOrRun:
+ 	ld [wCurPartySpecies], a
+ 	ld [wCurSpecies], a
+ 	call GetMonHeader
++	call IsGhostBattle
++	jr nz, .notGhost
++	call LoadGhostPic ; don't reveal the mon behind the ghost
++	jr .enemyMonPicReloaded
++.notGhost
+ 	ld de, vFrontPic
+ 	call LoadMonFrontSprite
+ 	jr .enemyMonPicReloaded
+@@ -2392,6 +2426,8 @@ PartyMenuOrRockOrRun:
+ 	ld b, BANK(AnimationSubstitute) ; BANK(AnimationMinimizeMon)
+ 	call Bankswitch
+ .enemyMonPicReloaded ; enemy mon pic has been reloaded, so return to the party menu
++	pop af
++	ldh [hWhoseTurn], a
+ 	jp .partyMenuWasSelected
+ .switchMon
+ 	ld a, [wPlayerMonNumber]
+@@ -2745,7 +2781,7 @@ AnyMoveToSelect:
+ 	or c
+ 	jr .handleDisabledMovePPLoop
+ .allMovesChecked
+-	and a ; any PP left?
++	and PP_MASK ; any PP left?
+ 	ret nz ; return if a move has PP left
+ .noMovesLeft
+ 	ld hl, NoMovesLeftText
+@@ -3459,8 +3495,8 @@ CheckPlayerStatusConditions:
+ .MonHurtItselfOrFullyParalysed
+ 	ld hl, wPlayerBattleStatus1
+ 	ld a, [hl]
+-	; clear bide, thrashing, charging up, and trapping moves such as warp (already cleared for confusion damage)
+-	and ~((1 << STORING_ENERGY) | (1 << THRASHING_ABOUT) | (1 << CHARGING_UP) | (1 << USING_TRAPPING_MOVE))
++	; clear bide, thrashing, charging up, trapping moves such as wrap (already cleared for confusion damage), and invulnerability (fly/dig)
++	and ~((1 << STORING_ENERGY) | (1 << THRASHING_ABOUT) | (1 << CHARGING_UP) | (1 << USING_TRAPPING_MOVE) | (1 << INVULNERABLE))
+ 	ld [hl], a
+ 	ld a, [wPlayerMoveEffect]
+ 	cp FLY_EFFECT
+@@ -4504,14 +4540,20 @@ CriticalHitTest:
+ 	ld c, [hl]                   ; read move id
+ 	ld a, [de]
+ 	bit GETTING_PUMPED, a        ; test for focus energy
+-	jr nz, .focusEnergyUsed      ; bug: using focus energy causes a shift to the right instead of left,
+-	                             ; resulting in 1/4 the usual crit chance
++	jr nz, .focusEnergyUsed
+ 	sla b                        ; (effective (base speed/2)*2)
+ 	jr nc, .noFocusEnergyUsed
+ 	ld b, $ff                    ; cap at 255/256
+ 	jr .noFocusEnergyUsed
+ .focusEnergyUsed
+-	srl b
++	sla b                        ; focus energy quadruples the usual rate: (effective (base speed/2)*8)
++	jr c, .capFocusEnergy
++	sla b
++	jr c, .capFocusEnergy
++	sla b
++	jr nc, .noFocusEnergyUsed
++.capFocusEnergy
++	ld b, $ff                    ; cap at 255/256
+ .noFocusEnergyUsed
+ 	ld hl, HighCriticalMoves     ; table of high critical hit moves
+ .Loop
+@@ -4531,12 +4573,16 @@ CriticalHitTest:
+ 	jr nc, .SkipHighCritical
+ 	ld b, $ff
+ .SkipHighCritical
++	ld a, b
++	inc a                        ; a crit rate of 255/256 always crits
++	jr z, .guaranteedCriticalHit
+ 	call BattleRandom            ; generates a random value, in "a"
+ 	rlc a
+ 	rlc a
+ 	rlc a
+ 	cp b                         ; check a against calculated crit rate
+ 	ret nc                       ; no critical hit if no borrow
++.guaranteedCriticalHit
+ 	ld a, $1
+ 	ld [wCriticalHitOrOHKO], a   ; set critical hit flag
+ 	ret
+@@ -4779,11 +4825,11 @@ ApplyAttackToPlayerPokemon:
+ 	srl a
+ 	add b
+ 	ld b, a ; b = attacker's level * 1.5
+-; loop until a random number in the range [0, b) is found
+-; this differs from the range when the player attacks, which is [1, b)
+-; it's possible for the enemy to do 0 damage with Psywave, but the player always does at least 1 damage
++; loop until a random number in the range [1, b) is found
+ .loop
+ 	call BattleRandom
++	and a
++	jr z, .loop
+ 	cp b
+ 	jr nc, .loop
+ 	ld b, a
+@@ -5149,6 +5195,19 @@ AdjustDamageForMoveType:
+ 	ld b, a
+ 	ld a, [hl] ; a = damage multiplier
+ 	ldh [hMultiplier], a
++; combine this multiplier with the effectiveness against the defender's other type
++	and a ; cp NO_EFFECT
++	jr z, .gotEffectiveness
++	cp NOT_VERY_EFFECTIVE
++	ld a, [wDamageMultipliers]
++	jr z, .halveEffectiveness
++	and EFFECTIVENESS_MASK
++	add a ; SUPER_EFFECTIVE
++	jr .gotEffectiveness
++.halveEffectiveness
++	and EFFECTIVENESS_MASK
++	srl a
++.gotEffectiveness
+ 	add b
+ 	ld [wDamageMultipliers], a
+ 	xor a
+@@ -5250,8 +5309,8 @@ MoveHitTest:
+ 	ret z ; Swift never misses (this was fixed from the Japanese versions)
+ 	call CheckTargetSubstitute ; substitute check (note that this overwrites a)
+ 	jr z, .checkForDigOrFlyStatus
+-; The fix for Swift broke this code. It's supposed to prevent HP draining moves from working on Substitutes.
+-; Since CheckTargetSubstitute overwrites a with either $00 or $01, it never works.
++; HP draining moves and Dream Eater don't work on Substitutes
++	ld a, [de]
+ 	cp DRAIN_HP_EFFECT
+ 	jp z, .moveMissed
+ 	cp DREAM_EATER_EFFECT
+@@ -5320,7 +5379,10 @@ MoveHitTest:
+ 	ld b, a
+ .doAccuracyCheck
+ ; if the random number generated is greater than or equal to the scaled accuracy, the move misses
+-; note that this means that even the highest accuracy is still just a 255/256 chance, not 100%
++; a scaled accuracy of $ff never misses
++	ld a, b
++	cp $ff
++	ret z
+ 	call BattleRandom
+ 	cp b
+ 	jr nc, .moveMissed
+@@ -5836,8 +5898,8 @@ CheckEnemyStatusConditions:
+ .monHurtItselfOrFullyParalysed
+ 	ld hl, wEnemyBattleStatus1
+ 	ld a, [hl]
+-	; clear bide, thrashing about, charging up, and multi-turn moves such as warp
+-	and ~((1 << STORING_ENERGY) | (1 << THRASHING_ABOUT) | (1 << CHARGING_UP) | (1 << USING_TRAPPING_MOVE))
++	; clear bide, thrashing about, charging up, multi-turn moves such as wrap, and invulnerability (fly/dig)
++	and ~((1 << STORING_ENERGY) | (1 << THRASHING_ABOUT) | (1 << CHARGING_UP) | (1 << USING_TRAPPING_MOVE) | (1 << INVULNERABLE))
+ 	ld [hl], a
+ 	ld a, [wEnemyMoveEffect]
+ 	cp FLY_EFFECT
+@@ -6692,17 +6754,7 @@ InitBattleCommon:
+ 	ld [wIsInBattle], a
+ 	jp _InitBattleCommon
+ 
+-InitWildBattle:
+-	ld a, WILD_BATTLE
+-	ld [wIsInBattle], a
+-	call LoadEnemyMonData
+-	call DoBattleTransitionAndInitBattleVariables
+-	ld a, [wCurOpponent]
+-	cp RESTLESS_SOUL
+-	jr z, .isGhost
+-	call IsGhostBattle
+-	jr nz, .isNoGhost
+-.isGhost
++LoadGhostPic:
+ 	ld hl, wMonHSpriteDim
+ 	ld a, $66
+ 	ld [hli], a   ; write sprite dimensions
+@@ -6720,6 +6772,20 @@ InitWildBattle:
+ 	call LoadMonFrontSprite ; load ghost sprite
+ 	pop af
+ 	ld [wCurPartySpecies], a
++	ret
++
++InitWildBattle:
++	ld a, WILD_BATTLE
++	ld [wIsInBattle], a
++	call LoadEnemyMonData
++	call DoBattleTransitionAndInitBattleVariables
++	ld a, [wCurOpponent]
++	cp RESTLESS_SOUL
++	jr z, .isGhost
++	call IsGhostBattle
++	jr nz, .isNoGhost
++.isGhost
++	call LoadGhostPic
+ 	jr .spriteLoaded
+ .isNoGhost
+ 	ld de, vFrontPic
+diff --git a/engine/battle/effects.asm b/engine/battle/effects.asm
+index 0711a7b..5cee983 100644
+--- a/engine/battle/effects.asm
++++ b/engine/battle/effects.asm
+@@ -295,7 +295,7 @@ FreezeBurnParalyzeEffect:
+ 	ld hl, BurnedText
+ 	jp PrintText
+ .freeze2
+-; hyper beam bits aren't reset for opponent's side
++	call ClearHyperBeam ; resets hyper beam (recharge) condition from target
+ 	ld a, 1 << FRZ
+ 	ld [wBattleMonStatus], a
+ 	ld hl, FrozenText
+diff --git a/engine/battle/move_effects/heal.asm b/engine/battle/move_effects/heal.asm
+index c3ffda6..2d7b5cc 100644
+--- a/engine/battle/move_effects/heal.asm
++++ b/engine/battle/move_effects/heal.asm
+@@ -11,13 +11,14 @@ HealEffect_:
+ .healEffect
+ 	ld b, a
+ 	ld a, [de]
+-	cp [hl] ; most significant bytes comparison is ignored
+-	        ; causes the move to miss if max HP is 255 or 511 points higher than the current HP
++	cp [hl]
+ 	inc de
+ 	inc hl
++	jr nz, .notAtMaxHP ; most significant bytes differ
+ 	ld a, [de]
+-	sbc [hl]
++	sub [hl]
+ 	jp z, .failed ; no effect if user's HP is already at its maximum
++.notAtMaxHP
+ 	ld a, b
+ 	cp REST
+ 	jr nz, .healHP
+diff --git a/engine/battle/move_effects/substitute.asm b/engine/battle/move_effects/substitute.asm
+index 01d5a8a..5480b7f 100644
+--- a/engine/battle/move_effects/substitute.asm
++++ b/engine/battle/move_effects/substitute.asm
+@@ -37,8 +37,11 @@ SubstituteEffect_:
+ 	sbc 0
+ 	pop bc
+ 	jr c, .notEnoughHP ; underflow means user would be left with negative health
+-                       ; bug: since it only branches on carry, it will possibly leave user with 0 HP
+-; user has 0 or more HP
++	ld e, a
++	or d
++	ld a, e
++	jr z, .notEnoughHP ; user would be left with 0 HP
++; user has 1 or more HP
+ 	ld [hli], a ; save resulting HP after subtraction into current HP
+ 	ld [hl], d
+ 	ld h, b
+diff --git a/engine/battle/trainer_ai.asm b/engine/battle/trainer_ai.asm
+index b944777..a80fe6f 100644
+--- a/engine/battle/trainer_ai.asm
++++ b/engine/battle/trainer_ai.asm
+@@ -342,10 +342,8 @@ CooltrainerMAI:
+ 	jp AIUseXAttack
+ 
+ CooltrainerFAI:
+-	; The intended 25% chance to consider switching will not apply.
+-	; Uncomment the line below to fix this.
+ 	cp 25 percent + 1
+-	; ret nc
++	ret nc
+ 	ld a, 10
+ 	call AICheckIfHPBelowFraction
+ 	jp c, AIUseHyperPotion
+@@ -387,6 +385,9 @@ KogaAI:
+ BlaineAI:
+ 	cp 25 percent + 1
+ 	ret nc
++	ld a, 10
++	call AICheckIfHPBelowFraction
++	ret nc
+ 	jp AIUseSuperPotion
+ 
+ SabrinaAI:
+@@ -549,6 +550,7 @@ AIPrintItemUseAndUpdateHPBar:
+ 	xor a
+ 	ld [wHPBarType], a
+ 	predef UpdateHPBar2
++	callfar DrawEnemyHUDAndHPBar
+ 	jp DecrementAICount
+ 
+ AISwitchIfEnoughMons:
+@@ -633,7 +635,7 @@ AICureStatus:
+ 	ld [wEnemyMonStatus], a ; clear status of active enemy
+ 	ld hl, wEnemyBattleStatus3
+ 	res BADLY_POISONED, [hl]
+-	ret
++	jpfar DrawEnemyHUDAndHPBar
+ 
+ AIUseXAccuracy: ; unreferenced
+ 	call AIPlayRestoringSFX
+diff --git a/engine/battle/wild_encounters.asm b/engine/battle/wild_encounters.asm
+index b5cf9f5..f22822b 100644
+--- a/engine/battle/wild_encounters.asm
++++ b/engine/battle/wild_encounters.asm
+@@ -24,8 +24,8 @@ TryDoWildEncounter:
+ 	ld [wRepelRemainingSteps], a
+ .next
+ ; determine if wild pokemon can appear in the half-block we're standing in
+-; is the bottom right tile (9,9) of the half-block we're standing in a grass/water tile?
+-	hlcoord 9, 9
++; is the bottom left tile (8,9) of the half-block we're standing in a grass/water tile?
++	hlcoord 8, 9
+ 	ld c, [hl]
+ 	ld a, [wGrassTile]
+ 	cp c
+diff --git a/engine/events/hidden_events/vermilion_gym_trash.asm b/engine/events/hidden_events/vermilion_gym_trash.asm
+index 40e200d..54be70f 100644
+--- a/engine/events/hidden_events/vermilion_gym_trash.asm
++++ b/engine/events/hidden_events/vermilion_gym_trash.asm
+@@ -47,23 +47,19 @@ GymTrashScript:
+ 	add hl, de
+ 	ld a, [hli]
+ 
+-; Bug: This code should calculate a value in the range [0, 3],
+-; but if the mask and random number don't have any 1 bits in common, then
+-; the result of the AND will be 0. When 1 is subtracted from that, the value
+-; will become $ff. This will result in 255 being added to hl, which will cause
+-; hl to point to one of the zero bytes that pad the end of the ROM bank.
+-; Trash can 0 was intended to be able to have the second lock only when the
+-; first lock was in trash can 1 or 3. However, due to this bug, trash can 0 can
+-; have the second lock regardless of which trash can had the first lock.
+-
++; pick a random index among the valid trash can indices that follow
+ 	ldh [hGymTrashCanRandNumMask], a
+ 	push hl
++.tryAgain
+ 	call Random
+ 	swap a
++	and %11
+ 	ld b, a
+ 	ldh a, [hGymTrashCanRandNumMask]
+-	and b
+ 	dec a
++	cp b
++	jr c, .tryAgain ; index must be less than the number of valid indices
++	ld a, b
+ 	pop hl
+ 
+ 	ld d, 0
+@@ -107,7 +103,6 @@ GymTrashScript:
+ GymTrashCans:
+ ; byte 0: mask for random number
+ ; bytes 1-4: indices of the trash cans that can have the second lock
+-;            (but see the comment above explaining a bug regarding this)
+ ; Note that the mask is simply the number of valid trash can indices that
+ ; follow. The remaining bytes are filled with 0 to pad the length of each entry
+ ; to 5 bytes.
+diff --git a/engine/events/hidden_items.asm b/engine/events/hidden_items.asm
+index 065c2d5..fcc6476 100644
+--- a/engine/events/hidden_items.asm
++++ b/engine/events/hidden_items.asm
+@@ -33,9 +33,16 @@ FoundHiddenItemText::
+ 	ld c, a
+ 	ld b, FLAG_SET
+ 	predef FlagActionPredef
++; a music fade-out in progress would prevent the jingle from playing
++	ld a, [wAudioFadeOutControl]
++	push af
++	xor a
++	ld [wAudioFadeOutControl], a
+ 	ld a, SFX_GET_ITEM_2
+ 	call PlaySoundWaitForCurrent
+ 	call WaitForSoundToFinish
++	pop af
++	ld [wAudioFadeOutControl], a
+ 	jp TextScriptEnd
+ .bagFull
+ 	call WaitForTextScrollButtonPress ; wait for button press
+@@ -77,7 +84,7 @@ HiddenCoins:
+ 	cp 20
+ 	jr z, .bcd20
+ 	cp 40
+-	jr z, .bcd20 ; should be bcd40
++	jr z, .bcd40
+ 	jr .bcd100
+ .bcd10
+ 	ld a, $10
+@@ -87,7 +94,7 @@ HiddenCoins:
+ 	ld a, $20
+ 	ldh [hCoins + 1], a
+ 	jr .bcdDone
+-.bcd40 ; due to a typo, this is never used
++.bcd40
+ 	ld a, $40
+ 	ldh [hCoins + 1], a
+ 	jr .bcdDone
+diff --git a/engine/events/poison.asm b/engine/events/poison.asm
+index 8c3dc8b..b7752c7 100644
+--- a/engine/events/poison.asm
++++ b/engine/events/poison.asm
+@@ -9,7 +9,7 @@ ApplyOutOfBattlePoisonDamage:
+ 	call IncrementDayCareMonExp
+ 	ld a, [wStepCounter]
+ 	and $3 ; is the counter a multiple of 4?
+-	jp nz, .noBlackOut ; only apply poison damage every fourth step
++	jp nz, .skipPoisonEffectAndSound ; only apply poison damage every fourth step
+ 	ld [wWhichPokemon], a
+ 	ld hl, wPartyMon1Status
+ 	ld de, wPartySpecies
+diff --git a/engine/items/inventory.asm b/engine/items/inventory.asm
+index 84950a4..5bef423 100644
+--- a/engine/items/inventory.asm
++++ b/engine/items/inventory.asm
+@@ -34,6 +34,7 @@ AddItemToInventory_::
+ 	cp b ; does the current item in the table match the item being added?
+ 	jp z, .increaseItemQuantity ; if so, increase the item's quantity
+ 	inc hl
++.checkIfEndOfInventory
+ 	ld a, [hl]
+ 	cp $ff ; is it the end of the table?
+ 	jr nz, .notAtEndOfInventory
+@@ -73,7 +74,7 @@ AddItemToInventory_::
+ ; if so, store 99 in the current slot and store the rest in a new slot
+ 	ld a, 99
+ 	ld [hli], a
+-	jp .notAtEndOfInventory
++	jp .checkIfEndOfInventory
+ .increaseItemQuantityFailed
+ 	pop hl
+ 	and a
+diff --git a/engine/items/item_effects.asm b/engine/items/item_effects.asm
+index c4ce13d..96a49e6 100644
+--- a/engine/items/item_effects.asm
++++ b/engine/items/item_effects.asm
+@@ -468,14 +468,10 @@ ItemUseBall:
+ 
+ 	push hl
+ 
+-; Bug: If the Pokémon is transformed, the Pokémon is assumed to be a Ditto.
+-; This is a bug because a wild Pokémon could have used Transform via
+-; Mirror Move even though the only wild Pokémon that knows Transform is Ditto.
++; If the Pokémon is transformed, wEnemyMonSpecies2 still holds its original species.
+ 	ld hl, wEnemyBattleStatus3
+ 	bit TRANSFORMED, [hl]
+ 	jr z, .notTransformed
+-	ld a, DITTO
+-	ld [wEnemyMonSpecies2], a
+ 	jr .skip6
+ 
+ .notTransformed
+@@ -909,7 +905,11 @@ ItemUseMedicine:
+ 	ld de, wBattleMonStats
+ 	ld bc, NUM_STATS * 2
+ 	call CopyData ; copy party stats to in-battle stat data
+-	predef DoubleOrHalveSelectedStats
++; reapply the stat modifiers and badge boosts that were lost by copying the party stats
++	xor a ; battle mon
++	ld [wCalculateWhoseStats], a
++	callfar CalculateModifiedStats
++	callfar ApplyBadgeStatBoosts
+ 	jp .doneHealing
+ .healHP
+ 	inc hl ; hl = address of current HP
+@@ -2077,10 +2077,7 @@ ItemUsePPRestore:
+ 	ret
+ .fullyRestorePP
+ 	ld a, [hl] ; move PP
+-; Bug: This code doesn't mask out the upper two bits, which are used to count
+-; how many PP Ups have been used on the move.
+-; So, Max Ethers and Max Elixirs will not be detected as having no effect on
+-; a move with full PP if the move has had any PP Ups used on it.
++	and PP_MASK
+ 	cp b ; does current PP equal max PP?
+ 	ret z
+ 	jr .storeNewAmount
+@@ -2833,9 +2830,14 @@ IsNextTileShoreOrWater:
+ 	call IsInArray
+ 	jr nc, .notShoreOrWater
+ 	ld a, [wCurMapTileset]
++	cp GYM ; tiles $32 and $48 are statues, not shores
++	jr z, .noShoreTiles
++	cp DOJO ; tiles $32 and $48 are statues, not shores
++	jr z, .noShoreTiles
+ 	cp SHIP_PORT ; Vermilion Dock tileset
++.noShoreTiles
+ 	ld a, [wTileInFrontOfPlayer] ; tile in front of player
+-	jr z, .skipShoreTiles ; if it's the Vermilion Dock tileset
++	jr z, .skipShoreTiles ; if it's the Vermilion Dock, gym or dojo tileset
+ 	cp $48 ; eastern shore tile in Safari Zone
+ 	jr z, .shoreOrWater
+ 	cp $32 ; usual eastern shore tile
+diff --git a/engine/items/itemfinder.asm b/engine/items/itemfinder.asm
+index 7c15d4b..7b88780 100644
+--- a/engine/items/itemfinder.asm
++++ b/engine/items/itemfinder.asm
+@@ -25,17 +25,21 @@ HiddenItemNear:
+ 	jr nz, .loop ; if the item has already been obtained
+ ; check if the item is within 4-5 tiles (depending on the direction of item)
+ 	ld a, [wYCoord]
+-	call Sub5ClampTo0
++	call Sub4ClampTo0
+ 	cp d
++	jr z, .yCoordInRange
+ 	jr nc, .loop
++.yCoordInRange
+ 	ld a, [wYCoord]
+ 	add 4
+ 	cp d
+ 	jr c, .loop
+ 	ld a, [wXCoord]
+-	call Sub5ClampTo0
++	call Sub4ClampTo0
+ 	cp e
++	jr z, .xCoordInRange
+ 	jr nc, .loop
++.xCoordInRange
+ 	ld a, [wXCoord]
+ 	add 5
+ 	cp e
+@@ -43,9 +47,9 @@ HiddenItemNear:
+ 	scf
+ 	ret
+ 
+-Sub5ClampTo0:
+-; subtract 5 but clamp to 0
+-	sub 5
++Sub4ClampTo0:
++; subtract 4 but clamp to 0
++	sub 4
+ 	cp $f0
+ 	ret c
+ 	xor a
+diff --git a/engine/menus/save.asm b/engine/menus/save.asm
+index 3fab0d0..c3c9d7f 100644
+--- a/engine/menus/save.asm
++++ b/engine/menus/save.asm
+@@ -226,11 +226,14 @@ SaveMainData:
+ 	ld bc, wSpriteDataEnd - wSpriteDataStart
+ 	call CopyData
+ 
+-; this part is redundant, SaveCurrentBoxData is always called next
+ 	ld hl, wBoxDataStart
+ 	ld de, sCurBoxData
+ 	ld bc, wBoxDataEnd - wBoxDataStart
+ 	call CopyData
++	ld hl, wPartyDataStart
++	ld de, sPartyData
++	ld bc, wPartyDataEnd - wPartyDataStart
++	call CopyData
+ 
+ 	ldh a, [hTileAnimations]
+ 	ld [sTileAnimations], a
+@@ -288,11 +291,11 @@ SavePartyAndDexData:
+ 	ret
+ 
+ SaveGameData::
++; save all the data at once, with a single checksum, so that a save
++; interrupted by a shutoff is detected instead of mixing old and new data
+ 	ld a, $2
+ 	ld [wSaveFileStatus], a
+-	call SaveMainData
+-	call SaveCurrentBoxData
+-	jp SavePartyAndDexData
++	jp SaveMainData
+ 
+ CalcCheckSum:
+ ;Check Sum (result[1 byte] is complemented)
+diff --git a/engine/movie/oak_speech/oak_speech.asm b/engine/movie/oak_speech/oak_speech.asm
+index a5f13de..7e73ab2 100644
+--- a/engine/movie/oak_speech/oak_speech.asm
++++ b/engine/movie/oak_speech/oak_speech.asm
+@@ -3,13 +3,11 @@ PrepareOakSpeech:
+ 	push af
+ 	ld a, [wOptions]
+ 	push af
++IF DEF(_DEBUG)
+ 	; Retrieve BIT_DEBUG_MODE set in DebugMenu for StartNewGameDebug.
+-	; BUG: StartNewGame carries over BIT_ALWAYS_ON_BIKE from previous save files,
+-	; which causes CheckForceBikeOrSurf to not return.
+-	; To fix this in debug builds, reset BIT_ALWAYS_ON_BIKE here or in StartNewGame.
+-	; In non-debug builds, the instructions can be removed.
+ 	ld a, [wStatusFlags6]
+ 	push af
++ENDC
+ 	ld hl, wPlayerName
+ 	ld bc, wBoxDataEnd - wPlayerName
+ 	xor a
+@@ -18,8 +16,11 @@ PrepareOakSpeech:
+ 	ld bc, wSpriteDataEnd - wSpriteDataStart
+ 	xor a
+ 	call FillMemory
++IF DEF(_DEBUG)
+ 	pop af
++	res BIT_ALWAYS_ON_BIKE, a ; don't carry it over from a previous save file
+ 	ld [wStatusFlags6], a
++ENDC
+ 	pop af
+ 	ld [wOptions], a
+ 	pop af
+@@ -172,7 +173,7 @@ OakSpeechText1:
+ OakSpeechText2:
+ 	text_far _OakSpeechText2A
+ 	; BUG: The cry played does not match the sprite displayed.
+-	sound_cry_nidorina
++	sound_cry_nidorino
+ 	text_far _OakSpeechText2B
+ 	text_end
+ 
+diff --git a/engine/movie/splash.asm b/engine/movie/splash.asm
+index cc5526a..c40142d 100644
+--- a/engine/movie/splash.asm
++++ b/engine/movie/splash.asm
+@@ -124,7 +124,7 @@ AnimateShootingStar:
+ 	ld a, [wMoveDownSmallStarsOAMCount]
+ 	cp 24
+ 	jr z, .next2
+-	add 6 ; should be 4, but the extra 2 aren't visible on screen
++	add 4
+ 	ld [wMoveDownSmallStarsOAMCount], a
+ .next2
+ 	call MoveDownSmallStars
+diff --git a/engine/overworld/healing_machine.asm b/engine/overworld/healing_machine.asm
+index 273b9bb..a44f752 100644
+--- a/engine/overworld/healing_machine.asm
++++ b/engine/overworld/healing_machine.asm
+@@ -1,7 +1,7 @@
+ AnimateHealingMachine:
+ 	ld de, PokeCenterFlashingMonitorAndHealBall
+ 	ld hl, vChars0 tile $7c
+-	lb bc, BANK(PokeCenterFlashingMonitorAndHealBall), 3 ; should be 2
++	lb bc, BANK(PokeCenterFlashingMonitorAndHealBall), 2
+ 	call CopyVideoData
+ 	ld hl, wUpdateSpritesEnabled
+ 	ld a, [hl]
+diff --git a/engine/overworld/ledges.asm b/engine/overworld/ledges.asm
+index 6940304..1256060 100644
+--- a/engine/overworld/ledges.asm
++++ b/engine/overworld/ledges.asm
+@@ -39,6 +39,19 @@ HandleLedges::
+ 	ldh a, [hJoyHeld]
+ 	and e
+ 	ret z
++; don't jump if a sprite is standing where the player would land
++	push de
++	xor a
++	ldh [hTextID], a
++	ld d, $20 ; two tiles in front of the player
++	call IsSpriteInFrontOfPlayer2
++	ldh a, [hTextID]
++	and a
++	pop de
++	jr z, .noSpriteInTheWay
++	res BIT_FACE_PLAYER, [hl] ; IsSpriteInFrontOfPlayer2 made the sprite face the player
++	ret
++.noSpriteInTheWay
+ 	ld a, PAD_BUTTONS | PAD_CTRL_PAD
+ 	ld [wJoyIgnore], a
+ 	ld hl, wMovementFlags
+diff --git a/engine/overworld/movement.asm b/engine/overworld/movement.asm
+index 788e8a6..016471d 100644
+--- a/engine/overworld/movement.asm
++++ b/engine/overworld/movement.asm
+@@ -117,6 +117,9 @@ UpdateNPCSprite:
+ 	ld hl, wMapSpriteData
+ 	add l
+ 	ld l, a
++	jr nc, .noCarry
++	inc h
++.noCarry
+ 	ld a, [hl]        ; read movement byte 2
+ 	ld [wCurSpriteMovement2], a
+ 	ld h, HIGH(wSpriteStateData1)
+@@ -354,9 +357,11 @@ UpdateSpriteInWalkingAnimation:
+ 	ld l, a
+ 	ldh a, [hRandomAdd]
+ 	and $7f
++	jr nz, .gotMovementDelay
++	inc a                            ; a delay of 0 would act as $100
++.gotMovementDelay
+ 	ld [hl], a                       ; x#SPRITESTATEDATA2_MOVEMENTDELAY:
+-	                                 ; set next movement delay to a random value in [0,$7f]
+-	                                 ; note that value 0 actually makes the delay $100 (bug?)
++	                                 ; set next movement delay to a random value in [1,$7f]
+ 	dec h ; HIGH(wSpriteStateData1)
+ 	ldh a, [hCurrentSpriteOffset]
+ 	inc a
+@@ -447,7 +452,7 @@ InitializeSpriteStatus:
+ 	ld a, $8
+ 	ld [hli], a   ; [x#SPRITESTATEDATA2_YDISPLACEMENT] = 8
+ 	ld [hl], a    ; [x#SPRITESTATEDATA2_XDISPLACEMENT] = 8
+-	ret
++	; fallthrough
+ 
+ ; calculates the sprite's screen position from its map position and the player position
+ InitializeSpriteScreenPosition:
+@@ -616,12 +621,12 @@ CanWalkOntoTile:
+ 	ld a, [hli]        ; x#SPRITESTATEDATA1_YPIXELS
+ 	add $4             ; align to blocks (Y pos is always 4 pixels off)
+ 	add d              ; add Y delta
+-	cp $80             ; if value is >$80, the destination is off screen (either $81 or $FF underflow)
++	cp $81             ; if value is >$80, the destination is off screen (either $81 or $FF underflow)
+ 	jr nc, .impassable ; don't walk off screen
+ 	inc l
+ 	ld a, [hl]         ; x#SPRITESTATEDATA1_XPIXELS
+ 	add e              ; add X delta
+-	cp $90             ; if value is >$90, the destination is off screen (either $91 or $FF underflow)
++	cp $91             ; if value is >$90, the destination is off screen (either $91 or $FF underflow)
+ 	jr nc, .impassable ; don't walk off screen
+ 	push de
+ 	push bc
+@@ -643,28 +648,27 @@ CanWalkOntoTile:
+ 	bit 7, d           ; check if going upwards (d == -1)
+ 	jr nz, .upwards
+ 	add d
+-	; bug: these tests against $5 probably were supposed to prevent
+-	; sprites from walking out too far, but this line makes sprites get
+-	; stuck whenever they walked upwards 5 steps
+-	; on the other hand, the amount a sprite can walk out to the
+-	; right of bottom is not limited (until the counter overflows)
+-	cp $5
+-	jr c, .impassable  ; if [x#SPRITESTATEDATA2_YDISPLACEMENT]+d < 5, don't go
++	; sprites don't walk out more than 5 steps from where they started
++	cp $8 + 5 + 1
++	jr nc, .impassable ; if [x#SPRITESTATEDATA2_YDISPLACEMENT]+d > 8+5, don't go
+ 	jr .checkHorizontal
+ .upwards
+ 	sub $1
+-	jr c, .impassable  ; if [x#SPRITESTATEDATA2_YDISPLACEMENT] == 0, don't go
++	cp $8 - 5
++	jr c, .impassable  ; if [x#SPRITESTATEDATA2_YDISPLACEMENT]-1 < 8-5, don't go
+ .checkHorizontal
+ 	ld d, a
+ 	ld a, [hl]         ; x#SPRITESTATEDATA2_XDISPLACEMENT (initialized at $8, keep track of where a sprite did go)
+ 	bit 7, e           ; check if going left (e == -1)
+ 	jr nz, .left
+ 	add e
+-	cp $5              ; compare, but no conditional jump like in the vertical check above (bug?)
++	cp $8 + 5 + 1
++	jr nc, .impassable ; if [x#SPRITESTATEDATA2_XDISPLACEMENT]+e > 8+5, don't go
+ 	jr .passable
+ .left
+ 	sub $1
+-	jr c, .impassable  ; if [x#SPRITESTATEDATA2_XDISPLACEMENT] == 0, don't go
++	cp $8 - 5
++	jr c, .impassable  ; if [x#SPRITESTATEDATA2_XDISPLACEMENT]-1 < 8-5, don't go
+ .passable
+ 	ld [hld], a        ; update x#SPRITESTATEDATA2_XDISPLACEMENT
+ 	ld [hl], d         ; update x#SPRITESTATEDATA2_YDISPLACEMENT
+@@ -689,7 +693,10 @@ CanWalkOntoTile:
+ 	call Random
+ 	ldh a, [hRandomAdd]
+ 	and $7f
+-	ld [hl], a         ; x#SPRITESTATEDATA2_MOVEMENTDELAY: set to a random value in [0,$7f] (again with delay $100 if value is 0)
++	jr nz, .gotMovementDelay
++	inc a              ; a delay of 0 would act as $100
++.gotMovementDelay
++	ld [hl], a         ; x#SPRITESTATEDATA2_MOVEMENTDELAY: set to a random value in [1,$7f]
+ 	scf                ; set carry (marking failure to walk)
+ 	ret
+ 
+diff --git a/engine/overworld/player_animations.asm b/engine/overworld/player_animations.asm
+index 657c001..9bc4f16 100644
+--- a/engine/overworld/player_animations.asm
++++ b/engine/overworld/player_animations.asm
+@@ -88,6 +88,7 @@ PlayerSpinWhileMovingDown:
+ 	ld [hli], a ; wPlayerSpinWhileMovingUpOrDownAnimMaxY
+ 	call GetPlayerTeleportAnimFrameDelay
+ 	ld [hl], a ; wPlayerSpinWhileMovingUpOrDownAnimFrameDelay
++	ld hl, wFacingDirectionList
+ 	jp PlayerSpinWhileMovingUpOrDown
+ 
+ _LeaveMapAnim::
+@@ -108,6 +109,7 @@ _LeaveMapAnim::
+ 	ld [hli], a ; wPlayerSpinWhileMovingUpOrDownAnimMaxY
+ 	call GetPlayerTeleportAnimFrameDelay
+ 	ld [hl], a ; wPlayerSpinWhileMovingUpOrDownAnimFrameDelay
++	ld hl, wFacingDirectionList
+ 	call PlayerSpinWhileMovingUpOrDown
+ 	call IsPlayerStandingOnWarpPadOrHole
+ 	ld a, b
+@@ -202,6 +204,9 @@ FlyAnimationScreenCoords2:
+ 	db $F0, $00
+ 
+ LeaveMapThroughHoleAnim:
++	ld a, [wLastMusicSoundID]
++	cp MUSIC_BIKE_RIDING ; the player falls off the bike
++	call z, PlayDefaultMusic
+ 	ld a, $ff
+ 	ld [wUpdateSpritesEnabled], a ; disable UpdateSprites
+ 	; shift upper half of player's sprite down 8 pixels and hide lower half
+diff --git a/engine/pokemon/evos_moves.asm b/engine/pokemon/evos_moves.asm
+index 94566db..a1a9650 100644
+--- a/engine/pokemon/evos_moves.asm
++++ b/engine/pokemon/evos_moves.asm
+@@ -9,7 +9,6 @@ TryEvolvingMon:
+ 	call Evolution_FlagAction
+ 
+ ; this is only called after battle
+-; it is supposed to do level up evolutions, though there is a bug that allows item evolutions to occur
+ EvolutionAfterBattle:
+ 	ldh a, [hTileAnimations]
+ 	push af
+@@ -93,9 +92,10 @@ Evolution_PartyMonLoop: ; loop over party mons
+ 	jp c, Evolution_PartyMonLoop ; if so, go the next mon
+ 	jr .doEvolution
+ .checkItemEvo
++	ld a, [wIsInBattle] ; are we in battle?
++	and a
+ 	ld a, [hli]
+-	; Bug: Wild encounters can cause stone evolutions without
+-	; having any stones available. This was fixed in Yellow.
++	jp nz, .nextEvoEntry1 ; don't evolve if we're in a battle as wCurItem could be holding the last mon sent out
+ 	ld b, a ; evolution item
+ 	ld a, [wCurItem] ; same as [wCurPartySpecies]
+ 	cp b ; was the evolution item in this entry used?
+diff --git a/engine/pokemon/learn_move.asm b/engine/pokemon/learn_move.asm
+index ebc530c..5979fda 100644
+--- a/engine/pokemon/learn_move.asm
++++ b/engine/pokemon/learn_move.asm
+@@ -209,8 +209,33 @@ OneTwoAndText:
+ 	text_far _OneTwoAndText
+ 	text_pause
+ 	text_asm
++; SFX_SWAP only exists in audio banks 1 and 3, so play it from bank 1
++; (the battle audio bank would play a different sound)
++	push af
++	push bc
++	push de
++	push hl
++	ld a, 1
++	ld [wMuteAudioAndPauseMusic], a
++	call DelayFrame
++	ld a, [wAudioROMBank]
++	push af
++	ld a, BANK(SFX_Swap_1)
++	ld [wAudioROMBank], a
++	ld [wAudioSavedROMBank], a
++	call WaitForSoundToFinish
+ 	ld a, SFX_SWAP
+-	call PlaySoundWaitForCurrent
++	call PlaySound
++	call WaitForSoundToFinish
++	pop af
++	ld [wAudioROMBank], a
++	ld [wAudioSavedROMBank], a
++	xor a
++	ld [wMuteAudioAndPauseMusic], a
++	pop hl
++	pop de
++	pop bc
++	pop af
+ 	ld hl, PoofText
+ 	ret
+ 
+diff --git a/engine/slots/slot_machine.asm b/engine/slots/slot_machine.asm
+index 151b350..1aa8ba3 100644
+--- a/engine/slots/slot_machine.asm
++++ b/engine/slots/slot_machine.asm
+@@ -298,14 +298,13 @@ SlotMachine_StopWheel1Early:
+ 	cp HIGH(SLOTSCHERRY)
+ 	jr nz, .stopWheel
+ 	ret
+-; Bug: This looks intended to make the wheel stop when a
+-; 7 symbol was visible, but instead the wheel stops randomly.
++; Stop early if a 7 symbol is visible.
+ .sevenAndBarMode
+ 	ld c, $3
+ .loop
+ 	ld a, [hli]
+ 	cp HIGH(SLOTS7)
+-	jr c, .stopWheel ; condition never true
++	jr z, .stopWheel
+ 	dec c
+ 	jr nz, .loop
+ 	ret
+@@ -851,7 +850,7 @@ LoadSlotMachineTiles:
+ 	call DisableLCD
+ 	ld hl, SlotMachineTiles2
+ 	ld de, vChars0
+-	ld bc, $1c tiles ; should be SlotMachineTiles2End - SlotMachineTiles2, or $18 tiles
++	ld bc, SlotMachineTiles2End - SlotMachineTiles2
+ 	ld a, BANK(SlotMachineTiles2)
+ 	call FarCopyData2
+ 	ld hl, SlotMachineTiles1
+@@ -861,7 +860,7 @@ LoadSlotMachineTiles:
+ 	call FarCopyData2
+ 	ld hl, SlotMachineTiles2
+ 	ld de, vChars2 tile $25
+-	ld bc, $1c tiles ; should be SlotMachineTiles2End - SlotMachineTiles2, or $18 tiles
++	ld bc, SlotMachineTiles2End - SlotMachineTiles2
+ 	ld a, BANK(SlotMachineTiles2)
+ 	call FarCopyData2
+ 	ld hl, SlotMachineMap
+diff --git a/home/list_menu.asm b/home/list_menu.asm
+index bd1197b..cca86e8 100644
+--- a/home/list_menu.asm
++++ b/home/list_menu.asm
+@@ -142,6 +142,8 @@ DisplayListMenuIDLoop::
+ .skipGettingQuantity
+ 	ld a, [wCurItem]
+ 	ld [wNameListIndex], a
++	ld a, ITEM_NAME
++	ld [wNameListType], a
+ 	ld a, BANK(ItemNames)
+ 	ld [wPredefBank], a
+ 	call GetName
+diff --git a/home/names2.asm b/home/names2.asm
+index 90d04b8..83aa480 100644
+--- a/home/names2.asm
++++ b/home/names2.asm
+@@ -19,15 +19,13 @@ GetName::
+ 	ld [wNamedObjectIndex], a
+ 
+ 	; TM names are separate from item names.
+-	; BUG: This applies to all names instead of just items.
+-	ASSERT NUM_POKEMON_INDEXES < HM01, \
+-		"A bug in GetName will get TM/HM names for Pokémon above ${x:HM01}."
+-	ASSERT NUM_ATTACKS < HM01, \
+-		"A bug in GetName will get TM/HM names for moves above ${x:HM01}."
+-	ASSERT NUM_TRAINERS < HM01, \
+-		"A bug in GetName will get TM/HM names for trainers above ${x:HM01}."
++	ld a, [wNameListType]
++	cp ITEM_NAME
++	ld a, [wNamedObjectIndex]
++	jr nz, .notMachine
+ 	cp HM01
+ 	jp nc, GetMachineName
++.notMachine
+ 
+ 	ldh a, [hLoadedROMBank]
+ 	push af
+diff --git a/home/overworld.asm b/home/overworld.asm
+index a25fff0..5601ff8 100644
+--- a/home/overworld.asm
++++ b/home/overworld.asm
+@@ -1326,7 +1326,7 @@ CheckForTilePairCollisions::
+ 	jr .retry
+ .currentTileMatchesFirstInPair
+ 	inc hl
+-	ld a, [hl]
++	ld a, [hli]
+ 	cp c
+ 	jr z, .foundMatch
+ 	jr .tilePairCollisionLoop
+@@ -1893,7 +1893,7 @@ CollisionCheckOnWater::
+ 	ld d, a
+ 	ld a, [wSpritePlayerStateData1CollisionData]
+ 	and d ; check if a sprite is in the direction the player is trying to go
+-	jr nz, .checkIfNextTileIsPassable ; bug?
++	jr nz, .collision
+ 	ld hl, TilePairCollisionsWater
+ 	call CheckForJumpingAndTilePairCollisions
+ 	jr c, .collision
+diff --git a/home/text.asm b/home/text.asm
+index 8ec872e..a7f2fb5 100644
+--- a/home/text.asm
++++ b/home/text.asm
+@@ -520,7 +520,7 @@ TextCommand_SOUND::
+ 	jr .loop
+ 
+ .play
+-	cp TX_SOUND_CRY_NIDORINA
++	cp TX_SOUND_CRY_NIDORINO
+ 	jr z, .pokemonCry
+ 	cp TX_SOUND_CRY_PIDGEOT
+ 	jr z, .pokemonCry
+@@ -550,7 +550,7 @@ TextCommandSounds::
+ 	db TX_SOUND_GET_ITEM_2,           SFX_GET_ITEM_2
+ 	db TX_SOUND_GET_KEY_ITEM,         SFX_GET_KEY_ITEM
+ 	db TX_SOUND_DEX_PAGE_ADDED,       SFX_DEX_PAGE_ADDED
+-	db TX_SOUND_CRY_NIDORINA,         NIDORINA ; used in OakSpeech
++	db TX_SOUND_CRY_NIDORINO,         NIDORINO ; used in OakSpeech
+ 	db TX_SOUND_CRY_PIDGEOT,          PIDGEOT  ; used in SaffronCityPidgeotText
+ 	db TX_SOUND_CRY_DEWGONG,          DEWGONG  ; unused
+ 
+diff --git a/home/text_script.asm b/home/text_script.asm
+index 36f6338..901e154 100644
+--- a/home/text_script.asm
++++ b/home/text_script.asm
+@@ -37,11 +37,6 @@ DisplayTextID::
+ .spriteHandling
+ ; get the text ID of the sprite
+ 	push hl
+-	push de
+-	push bc
+-	farcall UpdateSpriteFacingOffsetAndDelayMovement ; update the graphics of the sprite the player is talking to (to face the right direction)
+-	pop bc
+-	pop de
+ 	ld hl, wMapSpriteData ; NPC text entries
+ 	ldh a, [hSpriteIndex]
+ 	dec a
+@@ -200,6 +195,16 @@ DisplayPlayerBlackedOutText::
+ 	ld a, [wStatusFlags6]
+ 	res BIT_ALWAYS_ON_BIKE, a
+ 	ld [wStatusFlags6], a
++	CheckEvent EVENT_IN_SAFARI_ZONE
++	jr z, .notInSafariZone
++; the player blacked out in the Safari Zone, so end the Safari Game
++	xor a
++	ld [wNumSafariBalls], a
++	ld [wSafariSteps], a
++	ld [wSafariSteps + 1], a
++	ld [wSafariZoneGateCurScript], a ; SCRIPT_SAFARIZONEGATE_DEFAULT
++	ResetEvent EVENT_IN_SAFARI_ZONE
++.notInSafariZone
+ 	jp HoldTextDisplayOpen
+ 
+ PlayerBlackedOutText::
+diff --git a/home/trainers.asm b/home/trainers.asm
+index 985455e..9943a53 100644
+--- a/home/trainers.asm
++++ b/home/trainers.asm
+@@ -66,10 +66,6 @@ ReadTrainerHeaderInfo::
+ 	jr z, .readPointer
+ 	cp TRAINER_LOST_BATTLE_TEXT
+ 	jr nz, .done
+-	ld a, [hli] ; TRAINER_LOST_BATTLE_TEXT pointer is overwritten afterwards (XXX why, bug?)
+-	ld d, [hl]
+-	ld e, a
+-	jr .done
+ .readPointer
+ 	ld a, [hli]
+ 	ld h, [hl]
+@@ -103,6 +99,8 @@ TalkToTrainer::
+ 	call PrintText
+ 	ld a, TRAINER_LOST_BATTLE_TEXT
+ 	call ReadTrainerHeaderInfo
++	ld d, h
++	ld e, l
+ 	push de
+ 	ld a, TRAINER_WON_BATTLE_TEXT
+ 	call ReadTrainerHeaderInfo
+diff --git a/home/update_sprites.asm b/home/update_sprites.asm
+index 5530c2a..d22824a 100644
+--- a/home/update_sprites.asm
++++ b/home/update_sprites.asm
+@@ -2,5 +2,11 @@ UpdateSprites::
+ 	ld a, [wUpdateSpritesEnabled]
+ 	dec a
+ 	ret nz
++	ld a, 1
++	ldh [hSkipOAMUpdates], a
+ 	homecall _UpdateSprites
++	push af
++	xor a
++	ldh [hSkipOAMUpdates], a
++	pop af
+ 	ret
+diff --git a/home/vblank.asm b/home/vblank.asm
+index fc5d266..6c648ac 100644
+--- a/home/vblank.asm
++++ b/home/vblank.asm
+@@ -26,11 +26,15 @@ VBlank::
+ 	call VBlankCopy
+ 	call VBlankCopyDouble
+ 	call UpdateMovingBgTiles
++	ldh a, [hSkipOAMUpdates]
++	and a ; is UpdateSprites in progress?
++	jr nz, .skipOAMUpdates
+ 	call hDMARoutine
+ 	ld a, BANK(PrepareOAMData)
+ 	ldh [hLoadedROMBank], a
+ 	ld [rROMB], a
+ 	call PrepareOAMData
++.skipOAMUpdates
+ 
+ 	; VBlank-sensitive operations end.
+ 
+diff --git a/macros/scripts/text.asm b/macros/scripts/text.asm
+index a848f58..f227ce6 100644
+--- a/macros/scripts/text.asm
++++ b/macros/scripts/text.asm
+@@ -152,9 +152,9 @@ MACRO sound_dex_page_added
+ 	db TX_SOUND_DEX_PAGE_ADDED
+ ENDM
+ 
+-	const TX_SOUND_CRY_NIDORINA ; $14
+-MACRO sound_cry_nidorina
+-	db TX_SOUND_CRY_NIDORINA
++	const TX_SOUND_CRY_NIDORINO ; $14
++MACRO sound_cry_nidorino
++	db TX_SOUND_CRY_NIDORINO
+ ENDM
+ 
+ 	const TX_SOUND_CRY_PIDGEOT ; $15
+diff --git a/ram/hram.asm b/ram/hram.asm
+index 235680f..08bcc0f 100644
+--- a/ram/hram.asm
++++ b/ram/hram.asm
+@@ -384,7 +384,8 @@ hWhoseTurn:: db ; 0 on player's turn, 1 on enemy's turn
+ 
+ hClearLetterPrintingDelayFlags:: db
+ 
+-	ds 1
++; nonzero while UpdateSprites is updating the sprite data (V-Blank won't update OAM)
++hSkipOAMUpdates:: db
+ 
+ ; bit 0: draw HP fraction to the right of bar instead of below (for party menu)
+ ; bit 1: menu is double spaced
+diff --git a/scripts/BikeShop.asm b/scripts/BikeShop.asm
+index a245b65..546c52e 100644
+--- a/scripts/BikeShop.asm
++++ b/scripts/BikeShop.asm
+@@ -63,11 +63,11 @@ BikeShopClerkText:
+ 	call PlaceString
+ 	ld hl, BikeShopClerkDoYouLikeItText
+ 	call PrintText
++	ld hl, wStatusFlags5
++	res BIT_NO_TEXT_DELAY, [hl]
+ 	call HandleMenuInput
+ 	bit B_PAD_B, a
+ 	jr nz, .cancel
+-	ld hl, wStatusFlags5
+-	res BIT_NO_TEXT_DELAY, [hl]
+ 	ld a, [wCurrentMenuItem]
+ 	and a
+ 	jr nz, .cancel
+diff --git a/scripts/GameCorner.asm b/scripts/GameCorner.asm
+index 3c4bd0d..2af0ba5 100644
+--- a/scripts/GameCorner.asm
++++ b/scripts/GameCorner.asm
+@@ -13,7 +13,7 @@ GameCornerSelectLuckySlotMachine:
+ 	ret z
+ 	call Random
+ 	ldh a, [hRandomAdd]
+-	cp $7
++	cp $8
+ 	jr nc, .not_max
+ 	ld a, $8
+ .not_max
+diff --git a/scripts/MtMoonB2F.asm b/scripts/MtMoonB2F.asm
+index f0d26a6..2b76f0d 100644
+--- a/scripts/MtMoonB2F.asm
++++ b/scripts/MtMoonB2F.asm
+@@ -9,12 +9,14 @@ MtMoonB2F_Script:
+ 	ret z
+ 	ld hl, MtMoonB2FFossilAreaCoords
+ 	call ArePlayerCoordsInArray
+-	jr nc, .enable_battles
+ 	ld hl, wStatusFlags4
++	jr nc, .enable_battles
++	ld a, [wStatusFlags6]
++	bit BIT_ESCAPE_WARP, a ; is the player leaving with Escape Rope, Dig or Teleport?
++	jr nz, .enable_battles
+ 	set BIT_NO_BATTLES, [hl]
+ 	ret
+ .enable_battles
+-	ld hl, wStatusFlags4
+ 	res BIT_NO_BATTLES, [hl]
+ 	ret
+ 
+diff --git a/scripts/OaksLab.asm b/scripts/OaksLab.asm
+index 19d0ec0..54dc639 100644
+--- a/scripts/OaksLab.asm
++++ b/scripts/OaksLab.asm
+@@ -119,6 +119,7 @@ OaksLabFollowedOakScript:
+ 	call UpdateSprites
+ 	ld hl, wStatusFlags7
+ 	res BIT_NO_MAP_MUSIC, [hl]
++	call DelayFrame ; don't let V-Blank interrupt the music initialization
+ 	call PlayDefaultMusic
+ 
+ 	ld a, SCRIPT_OAKSLAB_OAK_CHOOSE_MON_SPEECH
+diff --git a/scripts/PewterCity.asm b/scripts/PewterCity.asm
+index 549a1ca..5e932d0 100644
+--- a/scripts/PewterCity.asm
++++ b/scripts/PewterCity.asm
+@@ -132,7 +132,7 @@ PewterCityYoungsterShowsPlayerGymScript:
+ 	call DisplayTextID
+ 	ld a, $3c
+ 	ldh [hSpriteScreenYCoord], a
+-	ld a, $40 ; BUG: should load $50, using $40 causes sprite misalignment
++	ld a, $50
+ 	ldh [hSpriteScreenXCoord], a
+ 	ld a, 22
+ 	ldh [hSpriteMapYCoord], a
+diff --git a/scripts/PokemonTower2F.asm b/scripts/PokemonTower2F.asm
+index 1d11f7a..a52dfbe 100644
+--- a/scripts/PokemonTower2F.asm
++++ b/scripts/PokemonTower2F.asm
+@@ -61,7 +61,7 @@ ENDC
+ PokemonTower2FRivalEncounterEventCoords:
+ 	dbmapcoord 15,  5
+ 	dbmapcoord 14,  6
+-	db $0F ; end? (should be $ff?)
++	db -1 ; end
+ 
+ PokemonTower2FDefeatedRivalScript:
+ 	ld a, [wIsInBattle]
+diff --git a/scripts/PokemonTower7F.asm b/scripts/PokemonTower7F.asm
+index 5830ce6..f30514c 100644
+--- a/scripts/PokemonTower7F.asm
++++ b/scripts/PokemonTower7F.asm
+@@ -78,6 +78,8 @@ PokemonTower7FWarpToMrFujiHouseScript:
+ 	ld [wDestinationWarpID], a
+ 	ld a, LAVENDER_TOWN
+ 	ld [wLastMap], a
++	ld hl, wMovementFlags
++	set BIT_STANDING_ON_WARP, [hl] ; the player arrives on Mr. Fuji's house's door mat
+ 	ld hl, wStatusFlags3
+ 	set BIT_WARP_FROM_CUR_SCRIPT, [hl]
+ 	ld a, SCRIPT_POKEMONTOWER7F_DEFAULT
+diff --git a/scripts/Route17.asm b/scripts/Route17.asm
+index aa40baa..a9328ec 100644
+--- a/scripts/Route17.asm
++++ b/scripts/Route17.asm
+@@ -31,6 +31,7 @@ Route17_TextPointers:
+ 	dw_const Route17SignText,                TEXT_ROUTE17_SIGN
+ 	dw_const Route17NoticeSign2Text,         TEXT_ROUTE17_NOTICE_SIGN2
+ 	dw_const Route17CyclingRoadEndsSignText, TEXT_ROUTE17_CYCLING_ROAD_ENDS_SIGN
++	dw_const Route17Route16SignText,         TEXT_ROUTE17_ROUTE16_SIGN
+ 
+ Route17TrainerHeaders:
+ 	def_trainers
+@@ -259,3 +260,7 @@ Route17NoticeSign2Text:
+ Route17CyclingRoadEndsSignText:
+ 	text_far _Route17CyclingRoadEndsSignText
+ 	text_end
++
++Route17Route16SignText:
++	text_far _Route16SignText
++	text_end
+diff --git a/scripts/Route8Gate.asm b/scripts/Route8Gate.asm
+index 533e45f..d1204f7 100644
+--- a/scripts/Route8Gate.asm
++++ b/scripts/Route8Gate.asm
+@@ -28,7 +28,7 @@ Route8GateDefaultScript:
+ 	ld hl, .PlayerInCoordsArray
+ 	call ArePlayerCoordsInArray
+ 	ret nc
+-	ld a, PLAYER_DIR_LEFT
++	ld a, PLAYER_DIR_UP
+ 	ld [wPlayerMovingDirection], a
+ 	xor a
+ 	ldh [hJoyHeld], a
+diff --git a/scripts/SafariZoneGate.asm b/scripts/SafariZoneGate.asm
+index 21f7206..c230d4a 100644
+--- a/scripts/SafariZoneGate.asm
++++ b/scripts/SafariZoneGate.asm
+@@ -113,7 +113,13 @@ SafariZoneGateSetScriptAfterMoveScript:
+ 	call SafariZoneGateReturnSimulatedJoypadStateScript
+ 	ret nz
+ 	call Delay3
+-	ld a, [wNextSafariZoneGateScript]
++; wNextSafariZoneGateScript isn't saved, so decide from the saved Safari Zone event:
++; SCRIPT_SAFARIZONEGATE_LEAVING_SAFARI if the player went back into the Safari Zone
++	CheckEvent EVENT_IN_SAFARI_ZONE
++	ld a, SCRIPT_SAFARIZONEGATE_DEFAULT
++	jr z, .gotScript
++	ld a, SCRIPT_SAFARIZONEGATE_LEAVING_SAFARI
++.gotScript
+ 	ld [wSafariZoneGateCurScript], a
+ 	ret
+ 
+@@ -239,8 +245,6 @@ SafariZoneGateSafariZoneWorker1LeavingEarlyText:
+ 	ld c, 3
+ 	call SafariZoneEntranceAutoWalk
+ 	ResetEvents EVENT_SAFARI_GAME_OVER, EVENT_IN_SAFARI_ZONE
+-	ld a, SCRIPT_SAFARIZONEGATE_DEFAULT
+-	ld [wNextSafariZoneGateScript], a
+ 	jr .set_current_script
+ .not_ready_to_leave
+ 	ld hl, .GoodLuckText
+@@ -250,8 +254,6 @@ SafariZoneGateSafariZoneWorker1LeavingEarlyText:
+ 	ld a, PAD_UP
+ 	ld c, 1
+ 	call SafariZoneEntranceAutoWalk
+-	ld a, SCRIPT_SAFARIZONEGATE_LEAVING_SAFARI
+-	ld [wNextSafariZoneGateScript], a
+ .set_current_script
+ 	ld a, SCRIPT_SAFARIZONEGATE_SET_SCRIPT_AFTER_MOVE
+ 	ld [wSafariZoneGateCurScript], a
+diff --git a/text/OaksLab.asm b/text/OaksLab.asm
+index 44b08a6..544dcc5 100644
+--- a/text/OaksLab.asm
++++ b/text/OaksLab.asm
+@@ -139,7 +139,7 @@ _OaksLabGivePokeballsExplanationText::
+ 
+ 	para "Just throw a #"
+ 	line "BALL at it and try"
+-	line "to catch it!"
++	cont "to catch it!"
+ 
+ 	para "This won't always"
+ 	line "work, though."

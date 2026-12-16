@@ -70,6 +70,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **RetroArch** with one core per system, each machine getting those it runs at full speed.
 - **Standalone emulators** for Switch, Switch 2, PS4 and PS5 **(desktop, legion)**.
 - **Authentic looks**: CRT and handheld shaders per platform, with a tool to measure their speed.
+- **Old games translated and fixed**: recipes with checksums, and patches, to build them from your own dumps.
 - **Same saves everywhere**: PCs through Proton Drive, Android devices through Syncthing.
 - **Android playlists** kept up to date, in release order **(desktop)**.
 - **Names Android refuses** (`:` and others) shown to it with look-alikes, the real files untouched **(desktop)**.

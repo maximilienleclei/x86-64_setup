@@ -17,11 +17,7 @@ proton_drive_include = [
 # Included at every run, not only the first ("folder/*": each of its entries). A
 # host's own: proton_drive_always in config/host/<host>/<host>.toml. (Which games a
 # machine keeps is its own selection's: chosen in its Digital Play Interface.)
-proton_drive_always = [
-    # Each machine's games and space, which its Digital Play Interface publishes
-    # (play/devices.py): every machine's storage panel shows them all
-    "consume/play/digital/devices",
-]
+proton_drive_always = []
 # Proton Drive's folder is the home: only these top-level folders of it sync,
 # nothing else of the home (each one persisted: persisting_dirs).
 proton_drive_sync_only = ["consume", "exist", "produce"]

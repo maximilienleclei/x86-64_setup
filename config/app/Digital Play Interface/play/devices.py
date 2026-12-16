@@ -7,8 +7,8 @@ The storage panel shows every machine's places (locations()), in the same order 
 every machine's Home (named after it) by machine name, then the drives, each once, by its own name
 (play.scan.STORAGES order), whichever machine it is in.
 
-Each machine publishes what it has (publish()): consume/play/digital/devices/<host>.json in Proton
-Drive, which every machine keeps (x86-64_setup's proton_drive_always): its layout, its home's space,
+Each machine publishes what it has (publish()): data/devices/<host>.json, with
+the interface's other personal data (gitignored; every machine keeps the checkout, which Proton Drive syncs): its layout, its home's space,
 the games in its Home and their sizes, and the same for each of its drives. Another machine's rows
 show what it had when it last published, even while it is off; publish() runs when this interface
 starts, after each job and after each rescan of the drives, and on a machine where a job runs
@@ -43,7 +43,7 @@ from play.storage import Cancelled, JobError, Progress, format_size
 log = logging.getLogger("play.devices")
 
 LAYOUT = 2  # Today's layout: the library in the home (1: in ~/cloud/Proton Drive)
-STATUS_DIR = paths.DIGITAL / "devices"
+STATUS_DIR = paths.INTERFACE_DATA / "devices"
 # Where another machine (today's layout, the same user) has the library and this interface
 LIBRARY_IN_HOME = paths.CLOUD_CONTENT.relative_to(paths.CLOUD_ROOT)
 REMOTE_HOME = Path("/home") / paths.HOME.name

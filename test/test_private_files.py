@@ -28,6 +28,8 @@ PRIVATE_PATHS = LEAK_GUARD / "paths"
 PUBLIC_PATTERNS = (
     r"(^|/)private/",
     r"\.(exe|dll)$",
+    # Games: doc/rom_hack/ has patches and recipes only
+    r"\.(nes|fds|sfc|smc|gb|gbc|gba|nds|3ds|cci|z64|n64|iso|ciso|wbfs|chd|nsp|xci|bps|ups|xdelta)$",
     r"^config/app/Digital Play Interface/data/",
     r"(^|/)sources\.tsv$",
     # The skill's private half has been here: it is in private/clean_torrents/ now
@@ -78,14 +80,14 @@ class PrivateFilesTests(unittest.TestCase):
 
     def test_the_public_patterns_catch_what_they_are_for(self) -> None:
         pattern = private_pattern()
-        for path in ("private/notes.md", "private/tools/a/b.txt", "a/setup.EXE", "game/x64/lib.dll",
+        for path in ("private/notes.md", "private/tools/a/b.txt", "a/setup.EXE", "doc/rom_hack/Game.sfc", "game/x64/lib.dll",
                      "config/app/Digital Play Interface/data/launch.json",
                      "config/app/Digital Play Interface/library/sources.tsv",
                      ".claude/skills/clean-torrents/conventions.md"):
             with self.subTest(path=path):
                 self.assertRegex(path, pattern)
         for path in ("config/app/Proton/setup.sh", "config/app/Proton/Proton.sh", "config/app/Digital Play Interface/play/exe_guess.py",
-                     "doc/RECIPES.md", "config/app/Digital Play Interface/data_test.py",
+                     "doc/RECIPES.md", "doc/rom_hack/patch/dq1_original_design.ips", "config/app/Digital Play Interface/data_test.py",
                      "config/app/Digital Play Interface/library/games.tsv", ".claude/skills/clean-torrents/SKILL.md"):
             with self.subTest(path=path):
                 self.assertNotRegex(path, pattern)

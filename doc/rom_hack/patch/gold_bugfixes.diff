@@ -1,0 +1,2022 @@
+diff --git a/data/battle/ai/sunny_day_moves.asm b/data/battle/ai/sunny_day_moves.asm
+index d012ed8..e0e5f00 100644
+--- a/data/battle/ai/sunny_day_moves.asm
++++ b/data/battle/ai/sunny_day_moves.asm
+@@ -1,13 +1,15 @@
+ ; AI_SMART encourages Sunny Day if it also knows these moves.
+ 
+ SunnyDayMoves:
+-; BUG: "Smart" AI does not encourage Sunny Day when it knows Solar Beam, Flame Wheel, or Moonlight (see docs/bugs_and_glitches.md)
+ 	db FIRE_PUNCH
+ 	db EMBER
+ 	db FLAMETHROWER
++	db SOLARBEAM
+ 	db FIRE_SPIN
+ 	db FIRE_BLAST
++	db FLAME_WHEEL
+ 	db SACRED_FIRE
+ 	db MORNING_SUN
+ 	db SYNTHESIS
++	db MOONLIGHT
+ 	db -1 ; end
+diff --git a/data/events/happiness_probabilities.asm b/data/events/happiness_probabilities.asm
+index 584fd1c..b24ad90 100644
+--- a/data/events/happiness_probabilities.asm
++++ b/data/events/happiness_probabilities.asm
+@@ -9,5 +9,5 @@ HappinessData_YoungerHaircutBrother:
+ 	db -1,             4, HAPPINESS_YOUNGCUT3 ; 10% chance
+ 
+ HappinessData_DaisysGrooming:
+-; BUG: Daisy's grooming doesn't always increase happiness (see docs/bugs_and_glitches.md)
+-	db -1,             2, HAPPINESS_GROOMING ; 99.6% chance
++	db 50 percent,     2, HAPPINESS_GROOMING ; 50% chance
++	db -1,             2, HAPPINESS_GROOMING ; 50% chance
+diff --git a/data/items/attributes.asm b/data/items/attributes.asm
+index 594a8bb..3ca43bb 100644
+--- a/data/items/attributes.asm
++++ b/data/items/attributes.asm
+@@ -294,9 +294,8 @@ ItemAttributes:
+ 	item_attribute $9999, HELD_NONE, 0, NO_LIMITS, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+ ; METAL_COAT
+ 	item_attribute 100, HELD_STEEL_BOOST, 10, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+-; BUG: Dragon Scale, not Dragon Fang, boosts Dragon-type moves (see docs/bugs_and_glitches.md)
+ ; DRAGON_FANG
+-	item_attribute 100, HELD_NONE, 0, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
++	item_attribute 100, HELD_DRAGON_BOOST, 10, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+ ; ITEM_91
+ 	item_attribute $9999, HELD_NONE, 0, NO_LIMITS, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+ ; LEFTOVERS
+@@ -310,7 +309,7 @@ ItemAttributes:
+ ; MYSTERYBERRY
+ 	item_attribute 10, HELD_RESTORE_PP, -1, CANT_SELECT, ITEM, ITEMMENU_PARTY, ITEMMENU_PARTY
+ ; DRAGON_SCALE
+-	item_attribute 2100, HELD_DRAGON_BOOST, 10, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
++	item_attribute 2100, HELD_NONE, 0, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+ ; BERSERK_GENE
+ 	item_attribute 200, HELD_NONE, 0, CANT_SELECT, ITEM, ITEMMENU_NOUSE, ITEMMENU_NOUSE
+ ; ITEM_99
+diff --git a/data/maps/maps.asm b/data/maps/maps.asm
+index 5f51fb7..882b4b0 100644
+--- a/data/maps/maps.asm
++++ b/data/maps/maps.asm
+@@ -206,8 +206,7 @@ MapGroup_Cerulean:
+ 	map CeruleanTradeSpeechHouse, TILESET_HOUSE, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_VIRIDIAN_CITY, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+ 	map CeruleanPokecenter1F, TILESET_POKECENTER, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_POKEMON_CENTER, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+ 	map CeruleanPokecenter2FBeta, TILESET_POKECENTER, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_POKEMON_CENTER, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+-; BUG: You can fish in the water in Cerulean Gym (see docs/bugs_and_glitches.md)
+-	map CeruleanGym, TILESET_PORT, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_GYM, TRUE, PALETTE_DAY, FISHGROUP_SHORE
++	map CeruleanGym, TILESET_PORT, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_GYM, TRUE, PALETTE_DAY, FISHGROUP_NONE
+ 	map CeruleanMart, TILESET_MART, INDOOR, LANDMARK_CERULEAN_CITY, MUSIC_VIRIDIAN_CITY, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+ 	map Route10Pokecenter1F, TILESET_POKECENTER, INDOOR, LANDMARK_ROUTE_10, MUSIC_POKEMON_CENTER, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+ 	map Route10Pokecenter2FBeta, TILESET_POKECENTER, INDOOR, LANDMARK_ROUTE_10, MUSIC_POKEMON_CENTER, FALSE, PALETTE_DAY, FISHGROUP_SHORE
+diff --git a/data/moves/effects.asm b/data/moves/effects.asm
+index 3ea6451..34c8861 100644
+--- a/data/moves/effects.asm
++++ b/data/moves/effects.asm
+@@ -575,8 +575,6 @@ DefenseDownHit:
+ 	supereffectivetext
+ 	checkfaint
+ 	buildopponentrage
+-; BUG: Moves that lower Defense can do so after breaking a Substitute (see docs/bugs_and_glitches.md)
+-	effectchance
+ 	defensedown
+ 	statdownmessage
+ 	endmove
+@@ -707,11 +705,10 @@ DefenseUpHit:
+ 	applydamage
+ 	criticaltext
+ 	supereffectivetext
+-; BUG: Moves that do damage and increase your stats do not increase stats after a KO (see docs/bugs_and_glitches.md)
+-	checkfaint
+-	buildopponentrage
+ 	defenseup
+ 	statupmessage
++	checkfaint
++	buildopponentrage
+ 	endmove
+ 
+ AttackUpHit:
+@@ -730,10 +727,10 @@ AttackUpHit:
+ 	applydamage
+ 	criticaltext
+ 	supereffectivetext
+-	checkfaint
+-	buildopponentrage
+ 	attackup
+ 	statupmessage
++	checkfaint
++	buildopponentrage
+ 	endmove
+ 
+ AllUpHit:
+@@ -752,9 +749,9 @@ AllUpHit:
+ 	applydamage
+ 	criticaltext
+ 	supereffectivetext
++	allstatsup
+ 	checkfaint
+ 	buildopponentrage
+-	allstatsup
+ 	endmove
+ 
+ PayDay:
+diff --git a/data/text/battle.asm b/data/text/battle.asm
+index 441ceb1..193abb9 100644
+--- a/data/text/battle.asm
++++ b/data/text/battle.asm
+@@ -1072,9 +1072,8 @@ BeatUpAttackText:
+ 	done
+ 
+ PresentFailedText:
+-; BUG: Present's text overflows when it fails to heal an enemy Pokémon with a long name (see docs/bugs_and_glitches.md)
+-	text "<TARGET> can't"
+-	line "receive the gift!"
++	text "<TARGET>"
++	line "refused the gift!"
+ 	prompt
+ 
+ IgnoredOrders2Text:
+diff --git a/data/text/common_1.asm b/data/text/common_1.asm
+index ddcdc88..85699e7 100644
+--- a/data/text/common_1.asm
++++ b/data/text/common_1.asm
+@@ -1653,14 +1653,14 @@ _BoostedExpPointsText::
+ 	text_start
+ 	line "a boosted"
+ 	cont "@"
+-	text_decimal wStringBuffer2, 2, 4
++	text_decimal wStringBuffer2, 2, 5
+ 	text " EXP. Points!"
+ 	prompt
+ 
+ _ExpPointsText::
+ 	text_start
+ 	line "@"
+-	text_decimal wStringBuffer2, 2, 4
++	text_decimal wStringBuffer2, 2, 5
+ 	text " EXP. Points!"
+ 	prompt
+ 
+diff --git a/data/text/common_3.asm b/data/text/common_3.asm
+index fad934a..2c7d586 100644
+--- a/data/text/common_3.asm
++++ b/data/text/common_3.asm
+@@ -334,11 +334,10 @@ Text_PlayedPokeFlute::
+ 	text_end ; unreferenced
+ 
+ _CoinCaseCountText::
+-; BUG: Using the Coin Case can cause arbitrary code execution (see docs/bugs_and_glitches.md)
+ 	text "Coins:"
+ 	line "@"
+ 	text_decimal wCoins, 2, 4
+-	done
++	text_end
+ 
+ _RaiseThePPOfWhichMoveText::
+ 	text "Raise the PP of"
+diff --git a/data/tilesets/johto_modern_metatiles.bin b/data/tilesets/johto_modern_metatiles.bin
+index bfb99f87eb9e3c6124a3d62c9322ba1cb443320a..9be94ea295045c3cc0cf9bb482bdecfacea4a7b9 100644
+GIT binary patch
+delta 22
+dcmZn=Xb{-2g_YCY!`(wuD>U4F^IleGCIC-}2C)DD
+
+delta 22
+dcmZn=Xb{-2g_YCW!`nksD>U4D^IleGCIC<f2E70P
+
+diff --git a/engine/battle/ai/items.asm b/engine/battle/ai/items.asm
+index 0c039e4..45b05d5 100644
+--- a/engine/battle/ai/items.asm
++++ b/engine/battle/ai/items.asm
+@@ -164,9 +164,8 @@ AI_TryItem:
+ 	ld b, h
+ 	ld c, l
+ 	ld hl, AI_Items
+-; BUG: AI might use its base reward value as an item (see docs/bugs_and_glitches.md)
+-	ld de, wEnemyTrainerItem1
+ .loop
++	ld de, wEnemyTrainerItem1
+ 	ld a, [hl]
+ 	and a
+ 	inc a
+@@ -539,14 +538,9 @@ EnemyUsedMaxPotion:
+ 	jr FullRestoreContinue
+ 
+ EnemyUsedFullRestore:
+-; BUG: AI use of Full Heal does not cure confusion status (see docs/bugs_and_glitches.md)
+ 	call AI_HealStatus
+ 	ld a, FULL_RESTORE
+ 	ld [wCurEnemyItem], a
+-	ld hl, wEnemySubStatus3
+-	res SUBSTATUS_CONFUSED, [hl]
+-	xor a
+-	ld [wEnemyConfuseCount], a
+ 	; fallthrough
+ 
+ FullRestoreContinue:
+@@ -714,8 +708,6 @@ EnemyUsedFullHealRed: ; unreferenced
+ 	jp PrintText_UsedItemOn_AND_AIUpdateHUD
+ 
+ AI_HealStatus:
+-; BUG: AI use of Full Heal or Full Restore does not cure Nightmare status (see docs/bugs_and_glitches.md)
+-; BUG: AI use of Full Heal or Full Restore does not cure Attack or Speed drops from burn or paralysis (see docs/bugs_and_glitches.md)
+ 	ld a, [wCurOTMon]
+ 	ld hl, wOTPartyMon1Status
+ 	ld bc, PARTYMON_STRUCT_LENGTH
+@@ -723,8 +715,14 @@ AI_HealStatus:
+ 	xor a
+ 	ld [hl], a
+ 	ld [wEnemyMonStatus], a
++	ld [wEnemyConfuseCount], a
++	ld hl, wEnemySubStatus3
++	res SUBSTATUS_CONFUSED, [hl]
++	ld hl, wEnemySubStatus1
++	res SUBSTATUS_NIGHTMARE, [hl]
+ 	ld hl, wEnemySubStatus5
+ 	res SUBSTATUS_TOXIC, [hl]
++	farcall CalcEnemyStats
+ 	ret
+ 
+ EnemyUsedXAccuracy:
+diff --git a/engine/battle/ai/redundant.asm b/engine/battle/ai/redundant.asm
+index 98a2264..33e44c6 100644
+--- a/engine/battle/ai/redundant.asm
++++ b/engine/battle/ai/redundant.asm
+@@ -112,9 +112,8 @@ AI_Redundant:
+ 	ret
+ 
+ .Nightmare:
+-; BUG: AI does not discourage Nightmare if the player has any status condition (see docs/bugs_and_glitches.md)
+ 	ld a, [wBattleMonStatus]
+-	and a
++	and SLP_MASK
+ 	jr z, .Redundant
+ 	ld a, [wPlayerSubStatus1]
+ 	bit SUBSTATUS_NIGHTMARE, a
+@@ -177,9 +176,8 @@ AI_Redundant:
+ 	ret
+ 
+ .FutureSight:
+-; BUG: AI does not discourage Future Sight when it's already been used (see docs/bugs_and_glitches.md)
+-	ld a, [wEnemyScreens]
+-	bit SCREENS_UNUSED, a
++	ld a, [wEnemyFutureSightCount]
++	and a
+ 	ret
+ 
+ .Heal:
+diff --git a/engine/battle/ai/scoring.asm b/engine/battle/ai/scoring.asm
+index 47d00f7..d74f156 100644
+--- a/engine/battle/ai/scoring.asm
++++ b/engine/battle/ai/scoring.asm
+@@ -1652,10 +1652,9 @@ AI_Smart_Thief:
+ 	ret
+ 
+ AI_Smart_Conversion2:
+-; BUG: "Smart" AI discourages Conversion2 after the first turn (see docs/bugs_and_glitches.md)
+ 	ld a, [wLastPlayerMove]
+ 	and a
+-	jr nz, .discourage
++	jr z, .discourage
+ 
+ 	push hl
+ 	dec a
+@@ -1732,8 +1731,7 @@ AI_Smart_MeanLook:
+ 	jp z, AIDiscourageMove
+ 
+ ; 80% chance to greatly encourage this move if the enemy is badly poisoned.
+-; BUG: "Smart" AI encourages Mean Look if its own Pokémon is badly poisoned (see docs/bugs_and_glitches.md)
+-	ld a, [wEnemySubStatus5]
++	ld a, [wPlayerSubStatus5]
+ 	bit SUBSTATUS_TOXIC, a
+ 	jr nz, .encourage
+ 
+@@ -3052,7 +3050,7 @@ AI_Cautious:
+ 
+ 	call Random
+ 	cp 90 percent + 1
+-	ret nc
++	jr nc, .loop
+ 
+ 	inc [hl]
+ 	jr .loop
+diff --git a/engine/battle/anim_hp_bar.asm b/engine/battle/anim_hp_bar.asm
+index a76b38b..cc6efde 100644
+--- a/engine/battle/anim_hp_bar.asm
++++ b/engine/battle/anim_hp_bar.asm
+@@ -179,12 +179,11 @@ LongAnim_UpdateVariables:
+ 	ld c, a
+ 	ld a, [hli]
+ 	ld b, a
+-; BUG: HP bar animation is slow for high HP (see docs/bugs_and_glitches.md)
+ 	call ComputeHPBarPixels
++	ld a, e
+ 	pop bc
+ 	pop de
+ 	pop hl
+-	ld a, e
+ 	ld hl, wCurHPBarPixels
+ 	cp [hl]
+ 	jr z, .loop
+@@ -370,13 +369,13 @@ ShortHPBar_CalcPixelFrame:
+ 
+ 	ld b, 0
+ .loop
+-; BUG: HP bar animation off-by-one error for low HP (see docs/bugs_and_glitches.md)
+ 	ld a, l
+ 	sub HP_BAR_LENGTH_PX
+ 	ld l, a
+ 	ld a, h
+ 	sbc $0
+ 	ld h, a
++	jr z, .done
+ 	jr c, .done
+ 	inc b
+ 	jr .loop
+diff --git a/engine/battle/battle_transition.asm b/engine/battle/battle_transition.asm
+index 3c95c55..1247d0c 100644
+--- a/engine/battle/battle_transition.asm
++++ b/engine/battle/battle_transition.asm
+@@ -164,11 +164,31 @@ DEF TRANS_NO_CAVE_F  EQU 1 ; bit set in TRANS_NO_CAVE and TRANS_NO_CAVE_STRONGER
+ StartTrainerBattle_DetermineWhichAnimation:
+ ; The screen flashes a different number of times depending on the level of
+ ; your lead Pokemon relative to the opponent's.
+-; BUG: Battle transitions fail to account for enemy's level (see docs/bugs_and_glitches.md)
++	ld a, [wOtherTrainerClass]
++	and a
++	jr z, .wild
++	farcall SetTrainerBattleLevel
++
++.wild
++	ld b, PARTY_LENGTH
++	ld hl, wPartyMon1HP
++	ld de, PARTYMON_STRUCT_LENGTH - 1
++
++.loop
++	ld a, [hli]
++	or [hl]
++	jr nz, .okay
++	add hl, de
++	dec b
++	jr nz, .loop
++
++.okay
++	ld de, MON_LEVEL - MON_HP - 1
++	add hl, de
+ 	ld de, 0
+-	ld a, [wBattleMonLevel]
++	ld a, [hl]
+ 	add 3
+-	ld hl, wEnemyMonLevel
++	ld hl, wCurPartyLevel
+ 	cp [hl]
+ 	jr nc, .not_stronger
+ 	set TRANS_STRONGER_F, e
+diff --git a/engine/battle/core.asm b/engine/battle/core.asm
+index 90e2957..efcc4d2 100644
+--- a/engine/battle/core.asm
++++ b/engine/battle/core.asm
+@@ -134,9 +134,8 @@ WildFled_EnemyFled_LinkBattleCanceled:
+ .print_text
+ 	call StdBattleTextbox
+ 	call StopDangerSound
+-; BUG: SFX_RUN does not play correctly when a wild Pokémon flees from battle (see docs/bugs_and_glitches.md)
+ 	ld de, SFX_RUN
+-	call PlaySFX
++	call WaitPlaySFX
+ 	call SetPlayerTurn
+ 	callfar DummyPredef38
+ 	ld a, 1
+@@ -250,7 +249,20 @@ HandleBetweenTurnEffects:
+ 	call LoadTilemapToTempTilemap
+ 	jp HandleEncore
+ 
++HasAnyoneFainted:
++	call HasPlayerFainted
++	jp nz, HasEnemyFainted
++	ret
++
+ CheckFaint_PlayerThenEnemy:
++.faint_loop
++	call .Function
++	ret c
++	call HasAnyoneFainted
++	ret nz
++	jr .faint_loop
++
++.Function:
+ 	call HasPlayerFainted
+ 	jr nz, .PlayerNotFainted
+ 	call HandlePlayerMonFaint
+@@ -275,6 +287,14 @@ CheckFaint_PlayerThenEnemy:
+ 	ret
+ 
+ CheckFaint_EnemyThenPlayer:
++.faint_loop
++	call .Function
++	ret c
++	call HasAnyoneFainted
++	ret nz
++	jr .faint_loop
++
++.Function:
+ 	call HasEnemyFainted
+ 	jr nz, .EnemyNotFainted
+ 	call HandleEnemyMonFaint
+@@ -347,6 +367,16 @@ HandleBerserkGene:
+ 	call GetBattleVarAddr
+ 	push af
+ 	set SUBSTATUS_CONFUSED, [hl]
++	ldh a, [hBattleTurn]
++	and a
++	ld hl, wPlayerConfuseCount
++	jr z, .set_confuse_count
++	ld hl, wEnemyConfuseCount
++.set_confuse_count
++	call BattleRandom
++	and %11
++	add 2
++	ld [hl], a
+ 	ld a, BATTLE_VARS_MOVE_ANIM
+ 	call GetBattleVarAddr
+ 	push hl
+@@ -3961,11 +3991,13 @@ PursuitSwitch:
+ 	ld [wCryTracks], a
+ 	ld a, [wBattleMonSpecies]
+ 	call PlayStereoCry
++	ld a, [wCurBattleMon]
++	push af
+ 	ld a, [wLastPlayerMon]
+-	ld c, a
+-	ld hl, wBattleParticipantsNotFainted
+-	ld b, RESET_FLAG
+-	predef SmallFarFlagAction
++	ld [wCurBattleMon], a
++	call UpdateFaintedPlayerMon
++	pop af
++	ld [wCurBattleMon], a
+ 	call PlayerMonFaintedAnimation
+ 	ld hl, BattleText_MonFainted
+ 	jr .done_fainted
+@@ -5304,8 +5336,7 @@ MoveSelectionScreen:
+ 	jr .loop
+ 
+ .done
+-	; Bug: this will result in a move with PP Up confusing the game.
+-	and a ; should be "and PP_MASK"
++	and PP_MASK
+ 	ret nz
+ 
+ .force_struggle
+@@ -5915,14 +5946,6 @@ LoadEnemyMon:
+ 	jr c, .GenerateDVs ; try again
+ 
+ .Magikarp:
+-; These filters are untranslated.
+-; They expect at wMagikarpLength a 2-byte value in mm,
+-; but the value is in feet and inches (one byte each).
+-
+-; The first filter is supposed to make very large Magikarp even rarer,
+-; by targeting those 1600 mm (= 5'3") or larger.
+-; After the conversion to feet, it is unable to target any,
+-; since the largest possible Magikarp is 5'3", and $0503 = 1283 mm.
+ 	ld a, [wTempEnemyMonSpecies]
+ 	cp MAGIKARP
+ 	jr nz, .Happiness
+@@ -5934,7 +5957,7 @@ LoadEnemyMon:
+ 
+ ; No reason to keep going if length > 1536 mm (i.e. if HIGH(length) > 6 feet)
+ 	ld a, [wMagikarpLength]
+-	cp HIGH(1536) ; should be "cp 5", since 1536 mm = 5'0", but HIGH(1536) = 6
++	cp 5
+ 	jr nz, .CheckMagikarpArea
+ 
+ ; 5% chance of skipping both size checks
+@@ -5943,7 +5966,7 @@ LoadEnemyMon:
+ 	jr c, .CheckMagikarpArea
+ ; Try again if length >= 1616 mm (i.e. if LOW(length) >= 4 inches)
+ 	ld a, [wMagikarpLength + 1]
+-	cp LOW(1616) ; should be "cp 4", since 1616 mm = 5'4", but LOW(1616) = 80
++	cp 4
+ 	jr nc, .GenerateDVs
+ 
+ ; 20% chance of skipping this check
+@@ -5952,36 +5975,23 @@ LoadEnemyMon:
+ 	jr c, .CheckMagikarpArea
+ ; Try again if length >= 1600 mm (i.e. if LOW(length) >= 3 inches)
+ 	ld a, [wMagikarpLength + 1]
+-	cp LOW(1600) ; should be "cp 3", since 1600 mm = 5'3", but LOW(1600) = 64
++	cp 3
+ 	jr nc, .GenerateDVs
+ 
+ .CheckMagikarpArea:
+-; The "jr z" checks are supposed to be "jr nz".
+-
+-; Instead, all maps in GROUP_LAKE_OF_RAGE (Mahogany area)
+-; and Routes 20 and 44 are treated as Lake of Rage.
+-
+-; This also means Lake of Rage Magikarp can be smaller than ones
+-; caught elsewhere rather than the other way around.
+-
+-; Intended behavior enforces a minimum size at Lake of Rage.
+-; The real behavior prevents a minimum size in the Lake of Rage area.
+-
+-; Moreover, due to the check not being translated to feet+inches, all Magikarp
+-; smaller than 4'0" may be caught by the filter, a lot more than intended.
+ 	ld a, [wMapGroup]
+ 	cp GROUP_LAKE_OF_RAGE
+-	jr z, .Happiness
++	jr nz, .Happiness
+ 	ld a, [wMapNumber]
+ 	cp MAP_LAKE_OF_RAGE
+-	jr z, .Happiness
++	jr nz, .Happiness
+ ; 40% chance of not flooring
+ 	call Random
+ 	cp 39 percent + 1
+ 	jr c, .Happiness
+ ; Try again if length < 1024 mm (i.e. if HIGH(length) < 3 feet)
+ 	ld a, [wMagikarpLength]
+-	cp HIGH(1024) ; should be "cp 3", since 1024 mm = 3'4", but HIGH(1024) = 4
++	cp 3
+ 	jr c, .GenerateDVs ; try again
+ 
+ ; Finally done with DVs
+@@ -6213,7 +6223,7 @@ LoadEnemyMon:
+ 	ld bc, NUM_BATTLE_STATS * 2
+ 	call CopyBytes
+ 
+-; BUG: PRZ and BRN stat debuffs sometimes don't apply to switched mons (see docs/bugs_and_glitches.md)
++	call ApplyStatusEffectOnEnemyStats
+ 	ret
+ 
+ CheckUnownLetter:
+@@ -6573,7 +6583,9 @@ BadgeStatBoosts:
+ .CheckBadge:
+ 	ld a, b
+ 	srl b
++	push af
+ 	call c, BoostStat
++	pop af
+ 	inc hl
+ 	inc hl
+ ; Check every other badge.
+@@ -6581,8 +6593,6 @@ BadgeStatBoosts:
+ 	dec c
+ 	jr nz, .CheckBadge
+ ; Check GlacierBadge again for Special Defense.
+-; This check is buggy because it assumes that a is set by the "ld a, b" in the above loop,
+-; but it can actually be overwritten by the call to BoostStat.
+ 	srl a
+ 	call c, BoostStat
+ 	ret
+@@ -7393,16 +7403,22 @@ SendOutMonText:
+ 	ld a, [hl]
+ 	ld [wEnemyHPAtTimeOfPlayerSwitch + 1], a
+ 	ldh [hMultiplicand + 2], a
+-	ld a, 25
+-	ldh [hMultiplier], a
+-	call Multiply
+ 	ld hl, wEnemyMonMaxHP
+ 	ld a, [hli]
+ 	ld b, [hl]
+-	srl a
+-	rr b
+-	srl a
++	ld c, 100
++	and a
++	jr z, .shift_done
++.shift
++	rra
+ 	rr b
++	srl c
++	and a
++	jr nz, .shift
++.shift_done
++	ld a, c
++	ldh [hMultiplier], a
++	call Multiply
+ 	ld a, b
+ 	ld b, 4
+ 	ldh [hDivisor], a
+@@ -7464,16 +7480,22 @@ WithdrawMonText:
+ 	ld a, [de]
+ 	sbc b
+ 	ldh [hMultiplicand + 1], a
+-	ld a, 25
+-	ldh [hMultiplier], a
+-	call Multiply
+ 	ld hl, wEnemyMonMaxHP
+ 	ld a, [hli]
+ 	ld b, [hl]
+-	srl a
+-	rr b
+-	srl a
++	ld c, 100
++	and a
++	jr z, .shift_done
++.shift
++	rra
+ 	rr b
++	srl c
++	and a
++	jr nz, .shift
++.shift_done
++	ld a, c
++	ldh [hMultiplier], a
++	call Multiply
+ 	ld a, b
+ 	ld b, 4
+ 	ldh [hDivisor], a
+diff --git a/engine/battle/effect_commands.asm b/engine/battle/effect_commands.asm
+index 692f64f..1ab248d 100644
+--- a/engine/battle/effect_commands.asm
++++ b/engine/battle/effect_commands.asm
+@@ -515,7 +515,7 @@ CheckEnemyTurn:
+ 	call StdBattleTextbox
+ 
+ 	call HitSelfInConfusion
+-	call BattleCommand_DamageCalc
++	call ConfusionDamageCalc
+ 	call BattleCommand_LowerSub
+ 
+ 	xor a
+@@ -618,7 +618,7 @@ HitConfusion:
+ 	ld [wCriticalHit], a
+ 
+ 	call HitSelfInConfusion
+-	call BattleCommand_DamageCalc
++	call ConfusionDamageCalc
+ 	call BattleCommand_LowerSub
+ 
+ 	xor a
+@@ -1402,20 +1402,16 @@ BattleCheckTypeMatchup:
+ 	ld hl, wEnemyMonType1
+ 	ldh a, [hBattleTurn]
+ 	and a
+-	jr z, CheckTypeMatchup
++	jr z, .get_type
+ 	ld hl, wBattleMonType1
++.get_type
++	ld a, BATTLE_VARS_MOVE_TYPE
++	call GetBattleVar ; preserves hl, de, and bc
++	; fallthrough
+ CheckTypeMatchup:
+-; There is an incorrect assumption about this function made in the AI related code: when
+-; the AI calls CheckTypeMatchup (not BattleCheckTypeMatchup), it assumes that placing the
+-; offensive type in a will make this function do the right thing. Since a is overwritten,
+-; this assumption is incorrect. A simple fix would be to load the move type for the
+-; current move into a in BattleCheckTypeMatchup, before falling through, which is
+-; consistent with how the rest of the code assumes this code works like.
+ 	push hl
+ 	push de
+ 	push bc
+-	ld a, BATTLE_VARS_MOVE_TYPE
+-	call GetBattleVar
+ 	ld d, a
+ 	ld b, [hl]
+ 	inc hl
+@@ -1868,10 +1864,11 @@ BattleCommand_EffectChance:
+ 	jr z, .got_move_chance
+ 	ld hl, wEnemyMoveStruct + MOVE_CHANCE
+ .got_move_chance
+-
+-	; BUG: 1/256 chance to fail even for a 100% effect chance,
+-	; since carry is not set if BattleRandom == [hl] == 255
+-	call BattleRandom
++	ld a, [hl]
++	sub 100 percent
++	; If chance was 100%, RNG won't be called (carry not set)
++	; Thus chance will be subtracted from 0, guaranteeing a carry
++	call c, BattleRandom
+ 	cp [hl]
+ 	pop hl
+ 	ret c
+@@ -2102,6 +2099,8 @@ BattleCommand_FailureText:
+ 	jr z, .multihit
+ 	cp EFFECT_POISON_MULTI_HIT
+ 	jr z, .multihit
++	cp EFFECT_BEAT_UP
++	jr z, .multihit
+ 	jp EndMoveEffect
+ 
+ .multihit
+@@ -2517,20 +2516,24 @@ DittoMetalPowder:
+ 	pop bc
+ 	ret nz
+ 
+-	ld a, c
+-	srl a
+-	add c
+-	ld c, a
+-	ret nc
+-
++	ld h, b
++	ld l, c
+ 	srl b
+-	ld a, b
+-	and a
+-	jr nz, .done
+-	inc b
+-.done
+-	scf
+ 	rr c
++	add hl, bc
++	ld b, h
++	ld c, l
++
++	ld a, HIGH(MAX_STAT_VALUE)
++	cp b
++	jr c, .cap
++	ret nz
++	ld a, LOW(MAX_STAT_VALUE)
++	cp c
++	ret nc
++
++.cap
++	ld bc, MAX_STAT_VALUE
+ 	ret
+ 
+ BattleCommand_DamageStats:
+@@ -2612,23 +2615,27 @@ PlayerAttackDamage:
+ 	call ThickClubBoost
+ 
+ .done
++	push hl
++	call DittoMetalPowder
++	pop hl
++
+ 	call TruncateHL_BC
+ 
+ 	ld a, [wBattleMonLevel]
+ 	ld e, a
+-	call DittoMetalPowder
+ 
+ 	ld a, 1
+ 	and a
+ 	ret
+ 
+ TruncateHL_BC:
++.loop
+ ; Truncate 16-bit values hl and bc to 8-bit values b and c respectively.
+ ; b = hl, c = bc
+ 
+ 	ld a, h
+ 	or b
+-	jr z, .done
++	jr z, .finish
+ 
+ 	srl b
+ 	rr c
+@@ -2648,10 +2655,17 @@ TruncateHL_BC:
+ 
+ 	ld a, l
+ 	or h
+-	jr nz, .done
++	jr nz, .finish
+ 	inc l
+ 
+-.done
++.finish
++; If we go back to the loop point,
++; it's the same as doing this exact
++; same check twice.
++	ld a, h
++	or b
++	jr nz, .loop
++
+ 	ld b, l
+ 	ret
+ 
+@@ -2769,6 +2783,17 @@ SpeciesItemBoost:
+ ; Double the stat
+ 	sla l
+ 	rl h
++
++	ld a, HIGH(MAX_STAT_VALUE)
++	cp h
++	jr c, .cap
++	ret nz
++	ld a, LOW(MAX_STAT_VALUE)
++	cp l
++	ret nc
++
++.cap
++	ld hl, MAX_STAT_VALUE
+ 	ret
+ 
+ EnemyAttackDamage:
+@@ -2839,11 +2864,14 @@ EnemyAttackDamage:
+ 	call ThickClubBoost
+ 
+ .done
++	push hl
++	call DittoMetalPowder
++	pop hl
++
+ 	call TruncateHL_BC
+ 
+ 	ld a, [wEnemyMonLevel]
+ 	ld e, a
+-	call DittoMetalPowder
+ 
+ 	ld a, 1
+ 	and a
+@@ -2892,6 +2920,8 @@ HitSelfInConfusion:
+ 	ld d, 40
+ 	pop af
+ 	ld e, a
++	ld a, TRUE
++	ld [wIsConfusionDamage], a
+ 	ret
+ 
+ BattleCommand_DamageCalc:
+@@ -2925,6 +2955,11 @@ BattleCommand_DamageCalc:
+ 	ret z
+ 
+ .skip_zero_damage_check
++	xor a ; Not confusion damage
++	ld [wIsConfusionDamage], a
++	; fallthrough
++
++ConfusionDamageCalc:
+ ; Minimum defense value is 1.
+ 	ld a, c
+ 	and a
+@@ -2979,6 +3014,12 @@ BattleCommand_DamageCalc:
+ 	call Divide
+ 
+ ; Item boosts
++
++; Item boosts don't apply to confusion damage
++	ld a, [wIsConfusionDamage]
++	and a
++	jr nz, .DoneItem
++
+ 	call GetUserItem
+ 
+ 	ld a, b
+@@ -5222,8 +5263,7 @@ BattleCommand_EndLoop:
+ 	ld a, BATTLE_VARS_SUBSTATUS3
+ 	call GetBattleVarAddr
+ 	res SUBSTATUS_IN_LOOP, [hl]
+-	call BattleCommand_BeatUpFailText
+-	jp EndMoveEffect
++	ret
+ 
+ .not_triple_kick
+ 	call BattleRandom
+@@ -6498,7 +6538,12 @@ INCLUDE "engine/battle/move_effects/future_sight.asm"
+ INCLUDE "engine/battle/move_effects/thunder.asm"
+ 
+ CheckHiddenOpponent:
+-; BUG: This routine is completely redundant and introduces a bug, since BattleCommand_CheckHit does these checks properly.
++	ld a, BATTLE_VARS_SUBSTATUS5_OPP
++	call GetBattleVar
++	cpl
++	and 1 << SUBSTATUS_LOCK_ON
++	ret z
++
+ 	ld a, BATTLE_VARS_SUBSTATUS3_OPP
+ 	call GetBattleVar
+ 	and 1 << SUBSTATUS_FLYING | 1 << SUBSTATUS_UNDERGROUND
+diff --git a/engine/battle/move_effects/beat_up.asm b/engine/battle/move_effects/beat_up.asm
+index 8cd6bb8..8f6dd0e 100644
+--- a/engine/battle/move_effects/beat_up.asm
++++ b/engine/battle/move_effects/beat_up.asm
+@@ -24,7 +24,6 @@ BattleCommand_BeatUp:
+ 	ld [wCurBeatUpPartyMon], a
+ 
+ .got_mon
+-; BUG: Beat Up can desynchronize link battles (see docs/bugs_and_glitches.md)
+ 	ld a, [wCurBeatUpPartyMon]
+ 	ld hl, wPartyMonNicknames
+ 	call GetNickname
+@@ -36,7 +35,7 @@ BattleCommand_BeatUp:
+ 	ld a, [wCurBeatUpPartyMon]
+ 	ld c, a
+ 	ld a, [wCurBattleMon]
+-	cp [hl]
++	cp c
+ 	ld hl, wBattleMonStatus
+ 	jr z, .active_mon
+ 	ld a, MON_STATUS
+@@ -191,11 +190,13 @@ BattleCommand_BeatUp:
+ 	jp SkipToBattleCommand
+ 
+ BattleCommand_BeatUpFailText:
+-; BUG: Beat Up may trigger King's Rock even if it failed (see docs/bugs_and_glitches.md)
+ 	ld a, [wBeatUpHitAtLeastOnce]
+ 	and a
+ 	ret nz
+ 
++	inc a
++	ld [wAttackMissed], a
++
+ 	jp PrintButItFailed
+ 
+ GetBeatupMonLocation:
+diff --git a/engine/battle/move_effects/belly_drum.asm b/engine/battle/move_effects/belly_drum.asm
+index a9d5a53..e2ddd8d 100644
+--- a/engine/battle/move_effects/belly_drum.asm
++++ b/engine/battle/move_effects/belly_drum.asm
+@@ -1,14 +1,15 @@
+ BattleCommand_BellyDrum:
+-; BUG: Belly Drum sharply boosts Attack even with under 50% HP (see docs/bugs_and_glitches.md)
++	callfar GetHalfMaxHP
++	callfar CheckUserHasEnoughHP
++	jr nc, .failed
++
++	push bc
+ 	call BattleCommand_AttackUp2
++	pop bc
+ 	ld a, [wAttackMissed]
+ 	and a
+ 	jr nz, .failed
+ 
+-	callfar GetHalfMaxHP
+-	callfar CheckUserHasEnoughHP
+-	jr nc, .failed
+-
+ 	push bc
+ 	call AnimateCurrentMove
+ 	pop bc
+diff --git a/engine/battle/move_effects/counter.asm b/engine/battle/move_effects/counter.asm
+index 82917ae..146abe2 100644
+--- a/engine/battle/move_effects/counter.asm
++++ b/engine/battle/move_effects/counter.asm
+@@ -34,11 +34,10 @@ BattleCommand_Counter:
+ 	cp SPECIAL
+ 	ret nc
+ 
+-; BUG: Counter and Mirror Coat still work if the opponent uses an item (see docs/bugs_and_glitches.md)
+ 	ld hl, wCurDamage
+ 	ld a, [hli]
+ 	or [hl]
+-	ret z
++	jr z, .failed
+ 
+ 	ld a, [hl]
+ 	add a
+@@ -55,3 +54,9 @@ BattleCommand_Counter:
+ 	xor a
+ 	ld [wAttackMissed], a
+ 	ret
++
++.failed
++	ld a, 1
++	ld [wEffectFailed], a
++	and a
++	ret
+diff --git a/engine/battle/move_effects/frustration.asm b/engine/battle/move_effects/frustration.asm
+index 323a2e8..7e4727b 100644
+--- a/engine/battle/move_effects/frustration.asm
++++ b/engine/battle/move_effects/frustration.asm
+@@ -1,5 +1,4 @@
+ BattleCommand_FrustrationPower:
+-; BUG: Return and Frustration deal no damage when the user's happiness is low or high, respectively (see docs/bugs_and_glitches.md)
+ 	push bc
+ 	ld hl, wBattleMonHappiness
+ 	ldh a, [hBattleTurn]
+@@ -21,6 +20,10 @@ BattleCommand_FrustrationPower:
+ 	ld b, 4
+ 	call Divide
+ 	ldh a, [hQuotient + 3]
++	and a
++	jr nz, .done
++	inc a
++.done
+ 	ld d, a
+ 	pop bc
+ 	ret
+diff --git a/engine/battle/move_effects/mirror_coat.asm b/engine/battle/move_effects/mirror_coat.asm
+index 1945e67..f908567 100644
+--- a/engine/battle/move_effects/mirror_coat.asm
++++ b/engine/battle/move_effects/mirror_coat.asm
+@@ -35,11 +35,10 @@ BattleCommand_MirrorCoat:
+ 	cp SPECIAL
+ 	ret c
+ 
+-; BUG: Counter and Mirror Coat still work if the opponent uses an item (see docs/bugs_and_glitches.md)
+ 	ld hl, wCurDamage
+ 	ld a, [hli]
+ 	or [hl]
+-	ret z
++	jr z, .failed
+ 
+ 	ld a, [hl]
+ 	add a
+@@ -56,3 +55,9 @@ BattleCommand_MirrorCoat:
+ 	xor a
+ 	ld [wAttackMissed], a
+ 	ret
++
++.failed
++	ld a, 1
++	ld [wEffectFailed], a
++	and a
++	ret
+diff --git a/engine/battle/move_effects/present.asm b/engine/battle/move_effects/present.asm
+index 7a03c31..11057f9 100644
+--- a/engine/battle/move_effects/present.asm
++++ b/engine/battle/move_effects/present.asm
+@@ -1,5 +1,9 @@
+ BattleCommand_Present:
++	push bc
++	push de
+ 	call BattleCommand_Stab
++	pop de
++	pop bc
+ 	ld a, [wTypeMatchup]
+ 	and a
+ 	jp z, AnimateFailedMove
+diff --git a/engine/battle/move_effects/return.asm b/engine/battle/move_effects/return.asm
+index ca5f2f7..ccd7061 100644
+--- a/engine/battle/move_effects/return.asm
++++ b/engine/battle/move_effects/return.asm
+@@ -1,5 +1,4 @@
+ BattleCommand_HappinessPower:
+-; BUG: Return and Frustration deal no damage when the user's happiness is low or high, respectively (see docs/bugs_and_glitches.md)
+ 	push bc
+ 	ld hl, wBattleMonHappiness
+ 	ldh a, [hBattleTurn]
+@@ -20,6 +19,10 @@ BattleCommand_HappinessPower:
+ 	ld b, 4
+ 	call Divide
+ 	ldh a, [hQuotient + 3]
++	and a
++	jr nz, .done
++	inc a
++.done
+ 	ld d, a
+ 	pop bc
+ 	ret
+diff --git a/engine/battle/move_effects/sketch.asm b/engine/battle/move_effects/sketch.asm
+index 35e4b92..0862888 100644
+--- a/engine/battle/move_effects/sketch.asm
++++ b/engine/battle/move_effects/sketch.asm
+@@ -11,9 +11,8 @@ BattleCommand_Sketch:
+ ; If the opponent has a substitute up, fail.
+ 	call CheckSubstituteOpp
+ 	jp nz, .fail
+-; If the opponent is transformed, fail.
+-; BUG: A Transformed Pokémon can use Sketch and learn otherwise unobtainable moves (see docs/bugs_and_glitches.md)
+-	ld a, BATTLE_VARS_SUBSTATUS5_OPP
++; If the user is transformed, fail.
++	ld a, BATTLE_VARS_SUBSTATUS5
+ 	call GetBattleVarAddr
+ 	bit SUBSTATUS_TRANSFORMED, [hl]
+ 	jp nz, .fail
+diff --git a/engine/battle/move_effects/teleport.asm b/engine/battle/move_effects/teleport.asm
+index 7dec5c8..e9d6068 100644
+--- a/engine/battle/move_effects/teleport.asm
++++ b/engine/battle/move_effects/teleport.asm
+@@ -62,7 +62,7 @@ BattleCommand_Teleport:
+ 	inc c
+ 	; Generate a number less than c
+ .loop_enemy
+-; BUG: Wild Pokémon can always Teleport regardless of level difference (see docs/bugs_and_glitches.md)
++; If a random number >= player level / 4, Teleport will succeed
+ 	call BattleRandom
+ 	cp c
+ 	jr nc, .loop_enemy
+@@ -70,7 +70,7 @@ BattleCommand_Teleport:
+ 	srl b
+ 	srl b
+ 	cp b
+-	jr nc, .run_away
++	jr c, .failed
+ 
+ .run_away
+ 	call UpdateBattleMonInParty
+diff --git a/engine/battle/read_trainer_party.asm b/engine/battle/read_trainer_party.asm
+index da15e44..30327d0 100644
+--- a/engine/battle/read_trainer_party.asm
++++ b/engine/battle/read_trainer_party.asm
+@@ -372,3 +372,59 @@ CopyTrainerName:
+ 	ret
+ 
+ INCLUDE "data/trainers/parties.asm"
++
++SetTrainerBattleLevel:
++	ld a, 255
++	ld [wCurPartyLevel], a
++
++	ld a, [wLinkMode]
++	and a
++	ret nz
++
++	ld a, [wOtherTrainerClass]
++	cp CAL
++	jr nz, .not_cal2
++	ld a, [wOtherTrainerID]
++	cp CAL2
++	jr z, .cal2
++	ld a, [wOtherTrainerClass]
++.not_cal2
++
++	dec a
++	ld c, a
++	ld b, 0
++	ld hl, TrainerGroups
++	add hl, bc
++	add hl, bc
++	ld a, [hli]
++	ld h, [hl]
++	ld l, a
++
++	ld a, [wOtherTrainerID]
++	ld b, a
++.skip_trainer
++	dec b
++	jr z, .got_trainer
++.skip_party
++	ld a, [hli]
++	cp $ff
++	jr nz, .skip_party
++	jr .skip_trainer
++.got_trainer
++
++.skip_name
++	ld a, [hli]
++	cp '@'
++	jr nz, .skip_name
++
++	inc hl
++	ld a, [hl]
++	ld [wCurPartyLevel], a
++	ret
++
++.cal2
++	ld a, BANK(sMysteryGiftTrainer)
++	call OpenSRAM
++	ld a, [sMysteryGiftTrainer]
++	ld [wCurPartyLevel], a
++	jp CloseSRAM
+diff --git a/engine/battle/start_battle.asm b/engine/battle/start_battle.asm
+index edd9ce9..b57d25e 100644
+--- a/engine/battle/start_battle.asm
++++ b/engine/battle/start_battle.asm
+@@ -38,12 +38,17 @@ PlayBattleMusic:
+ 	cp RED
+ 	jr z, .done
+ 
+-; BUG: Team Rocket battle music is not used for Executives or Scientists (see docs/bugs_and_glitches.md)
+ 	ld de, MUSIC_ROCKET_BATTLE
+ 	cp GRUNTM
+ 	jr z, .done
+ 	cp GRUNTF
+ 	jr z, .done
++	cp EXECUTIVEM
++	jr z, .done
++	cp EXECUTIVEF
++	jr z, .done
++	cp SCIENTIST
++	jr z, .done
+ 
+ 	ld de, MUSIC_KANTO_GYM_LEADER_BATTLE
+ 	farcall IsKantoGymLeader
+diff --git a/engine/battle_anims/anim_commands.asm b/engine/battle_anims/anim_commands.asm
+index 6bce480..c1567d1 100644
+--- a/engine/battle_anims/anim_commands.asm
++++ b/engine/battle_anims/anim_commands.asm
+@@ -626,9 +626,8 @@ BattleAnimCmd_ResetObp0:
+ 	ret
+ 
+ BattleAnimCmd_ClearObjs:
+-; BUG: BattleAnimCmd only clears the first 6⅔ objects (see docs/bugs_and_glitches.md)
+ 	ld hl, wActiveAnimObjects
+-	ld a, $a0
++	ld a, NUM_BATTLE_ANIM_STRUCTS * BATTLEANIMSTRUCT_LENGTH
+ .loop
+ 	ld [hl], 0
+ 	inc hl
+diff --git a/engine/events/halloffame.asm b/engine/events/halloffame.asm
+index 3aa326a..14c018d 100644
+--- a/engine/events/halloffame.asm
++++ b/engine/events/halloffame.asm
+@@ -14,8 +14,11 @@ HallOfFame::
+ 	ld hl, wStatusFlags
+ 	set STATUSFLAGS_HALL_OF_FAME_F, [hl]
+ 
+-; BUG: Entering the Hall of Fame without a save file can corrupt the PC boxes (see docs/bugs_and_glitches.md)
+-
++	ld a, [wSavedAtLeastOnce]
++	and a
++	jr nz, .saved
++	farcall ErasePreviousSave
++.saved
+ 	ld hl, wHallOfFameCount
+ 	ld a, [hl]
+ 	cp HOF_MASTER_COUNT
+@@ -357,9 +360,8 @@ _HallOfFamePC:
+ 	call ClearBGPalettes
+ 	pop hl
+ 	call DisplayHOFMon
+-; BUG: A "HOF Master!" title for 200-Time Famers is defined but inaccessible (see docs/bugs_and_glitches.md)
+ 	ld a, [wHallOfFameTempWinCount]
+-	cp HOF_MASTER_COUNT + 1
++	cp HOF_MASTER_COUNT
+ 	jr c, .print_num_hof
+ 	ld de, .HOFMaster
+ 	hlcoord 1, 2
+diff --git a/engine/events/lucky_number.asm b/engine/events/lucky_number.asm
+index 2207ba0..5ef7922 100644
+--- a/engine/events/lucky_number.asm
++++ b/engine/events/lucky_number.asm
+@@ -97,8 +97,7 @@ CheckForLuckyNumberWinners:
+ 	inc c
+ 	ld a, c
+ 
+-	; BUG: The Lucky Number Show does not find winning ID numbers in inactive boxes 10-14 (see docs/bugs_and_glitches.md)
+-	cp NUM_BOXES_JP
++	cp NUM_BOXES
+ 	jr c, .BoxesLoop
+ 
+ 	call CloseSRAM
+diff --git a/engine/events/magikarp.asm b/engine/events/magikarp.asm
+index 3ed819d..9a7d52f 100644
+--- a/engine/events/magikarp.asm
++++ b/engine/events/magikarp.asm
+@@ -277,11 +277,10 @@ CalcMagikarpLength:
+ 	ret
+ 
+ .BCLessThanDE:
+-; BUG: Magikarp lengths can be miscalculated (see docs/bugs_and_glitches.md)
+ 	ld a, b
+ 	cp d
+ 	ret c
+-	ret nc
++	ret nz
+ 	ld a, c
+ 	cp e
+ 	ret
+diff --git a/engine/events/overworld.asm b/engine/events/overworld.asm
+index 8b022d7..9b441e0 100644
+--- a/engine/events/overworld.asm
++++ b/engine/events/overworld.asm
+@@ -336,7 +336,6 @@ SurfFunction:
+ 	dw .AlreadySurfing
+ 
+ .TrySurf:
+-; BUG: You can Surf on top of NPCs (see docs/bugs_and_glitches.md)
+ 	ld de, ENGINE_FOGBADGE
+ 	call CheckBadge
+ 	jr c, .nofogbadge
+@@ -354,6 +353,8 @@ SurfFunction:
+ 	jr nz, .cannotsurf
+ 	call CheckDirection
+ 	jr c, .cannotsurf
++	farcall CheckFacingObject
++	jr c, .cannotsurf
+ 	ld a, $1
+ 	ret
+ .nofogbadge
+@@ -391,7 +392,6 @@ SurfFromMenuScript:
+ 	special UpdateTimePals
+ 
+ UsedSurfScript:
+-; BUG: Surfing directly across a map connection does not load the new map (see docs/bugs_and_glitches.md)
+ 	writetext UsedSurfText ; "used SURF!"
+ 	waitbutton
+ 	closetext
+@@ -401,9 +401,7 @@ UsedSurfScript:
+ 
+ 	special UpdatePlayerSprite
+ 	special PlayMapMusic
+-; step into the water (slow_step DIR, step_end)
+ 	special SurfStartStep
+-	applymovement PLAYER, wMovementBuffer
+ 	end
+ 
+ UsedSurfText:
+@@ -1419,7 +1417,6 @@ FishFunction:
+ 	dw .FishNoFish
+ 
+ .TryFish:
+-; BUG: You can fish on top of NPCs (see docs/bugs_and_glitches.md)
+ 	ld a, [wPlayerState]
+ 	cp PLAYER_SURF
+ 	jr z, .fail
+@@ -1428,7 +1425,9 @@ FishFunction:
+ 	call GetFacingTileCoord
+ 	call GetTilePermission
+ 	cp WATER_TILE
+-	jr z, .facingwater
++	jr nz, .fail
++	farcall CheckFacingObject
++	jr nc, .facingwater
+ .fail
+ 	ld a, $3
+ 	ret
+diff --git a/engine/games/slot_machine.asm b/engine/games/slot_machine.asm
+index d0b5d46..ed62378 100644
+--- a/engine/games/slot_machine.asm
++++ b/engine/games/slot_machine.asm
+@@ -484,13 +484,12 @@ SlotsAction_PayoutAnim:
+ 	jr c, .okay
+ 	inc de
+ .okay
+-; BUG: Slot machine payout sound effects cut each other off (see docs/bugs_and_glitches.md)
+ 	ld [hl], e
+ 	dec hl
+ 	ld [hl], d
+ 	ld a, [wSlotsDelay]
+ 	and $7
+-	ret z
++	ret nz
+ 	ld de, SFX_GET_COIN_FROM_SLOTS
+ 	call PlaySFX
+ 	ret
+diff --git a/engine/items/item_effects.asm b/engine/items/item_effects.asm
+index 9535aeb..29b13d4 100644
+--- a/engine/items/item_effects.asm
++++ b/engine/items/item_effects.asm
+@@ -214,6 +214,10 @@ PokeBallEffect:
+ 	dec a
+ 	jp nz, UseBallInTrainerBattle
+ 
++	ld a, [wBattleType]
++	cp BATTLETYPE_TUTORIAL
++	jr z, .room_in_party
++
+ 	ld a, [wPartyCount]
+ 	cp PARTY_LENGTH
+ 	jr nz, .room_in_party
+@@ -228,8 +232,8 @@ PokeBallEffect:
+ .room_in_party
+ 	xor a
+ 	ld [wWildMon], a
+-	ld a, [wCurItem]
+-	cp PARK_BALL
++	ld a, [wBattleType]
++	cp BATTLETYPE_CONTEST
+ 	call nz, ReturnToBattle_UseBall
+ 
+ 	ld hl, wOptions
+@@ -306,7 +310,15 @@ PokeBallEffect:
+ 	srl b
+ 	rr c
+ 
+-	; BUG: Catch rate formula breaks for Pokémon with max HP > 341 (see docs/bugs_and_glitches.md)
++	; Divide by 2 again if there's still something in the high byte
++	ld a, d
++	and a
++	jr z, .check_cur_low
++	srl d
++	rr e
++	srl b
++	rr c
++.check_cur_low
+ 	ld a, c
+ 	and a
+ 	jr nz, .okay_1
+@@ -335,17 +347,12 @@ PokeBallEffect:
+ 	jr nz, .statuscheck
+ 	ld a, 1
+ .statuscheck
+-; This routine is buggy. It was intended that SLP and FRZ provide a higher
+-; catch rate than BRN/PSN/PAR, which in turn provide a higher catch rate than
+-; no status effect at all. But instead, it makes BRN/PSN/PAR provide no
+-; benefit.
+-; Uncomment the line below to fix this.
+ 	ld b, a
+ 	ld a, [wEnemyMonStatus]
+ 	and 1 << FRZ | SLP_MASK
+ 	ld c, 10
+ 	jr nz, .addstatus
+-	; ld a, [wEnemyMonStatus]
++	ld a, [wEnemyMonStatus]
+ 	and a
+ 	ld c, 5
+ 	jr nz, .addstatus
+@@ -357,13 +364,10 @@ PokeBallEffect:
+ 	ld a, $ff
+ .max_1
+ 
+-	; BUG: farcall overwrites a, and GetItemHeldEffect takes b anyway.
+-	; This is probably the reason the HELD_CATCH_CHANCE effect is never used.
+-	; Uncomment the line below to fix.
+ 	ld d, a
+ 	push de
+ 	ld a, [wBattleMonItem]
+-	; ld b, a
++	ld b, a
+ 	farcall GetItemHeldEffect
+ 	ld a, b
+ 	cp HELD_CATCH_CHANCE
+@@ -447,20 +451,9 @@ PokeBallEffect:
+ 	push af
+ 	set SUBSTATUS_TRANSFORMED, [hl]
+ 
+-; This code is buggy. Any wild Pokémon that has Transformed will be
+-; caught as a Ditto, even if it was something else like Mew.
+-; To fix, do not set [wTempEnemyMonSpecies] to DITTO.
+ 	bit SUBSTATUS_TRANSFORMED, a
+-	jr nz, .ditto
+-	jr .not_ditto
+-
+-.ditto
+-	ld a, DITTO
+-	ld [wTempEnemyMonSpecies], a
+-	jr .load_data
++	jr nz, .load_data
+ 
+-.not_ditto
+-	set SUBSTATUS_TRANSFORMED, [hl]
+ 	ld hl, wEnemyBackupDVs
+ 	ld a, [wEnemyMonDVs]
+ 	ld [hli], a
+@@ -873,9 +866,7 @@ LureBallMultiplier:
+ 	ret
+ 
+ MoonBallMultiplier:
+-; This function is buggy.
+-; Intent:  multiply catch rate by 4 if mon evolves with moon stone
+-; Reality: no boost
++; multiply catch rate by 4 if mon evolves with moon stone
+ 	push bc
+ 	ld a, [wTempEnemyMonSpecies]
+ 	dec a
+@@ -896,16 +887,11 @@ MoonBallMultiplier:
+ 	ret nz
+ 
+ 	inc hl
+-	inc hl
+-	inc hl
+ 
+-; Moon Stone's constant from Pokémon Red is used.
+-; No Pokémon evolve with Burn Heal,
+-; so Moon Balls always have a catch rate of 1×.
+ 	push bc
+ 	ld a, BANK("Evolutions and Attacks")
+ 	call GetFarByte
+-	cp MOON_STONE_RED ; BURN_HEAL
++	cp MOON_STONE
+ 	pop bc
+ 	ret nz
+ 
+@@ -919,9 +905,7 @@ MoonBallMultiplier:
+ 	ret
+ 
+ LoveBallMultiplier:
+-; This function is buggy.
+-; Intent:  multiply catch rate by 8 if mons are of same species, different sex
+-; Reality: multiply catch rate by 8 if mons are of same species, same sex
++; multiply catch rate by 8 if mons are of same species, different sex
+ 
+ 	; does species match?
+ 	ld a, [wTempEnemyMonSpecies]
+@@ -964,7 +948,7 @@ LoveBallMultiplier:
+ 	pop de
+ 	cp d
+ 	pop bc
+-	ret nz ; for the intended effect, this should be "ret z"
++	ret z
+ 
+ 	sla b
+ 	jr c, .max
+@@ -984,11 +968,8 @@ LoveBallMultiplier:
+ 	ret
+ 
+ FastBallMultiplier:
+-; This function is buggy.
+-; Intent:  multiply catch rate by 4 if enemy mon is in one of the three
+-;          FleeMons tables.
+-; Reality: multiply catch rate by 4 if enemy mon is one of the first three in
+-;          the first FleeMons table.
++; multiply catch rate by 4 if enemy mon is in one of the three
++; FleeMons tables.
+ 	ld a, [wTempEnemyMonSpecies]
+ 	ld c, a
+ 	ld hl, FleeMons
+@@ -1002,7 +983,7 @@ FastBallMultiplier:
+ 	cp -1
+ 	jr z, .next
+ 	cp c
+-	jr nz, .next ; for the intended effect, this should be "jr nz, .loop"
++	jr nz, .loop
+ 	sla b
+ 	jr c, .max
+ 
+diff --git a/engine/menus/options_menu.asm b/engine/menus/options_menu.asm
+index 586aa6d..276897e 100644
+--- a/engine/menus/options_menu.asm
++++ b/engine/menus/options_menu.asm
+@@ -11,7 +11,7 @@
+ DEF NUM_OPTIONS EQU const_value ; 8
+ 
+ _Option:
+-; BUG: Options menu fails to clear joypad state on initialization (see docs/bugs_and_glitches.md)
++	call ClearJoypad
+ 	ld hl, hInMenu
+ 	ld a, [hl]
+ 	push af
+diff --git a/engine/movie/credits.asm b/engine/movie/credits.asm
+index d7c3ab7..8f60d1e 100644
+--- a/engine/movie/credits.asm
++++ b/engine/movie/credits.asm
+@@ -73,11 +73,12 @@ Credits::
+ 
+ 	call GetCreditsPalette
+ 	call SetDefaultBGPAndOBP
+-; BUG: Credits sequence changes move selection menu behavior (see docs/bugs_and_glitches.md)
+ 	ldh a, [hVBlank]
+ 	push af
+ 	ld a, VBLANK_CREDITS
+ 	ldh [hVBlank], a
++	ldh a, [hInMenu]
++	push af
+ 	ld a, TRUE
+ 	ldh [hInMenu], a
+ 	xor a
+@@ -101,6 +102,8 @@ Credits::
+ 	ldh [hLCDCPointer], a
+ 	ldh [hBGMapAddress], a
+ 	pop af
++	ldh [hInMenu], a
++	pop af
+ 	ldh [hVBlank], a
+ 	ret
+ 
+diff --git a/engine/overworld/events.asm b/engine/overworld/events.asm
+index f46cbbc..7eea878 100644
+--- a/engine/overworld/events.asm
++++ b/engine/overworld/events.asm
+@@ -539,13 +539,12 @@ TryObjectEvent:
+ 	ld a, [hl]
+ 	and MAPOBJECT_TYPE_MASK
+ 
+-; BUG: TryObjectEvent arbitrary code execution (see docs/bugs_and_glitches.md)
+ 	push bc
+ 	ld de, 3
+ 	ld hl, ObjectEventTypeArray
+ 	call IsInArray
+-	jr nc, .nope
+ 	pop bc
++	jr nc, .nope
+ 
+ 	inc hl
+ 	ld a, [hli]
+diff --git a/engine/overworld/npc_movement.asm b/engine/overworld/npc_movement.asm
+index f4c29bb..9102a5e 100644
+--- a/engine/overworld/npc_movement.asm
++++ b/engine/overworld/npc_movement.asm
+@@ -4,10 +4,10 @@ CanObjectMoveInDirection:
+ 	bit SWIMMING_F, [hl]
+ 	jr z, .not_swimming
+ 
+-; BUG: Swimming NPCs aren't limited by their movement radius (see docs/bugs_and_glitches.md)
+ 	ld hl, OBJECT_FLAGS1
+ 	add hl, bc
+ 	bit NOCLIP_TILES_F, [hl]
++	jr nz, .noclip_tiles
+ 	push hl
+ 	push bc
+ 	call WillObjectBumpIntoLand
+diff --git a/engine/overworld/player_movement.asm b/engine/overworld/player_movement.asm
+index 7a75331..27f66bc 100644
+--- a/engine/overworld/player_movement.asm
++++ b/engine/overworld/player_movement.asm
+@@ -391,9 +391,10 @@ DoPlayerMovement::
+ 	db FACE_UP | FACE_LEFT    ; COLL_HOP_UP_LEFT
+ 
+ .CheckWarp:
+-; BUG: No bump noise if standing on tile $3E (see docs/bugs_and_glitches.md)
+ 
+ 	ld a, [wWalkingDirection]
++	cp STANDING
++	jr z, .not_warp
+ 	ld e, a
+ 	ld d, 0
+ 	ld hl, .EdgeWarps
+@@ -405,8 +406,6 @@ DoPlayerMovement::
+ 	ld a, TRUE
+ 	ld [wWalkingIntoEdgeWarp], a
+ 	ld a, [wWalkingDirection]
+-	cp STANDING
+-	jr z, .not_warp
+ 
+ 	ld e, a
+ 	ld a, [wPlayerDirection]
+diff --git a/engine/overworld/player_object.asm b/engine/overworld/player_object.asm
+index 3410c30..1b51d75 100644
+--- a/engine/overworld/player_object.asm
++++ b/engine/overworld/player_object.asm
+@@ -575,14 +575,6 @@ TrainerWalkToPlayer::
+ 	ret
+ 
+ SurfStartStep:
+-	call InitMovementBuffer
+-	call .GetMovementData
+-	call AppendToMovementBuffer
+-	ld a, movement_step_end
+-	call AppendToMovementBuffer
+-	ret
+-
+-.GetMovementData:
+ 	ld a, [wPlayerDirection]
+ 	srl a
+ 	srl a
+@@ -591,14 +583,16 @@ SurfStartStep:
+ 	ld d, 0
+ 	ld hl, .movement_data
+ 	add hl, de
+-	ld a, [hl]
+-	ret
++	add hl, de
++	add hl, de
++	ld a, BANK(.movement_data)
++	jp StartAutoInput
+ 
+ .movement_data
+-	slow_step DOWN
+-	slow_step UP
+-	slow_step LEFT
+-	slow_step RIGHT
++	db PAD_DOWN,  0, -1
++	db PAD_UP,    0, -1
++	db PAD_LEFT,  0, -1
++	db PAD_RIGHT, 0, -1
+ 
+ FollowNotExact::
+ 	push bc
+diff --git a/engine/overworld/scripting.asm b/engine/overworld/scripting.asm
+index 1923fee..ef44389 100644
+--- a/engine/overworld/scripting.asm
++++ b/engine/overworld/scripting.asm
+@@ -1146,12 +1146,13 @@ Script_memcall:
+ 	; fallthrough
+ 
+ ScriptCall:
+-; BUG: ScriptCall can overflow wScriptStack and crash (see docs/bugs_and_glitches.md)
+-
+-	push de
+ 	ld hl, wScriptStackSize
+-	ld e, [hl]
++	ld a, [hl]
++	cp 5
++	ret nc
++	push de
+ 	inc [hl]
++	ld e, a
+ 	ld d, 0
+ 	ld hl, wScriptStack
+ 	add hl, de
+diff --git a/engine/overworld/wildmons.asm b/engine/overworld/wildmons.asm
+index 2c507e7..bbbb813 100644
+--- a/engine/overworld/wildmons.asm
++++ b/engine/overworld/wildmons.asm
+@@ -330,14 +330,13 @@ ChooseWildEncounter:
+ 	inc b
+ ; Store the level
+ .ok
+-; BUG: ChooseWildEncounter doesn't really validate the wild Pokemon species (see docs/bugs_and_glitches.md)
+ 	ld a, b
+ 	ld [wCurPartyLevel], a
+ 	ld b, [hl]
++	ld a, b
+ 	call ValidateTempWildMonSpecies
+ 	jr c, .nowildbattle
+ 
+-	ld a, b
+ 	cp UNOWN
+ 	jr nz, .done
+ 
+@@ -759,7 +758,6 @@ _BackUpMapIndices:
+ INCLUDE "data/wild/roammon_maps.asm"
+ 
+ ValidateTempWildMonSpecies:
+-; Due to a development oversight, this function is called with the wild Pokemon's level, not its species, in a.
+ 	and a
+ 	jr z, .nowildmon ; = 0
+ 	cp NUM_POKEMON + 1 ; 252
+@@ -786,12 +784,12 @@ RandomUnseenWildMon:
+ 	jr nc, .done
+ 
+ .GetGrassmon:
+-	push hl
+-	ld bc, 5 + 4 * 2 ; Location of the level of the 5th wild Pokemon in that map
+-	add hl, bc
+ 	ld a, [wTimeOfDay]
+ 	ld bc, NUM_GRASSMON * 2
+ 	call AddNTimes
++	push hl
++	ld bc, 5 + 4 * 2 ; Location of the level of the 5th wild Pokemon in that map
++	add hl, bc
+ .randloop1
+ 	call Random
+ 	and %11
+diff --git a/engine/phone/phone.asm b/engine/phone/phone.asm
+index aa88007..8a0f3e0 100644
+--- a/engine/phone/phone.asm
++++ b/engine/phone/phone.asm
+@@ -499,14 +499,12 @@ PhoneCall::
+ 	ld [hl], '☎'
+ 	inc hl
+ 	inc hl
+-; BUG: The unused phonecall script command may crash (see docs/bugs_and_glitches.md)
+-	ld a, [wPhoneScriptBank]
+-	ld b, a
+ 	ld a, [wPhoneCaller]
+ 	ld e, a
+ 	ld a, [wPhoneCaller + 1]
+ 	ld d, a
+-	call BrokenPlaceFarString
++	ld a, [wPhoneScriptBank]
++	call PlaceFarString
+ 	ret
+ 
+ Phone_NoSignal:
+diff --git a/engine/pokedex/pokedex.asm b/engine/pokedex/pokedex.asm
+index c278ed6..4cda14b 100644
+--- a/engine/pokedex/pokedex.asm
++++ b/engine/pokedex/pokedex.asm
+@@ -464,13 +464,8 @@ DexEntryScreen_MenuActionJumptable:
+ 	ret
+ 
+ .Cry:
+-; BUG: Playing Entei's Pokédex cry can distort Raikou's and Suicune's (see docs/bugs_and_glitches.md)
+-	call Pokedex_GetSelectedMon
+-	ld a, [wTempSpecies]
+-	call GetCryIndex
+-	ld e, c
+-	ld d, b
+-	call PlayCry
++	ld a, [wCurPartySpecies]
++	call PlayMonCry
+ 	ret
+ 
+ .Print:
+diff --git a/engine/pokemon/breeding.asm b/engine/pokemon/breeding.asm
+index 5340dd4..12416af 100644
+--- a/engine/pokemon/breeding.asm
++++ b/engine/pokemon/breeding.asm
+@@ -618,12 +618,12 @@ GetBreedmonMovePointer:
+ 	ret
+ 
+ GetEggFrontpic:
+-; BUG: A hatching Unown egg would not show the right letter (see docs/bugs_and_glitches.md)
+ 	push de
+ 	ld [wCurPartySpecies], a
+ 	ld [wCurSpecies], a
+ 	call GetBaseData
+-	ld hl, wBattleMonDVs
++	ld a, MON_DVS
++	call GetPartyParamLocation
+ 	predef GetUnownLetter
+ 	pop de
+ 	predef_jump GetMonFrontpic
+diff --git a/engine/pokemon/experience.asm b/engine/pokemon/experience.asm
+index ea98af9..cb98e2d 100644
+--- a/engine/pokemon/experience.asm
++++ b/engine/pokemon/experience.asm
+@@ -32,7 +32,18 @@ CalcLevel:
+ 
+ CalcExpAtLevel:
+ ; (a/b)*n**3 + c*n**2 + d*n - e
+-; BUG: Experience underflow for level 1 Pokémon with Medium-Slow growth rate (see docs/bugs_and_glitches.md)
++	ld a, d
++	dec a
++	jr nz, .UseExpFormula
++; Pokémon have 0 experience at level 1
++	ld hl, hProduct
++	ld [hli], a
++	ld [hli], a
++	ld [hli], a
++	ld [hl], a
++	ret
++
++.UseExpFormula
+ 	ld a, [wBaseGrowthRate]
+ 	add a
+ 	add a
+diff --git a/engine/pokemon/move_mon.asm b/engine/pokemon/move_mon.asm
+index afbbc6e..4c6631f 100644
+--- a/engine/pokemon/move_mon.asm
++++ b/engine/pokemon/move_mon.asm
+@@ -879,23 +879,35 @@ RetrieveBreedmon:
+ 	ld a, TRUE
+ 	ld [wSkipMovesBeforeLevelUp], a
+ 	predef FillMoves
+-; BUG: Pokémon deposited in the Day-Care might lose experience (see docs/bugs_and_glitches.md)
+ 	ld a, [wPartyCount]
+ 	dec a
+ 	ld [wCurPartyMon], a
+ 	farcall HealPartyMon
+-	ld a, [wCurPartyLevel]
+-	ld d, a
++	ld d, MAX_LEVEL
+ 	callfar CalcExpAtLevel
+ 	pop bc
+-	ld hl, MON_EXP
++	ld hl, MON_EXP + 2
+ 	add hl, bc
+ 	ldh a, [hMultiplicand]
+-	ld [hli], a
++	ld b, a
+ 	ldh a, [hMultiplicand + 1]
+-	ld [hli], a
++	ld c, a
+ 	ldh a, [hMultiplicand + 2]
++	ld d, a
++	ld a, [hld]
++	sub d
++	ld a, [hld]
++	sbc c
++	ld a, [hl]
++	sbc b
++	jr c, .not_max_exp
++	ld a, b
++	ld [hli], a
++	ld a, c
++	ld [hli], a
++	ld a, d
+ 	ld [hl], a
++.not_max_exp
+ 	and a
+ 	ret
+ 
+diff --git a/engine/pokemon/party_menu.asm b/engine/pokemon/party_menu.asm
+index 1df36dc..c0ef52d 100644
+--- a/engine/pokemon/party_menu.asm
++++ b/engine/pokemon/party_menu.asm
+@@ -384,7 +384,6 @@ PlacePartyMonEvoStoneCompatibility:
+ 	ret
+ 
+ .DetermineCompatibility:
+-; BUG: Only the first three evolution entries can have Stone compatibility reported correctly (see docs/bugs_and_glitches.md)
+ 	ld de, wStringBuffer1
+ 	ld a, BANK(EvosAttacksPointers)
+ 	ld bc, 2
+@@ -395,14 +394,17 @@ PlacePartyMonEvoStoneCompatibility:
+ 	ld l, a
+ 	ld de, wStringBuffer1
+ 	ld a, BANK("Evolutions and Attacks")
+-	ld bc, 10
++	ld bc, STRING_BUFFER_LENGTH
+ 	call FarCopyBytes
+ 	ld hl, wStringBuffer1
+ .loop2
+-; BUG: EVOLVE_STAT can break Stone compatibility reporting (see docs/bugs_and_glitches.md)
+ 	ld a, [hli]
+ 	and a
+ 	jr z, .nope
++	cp EVOLVE_STAT
++	jr nz, .not_four_bytes
++	inc hl
++.not_four_bytes
+ 	inc hl
+ 	inc hl
+ 	cp EVOLVE_ITEM
+diff --git a/gfx/tilesets/port.png b/gfx/tilesets/port.png
+index 3e05e0da727b9b7094aedec10469dbccc4adbb19..526031f8e845315f62b4099fa4db944ded1b07c9 100644
+GIT binary patch
+delta 920
+zcmbQiF`Hw83ge@RswVYY_!;B9#3m>49(2jzV3gnXJMf(hH|zbRmJHF%ZZrRXj9vVx
+zEh@Pj%U+lDJ-;(EHhb@eH}CfDFMf8%xSXvcB)+Dl!pGiYo9bk-q(&yuK0^kDqG0FX
+zxgEwY_L>*(eOh@W@_z6uXTDAczv`7ciu!-fD}8YMV_ZWSWAOhp2|b_sC9|%4oD}qa
+z_sVX`Bi{WD;Wql*@4VTWtfrhTO<|B@Z5E!sSzz~_H$NXgzh^PAFzY|_(>{xmZM_wB
+zlY{>9Gw+gT+A}5h)WJ<bdw+{p&u55;2?}I8n!wC%yR|-irQp)4zHN0nx91$0D$2Oh
+ztXwk5V#lMj^T)4>+?`+h`rYJBXFcm}s>2-kPMu!x_MoxWyL(e7wY5Deys4HRA#~xH
+z(Sbi2=@vg{H!!{{<M5j)wLr(Af8NQx1)rkz65mV+uC`)HocQ+XCmw};yNo`)whmWy
+z4o~`hWOhfq4T})Zrpvo;PJCv_#%^Er$4#)%ui?&`Z$<a#^PFk>KZ)n=$A#}08)_#%
+zoKv4wzSdvy>AT+!nlW>aoUb;J`YGX*93%1XU-qK^Ov{&@?3uNh`SE($y_^aUj)tCT
+zcMOeHs-Jt1|BLaSzi(cj=Z)uREc3b3w_cp%>GZ=3*1n$E_wc;L3+vU!iFe#w<rU99
+z-{N+KTmQV=|Ce8U?<y;FosQ9zTgc8+#<Jzh`FYlVz3W$|3%&brHCkoeE5jSL=1j3~
+zPwJodpI-H=%uA-m|Ir^VW=Ux#p))C&{f|Ei-%PQJ@)9m`ov?4OsDwkx!y3i|e%7TA
+z+8eGZ7w|`mcdV1YcjrzC&kCu6Gdic1vxN(vd9!t^DPw<Nfp5cJzo#5GW*xjY$7J?;
+zq1|q5cNQ%WYP4jQ=@R^LZqg*hzwCkOEM0e!Ze8BSXnk8O|4dWKhSbULn6w#tCrdF)
+z*O$LkkTYw@=g!Rvu4WV0VtwZ!*u}O)`oZk=Drc>do^?$LZn0bxU3x%Wqa({9_A5(7
+zLUH>~(R7CS2lu~L-~A-~SuQWfvy_~Z_k=q>pAfy_-LXty-eD(>YoDe$Zx@WNRF#};
+zX3#M+ox|*G!wl!!do<Z@HvTdewM(q|d|g1(BOvuaW5gT(r>_n~@mmD%)!28D?FsuK
+zo=;4VPtB5gu%P6p(m7qVvsU{Bf1fcAStMS){c!BNYh|iF^PNhb{?`29*DATjCUDJx
+lsoKI8T@epOe1-orblmVv|EE#?lYxPO!PC{xWt~$(699-&w3Pq=
+
+delta 901
+zcmbQuF@s}*3gi8WswVXt_*vt<#3m>49(2jzV3gnXJMf(hH|zbRmK$1^#B%5TV%M;n
+zA~<P_;*52-E$0=dmvw$Uv}yPEf9GZvpT8ri5LEk7@R8wHi<{GYqB>Z)rtDf?(Zk3v
+zakiAz{Z5PCd+wLbqvPD>e6(G9%|eCA^6k<`r)-~9Uu&FyyqfVA>zk7XG4(S%OjkZu
+zU20brJl&{c`h14`ia4=5*ZEjVG-kg(!C=G5roJvkv25wh&&SX2EmnGb<sbVg*}@k&
+z(jWh*E&cVKsY--t&z#&-2PXyX{ViTKpD`jLB#`ZBf-Jl3)_V7qf=jFVw$-WKo^#}B
+zD&tDCa?T`+9dFX~k6f*+GWmS3IX!iD{p5;oYZ_#xOn125oE~zgRza1Q_vqtIzUMY*
+zEI6Cm@H6mS!KZRY<~wf%<`|heL^jCTPOg6Xgg@rc4aMc(YB&xl-9G&^)1jug^2t5+
+z>nhISNw1IW?udWS$jNqd<=i(OpCy``=iAk;?y%5y$P269`Cgwb?Qp$!+q)kD-x&_<
+zb7QN&{);K--9G;*ho*Y|S;fA1V!xuvv7-;A?+gAFw=nfhyD}$NqW<-ZTn5JV>k{mE
+zR=pDX8Fa+|i}s%Xk8bPp#`83m`P|vI{yFE<>4z7recjskP+#)JZ|%#8cdA_F70*83
+z;&z35{dt-HPru~eRaWRa9iuC^@Ho#l)-7Mo&$0d+y)wOC=-ub5(JJd+8Q%D5z!dxT
+zWWJuy)T&?Gyk-6bJo>}MEcu#A=uArH^v55IZ>Cs9c?lP}PT03wQo<qSVGQE|KkL#5
+z?G4wIJ_tlV@640CcjHC@&kCu6Gdic1vt1WD^XBT+P)7g2g4l+=ZcjOG%sTjPjmhlw
+zLc9Ig?krp&)ELR!B`Edd;-pE6f7JuiS-S2d-MYGs@piOW{+Xtd4VjZaFljTcoh-vF
+zUC;kgLC&lppF1}rxSH*`HtRbN!7jEX(hq*;tDcogdbVmxa7*MO>(T@28XZ{<v0qst
+z5{lb@il#HnKUn`tefN{_XF0qa&r)(u-4pI8J|TLeyJMNayu(f$VV|ctmkUN$s!C2a
+zGw7I^&S7?@VTN<`9!<8JjlYaV?GkG~hYM<Y1aKW_jCkY!^wohV?#Tz3MO}r?>8YHx
+z+AsL~jCn|i#V*-*MccP&C;k#yq<#N<W4YFugr}WJtm|TC9tb?bwLD|i5AoMC{oAcy
+TyCpC%Ffe$!`njxgN@xNAqhGG{
+
+diff --git a/gfx/tilesets/roofs.pal b/gfx/tilesets/roofs.pal
+index cef531c..cb2b5d8 100644
+--- a/gfx/tilesets/roofs.pal
++++ b/gfx/tilesets/roofs.pal
+@@ -13,9 +13,9 @@
+ 	RGB 06, 09, 07
+ 	RGB 04, 05, 06
+ 
+-	RGB 21, 21, 21
+-	RGB 11, 11, 11
+-	RGB 21, 21, 21
++	RGB 31, 10, 00
++	RGB 18, 06, 00
++	RGB 18, 05, 09
+ 	RGB 17, 08, 07
+ 
+ 	RGB 31, 19, 00
+diff --git a/home/map.asm b/home/map.asm
+index 5e56497..406a592 100644
+--- a/home/map.asm
++++ b/home/map.asm
+@@ -146,12 +146,9 @@ LoadMetatiles::
+ 	ld e, l
+ 	ld d, h
+ 	; Set hl to the address of the current metatile data ([wTilesetBlocksAddress] + (a) tiles).
+-	; This is buggy; it wraps around past 128 blocks.
+-	; To fix, uncomment the line below.
+-	add a ; Comment or delete this line to fix the above bug.
+ 	ld l, a
+ 	ld h, 0
+-	; add hl, hl
++	add hl, hl
+ 	add hl, hl
+ 	add hl, hl
+ 	add hl, hl
+@@ -950,19 +947,18 @@ ReadObjectEvents::
+ 	ld a, [wCurMapObjectEventCount]
+ 	call CopyMapObjectEvents
+ 
+-; get NUM_OBJECTS - [wCurMapObjectEventCount]
++; get NUM_OBJECTS - [wCurMapObjectEventCount] - 1
+ 	ld a, [wCurMapObjectEventCount]
+ 	ld c, a
+-	ld a, NUM_OBJECTS ; - 1
++	ld a, NUM_OBJECTS - 1
+ 	sub c
+ 	jr z, .skip
+-	; jr c, .skip
++	jr c, .skip
+ 
+ 	; could have done "inc hl" instead
+ 	ld bc, 1
+ 	add hl, bc
+ ; Fill the remaining sprite IDs and y coords with 0 and -1, respectively.
+-; Bleeds into wObjectMasks due to a bug.  Uncomment the above code to fix.
+ 	ld bc, MAPOBJECT_LENGTH
+ .loop
+ 	ld [hl],  0
+diff --git a/maps/ManiasHouse.asm b/maps/ManiasHouse.asm
+index ad8d8cf..e397859 100644
+--- a/maps/ManiasHouse.asm
++++ b/maps/ManiasHouse.asm
+@@ -56,7 +56,7 @@ ManiaScript:
+ 	ifequal SHUCKIE_WRONG_MON, .wrong
+ 	ifequal SHUCKIE_REFUSED, .refused
+ 	ifequal SHUCKIE_HAPPY, .superhappy
+-	ifequal SHUCKIE_FAINTED, .default_postevent
++	ifequal SHUCKIE_FAINTED, .nothingleft
+ 	; SHUCKIE_RETURNED
+ 	writetext ManiaText_ThankYou
+ 	waitbutton
+@@ -83,7 +83,7 @@ ManiaScript:
+ 	closetext
+ 	end
+ 
+-.nothingleft ; unreferenced
++.nothingleft
+ 	writetext ManiaText_ShuckleIsYourLastMon
+ 	waitbutton
+ 	closetext
+diff --git a/maps/Route15.asm b/maps/Route15.asm
+index 25dfed4..6a52bfb 100644
+--- a/maps/Route15.asm
++++ b/maps/Route15.asm
+@@ -193,8 +193,7 @@ SchoolboyBillyAfterBattleText:
+ 	done
+ 
+ Route15SignText:
+-; BUG: "Route 15" is not capitalized in a signpost (see docs/bugs_and_glitches.md)
+-	text "Route 15"
++	text "ROUTE 15"
+ 
+ 	para "FUCHSIA CITY -"
+ 	line "LAVENDER TOWN"
+diff --git a/ram/wram.asm b/ram/wram.asm
+index 1022f3d..bb77806 100644
+--- a/ram/wram.asm
++++ b/ram/wram.asm
+@@ -921,7 +921,7 @@ wBattleScriptBuffer:: ds 40
+ wBattleScriptBufferAddress:: dw
+ wTurnEnded:: db
+ 
+-	ds 1
++wIsConfusionDamage:: db
+ 
+ wPlayerStats::
+ wPlayerAttack::  dw
