@@ -1,6 +1,6 @@
 --- a/src/backends/libinput/connection.cpp
 +++ b/src/backends/libinput/connection.cpp
-@@ -231,6 +231,12 @@
+@@ -240,6 +240,12 @@
  static QPointF tabletToolPosition(TabletToolEvent *event)
  {
  #ifndef KWIN_BUILD_TESTING
@@ -13,7 +13,7 @@
      if (event->device()->isMapToWorkspace()) {
          return workspace()->geometry().topLeft() + event->transformedPosition(workspace()->geometry().size());
      } else {
-@@ -238,7 +244,11 @@
+@@ -247,7 +253,11 @@
          if (backendOutput) {
              return devicePointToGlobalPosition(event->transformedPosition(backendOutput->modeSize()), backendOutput);
          }
@@ -28,7 +28,14 @@
  #else
 --- a/src/plugins/blur/blur.cpp
 +++ b/src/plugins/blur/blur.cpp
-@@ -265,6 +265,13 @@
+@@ -259,12 +259,20 @@
+     m_colorMatrix = colorTransformMatrix(BlurConfig::saturation() / 100.0, 1.0);
+     for (auto &[window, data] : m_windows) {
+         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
++        data.blurItem->forgetBackgrounds();
+     }
+ 
+     // Update all windows for the blur to take effect
      effects->addRepaintFull();
  }
  
@@ -42,7 +49,7 @@
  void BlurEffect::updateBlurRegion(EffectWindow *w)
  {
      std::optional<RegionF> content;
-@@ -311,6 +318,11 @@
+@@ -311,6 +319,11 @@
          frame = decorationBlurRegion(w);
      }
  
@@ -54,7 +61,7 @@
      if (content.has_value() || frame.has_value()) {
          BlurEffectData &data = m_windows[w];
          data.content = content;
-@@ -330,6 +342,13 @@
+@@ -330,6 +343,13 @@
  
  void BlurEffect::slotWindowAdded(EffectWindow *w)
  {
@@ -68,7 +75,28 @@
      SurfaceInterface *surf = w->surface();
  
      if (surf) {
-@@ -576,7 +595,7 @@
+@@ -366,7 +386,11 @@
+ 
+ void BlurEffect::slotViewRemoved(KWin::RenderView *view)
+ {
++    if (m_currentView == view) {
++        m_currentView = nullptr;
++    }
+     for (auto &[window, data] : m_windows) {
++        data.blurItem->forgetBackground(view);
+         if (auto it = data.render.find(view); it != data.render.end()) {
+             effects->makeOpenGLContextCurrent();
+             data.render.erase(it);
+@@ -481,6 +505,8 @@
+ void BlurEffect::prePaintScreen(ScreenPrePaintData &data)
+ {
+     m_currentView = data.view;
++    m_currentViewport = data.view->viewport();
++    m_currentScale = data.view->scale();
+ 
+     effects->prePaintScreen(data);
+ }
+@@ -576,7 +602,7 @@
      const Rect backgroundRect = blurShape.boundingRect().rounded();
      const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
      const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
@@ -77,3 +105,281 @@
  
      // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
      QList<RectF> effectiveShape;
+@@ -610,6 +636,7 @@
+     if (renderInfo.framebuffers.size() != (m_iterationCount + 1) || renderInfo.textures[0]->size() != backgroundRect.size() || renderInfo.textures[0]->internalFormat() != textureFormat) {
+         renderInfo.framebuffers.clear();
+         renderInfo.textures.clear();
++        renderInfo.blurred = false;
+ 
+         glClearColor(0, 0, 0, 0);
+         for (size_t i = 0; i <= m_iterationCount; ++i) {
+@@ -636,8 +663,28 @@
+ 
+     // Fetch the pixels behind the shape that is going to be blurred.
+     const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
+-    for (const Rect &dirtyRect : dirtyRegion.rects()) {
+-        renderInfo.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
++
++    // x86-64_setup: while nothing has changed behind the window, the last blur is
++    // drawn again. Only for a window where it is on the screen: animated, or drawn
++    // elsewhere, what is behind it isn't what the scene knows of.
++    const bool known = m_currentView
++        && !(mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))
++        && data.xScale() == 1 && data.yScale() == 1 && !data.xTranslation() && !data.yTranslation()
++        && viewport.renderRect() == m_currentViewport && viewport.scale() == m_currentScale;
++    Region unchanged;
++    if (known && renderInfo.blurred && renderInfo.rect == backgroundRect && renderInfo.colorDescription
++        && *renderInfo.colorDescription == *renderTarget.colorDescription()) {
++        unchanged = blurInfo.blurItem->unchangedBackground(m_currentView);
++    }
++    const bool reuse = !unchanged.isEmpty() && (dirtyRegion - unchanged).isEmpty();
++    if (!reuse) {
++        for (const Rect &dirtyRect : dirtyRegion.rects()) {
++            renderInfo.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
++        }
++        renderInfo.rect = backgroundRect;
++        renderInfo.colorDescription = renderTarget.colorDescription();
++        renderInfo.blurred = known;
++        blurInfo.blurItem->setUnchangedBackground(m_currentView, known ? unchanged | dirtyRegion : Region());
+     }
+ 
+     // Upload the geometry: the first 6 vertices are used when downsampling and upsampling offscreen,
+@@ -745,7 +792,7 @@
+     vbo->bindArrays();
+ 
+     // The downsample pass of the dual Kawase algorithm: the background will be scaled down 50% every iteration.
+-    {
++    if (!reuse) {
+         ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
+ 
+         QMatrix4x4 projectionMatrix;
+@@ -772,7 +819,7 @@
+     }
+ 
+     // The upsample pass of the dual Kawase algorithm: the background will be scaled up 200% every iteration.
+-    {
++    if (!reuse) {
+         ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
+ 
+         QMatrix4x4 projectionMatrix;
+@@ -794,6 +841,7 @@
+             vbo->draw(GL_TRIANGLES, 0, 6);
+         }
+ 
++        GLFramebuffer::popFramebuffer();
+         ShaderManager::instance()->popShader();
+     }
+ 
+@@ -805,7 +853,6 @@
+         QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
+         projectionMatrix.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
+ 
+-        GLFramebuffer::popFramebuffer();
+         const auto &read = renderInfo.framebuffers[1];
+ 
+         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+@@ -847,7 +894,6 @@
+         QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
+         projectionMatrix.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
+ 
+-        GLFramebuffer::popFramebuffer();
+         const auto &read = renderInfo.framebuffers[1];
+ 
+         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+--- a/src/plugins/blur/blur.h
++++ b/src/plugins/blur/blur.h
+@@ -26,6 +26,12 @@
+     /// contains not blurred background behind the window, it's cached.
+     std::vector<std::unique_ptr<GLTexture>> textures;
+     std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
++
++    /// x86-64_setup: where the background in the textures is, and its colors.
++    Rect rect;
++    std::shared_ptr<ColorDescription> colorDescription;
++    /// Whether the second texture has the first one's, blurred.
++    bool blurred = false;
+ };
+ 
+ struct BlurEffectData
+@@ -145,6 +151,8 @@
+     long net_wm_blur_region = 0;
+ #endif
+     RenderView *m_currentView = nullptr;
++    RectF m_currentViewport;
++    qreal m_currentScale = 1.0;
+ 
+     QMatrix4x4 m_colorMatrix;
+     size_t m_iterationCount; // number of times the texture will be downsized to half size
+--- a/src/plugins/slidingpopups/slidingpopups.cpp
++++ b/src/plugins/slidingpopups/slidingpopups.cpp
+@@ -174,7 +174,14 @@
+     for (auto animationIt = m_animations.begin(); animationIt != m_animations.end();) {
+         EffectWindow *w = animationIt->first;
+         const AnimationData &animData = m_animationsData[w];
+-        effects->addRepaint(damagedLogicalArea(w, animData));
++        // x86-64_setup: the popup's own repaint, not the scene's, which would
++        // have every window below it that is blurred behind blurred again.
++        // Once it has slid out it is gone, and has no repaint of its own.
++        if (animationIt->second.timeLine.done() && (w->isDeleted() || w->isHidden())) {
++            effects->addRepaint(damagedLogicalArea(w, animData));
++        } else {
++            w->addLayerRepaint(damagedLogicalArea(w, animData));
++        }
+ 
+         if (animationIt->second.timeLine.done()) {
+             if (!w->isDeleted()) {
+--- a/src/scene/backgroundeffectitem.cpp
++++ b/src/scene/backgroundeffectitem.cpp
+@@ -38,6 +38,37 @@
+     updateGeometry();
+ }
+ 
++Region BackgroundEffectItem::unchangedBackground(RenderView *view) const
++{
++    return m_backgrounds.value(view).unchanged;
++}
++
++void BackgroundEffectItem::setUnchangedBackground(RenderView *view, const Region &region)
++{
++    m_backgrounds[view].unchanged = region;
++}
++
++void BackgroundEffectItem::backgroundRepainted(RenderView *view, const Region &region, uint64_t frame)
++{
++    Background &background = m_backgrounds[view];
++    if (background.frame + 1 != frame) {
++        background.unchanged = Region();
++    } else if (!region.isEmpty()) {
++        background.unchanged -= region;
++    }
++    background.frame = frame;
++}
++
++void BackgroundEffectItem::forgetBackground(RenderView *view)
++{
++    m_backgrounds.remove(view);
++}
++
++void BackgroundEffectItem::forgetBackgrounds()
++{
++    m_backgrounds.clear();
++}
++
+ void BackgroundEffectItem::updateGeometry()
+ {
+     setGeometry(m_effectBounds & m_windowItem->windowContainer()->rect());
+--- a/src/scene/backgroundeffectitem.h
++++ b/src/scene/backgroundeffectitem.h
+@@ -9,6 +9,8 @@
+ #pragma once
+ #include "item.h"
+ 
++#include <QHash>
++
+ namespace KWin
+ {
+ 
+@@ -31,12 +33,32 @@
+     uint32_t pixelsToExpandRepaintsBelowOpaqueRegions() const;
+     void setPixelsToExpandRepaintsBelowOpaqueRegions(uint32_t pixels);
+ 
++    /**
++     * x86-64_setup: the part of what is behind the window, in logical global
++     * coordinates, that hasn't changed since the effect last copied it, so that
++     * the effect can draw its last result again. The scene takes out of it what
++     * is repainted below the window; the effect puts in it what it copies.
++     */
++    Region unchangedBackground(RenderView *view) const;
++    void setUnchangedBackground(RenderView *view, const Region &region);
++    /// Called in each frame of the view the window is in: after one it wasn't in, nothing is known.
++    void backgroundRepainted(RenderView *view, const Region &region, uint64_t frame);
++    void forgetBackground(RenderView *view);
++    void forgetBackgrounds();
++
+ private:
+     void updateGeometry();
+ 
+     uint32_t m_pixelsToExpandRepaintsBelowOpaqueRegions = 0;
+     WindowItem *const m_windowItem;
+     RectF m_effectBounds;
++
++    struct Background
++    {
++        Region unchanged;
++        uint64_t frame = 0;
++    };
++    QHash<RenderView *, Background> m_backgrounds;
+ };
+ 
+ }
+--- a/src/scene/workspacescene.cpp
++++ b/src/scene/workspacescene.cpp
+@@ -574,12 +574,12 @@
+     }
+ }
+ 
+-static void accumulateRepaints(Item *item, SceneView *view, Region *windowRepaints, Region *accumulatedRepaints, Region *forceTranslucent)
++static void accumulateRepaints(Item *item, SceneView *view, Region *windowRepaints, Region *accumulatedRepaints, Region *forceTranslucent, const Region &effectRepaints, uint64_t frame)
+ {
+     const auto childItems = item->sortedChildItems();
+     auto childIt = childItems.begin();
+     for (; childIt != childItems.end() && (*childIt)->z() < 0; childIt++) {
+-        accumulateRepaints(*childIt, view, windowRepaints, accumulatedRepaints, forceTranslucent);
++        accumulateRepaints(*childIt, view, windowRepaints, accumulatedRepaints, forceTranslucent, effectRepaints, frame);
+     }
+     if (view->shouldRenderItem(item)) {
+         const Region repaints = item->takeDeviceRepaints(view);
+@@ -588,6 +588,7 @@
+     }
+     if (auto background = qobject_cast<BackgroundEffectItem *>(item)) {
+         const Rect viewRect = view->mapToDeviceCoordinates(item->mapToView(item->rect(), view)).rounded();
++        background->backgroundRepainted(view, view->mapFromDeviceCoordinatesAligned((*accumulatedRepaints | effectRepaints) & viewRect), frame);
+         if (accumulatedRepaints->intersects(viewRect)) {
+             *windowRepaints |= viewRect;
+             *accumulatedRepaints |= viewRect;
+@@ -598,7 +599,7 @@
+     }
+ 
+     for (; childIt != childItems.end(); childIt++) {
+-        accumulateRepaints(*childIt, view, windowRepaints, accumulatedRepaints, forceTranslucent);
++        accumulateRepaints(*childIt, view, windowRepaints, accumulatedRepaints, forceTranslucent, effectRepaints, frame);
+     }
+ }
+ 
+@@ -666,6 +667,7 @@
+ 
+ Region WorkspaceScene::collectDamage()
+ {
++    const uint64_t frame = ++m_frames[painted_delegate];
+     if (m_paintContext.mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS)) {
+         resetRepaintsHelper(m_overlayItem.get(), painted_delegate);
+         m_paintContext.deviceDamage = painted_delegate->deviceRect();
+@@ -673,14 +675,16 @@
+     } else {
+         const Region layerDamage = painted_delegate->layer()->deviceRepaints();
+ 
++        const Region effectRepaints = m_paintContext.deviceDamage;
++
+         // collect all damage, from bottom to top
+         Region accumulatedRepaints = layerDamage;
+         Region forceTranslucent = layerDamage;
+         for (auto &data : m_paintContext.phase2Data) {
+             data.deviceOpaque -= forceTranslucent;
+-            accumulateRepaints(data.item, painted_delegate, &data.deviceRegion, &accumulatedRepaints, &forceTranslucent);
++            accumulateRepaints(data.item, painted_delegate, &data.deviceRegion, &accumulatedRepaints, &forceTranslucent, effectRepaints, frame);
+         }
+-        accumulateRepaints(m_overlayItem.get(), painted_delegate, &m_paintContext.deviceDamage, &accumulatedRepaints, &forceTranslucent);
++        accumulateRepaints(m_overlayItem.get(), painted_delegate, &m_paintContext.deviceDamage, &accumulatedRepaints, &forceTranslucent, effectRepaints, frame);
+ 
+         m_paintContext.deviceDamage |= layerDamage;
+ 
+--- a/src/scene/workspacescene.h
++++ b/src/scene/workspacescene.h
+@@ -118,6 +118,7 @@
+     void updateCursor();
+ 
+     PaintContext m_paintContext;
++    QHash<SceneView *, uint64_t> m_frames; // x86-64_setup: see BackgroundEffectItem::backgroundRepainted()
+     std::unique_ptr<Item> m_containerItem;
+     std::unique_ptr<Item> m_overlayItem;
+     std::unique_ptr<DragAndDropIconItem> m_dndIcon;
