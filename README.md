@@ -52,7 +52,7 @@ The repository has how everything works, not what I keep in it. These paths are 
 
 | Missing | What it is | Without it |
 | --- | --- | --- |
-| `private/secrets/` | Passwords, keys and certificates | Each feature that needs one is skipped, with a warning. How to make yours: [`doc/RECIPES.md`](doc/RECIPES.md#make-your-own-secrets) |
+| `private/secrets/` | Passwords, keys and certificates | Updates need the folder, even empty; a feature whose file is missing is skipped. How to make yours: [`doc/RECIPES.md`](doc/RECIPES.md#make-your-own-secrets) |
 | `data/` of the [game library](config/app/Digital%20Play%20Interface/) | Where each game comes from, launch settings, artwork | The list ([`games.tsv`](config/app/Digital%20Play%20Interface/library/games.tsv), games to play, not all of which I have) still shows. Formats: [`doc/RECIPES.md`](doc/RECIPES.md#add-a-game-to-the-library) |
 | Its `data/hooks/` | What prepares the Steam games I bought to run offline | All else works the same, but a game that insists on Steam won't start offline |
 | BIOS, firmware and keys | Dump them from your own consoles | Some systems won't start: [`doc/RECIPES.md`](doc/RECIPES.md#give-the-emulators-their-bios-firmware-and-keys) |

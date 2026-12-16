@@ -72,6 +72,17 @@ class PrivateFilesTests(unittest.TestCase):
                 self.assertEqual(row.count("\t"), 4)
                 self.assertNotRegex(row, A_SOURCE)
 
+    def test_no_tracked_file_has_a_torrent_of_the_library(self) -> None:
+        sources = GIT_COMMON_DIR.parent / "config/app/Digital Play Interface/data/sources.tsv"
+        if not sources.is_file():
+            self.skipTest("no sources.tsv here")
+        infohash = re.compile(rb"\b[0-9a-f]{40}\b", re.IGNORECASE)
+        ours = {found.lower() for found in infohash.findall(sources.read_bytes())}
+        for path in _git("ls-files", "-z").split("\0"):
+            if path and (ROOT / path).is_file():
+                found = {match.lower() for match in infohash.findall((ROOT / path).read_bytes())}
+                self.assertFalse(found & ours, f"{path} has the infohash of a game of sources.tsv")
+
     def test_the_skill_names_no_torrent(self) -> None:
         for path in SKILL.iterdir():
             if path.suffix in (".md", ".py", ".json"):

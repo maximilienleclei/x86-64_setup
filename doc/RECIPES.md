@@ -150,9 +150,10 @@ next update replaces both with the synced password. Without `private/secrets/`,
 
 ## Make your own secrets
 
-`private/secrets/` is git-ignored: a clone has none. The build runs without it, skips what
-needs a missing file and warns; `x86-64-setup-check` then lists what the machine lacks. Make
-the folder `chmod 700`, and the files of the features you want:
+`private/secrets/` is git-ignored: a clone has none. `build.py update` refuses to run without the
+folder, so make it (`mkdir -p private/secrets && chmod 700 private/secrets`), then the files of the
+features you want. What needs a missing file is skipped, most with a warning in the build's log;
+`x86-64-setup-check` lists the files the machine lacks.
 
 | File in `private/secrets/` | For | How to make it |
 | --- | --- | --- |

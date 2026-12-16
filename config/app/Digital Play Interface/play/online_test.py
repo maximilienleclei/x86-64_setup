@@ -25,7 +25,7 @@ def test_which_games_can_go_online(monkeypatch):
         return Game(id=1, title="G", normalized_title="g", system=system, source=source)
     assert online.plays_online(game("Windows", "Steam (10, someone)"))
     assert online.plays_online(game("Windows", "Proton Drive"))
-    for cannot in (game("Windows", "59848eb85cf4134e4e08b90adc51865aa02acc0c"),  # A 40-hex-digit ID
+    for cannot in (game("Windows", "0123456789abcdef0123456789abcdef01234567"),  # A 40-hex-digit ID
                    game("Windows", "Windows Steam (10)"), game("Windows", "Battle.net"),
                    game("Super Nintendo Entertainment System"), game("Web Browser", "https://x.example")):
         assert not online.can_go_online(cannot) and not online.plays_online(cannot)
