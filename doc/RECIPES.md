@@ -305,8 +305,8 @@ rows that don't match):
 
 - `library/games.tsv`, public: Follows (the previous game of its series, or empty), Game, System
   (what runs it: `Windows`, or a name in `play/emulator.py`), Platform, Date.
-- `data/sources.tsv`, git-ignored: Game, Date, Source. Without it, every game shows but none can be
-  downloaded. Columns are separated by tabs:
+- `data/sources.tsv`, git-ignored: Game, Date, Source. Without it, every game shows, but none can be
+  downloaded from Steam or by torrent. Columns are separated by tabs:
 
 ```
 Game	Date	Source
@@ -317,8 +317,8 @@ Example kept in Proton Drive	2020-01-31	Proton Drive
 Example I don't have	2020-01-31	N/A
 ```
 
-A Source only says what the Download button does. A game that is already in a platform folder, named
-as in `games.tsv`, plays without one: a GOG offline installer's result, an itch.io download or
+A Source says where Download gets the game (and that a `Windows Steam` or `Battle.net` one doesn't run
+here). A game that is already in a platform folder, named as in `games.tsv`, plays without one: a GOG offline installer's result, an itch.io download or
 freeware, for instance. The folders' layout:
 [`library-layout.md`](../.claude/skills/clean-torrents/library-layout.md#games).
 

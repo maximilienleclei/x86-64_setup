@@ -2,7 +2,8 @@
 
 games.tsv (the play list, public) is the source of truth for which games exist and how
 they're named. Where each one comes from is in data/sources.tsv (personal, gitignored), a
-row matched to its game by Game and Date: without it, every game is listed, none can be downloaded. merge.json (library/merge/run.py output) holds the scraped ranks;
+row matched to its game by Game and Date: without it, every game is listed, but
+none can be downloaded from Steam or by torrent. merge.json (library/merge/run.py output) holds the scraped ranks;
 each listed game is matched to an entry there to get its rankings.
 
 Identity: a game matched in merge.json keeps that entry's key as normalized_title

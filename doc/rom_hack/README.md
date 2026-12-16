@@ -54,8 +54,8 @@ What mine do, all of them putting back what the original did:
 
 *For a headered ROM*: add 512 zero bytes at the start, apply the patches, remove them.
 
-Two more, which I have as their authors' finished builds: A Link to the Past in Translation Quest's script-only 1.01,
-and Chrono Trigger in Wakkoswami's retranslation 1.11 (KWhazit's script), its variant without gameplay changes.
+Two more in the same spirit, without a recipe here: Translation Quest's script-only retranslation of A Link to the Past
+(1.01), and Wakkoswami's of Chrono Trigger (1.11, KWhazit's script), its variant without gameplay changes.
 
 ## Game Boy, Game Boy Color, Game Boy Advance
 
