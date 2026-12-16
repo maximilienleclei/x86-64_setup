@@ -42,6 +42,8 @@ will stay so. Read it, take pieces of it, or fork/clone it and make it yours.
 | A two-way Proton Drive sync client for Linux, with a tray icon (third-party, not made by Proton) | [`config/app/Proton Drive/`](config/app/Proton%20Drive/README.md) |
 | A game library and launcher | [`config/app/Digital Play Interface/`](config/app/Digital%20Play%20Interface/) |
 | Local language models, one of them split across two machines | [`config/app/LLM Serve/`](config/app/LLM%20Serve/README.md) |
+| Recipes and patches for old games: translated, their bugs fixed, nothing else changed | [`doc/rom_hack/`](doc/rom_hack/README.md) |
+| A coding agent's skill that tidies torrents and music, asking first | [`.claude/skills/clean-torrents/`](.claude/skills/clean-torrents/SKILL.md) |
 | Fixes for the hardware above | [`config/host/`](config/host/) |
 
 Most of it expects `/home/max` and the rest of this setup around it: expect to edit what you take.
