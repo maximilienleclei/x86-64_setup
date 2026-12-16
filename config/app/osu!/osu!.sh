@@ -41,6 +41,7 @@ else
 fi
 
 sandbox_gpu_binds
+sandbox_nvidia_binds
 
 # Its sound library (BASS) plays through ALSA, whose PipeWire plugin
 # (pipewire-alsa, configured in /etc/alsa and /usr/share/alsa) sends it to the
@@ -59,7 +60,7 @@ sandbox_url_opener_binds
 sandbox_share_binds \
     /usr/share/fonts /usr/share/icons /usr/share/fontconfig \
     /usr/share/X11/xkb /usr/share/zoneinfo /usr/share/alsa \
-    /usr/share/vulkan /usr/share/drirc.d
+    /usr/share/vulkan /usr/share/egl /usr/share/drirc.d
 
 # Beatmaps (.osz), skins (.osk) and replays downloaded with the browser can be
 # imported from Downloads.
@@ -95,6 +96,7 @@ exec bwrap \
     "${session_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \
+    "${nvidia_binds[@]}" \
     --tmpfs /dev/shm \
     --tmpfs /sys \
     "${gpu_binds[@]}" \

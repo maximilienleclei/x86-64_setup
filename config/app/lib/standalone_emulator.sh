@@ -80,6 +80,8 @@ for device_dir in /dev/dri /dev/input /dev/snd; do
   [ -d "$device_dir" ] && device_binds+=(--dev-bind "$device_dir" "$device_dir")
 done
 
+sandbox_nvidia_binds
+
 # ROM folders are exposed read-only (as for RetroArch), so games can be
 # launched with a content path (e.g. by the Digital Play Interface).
 content_paths=(
@@ -107,6 +109,7 @@ exec bwrap \
   "${content_binds[@]}" \
   --dev /dev \
   "${device_binds[@]}" \
+  "${nvidia_binds[@]}" \
   --tmpfs /tmp \
   --tmpfs /dev/shm \
   --proc /proc \

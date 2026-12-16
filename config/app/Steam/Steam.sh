@@ -17,6 +17,8 @@ for card in /sys/class/drm/card[0-9]*; do
   [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
 done
 
+sandbox_nvidia_binds
+
 # Hide directories in /usr/lib and /usr/lib32 that Steam doesn't need
 # (blanket ro-bind first, then tmpfs overlay to mask them)
 hide_binds=()
@@ -203,6 +205,7 @@ exec bwrap \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --dev /dev \
   --dev-bind /dev/dri /dev/dri \
+  "${nvidia_binds[@]}" \
   --bind /dev/shm /dev/shm \
   --tmpfs /sys \
   "${gpu_binds[@]}" \

@@ -78,6 +78,25 @@ sandbox_gpu_binds() {
     return 0
 }
 
+# Sets nvidia_binds: what makes a game render on the NVIDIA GPU (legion's), as
+# prime-run would: its own device files, beside /dev/dri (without them, the game
+# silently runs on the integrated GPU), and the variables that choose it (Vulkan
+# lists the NVIDIA GPU first, OpenGL takes NVIDIA's library). Empty on a machine
+# without one. Goes after --dev /dev and --clearenv.
+sandbox_nvidia_binds() {
+    local device
+    nvidia_binds=()
+    [ -e /dev/nvidia0 ] || return 0
+    for device in /dev/nvidia*; do
+        nvidia_binds+=(--dev-bind "$device" "$device")
+    done
+    nvidia_binds+=(
+        --setenv __NV_PRIME_RENDER_OFFLOAD 1
+        --setenv __VK_LAYER_NV_optimus NVIDIA_only
+        --setenv __GLX_VENDOR_LIBRARY_NAME nvidia
+    )
+}
+
 # Sets hide_binds: empty directories mounted over unrelated host runtimes so
 # they are not visible through the read-only /usr/lib view.
 sandbox_hide_binds() {

@@ -29,6 +29,16 @@ class ShellSyntaxTests(unittest.TestCase):
 
 
 class SandboxLibraryUsageTests(unittest.TestCase):
+    def test_games_render_on_the_nvidia_gpu(self) -> None:
+        for launcher in (
+            "Steam/Steam.sh", "osu!/osu!.sh", "Proton/Proton.sh", "lib/standalone_emulator.sh",
+        ):
+            with self.subTest(launcher=launcher):
+                text = (PROJECT_ROOT / "config/app" / launcher).read_text()
+                self.assertIn("\nsandbox_nvidia_binds\n", text)
+                # --dev mounts a new /dev over what was bound there before it.
+                self.assertLess(text.index("--dev /dev "), text.index('"${nvidia_binds[@]}"'))
+
     def test_launchers_only_call_functions_the_library_defines(self) -> None:
         import re
 
@@ -87,12 +97,12 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
     def test_every_function_succeeds_and_sets_its_array(self) -> None:
         # Under `set -e`, a helper whose last test is false must still return 0.
         result = self._run(
-            "sandbox_gpu_binds; sandbox_hide_binds; sandbox_audio_binds\n"
+            "sandbox_gpu_binds; sandbox_nvidia_binds; sandbox_hide_binds; sandbox_audio_binds\n"
             "sandbox_camera_binds; sandbox_system_bus_binds\n"
             "sandbox_command_binds; sandbox_share_binds\n"
             "sandbox_environment_args; sandbox_usr_binds bash; sandbox_etc_binds\n"
             "sandbox_namespace_args; sandbox_url_opener_binds\n"
-            "for name in gpu_binds hide_binds audio_binds camera_binds "
+            "for name in gpu_binds nvidia_binds hide_binds audio_binds camera_binds "
             "system_bus_binds command_binds share_binds environment_args "
             "usr_binds etc_binds namespace_args url_opener_binds; do\n"
             '    declare -p "$name" >/dev/null\n'
