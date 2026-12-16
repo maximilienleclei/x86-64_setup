@@ -54,7 +54,8 @@ SELF = Path(__file__).resolve()
 PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm/llm.py')
 TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch', 'draft_cache', 'ngram',
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
-                   'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'},
+                   'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_vram_reserve_mib', 'draft_tokens',
+                              'engine_environment'},
                    'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib',
                               'make_room', 'resident_budget_gib'},
                    'split': {'reserve_vram_mib', 'reserve_ram_mib', 'split'}}
@@ -240,7 +241,7 @@ def resolve_profile(mode, name):
         profile.setdefault('engine_vram_reserve_mib', profile['reserve_vram_mib'])
     if engine == 'basalt':
         profile.setdefault('engine_ram_reserve_mib', profile['reserve_ram_mib'])
-    for key in ('reserve_vram_mib', 'reserve_ram_mib', 'engine_vram_reserve_mib', 'engine_ram_reserve_mib', 'kv_resident'):
+    for key in ('reserve_vram_mib', 'reserve_ram_mib', 'engine_vram_reserve_mib', 'engine_ram_reserve_mib', 'kv_resident', 'draft_tokens'):
         if key in profile and (type(profile[key]) is not int or profile[key] < 0):
             raise ValueError(f'{key} must be a nonnegative count (MiB, or tokens for kv_resident).')
     if context < 4096 or context % 256:

@@ -54,20 +54,21 @@ settings together; it is the only way to choose them. Names are case insensitive
 | Legion | `Qwen4-35B-A3B,NVFP4.basalt,768k` | Basalt | 768K | int8 | 276; 245 |
 | Legion + desktop | `DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL,1024k` | Strata, split | 1M | FP4 | 15-16 (with 120K in use: 11) |
 | Legion + desktop | `DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,1024k` | Strata, split | 1M | FP4 | 18-19 |
-| desktop | `Qwen4-35B-A3B,UD-Q4_K_XL,128k` | Strata | 128K | int8 | 89; 96 |
+| desktop | `Qwen4-35B-A3B,UD-Q4_K_XL,128k` | Strata | 128K | int8 | 131; 152 (code; edit) |
+| desktop | `Qwen4-35B-A3B,UD-Q4_K_XL,256k` | Strata | 256K | int8 | 126; 147 (code; edit; with 250K in use: 77) |
 | deck | `Qwen3.5-9B,Q4_K_M,128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
 | macbook | `Qwen3.5-4B,Q4_K_M,64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
 
 Coding tok/s is the mean of the first code and edit answers of the suite. Long contexts stay
 fast: 235 tok/s on Legion with about 120K in context (prompts read at about 4,500 tok/s), and
-89 on the desktop (Strata at 128K, prompts at about 2,000 tok/s).
+77 on the desktop with 250K (prompts at about 2,250 tok/s).
 
 Qwen4-35B-A3B is a MoE (3B active, sparse attention). The desktop's `UD-Q4_K_XL` is
 unsloth's: two files, the second only its 10.7 GiB n-gram table. Legion's
 `NVFP4.basalt` is Basalt's own file (one 46 GB `.basalt`: NVFP4 experts, the n-gram table in Q8_0,
 read from the SSD), closer to Qwen's full model (mean KLD 0.023 against 0.038). Both engines
 keep the most used experts in VRAM, the others in RAM (computing some of them on the CPU
-there), and most of the context cache in RAM too: Strata past the newest 16K tokens, Basalt
+there), and most of the context cache in RAM too: both past the newest tokens (`kv_resident`), Strata 16K, Basalt
 past the newest 20K (`kv_resident`). Qwen4's sparse attention reads only 2,048 earlier tokens
 for each new one, so a long context costs little speed. On the desktop, 256K and 512K left
 too little VRAM and RAM (512K ran at 61; 48 tok/s). On Legion, Basalt kept its speed up to
@@ -185,7 +186,7 @@ Everything is pinned in `profiles.json`:
 
 - **Strata** (`"strata"`): a source checkout at the tested commit (its server and the scripts
   that derive its files from the GGUF), the Python packages of its server at fixed versions,
-  and its prebuilt engine for the desktop's GPU (0.1.74, `hip-rx7900`), checked by the SHA-256
+  and its prebuilt engine for the desktop's GPU (0.1.81, `hip-rx7900`), checked by the SHA-256
   of the engine's signed component file.
   The first start runs Strata's own setup once (`strata_engine.py`): it writes a 24 GB
   trunk view of the GGUF, an expert profile, the MTP drafter (built from Qwen's repository at
@@ -267,7 +268,8 @@ python3 -m unittest test.test_llm test.test_llm_engine test.test_llm_idle test.t
 ```
 
 Measurement reports are in [`doc/llm-trials/`](../../../doc/llm-trials/); the newest are
-[the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md) (DeepSeek-V4.1-Flash on two machines),
+[the desktop's](../../../doc/llm-trials/DESKTOP_STRATA_2026_12_16.md) (Strata 0.2.32 and its settings),
+[the split report](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md) and [its third round](../../../doc/llm-trials/SPLIT_DEEPSEEK_2026_12_16.md) (DeepSeek-V4.1-Flash on two machines),
 [the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md) (Basalt against Strata on
 Legion, and how far its context goes) and [the December 4 report](../../../doc/llm-trials/QWEN4_2026_12_04.md)
 (Qwen4, Strata, and the end of legtop, Flash-Next and the 27B presets).

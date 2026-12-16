@@ -43,12 +43,12 @@
   },
   "strata": {
     "repository": "https://github.com/Niko1221/Strata.git",
-    "commit": "067c61cde981cb20703cad2961608107b644a8a5",
-    "release": "0.2.26",
+    "commit": "5b5df5c206da229f3b68069034b8f85d7eff482b",
+    "release": "0.2.32",
     "engines": {
       "hip": {
-        "component": "0.1.74-linux-x86_64-hip-rx7900",
-        "sha256": "044c91c2621a050c77dd24aec3cdf79601591ce36611d56a332bc65c91369c10"
+        "component": "0.1.81-linux-x86_64-hip-rx7900",
+        "sha256": "ef1049cbf615bda5ee6936cf079e26e54ad7de145d766fb488b253374cc15487"
       }
     },
     "python": [
@@ -328,7 +328,8 @@
       },
       "context_presets": {
         "QWEN4_Q4_K_XL": [
-          131072
+          131072,
+          262144
         ]
       },
       "context_tuning": {
@@ -338,42 +339,74 @@
               "reserve_vram_mib": 256,
               "reserve_ram_mib": 1024,
               "kv": "int8",
-              "engine_vram_reserve_mib": 1536
+              "engine_vram_reserve_mib": 1536,
+              "kv_resident": 16384,
+              "draft_tokens": 4,
+              "engine_environment": {
+                "STRATA_Q8_PACKED": "0",
+                "STRATA_Q6_PACKED": "0",
+                "STRATA_Q4_DYN_DRAFT_K": "1"
+              }
             },
             "validation": {
-              "report": "v-desktop-strata-128k",
-              "report_path": "/home/max/app/LLM Serve/qualify/v-desktop-strata-128k.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 8192,
-              "engine": "Strata 0.2.26 (engine 0.1.74-linux-x86_64-hip-rx7900)",
+              "report": "desktop-strata-2026-12-16",
+              "report_path": "doc/llm-trials/DESKTOP_STRATA_2026_12_16.md",
+              "engine": "Strata 0.2.32 (engine 0.1.81-linux-x86_64-hip-rx7900)",
               "coding_tps": [
-                90.2,
-                101.2,
-                99.4,
-                108.2
+                131,
+                134,
+                152,
+                153
               ],
-              "mean_task_seconds": 9.75343587448151,
-              "all_output_and_cache_checks_passed": true,
-              "failed_checks": {
-                "0": [
-                  "tool_followup",
-                  "tool_followup"
-                ]
-              },
               "min_sampled_free_vram_mib": {
-                "desktop": 329.0234375
+                "desktop": 861
               },
               "min_sampled_available_ram_mib": {
-                "desktop": 1879.5
+                "desktop": 4085
               },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "measured_at": "2026-12-04",
-              "conditions": "Long contexts were measured with the same engine at 128K (s-desktop-strata-q4kxl): 80 tok/s with 64K, 89 with about 119K, prompt reading 2,040-2,320 tok/s. 256K and 512K did not keep enough VRAM and RAM (512K: 61 / 48 tok/s). The empty-context tool follow-up answered src/settings.py:42 with a full stop, which the exact-match check counts as a failure."
+              "validation_scope": "Through the controller: six kinds of answers of up to 400-600 tokens twice (coding_tps: the code and edit ones), parallel tool calls, a follow-up from the cache, thinking, cancelled prompts.",
+              "measured_at": "2026-12-16",
+              "conditions": "The desktop idle otherwise (no browser)."
+            }
+          },
+          "262144": {
+            "settings": {
+              "reserve_vram_mib": 256,
+              "reserve_ram_mib": 1024,
+              "kv": "int8",
+              "engine_vram_reserve_mib": 1536,
+              "kv_resident": 16384,
+              "draft_tokens": 4,
+              "engine_environment": {
+                "STRATA_Q8_PACKED": "0",
+                "STRATA_Q6_PACKED": "0",
+                "STRATA_Q4_DYN_DRAFT_K": "1"
+              }
+            },
+            "validation": {
+              "report": "desktop-strata-2026-12-16",
+              "report_path": "doc/llm-trials/DESKTOP_STRATA_2026_12_16.md",
+              "engine": "Strata 0.2.32 (engine 0.1.81-linux-x86_64-hip-rx7900)",
+              "coding_tps": [
+                126,
+                126,
+                147,
+                146
+              ],
+              "min_sampled_free_vram_mib": {
+                "desktop": 861
+              },
+              "min_sampled_available_ram_mib": {
+                "desktop": 3273
+              },
+              "validation_scope": "Through the controller: six kinds of answers of up to 400-600 tokens twice (coding_tps: the code and edit ones), parallel tool calls, a follow-up from the cache, thinking, cancelled prompts; a fact hidden in 250,925 tokens.",
+              "measured_at": "2026-12-16",
+              "conditions": "The desktop idle otherwise (no browser)."
             }
           }
         }
       },
-      "notes": "Strata, Qwen4 UD-Q4_K_XL. Strata leaves 1 GiB of VRAM when it sizes its expert cache, then its prompt buffers take about 0.6-1.1 GiB of that on this AMD card; at least 256 MiB must stay free for the desktop session the card also draws. The context cache past 16K tokens lives in RAM."
+      "notes": "Strata, Qwen4 UD-Q4_K_XL. The more experts in VRAM the faster: so only the newest 16K tokens of the context cache stay there (kv_resident) and Strata keeps no unpacked copies of its other weights (STRATA_Q8_PACKED, STRATA_Q6_PACKED: 1.7 GB, 900 experts). engine_vram_reserve_mib is what Strata leaves when it sizes its expert cache; its prompt buffers then take about 0.7 GiB of it. 256K takes 1.3 GB more RAM than 128K; 512K swapped."
     },
     "legion": {
       "contexts": {
@@ -459,18 +492,16 @@
               }
             },
             "validation": {
-              "report": "split-strata-2026-12-15",
-              "report_path": "doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md",
+              "report": "split-strata-2026-12-16",
+              "report_path": "doc/llm-trials/SPLIT_DEEPSEEK_2026_12_16.md",
               "engine": "Strata e4309aa with split_engine.patch",
               "coding_tps": [
-                22.2,
-                21.3,
-                26.9,
-                24.9
+                15.1,
+                15.9
               ],
-              "validation_scope": "Through the controller: six single answers of 210-300 tokens (code, prose, mathematics, French, editing, JSON; 21.6 tok/s over all), parallel tool calls and their follow-up from the cache. With the same engine outside the controller: a needle in a 37K prompt (read at 400 tok/s) and its follow-up, a cancelled answer.",
-              "measured_at": "2026-12-15",
-              "conditions": "Desktop VRAM reserve 800 MiB (111 MiB were free after use; now 1000)."
+              "validation_scope": "Through the controller: six kinds of answers of up to 300 tokens (coding_tps: the mean of all six, twice), parallel tool calls, a follow-up from the cache, prompts cancelled at several moments. With the same engine outside the controller: a fact hidden in 120,000 and in 300,000 tokens.",
+              "measured_at": "2026-12-16",
+              "conditions": "Legion on mains (max-power)."
             }
           }
         },
@@ -502,18 +533,16 @@
               }
             },
             "validation": {
-              "report": "split-strata-2026-12-15",
-              "report_path": "doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md",
+              "report": "split-strata-2026-12-16",
+              "report_path": "doc/llm-trials/SPLIT_DEEPSEEK_2026_12_16.md",
               "engine": "Strata e4309aa with split_engine.patch",
               "coding_tps": [
-                22.2,
-                21.3,
-                26.9,
-                24.9
+                18.0,
+                19.1
               ],
-              "validation_scope": "Through the controller: six single answers of 210-300 tokens (code, prose, mathematics, French, editing, JSON; 21.6 tok/s over all), parallel tool calls and their follow-up from the cache. With the same engine outside the controller: a needle in a 37K prompt (read at 400 tok/s) and its follow-up, a cancelled answer.",
-              "measured_at": "2026-12-15",
-              "conditions": "Desktop VRAM reserve 800 MiB (111 MiB were free after use; now 1000)."
+              "validation_scope": "Through the controller: six kinds of answers of up to 300 tokens (coding_tps: the mean of all six, twice), parallel tool calls, a follow-up from the cache, prompts cancelled at several moments. With the same engine outside the controller: a fact hidden in 120,000 and in 300,000 tokens.",
+              "measured_at": "2026-12-16",
+              "conditions": "Legion on mains (max-power)."
             }
           }
         }

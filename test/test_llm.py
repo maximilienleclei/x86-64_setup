@@ -29,6 +29,7 @@ basalt = llm.basalt_engine
 ASK_PEER = llm.ask_peer
 
 HOSTS = ('desktop', 'legion', 'deck', 'macbook')
+DESKTOP = ['Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'Qwen4-35B-A3B,UD-Q4_K_XL,256k']  # the desktop's presets
 
 
 @contextlib.contextmanager
@@ -66,7 +67,7 @@ class PresetTests(unittest.TestCase):
         with on_host('desktop'), patch.object(llm, 'online_machines', return_value={'legion'}), \
              patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer) or listed):
             rows = [row for group in llm.profile_groups() for row in group]
-            self.assertEqual([(row['name'], row['port']) for row in rows], [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 8080), ('Qwen4-35B-A3B,new,1024k', 8081)])
+            self.assertEqual([(row['name'], row['port']) for row in rows], [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 8080), ('Qwen4-35B-A3B,UD-Q4_K_XL,256k', 8080), ('Qwen4-35B-A3B,new,1024k', 8081)])
             profile = llm.start_profile('qwen4-35b-a3b,NEW,1024')
             self.assertEqual((profile['mode'], llm.preset_label(profile)), ('legion', 'Qwen4-35B-A3B,new,1024k'))
             with self.assertRaises(llm.argparse.ArgumentTypeError):
@@ -77,7 +78,7 @@ class PresetTests(unittest.TestCase):
         asked = []
         with on_host('desktop'), patch.object(llm, 'ask_peer', side_effect=lambda peer: asked.append(peer)):
             for _ in range(2):
-                self.assertEqual([row['name'] for row in llm.peer_rows('legion', 'desktop')], list(llm.named_presets('legion')))
+                self.assertEqual([row['name'] for row in llm.peer_rows('legion', 'desktop')], [row['name'] for row in llm.rows_for('legion')])
             self.assertEqual(asked, ['legion'])
             os.utime(llm.peer_list_file('legion'), (0, 0))
             llm.peer_rows('legion', 'desktop')
@@ -95,16 +96,16 @@ class PresetTests(unittest.TestCase):
     def test_own_lists_only_this_machines_presets(self):
         with patch.object(llm, 'online_machines', return_value=set(HOSTS)):
             code, out, _ = run_cli('profiles', '--json', '--own', host='desktop')
-        self.assertEqual([row['name'] for row in json.loads(out)], ['Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
+        self.assertEqual([row['name'] for row in json.loads(out)], DESKTOP)
 
     def test_a_machine_off_the_tailnet_offers_nothing(self):
         def names(online):
             with on_host('deck'), patch.object(llm, 'online_machines', return_value=online):
                 return [row['name'] for rows in llm.profile_groups() for row in rows]
-        self.assertEqual(names({'desktop'}), ['Qwen3.5-9B,Q4_K_M,128k', 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
+        self.assertEqual(names({'desktop'}), ['Qwen3.5-9B,Q4_K_M,128k', *DESKTOP])
         self.assertEqual(names(set()), ['Qwen3.5-9B,Q4_K_M,128k'])
         # Tailscale cannot tell: nothing is hidden.
-        self.assertEqual(names(None), ['Qwen3.5-9B,Q4_K_M,128k', *(row['name'] for row in llm.rows_for('legion')), 'Qwen4-35B-A3B,UD-Q4_K_XL,128k'])
+        self.assertEqual(names(None), ['Qwen3.5-9B,Q4_K_M,128k', *(row['name'] for row in llm.rows_for('legion')), *DESKTOP])
 
     def test_tailscales_view_of_the_machines(self):
         status = {'Self': {'HostName': 'desktop', 'Online': True},
@@ -117,11 +118,13 @@ class PresetTests(unittest.TestCase):
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
-        legion = ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL,1024k', 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,1024k']
-        remote = [*((name, 'legion', 8081) for name in legion), ('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8082)]
-        expected = {'desktop': [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8080), *remote[:-1]],
-                    'legion': [*((name, 'legion', 8080) for name in legion), remote[-1]],
-                    'deck': [('Qwen3.5-9B,Q4_K_M,128k', 'deck', 8080), *remote], 'macbook': [('Qwen3.5-4B,Q4_K_M,64k', 'macbook', 8080), *remote]}
+        legion = ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,1024k', 'DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL,1024k']  # fastest first
+        remote = [(name, 'legion', 8081) for name in legion]
+        desktops = [(name, 'desktop', 8082) for name in DESKTOP]
+        expected = {'desktop': [*((name, 'desktop', 8080) for name in DESKTOP), *remote],
+                    'legion': [*((name, 'legion', 8080) for name in legion), *desktops],
+                    'deck': [('Qwen3.5-9B,Q4_K_M,128k', 'deck', 8080), *remote, *desktops],
+                    'macbook': [('Qwen3.5-4B,Q4_K_M,64k', 'macbook', 8080), *remote, *desktops]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host), patch.object(llm, 'online_machines', return_value=set(HOSTS)):
                 self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
@@ -240,7 +243,7 @@ class StrataTests(unittest.TestCase):
         self.assertRegex(self.pin['commit'], r'^[0-9a-f]{40}$')
         self.assertEqual(list(self.pin['engines']), ['hip'])
         self.assertRegex(self.pin['engines']['hip']['sha256'], r'^[0-9a-f]{64}$')
-        self.assertTrue(self.pin['engines']['hip']['component'].startswith('0.1.74-linux-x86_64-'))
+        self.assertTrue(self.pin['engines']['hip']['component'].startswith('0.1.81-linux-x86_64-'))
         self.assertTrue(all('==' in package for package in self.pin['python']))
 
     def test_preparation_runs_once_per_pin_set(self):
@@ -287,6 +290,20 @@ class StrataTests(unittest.TestCase):
         self.assertEqual(config['args'].count('--max-context'), 1)
         self.assertEqual(config['user_args'], ['--vram-reserve-mib', '1536'])
         self.assertEqual(config['port'], 8080)
+        # The VRAM goes to experts: little of the context cache and no unpacked copies of the other weights.
+        self.assertEqual(config['args'][config['args'].index('--kv-resident') + 1], '16384')
+        self.assertEqual((config['qwen4_mtp_spec'], config['env']['STRATA_Q8_PACKED']), (4, '0'))
+        self.assertTrue(all(isinstance(value, str) for value in config['env'].values()))
+
+    def test_what_an_older_strata_derived_goes_once_this_one_has_its_own(self):
+        self.write_setup_config()
+        for name in strata.DERIVED:
+            (strata.gguf_dir(self.root) / name / 'x').parent.mkdir(parents=True)
+        config = strata.source(self.root) / 'terminal' / strata.SETUP_CONFIG
+        config.write_text(json.dumps({'args': ['--native', str(strata.gguf_dir(self.root) / 'trunk40.gguf')]}))  # (still in use)
+        (strata.gguf_dir(self.root) / 'model.gguf').write_bytes(b'')
+        strata.remove_superseded(self.root)
+        self.assertEqual(sorted(path.name for path in strata.gguf_dir(self.root).iterdir()), ['model.gguf', 'trunk40.gguf'])
 
     def test_older_engines_are_removed(self):
         self.install_engine('hip')

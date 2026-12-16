@@ -11,7 +11,7 @@ agent, tried `curl -X PUT` to an Alibaba Cloud bucket), and only a sandbox stops
 
 The local presets are listed under the `local` provider in `/model`, with context size and
 measured speed: the machine's own model, then the desktop's and Legion's Qwen4
-(`Qwen4-35B-A3B,UD-Q4_K_XL,128k` runs on the desktop on Strata, `Qwen4-35B-A3B,NVFP4.basalt,768k` on Legion on Basalt), offered on every machine;
+(`Qwen4-35B-A3B,UD-Q4_K_XL,128k` and its `256k` run on the desktop on Strata, `Qwen4-35B-A3B,NVFP4.basalt,768k` on Legion on Basalt), offered on every machine;
 the Deck adds its `Qwen3.5-9B,Q4_K_M,128k`, the MacBook its `Qwen3.5-4B,Q4_K_M,64k`. Sessions on different models run
 at the same time.
 

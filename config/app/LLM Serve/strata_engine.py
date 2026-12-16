@@ -26,7 +26,7 @@ def source(root):
 
 
 def gguf_dir(root):
-    """The Unsloth GGUF files and what Strata derives beside them (its trunk view, expert profile, MTP runtime)."""
+    """The Unsloth GGUF files. What Strata derives from them is in data/."""
     return home(root) / 'gguf'
 
 
@@ -115,7 +115,21 @@ def prepare(root, pin, backend, model, context, progress):
     if not engine_ready(root, pin, backend):
         raise RuntimeError('Strata installed an engine other than the pinned one '
                            f'({engine_pin(pin, backend)["component"]}); nothing was started.')
+    remove_superseded(root)
     receipt(root).write_text(json.dumps(wanted(pin, backend, model), indent=2) + '\n')
+
+
+DERIVED = ('trunk40.gguf', 'expert-profile-40x256.bin', 'mtp-rt')  # what Strata made beside the GGUF files until 0.2.26 (23 GiB)
+
+
+def remove_superseded(root):
+    """The files an earlier Strata derived, where the run config of this one names others (it keeps them under data/)."""
+    config = (source(root) / 'terminal' / SETUP_CONFIG).read_text()
+    for name in DERIVED:
+        path = gguf_dir(root) / name
+        if str(path) in config or not path.exists():
+            continue
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
 
 
 def with_flag(args, flag, value):
@@ -136,11 +150,16 @@ def run_config(root, profile):
         if key == 'args':
             args = with_flag(args, '--max-context', profile['context'])
             args = with_flag(args, '--kv', profile.get('kv', 'int8'))
+            if 'kv_resident' in profile:  # the newest tokens whose cache stays in VRAM
+                args = with_flag(args, '--kv-resident', profile['kv_resident'])
         # What Strata leaves free when it sizes its expert cache; it allocates more as it runs (most on AMD),
         # so this is above the free VRAM llm.py requires once the model is up (reserve_vram_mib).
         args = with_flag(args, '--vram-reserve-mib', profile['engine_vram_reserve_mib'])
         config[key] = args
     config['port'] = 8080
+    if 'draft_tokens' in profile:  # the draft layer's, at most, a step
+        config['qwen4_mtp_spec'] = profile['draft_tokens']
+    config['env'] = {**config.get('env', {}), **profile.get('engine_environment', {})}
     path = home(root) / f'run-{profile["context"]}.json'
     path.write_text(json.dumps(config, indent=1) + '\n')
     return path
