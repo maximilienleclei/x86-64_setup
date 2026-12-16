@@ -24,6 +24,8 @@ shared works, or made up.
 
 One folder per category, each a Jellyfin library (`Documentary`, `Animated Movie`, `Live-Action Series`, ...).
 
+- The category goes by the work's original language, so anime has its own:
+  `Animated Japanese Series/Example Show/Season 01/Example Show S01E01.mkv`.
 - **Movies**: `<category>/<Title>.<ext>`, directly in the category, no folder of their own. A
   subtitle file sits beside it under the same name: `Big Buck Bunny.mkv`, `Big Buck Bunny.srt`.
 - **Series**: `<category>/<Show>/Season NN/<Show> SNNEMM.<ext>`, no episode title or tags. A double

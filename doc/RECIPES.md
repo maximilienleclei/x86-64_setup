@@ -20,6 +20,7 @@ Contents:
 [Package](#add-or-remove-a-package) ·
 [Game](#add-a-game-to-the-library) ·
 [BIOS and keys](#give-the-emulators-their-bios-firmware-and-keys) ·
+[Where to get things](#where-to-get-things) ·
 [Sandboxed app](#add-a-sandboxed-app) ·
 [Script qBittorrent](#script-the-running-qbittorrent) ·
 [Remove an app](#remove-an-app) ·
@@ -353,6 +354,21 @@ for most cores): a bad dump or the wrong region is a common reason why a game wo
 Every machine shares these folders through Proton Drive. The Game Boy, Game Boy Advance, DS and
 Dreamcast cores run most games without one; the Family Computer's Disk System and the PC Engine's
 CD games need theirs. PPSSPP's files come with its package (`ppsspp-assets`).
+
+## Where to get things
+
+Enough to try every part of the setup:
+
+| For | Where |
+| --- | --- |
+| Windows games | [GOG](https://www.gog.com/) (its offline installers), [itch.io](https://itch.io/), freeware from its authors' sites |
+| Emulators | Homebrew from [Homebrew Hub](https://hh.gbdev.io/) (Game Boy) and [itch.io](https://itch.io/), or dumps of your own games |
+| Jellyfin | [Blender's open movies](https://studio.blender.org/films/), old films from the [Internet Archive](https://archive.org/details/feature_films) |
+| Music | [Bandcamp](https://bandcamp.com/), [Jamendo](https://www.jamendo.com/), the [Live Music Archive](https://archive.org/details/etree) |
+| qBittorrent | Linux distributions' own torrents ([Arch's](https://archlinux.org/download/), for one) |
+
+Where each goes, and under what name:
+[`library-layout.md`](../.claude/skills/clean-torrents/library-layout.md).
 
 ## A MAME computer game (a machine with its software)
 

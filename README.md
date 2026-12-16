@@ -57,7 +57,7 @@ The repository has how everything works, not what I keep in it. These paths are 
 | Its `data/hooks/` | What prepares the Steam games I bought to run offline | All else works the same, but a game that insists on Steam won't start offline |
 | BIOS, firmware and keys | Dump them from your own consoles | Some systems won't start: [`doc/RECIPES.md`](doc/RECIPES.md#give-the-emulators-their-bios-firmware-and-keys) |
 | The rest of `private/` | Personal notes and tools, and what keeps all this from being pushed by mistake | The build needs none of it |
-| Games, films and music | Bring your own | How I lay them out: [`library-layout.md`](.claude/skills/clean-torrents/library-layout.md) |
+| Games, films and music | Bring your own: [where to get things](doc/RECIPES.md#where-to-get-things) | How I lay them out: [`library-layout.md`](.claude/skills/clean-torrents/library-layout.md) |
 
 `AArch64_setup`, named here and there, is the [same thing for my Android devices](https://codeberg.org/maximilienleclei/AArch64_setup).
 
