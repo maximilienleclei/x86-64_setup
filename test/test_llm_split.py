@@ -15,7 +15,8 @@ from test.test_llm import llm, on_host
 
 split = llm.split_engine
 PIN = llm.MANIFEST['split']
-NAME = 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,128k'
+NAME = 'DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL,1024k'
+MODELS = ('DSV41_Q2_K_XL', 'DSV41_IQ2_XXS')
 
 
 class SplitCase(unittest.TestCase):
@@ -31,13 +32,12 @@ class SplitCase(unittest.TestCase):
 
 class ManifestTests(SplitCase):
     def test_the_split_model_is_legions_preset_on_its_own_engine(self):
-        self.assertEqual((self.profile['engine'], self.profile['context']), ('split', 131072))
+        self.assertEqual((self.profile['engine'], self.profile['context']), ('split', 1 << 20))
         self.assertEqual((llm.mtp_label(self.profile), llm.cache_label(self.profile)), ('DSpark', 'FP4'))
         self.assertEqual(llm.resolve_profile('legion', 'Qwen4-35B-A3B,NVFP4.basalt,768k')['engine'], 'basalt')
 
     def test_both_machines_have_every_layer_and_only_the_worker_the_ngram_table(self):
-        spec = llm.MANIFEST['models']['DSV41_IQ2_XXS']
-        for role in ('head', 'worker'):
+        for spec, role in ((llm.MANIFEST['models'][name], role) for name in MODELS for role in ('head', 'worker')):
             parts = split.files(spec, role)
             names = [part['file'] for part in parts]
             self.assertTrue(set(split.shards(spec)) <= set(names))
@@ -46,7 +46,12 @@ class ManifestTests(SplitCase):
             for part in parts:
                 self.assertRegex(part['sha256'], r'^[0-9a-f]{64}$')
                 llm.model_metadata(part)
-        self.assertEqual([stub['file'] for stub in spec['stubs']['head']], [spec['engram']])
+            self.assertEqual([stub['file'] for stub in spec['stubs']['head']], [spec['engram']])
+
+    def test_one_quant_has_the_second_ssds_room(self):
+        self.assertEqual([name for name in MODELS if llm.MANIFEST['models'][name].get('mirror')], ['DSV41_Q2_K_XL'])
+        for part in self.profile['mirror']:
+            self.assertIn(part['file'], split.shards(self.profile))
 
     def test_the_patch_belongs_to_the_pinned_commit(self):
         self.assertRegex(PIN['commit'], r'^[0-9a-f]{40}$')
@@ -132,12 +137,23 @@ class CommandTests(SplitCase):
     def test_the_halves_meet_at_the_split_layer_over_the_cable(self):
         worker, head = (split.engine_arguments(self.root, PIN, self.profile, role) for role in ('worker', 'head'))
         self.assertEqual([args[args.index('--layers') + 1] for args in (worker, head)], ['0-19', '20-39'])
-        for flag in ('--max-context', '--prefill-chunk', '--split'):  # must agree
+        for flag in ('--max-context', '--split'):  # must agree
             self.assertEqual(worker[worker.index(flag) + 1], head[head.index(flag) + 1])
+        chunks = [int(args[args.index('--prefill-chunk') + 1]) for args in (worker, head)]
+        self.assertEqual(chunks[0] % chunks[1], 0)  # the worker reads a number of the head's chunks at once
         self.assertEqual(worker[worker.index('--split-peer') + 1], '10.42.0.2')  # only Legion is let in
         self.assertEqual(split.link(PIN, 'worker')['host'], '10.42.0.1')
         with patch.object(split, 'mirror_of', return_value='/ssd'):
             self.assertEqual(split.engine_environment(self.root, PIN, self.profile, 'worker', PIN['second_ssd'])['DS4_MIRROR'], '/ssd')
+
+    def test_each_quant_has_its_own_look_ahead(self):
+        self.assertNotIn('DS4_AHEAD_FIT', split.engine_environment(self.root, PIN, self.profile, 'head'))
+        for name in MODELS:
+            path = split.lookahead(self.root, PIN, {'model': name}, 'head')
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'')
+        path = split.engine_environment(self.root, PIN, self.profile, 'head')['DS4_AHEAD_FIT']
+        self.assertEqual(Path(path).relative_to(split.home(self.root)), Path('lookahead/DSV41_Q2_K_XL/ahead.20'))
 
     def test_the_connections_are_the_fixed_descriptors_and_close(self):
         # In a process of its own: here the numbers may belong to another test's files
@@ -167,7 +183,7 @@ class CommandTests(SplitCase):
         self.assertEqual(command[0], str(split.install(self.root, PIN) / 'venv/bin/python'))
         self.assertEqual(command[command.index('--host') + 1], '127.0.0.1')
         config = json.loads(Path(command[command.index('--config') + 1]).read_text())
-        self.assertEqual(config['args'][config['args'].index('--max-context') + 1], '131072')
+        self.assertEqual(config['args'][config['args'].index('--max-context') + 1], str(1 << 20))
 
 
 class ClockTests(SplitCase):
@@ -203,7 +219,7 @@ class ControllerTests(SplitCase):
         calls = []
 
         def api(path, body=None, timeout=5):
-            return {'/health': {'status': 'ok'}, '/props': {'default_generation_settings': {'n_ctx': 131072}}}.get(path, {})
+            return {'/health': {'status': 'ok'}, '/props': {'default_generation_settings': {'n_ctx': 1 << 20}}}.get(path, {})
 
         def run(command, **options):
             calls.append(command[-1])
@@ -233,7 +249,7 @@ class ControllerTests(SplitCase):
         steps = [call if call == 'head starts' else call.split('worker ')[1].split()[0] for call in calls]
         self.assertEqual(steps, ['prepare', 'start', 'head starts', 'check'])
         self.assertIn(f'--build {split.build_id(PIN)}', calls[0])
-        self.assertEqual(json.loads((self.root / 'active.json').read_text())['model'], 'DSV41_IQ2_XXS')
+        self.assertEqual(json.loads((self.root / 'active.json').read_text())['model'], 'DSV41_Q2_K_XL')
 
     def test_a_desktop_that_cannot_stops_the_start(self):
         calls, error = self.start(worker_result=1)

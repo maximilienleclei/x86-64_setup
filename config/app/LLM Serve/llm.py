@@ -42,7 +42,8 @@ MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_t
 # A preset is called <model>,<quantization>,<context>: the first two as the model's file spells them
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': 'Qwen4-35B-A3B,UD-Q4_K_XL'},
-    'legion': {'QWEN4_NVFP4_BASALT': 'Qwen4-35B-A3B,NVFP4.basalt', 'DSV41_IQ2_XXS': 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS'},
+    'legion': {'QWEN4_NVFP4_BASALT': 'Qwen4-35B-A3B,NVFP4.basalt', 'DSV41_Q2_K_XL': 'DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL',
+               'DSV41_IQ2_XXS': 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS'},
     'deck': {'QWEN35_9B_MTP': 'Qwen3.5-9B,Q4_K_M'},
     'macbook': {'QWEN35_4B': 'Qwen3.5-4B,Q4_K_M'},
 }

@@ -169,6 +169,89 @@
       "directory": "qwen3.5-4b",
       "mtp_depth": 0
     },
+    "DSV41_Q2_K_XL": {
+      "engine": "split",
+      "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00001-of-00007.gguf",
+      "bytes": 5782365,
+      "sha256": "e26321148a0e05090dd88e49c97b002ab4eb4f1549430bdbc8f5198eb8dd4af2",
+      "remote_dir": "UD-Q2_K_XL",
+      "repository": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+      "revision": "d84dcdef7b153330554f89c54070152486b12b8f",
+      "shared": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00002-of-00007.gguf",
+          "bytes": 48556572320,
+          "sha256": "318e9ebce04fa2311b245caf8b9ed8ff5109bb2d391728210e3925e455d1dad5"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00003-of-00007.gguf",
+          "bytes": 49676109472,
+          "sha256": "d1dc03f318e59c99fe8e914aca71167ed054ff2fcdba9640e108aa55297225d5"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00004-of-00007.gguf",
+          "bytes": 49739174048,
+          "sha256": "7b39913467f8da6fa0e40c40d06bae14af3473ef0445be823fc0590becc77408"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00005-of-00007.gguf",
+          "bytes": 49896202912,
+          "sha256": "56f1a7b5dba8d7eb872da03682d05229ee0e3a820c83c713857b21f90f11151a"
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00006-of-00007.gguf",
+          "bytes": 1747692448,
+          "sha256": "fa9f09c83bb866e6a3eb503503cbed295bdc7fd338880090bdb8deac2b6a8b89"
+        }
+      ],
+      "engram": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
+      "worker": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
+          "bytes": 202758032592,
+          "sha256": "bf9480107e99f7ed867aa116468d6339433b62d9f39d222b05f18d73d6321d97",
+          "remote_dir": "UD-Q8_K_XL"
+        }
+      ],
+      "head": [
+        {
+          "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+          "bytes": 7976914912,
+          "sha256": "adb95a4eaf057dfbf5b7431e6479e56eaa83ca83af2587675de6d2f0d974c887",
+          "remote_dir": ""
+        }
+      ],
+      "stubs": {
+        "head": [
+          {
+            "file": "DeepSeek-V4.1-Flash-1214-UD-Q8_K_XL-00008-of-00009.gguf",
+            "bytes": 202758032592,
+            "header_bytes": 1048576,
+            "header_sha256": "7c184a08f26b0bbd1f81b420407be200fda6707f6b588faeba0ebee526280243",
+            "remote_dir": "UD-Q8_K_XL"
+          }
+        ],
+        "worker": []
+      },
+      "draft": {
+        "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+        "experts": "q2_k"
+      },
+      "reasoning_efforts": {
+        "minimal": "low",
+        "xhigh": "max"
+      },
+      "mirror": [
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00002-of-00007.gguf",
+          "copied": 48556572320
+        },
+        {
+          "file": "DeepSeek-V4.1-Flash-1214-UD-Q2_K_XL-00003-of-00007.gguf",
+          "copied": 27447525376
+        }
+      ]
+    },
     "DSV41_IQ2_XXS": {
       "engine": "split",
       "file": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf",
@@ -235,17 +318,7 @@
       "reasoning_efforts": {
         "minimal": "low",
         "xhigh": "max"
-      },
-      "mirror": [
-        {
-          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00002-of-00006.gguf",
-          "copied": 49955898528
-        },
-        {
-          "file": "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00003-of-00006.gguf",
-          "copied": 23689428992
-        }
-      ]
+      }
     }
   },
   "profiles": {
@@ -305,14 +378,18 @@
     "legion": {
       "contexts": {
         "QWEN4_NVFP4_BASALT": 786432,
-        "DSV41_IQ2_XXS": 131072
+        "DSV41_Q2_K_XL": 1048576,
+        "DSV41_IQ2_XXS": 1048576
       },
       "context_presets": {
         "QWEN4_NVFP4_BASALT": [
           786432
         ],
+        "DSV41_Q2_K_XL": [
+          1048576
+        ],
         "DSV41_IQ2_XXS": [
-          131072
+          1048576
         ]
       },
       "context_tuning": {
@@ -354,13 +431,59 @@
             }
           }
         },
-        "DSV41_IQ2_XXS": {
-          "131072": {
+        "DSV41_Q2_K_XL": {
+          "1048576": {
             "settings": {
               "reserve_vram_mib": 100,
               "reserve_ram_mib": 1536,
               "split": {
-                "prompt_chunk": 8192,
+                "prompt_chunk": {
+                  "head": 8192,
+                  "worker": 16384
+                },
+                "draft_confidence": 0.5,
+                "head": {
+                  "reserve_vram_mib": 350,
+                  "reserve_ram_gb": 5.5,
+                  "least_vram_mib": 9000,
+                  "least_ram_mib": 18000
+                },
+                "worker": {
+                  "reserve_vram_mib": 1000,
+                  "reserve_ram_gb": 4,
+                  "least_vram_mib": 12000,
+                  "least_ram_mib": 16000,
+                  "least_free_vram_mib": 128,
+                  "least_free_ram_mib": 1536
+                }
+              }
+            },
+            "validation": {
+              "report": "split-strata-2026-12-15",
+              "report_path": "doc/llm-trials/SPLIT_DEEPSEEK_2026_12_15.md",
+              "engine": "Strata e4309aa with split_engine.patch",
+              "coding_tps": [
+                22.2,
+                21.3,
+                26.9,
+                24.9
+              ],
+              "validation_scope": "Through the controller: six single answers of 210-300 tokens (code, prose, mathematics, French, editing, JSON; 21.6 tok/s over all), parallel tool calls and their follow-up from the cache. With the same engine outside the controller: a needle in a 37K prompt (read at 400 tok/s) and its follow-up, a cancelled answer.",
+              "measured_at": "2026-12-15",
+              "conditions": "Desktop VRAM reserve 800 MiB (111 MiB were free after use; now 1000)."
+            }
+          }
+        },
+        "DSV41_IQ2_XXS": {
+          "1048576": {
+            "settings": {
+              "reserve_vram_mib": 100,
+              "reserve_ram_mib": 1536,
+              "split": {
+                "prompt_chunk": {
+                  "head": 8192,
+                  "worker": 16384
+                },
                 "draft_confidence": 0.5,
                 "head": {
                   "reserve_vram_mib": 350,

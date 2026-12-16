@@ -117,7 +117,7 @@ class PresetTests(unittest.TestCase):
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
-        legion = ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,128k']  # fastest first
+        legion = ['Qwen4-35B-A3B,NVFP4.basalt,768k', 'DeepSeek-V4.1-Flash-1214,UD-Q2_K_XL,1024k', 'DeepSeek-V4.1-Flash-1214,UD-IQ2_XXS,1024k']
         remote = [*((name, 'legion', 8081) for name in legion), ('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8082)]
         expected = {'desktop': [('Qwen4-35B-A3B,UD-Q4_K_XL,128k', 'desktop', 8080), *remote[:-1]],
                     'legion': [*((name, 'legion', 8080) for name in legion), remote[-1]],

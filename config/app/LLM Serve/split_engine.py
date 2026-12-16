@@ -92,9 +92,9 @@ def pack(root, spec):
     return home(root) / 'packs' / spec['model']
 
 
-def lookahead(root, pin, role):
-    """The fitted look-ahead of this machine's layers, where there is one (README.md, "The split engine")."""
-    return home(root) / 'lookahead' / f'ahead.{0 if role == "worker" else pin["split_layer"]}'
+def lookahead(root, pin, spec, role):
+    """The look-ahead of this machine's layers fitted to this quant, where there is one (README.md, "The split engine")."""
+    return home(root) / 'lookahead' / spec['model'] / f'ahead.{0 if role == "worker" else pin["split_layer"]}'
 
 
 def pack_receipt(root, pin, spec, role):
@@ -319,7 +319,7 @@ def engine_arguments(root, pin, profile, role):
     scores = Path.home() / '.cache/split' / f'{profile["model"]}-{role}'  # what was used most, to fill the memory at the next start
     arguments = ['--pack', str(pack(root, profile)), '--layers', f'0-{cut - 1}' if role == 'worker' else f'{cut}-{pin["layers"] - 1}',
                  '--split', 'fd:' + ','.join(map(str, FDS)), '--experts', '6', '--tp', '1', '--vision', 'off',
-                 '--max-context', str(profile['context']), '--prefill-chunk', str(profile['split']['prompt_chunk']),
+                 '--max-context', str(profile['context']), '--prefill-chunk', str(profile['split']['prompt_chunk'][role]),
                  '--reserve-mib', str(need['reserve_vram_mib']), '--expert-profile', str(scores)]
     if role == 'worker':
         return [*arguments, '--split-peer', pin['link']['head'], '--once', '--verbose']
@@ -328,8 +328,8 @@ def engine_arguments(root, pin, profile, role):
 
 def engine_environment(root, pin, profile, role, disk=None):
     result = {'DS4_STORE_FLOOR_GB': str(profile['split'][role]['reserve_ram_gb'])}
-    if lookahead(root, pin, role).is_file():
-        result['DS4_AHEAD_FIT'] = str(lookahead(root, pin, role))
+    if lookahead(root, pin, profile, role).is_file():
+        result['DS4_AHEAD_FIT'] = str(lookahead(root, pin, profile, role))
     folder = mirror_of(root, profile, disk) if role == 'worker' else None
     if folder:
         result.update(DS4_MIRROR=folder, DS4_MIRROR_SPEED=str(disk['speed']))

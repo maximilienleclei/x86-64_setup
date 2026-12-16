@@ -2,6 +2,7 @@
 
 > **Replaced the same day.** The llama.cpp engine described below gave way to Strata's DeepSeek engine, split the
 > same way. The preset is now `ds4.1_748b-iq2xxs-128k`; the two below are gone. What changed is in the next section.
+> The next day's work (faster prompts, UD-Q2_K_XL, 1M of context): [the third round](SPLIT_DEEPSEEK_2026_12_16.md).
 
 ## The second engine (morning of December 15)
 
