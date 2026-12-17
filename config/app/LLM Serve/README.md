@@ -70,8 +70,8 @@ read from the SSD), closer to Qwen's full model (mean KLD 0.023 against 0.038). 
 keep the most used experts in VRAM, the others in RAM (computing some of them on the CPU
 there), and most of the context cache in RAM too: both past the newest tokens (`kv_resident`), Strata 16K, Basalt
 past the newest 20K (`kv_resident`). Qwen4's sparse attention reads only 2,048 earlier tokens
-for each new one, so a long context costs little speed. On the desktop, 256K and 512K left
-too little VRAM and RAM (512K ran at 61; 48 tok/s). On Legion, Basalt kept its speed up to
+for each new one, so a long context costs little speed. On the desktop, 256K costs
+1.3 GB of RAM more than 128K (so 128K is better with a browser open) and no speed; 512K made it swap. On Legion, Basalt kept its speed up to
 896K (152 tok/s with 876K in context) and lost a third of it at 928K; 768K leaves margin
 ([the Basalt report](../../../doc/llm-trials/BASALT_2026_12_04.md)). Pi's thinking levels are
 translated to Qwen4's (medium → high, minimal → low, none → off), which both engines take.
@@ -111,7 +111,8 @@ have about 60 GB of VRAM and RAM for them. So:
 | A new prompt of 0.4K; 1.6K; 8K; 120K tokens | 5.4 s; 8 s; 16 s; 2 min 40 | 4-5 s; 6-7 s; 12 s; – |
 
 UD-Q2_K_XL is the one to use: nearly the full model's answers. UD-IQ2_XXS answers about a fifth faster; to drop it, remove it from
-`profiles.json` and `MODEL_NAMES` and delete its files (165 GB on each machine). A context of 1M tokens, the model's limit, costs about 1 GB of VRAM
+`profiles.json` and `MODEL_NAMES` and delete its files (165 GB on each machine).
+unsloth's scores were published before 1214, so most likely measured on 1017 (October's); none are out for 1214. A context of 1M tokens, the model's limit, costs about 1 GB of VRAM
 over both machines and no measurable speed; filling it takes over 20 minutes.
 
 Two departures from a plain run of those GGUFs: the n-gram table is UD-Q8_K_XL's (MXFP8, 203 GB; the engine

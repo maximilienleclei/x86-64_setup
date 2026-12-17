@@ -3,13 +3,15 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[1] / 'config/app/Pi'
-spec = importlib.util.spec_from_file_location('pi_launcher', SOURCE/'pi.py')
-pi = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pi)
+# Load the module simply: one copy, as every other module in the suite gets.
+sys.path.insert(0, str(SOURCE))
+sys.modules.pop('pi', None)
+import pi  # noqa: E402
 
 
 class BootstrapTests(unittest.TestCase):
@@ -51,7 +53,8 @@ class BootstrapTests(unittest.TestCase):
                 self.assertIn(unittest.mock.call(['systemctl','--user','start',pi.UNIT+'-bridge.service']),run.call_args_list)
                 self.assertTrue((root/'units'/(pi.UNIT+'-bridge.service')).exists())
                 for sandboxed in (launch(model='a-preset'),launch(sandbox=True),launch(readonly=True)):
-                    self.assertEqual(sandboxed[0],'bwrap')
+                    self.assertEqual(sandboxed[0],'systemd-run');self.assertIn('--property=MemoryMax='+pi.SANDBOX_MEMORY,sandboxed)
+                    self.assertEqual(sandboxed[sandboxed.index('--')+1],'bwrap')
                     token=sandboxed[sandboxed.index('PI_GATEWAY_TOKEN')+1]
                     self.assertEqual(pi.provider_config().session_provider(root,token),'local')
 
@@ -129,6 +132,49 @@ class BootstrapTests(unittest.TestCase):
         tmpfs=[cmd[i+1] for i,arg in enumerate(cmd) if arg=='--tmpfs']
         self.assertIn('/run',tmpfs);self.assertIn('/tmp',tmpfs)
         self.assertIn('PI_RUNTIME_DIR',cmd)
+
+    def test_write_json_survives_concurrent_writers_on_one_path(self):
+        # Two pis started in the same moment used to share one fixed 'settings.tmp'
+        # and fail with 'No such file or directory: settings.tmp -> settings.json'.
+        errors: list[BaseException] = []
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)/'config/settings.json'
+
+            def writer(number):
+                try:
+                    for round_number in range(20):
+                        pi.write_json(target, {'writer': number, 'round': round_number})
+                except BaseException as error:  # noqa: BLE001 - recorded, not raised
+                    errors.append(error)
+
+            threads = [threading.Thread(target=writer, args=(number,)) for number in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=60)
+            self.assertFalse(any(thread.is_alive() for thread in threads))
+            self.assertIn('writer', json.loads(target.read_text()))  # always valid JSON
+            self.assertEqual([path.name for path in (Path(directory)/'config').iterdir()],
+                             ['settings.json'])  # every temporary file was replaced or removed
+
+    def test_write_json_removes_its_temporary_file_when_writing_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)/'settings.json'
+            with self.assertRaises(TypeError):
+                pi.write_json(target, {'bad': object()})
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_a_worktrees_git_file_stays_read_only_in_the_sandbox(self):
+        # In a worktree .git is a file naming the real git dir: a model that replaced
+        # it would make the host's git run its commands from somewhere else.
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi, 'ROOT', Path(directory)/'Pi'):
+            project = Path(directory)/'project'
+            project.mkdir()
+            (project/'.git').write_text('gitdir: /elsewhere/main/.git/worktrees/x\n')
+            (project/'src').mkdir()
+            cmd = pi.sandbox_command(project/'src', [])
+        pairs = [(cmd[i+1], cmd[i+2]) for i, arg in enumerate(cmd) if arg == '--ro-bind']
+        self.assertIn((str(project/'.git'), str(project/'.git')), pairs)
 
     def test_a_sandbox_never_writes_where_the_host_runs_files(self):
         with patch.object(pi,'ROOT',Path('/home/max/app/Pi')):

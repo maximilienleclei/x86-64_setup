@@ -68,11 +68,13 @@ Bubblewrap, with its own network, process, IPC and user namespaces and no capabi
 - **No host sockets**: `/run` and `/tmp` are private, so the session D-Bus (`systemd-run --user` would run
   anything on the host through it), the system bus, Podman, Wayland, X11 and the SSH/GPG agents are out of
   reach. Copies go to the clipboard through the terminal (OSC 52). No environment but its own.
+- **5 GB of RAM** for the session and all it runs (`SANDBOX_MEMORY` in `pi.py`): a test the model wrote that
+  takes everything is killed alone, and the session goes on. The model itself runs outside this limit.
 - **No nested user namespaces** (`--disable-userns`): the `unshare -Urm` workaround Cohere saw fails.
 - **Host files at their real paths, read-only.** Writable: the project (the Git work tree holding the folder Pi
   opened in, else that folder), Pi's sessions, and its own Pi settings (`home/.pi-agent-sandbox`, mounted
   at `home/.pi-agent`: the host sessions' settings, trust and extensions stay out of reach). In the project,
-  `.git/hooks`, `.git/config`, `.pi` and `.agents` stay read-only: Git and a host Pi session run what they hold.
+  `.git/hooks`, `.git/config` (a worktree's `.git` file), `.pi` and `.agents` stay read-only: Git and a host Pi session run what they hold.
   A project that is your home, a folder above it, `~/.config`, `~/.local`, `~/.ssh`, `~/.gnupg` or `~/app` is
   refused: the host runs files from there (add `--read-only` to use one).
 - Hidden: the Anthropic key and other sessions' gateway capabilities.

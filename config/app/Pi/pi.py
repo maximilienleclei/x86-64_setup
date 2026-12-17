@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -35,6 +36,9 @@ PODMAN_ENV = {**os.environ, 'HOME': '/home/max', 'XDG_DATA_HOME': '/home/max/.lo
 LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/x86-64-setup-llm/llm.py'))
 # Pi starts on this Claude model; --model PRESET starts on a local preset instead.
 DEFAULT_MODEL = 'claude-opus-5-5'
+# What a sandboxed session and everything it runs may use of the RAM: Pi itself takes about 0.3 GB, this
+# repository's tests under 2, and a local model beside them most of the machine's.
+SANDBOX_MEMORY = '5G'
 
 
 def provider_config():
@@ -115,8 +119,14 @@ def run(args, **kwargs):
 
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(data, indent=2)+'\n');temp.replace(path)
+    # A unique temporary name: two Pis writing at the same moment share neither the name nor its content.
+    temp = tempfile.NamedTemporaryFile('w', dir=path.parent, prefix=path.name+'.', suffix='.tmp', delete=False)
+    try:
+        with temp:temp.write(json.dumps(data, indent=2)+'\n')
+        os.replace(temp.name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):os.unlink(temp.name)
+        raise
 
 
 def ensure_gateway_unit():
@@ -306,6 +316,10 @@ def sandbox_command(workspace, arguments, readonly=False, model=None, token=None
             if (git/'hooks').is_dir():command += ['--ro-bind',str(git/'hooks'),str(git/'hooks')]
             else:command += ['--tmpfs',str(git/'hooks'),'--remount-ro',str(git/'hooks')]
             if (git/'config').is_file():command += ['--ro-bind',str(git/'config'),str(git/'config')]
+        elif git.is_file():
+            # A Git worktree's .git is a file naming the real git dir: a model that replaces it
+            # makes the host's git run its commands from somewhere else.
+            command += ['--ro-bind',str(git),str(git)]
         # Project files a host session would load if the project was ever trusted.
         for name in ('.pi','.agents'):
             if (project/name).exists():command += ['--ro-bind',str(project/name),str(project/name)]
@@ -327,6 +341,14 @@ def sandbox_command(workspace, arguments, readonly=False, model=None, token=None
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
             '--setenv', 'PI_SELECTED_PROVIDER', provider, '--setenv', 'PI_SELECTED_MODEL', model or DEFAULT_MODEL]
     return command+arguments
+
+
+def memory_limited(command):
+    """COMMAND in a memory group of its own. A test or script the model wrote may take everything: without a
+    limit the machine swaps until systemd-oomd kills the terminal, every tab included. Past this one the kernel
+    kills the group's biggest process and the session goes on. The model servers run elsewhere, unlimited by it."""
+    return ['systemd-run','--user','--scope','--quiet','--collect','--property=MemoryMax='+SANDBOX_MEMORY,
+            '--property=MemorySwapMax=1G','--property=OOMPolicy=continue','--',*command]
 
 
 def free_command(workspace,arguments,model,token,provider='anthropic'):
@@ -411,7 +433,7 @@ def launch(workspace, arguments, readonly=False, model=None, sandbox=False):
         ensure_free_bridge_unit()
         run_session(free_command(workspace,arguments,model,token,provider))
     else:
-        run_session(sandbox_command(workspace,arguments,readonly,model,token,provider))
+        run_session(memory_limited(sandbox_command(workspace,arguments,readonly,model,token,provider)))
 
 
 def main():
