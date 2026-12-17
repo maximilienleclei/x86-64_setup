@@ -3,7 +3,7 @@
 Everything is pinned in profiles.json ("strata"): the source checkout (its server and the scripts that
 derive Strata's files from the Unsloth GGUF), the Python packages of its server, and the prebuilt engine
 for each GPU make, checked by the SHA-256 of its signed component file.  Strata's own setup runs once per
-pin set to prepare the files and install that engine; its server then runs offline.
+pin set to prepare the files; where it installs a newer engine, the pinned one is downloaded; its server then runs offline.
 """
 import hashlib
 import json
@@ -11,6 +11,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 FAMILY = 'qwen4-35b-a3b'
@@ -55,6 +57,25 @@ def engine_ready(root, pin, backend):
     if not record.is_file():
         return False
     return hashlib.sha256(record.read_bytes()).hexdigest() == engine_pin(pin, backend)['sha256']
+
+
+def install_engine(root, pin, backend):
+    """The pinned engine from its own release: Strata's setup only knows the newest one."""
+    engine, folder = engine_pin(pin, backend), engine_folder(root, pin, backend)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=components(root)) as scratch:
+        archive, unpacked = Path(scratch) / 'engine.tar.gz', Path(scratch) / 'engine'
+        run(['curl', '--fail', '--location', '--silent', '--show-error', '--output', str(archive), engine['url']])
+        with archive.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != engine['archive_sha256']:
+                raise RuntimeError(f'{engine["url"]} is not the pinned file; nothing was started.')
+        with tarfile.open(archive) as tar:
+            tar.extractall(unpacked, filter='data')
+        if folder.is_dir():
+            shutil.rmtree(folder)
+        unpacked.rename(folder)
+    if not engine_ready(root, pin, backend):
+        raise RuntimeError(f'{engine["url"]} does not hold the pinned engine; nothing was started.')
 
 
 def receipt(root):
@@ -112,9 +133,9 @@ def prepare(root, pin, backend, model, context, progress):
          '--gguf-dir', str(gguf_dir(root)), '--data-dir', str(home(root) / 'data'), '--context', str(context),
          '--expert-skip', 'off', '--mtp', 'on', '--backend', backend, '--yes', '--no-start'],
         cwd=source(root), env=env)
-    if not engine_ready(root, pin, backend):
-        raise RuntimeError('Strata installed an engine other than the pinned one '
-                           f'({engine_pin(pin, backend)["component"]}); nothing was started.')
+    if not engine_ready(root, pin, backend):  # its setup installs the newest release's
+        progress('Downloading the pinned Strata engine...')
+        install_engine(root, pin, backend)
     remove_superseded(root)
     receipt(root).write_text(json.dumps(wanted(pin, backend, model), indent=2) + '\n')
 

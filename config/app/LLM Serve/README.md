@@ -187,7 +187,8 @@ Everything is pinned in `profiles.json`:
 - **Strata** (`"strata"`): a source checkout at the tested commit (its server and the scripts
   that derive its files from the GGUF), the Python packages of its server at fixed versions,
   and its prebuilt engine for the desktop's GPU (0.1.81, `hip-rx7900`), checked by the SHA-256
-  of the engine's signed component file.
+  of the engine's signed component file. Strata's setup installs the newest engine it finds;
+  when that is another one, the pinned one is downloaded from its release (`install_engine`).
   The first start runs Strata's own setup once (`strata_engine.py`): it writes a 24 GB
   trunk view of the GGUF, an expert profile, the MTP drafter (built from Qwen's repository at
   a pinned revision) and the tokenizer, and installs the engine. The server runs with

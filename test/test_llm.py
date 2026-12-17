@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -228,6 +229,22 @@ class StrataTests(unittest.TestCase):
             'args': ['--pack', 'p', '--max-context', '131072', '--kv', 'fp16', '--vram-reserve-mib', '896'],
             'user_args': ['--vram-reserve-mib', '896']}))
 
+    def test_installs_the_pinned_engine_when_setup_left_a_newer_one(self):
+        record = b'{"fixture": true}'
+        served = self.root / 'served.tar.gz'
+        with tarfile.open(served, 'w:gz') as tar:
+            entry = tarfile.TarInfo('engine-component.json')
+            entry.size = len(record)
+            tar.addfile(entry, io.BytesIO(record))
+        engine = {'sha256': hashlib.sha256(record).hexdigest(), 'url': served.as_uri(),
+                  'archive_sha256': hashlib.sha256(served.read_bytes()).hexdigest()}
+        with patch.dict(self.pin['engines']['hip'], engine):
+            strata.install_engine(self.root, self.pin, 'hip')
+            self.assertTrue(strata.engine_ready(self.root, self.pin, 'hip'))
+        with patch.dict(self.pin['engines']['hip'], {**engine, 'archive_sha256': '0' * 64}):
+            with self.assertRaisesRegex(RuntimeError, 'not the pinned file'):
+                strata.install_engine(self.root, self.pin, 'hip')
+
     def test_only_the_pinned_engine_counts(self):
         record = self.install_engine('hip')
         with patch.dict(self.pin['engines']['hip'], sha256=hashlib.sha256(record.read_bytes()).hexdigest()):
@@ -270,8 +287,16 @@ class StrataTests(unittest.TestCase):
 
     def test_an_engine_other_than_the_pinned_one_is_refused(self):
         self.install_engine('hip', b'another engine')
-        with patch.object(strata, 'run'), patch.object(strata, 'checkout'), patch.object(strata, 'python_environment'), \
-             self.assertRaisesRegex(RuntimeError, 'other than the pinned one'):
+        with tarfile.open(self.root / 'served.tar.gz', 'w:gz') as tar:
+            tar.addfile(tarfile.TarInfo('engine-component.json'))
+        served = {'url': (self.root / 'served.tar.gz').as_uri(),
+                  'archive_sha256': hashlib.sha256((self.root / 'served.tar.gz').read_bytes()).hexdigest()}
+        def download(command, **_options):
+            if command[0] == 'curl':
+                subprocess.run(command, check=True)
+        with patch.dict(self.pin['engines']['hip'], served), patch.object(strata, 'run', download), \
+             patch.object(strata, 'checkout'), patch.object(strata, 'python_environment'), \
+             self.assertRaisesRegex(RuntimeError, 'does not hold the pinned engine'):
             strata.prepare(self.root, self.pin, 'hip', self.model, 131072, lambda message: None)
         self.assertFalse(strata.receipt(self.root).exists())
 

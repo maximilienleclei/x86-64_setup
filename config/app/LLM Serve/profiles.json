@@ -48,7 +48,9 @@
     "engines": {
       "hip": {
         "component": "0.1.81-linux-x86_64-hip-rx7900",
-        "sha256": "ef1049cbf615bda5ee6936cf079e26e54ad7de145d766fb488b253374cc15487"
+        "sha256": "ef1049cbf615bda5ee6936cf079e26e54ad7de145d766fb488b253374cc15487",
+        "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.32/strata-q4-lite-0.1.81-linux-x86_64-hip-rx7900.tar.gz",
+        "archive_sha256": "b2474bd2978b7d0d4aa6d5cf74189a3efc644c85bab25d1364c7e3971dca49ae"
       }
     },
     "python": [
