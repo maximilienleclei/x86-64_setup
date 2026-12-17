@@ -106,8 +106,8 @@ _PATCHED_PACKAGES = (
     # those early events anyway. The patch also has the blur effect blur what
     # is behind the windows, panel and popups that the translucent windows
     # script (config/system/Plasma/translucent_windows/) makes almost solid;
-    # by itself it only does so for those that ask for it. What is blurred is kept
-    # and drawn again until something behind the window changes: KWin blurs it
+    # by itself it only does so for those that ask for it. What is blurred is kept,
+    # and only what changes behind the window is blurred again: KWin blurs it all
     # again in each frame that touches the window, which legion's integrated GPU
     # can't at 4K (the start menu opened at 37 fps over three windows). The new
     # build is used from the next login.

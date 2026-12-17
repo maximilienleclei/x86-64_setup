@@ -28,9 +28,22 @@
  #else
 --- a/src/plugins/blur/blur.cpp
 +++ b/src/plugins/blur/blur.cpp
-@@ -259,12 +259,20 @@
+@@ -257,14 +257,33 @@
+     m_expandSize = blurOffsets[m_iterationCount - 1].expandSize;
+     m_noiseStrength = BlurConfig::noiseStrength();
      m_colorMatrix = colorTransformMatrix(BlurConfig::saturation() / 100.0, 1.0);
++
++    // How far the passes below read, in pixels of the first texture, with one and a
++    // half for the filtering and for the sizes being rounded.
++    double reach = 0;
++    for (int i = 0; i < int(m_iterationCount); ++i) {
++        reach += (m_offset * 0.5 + 1.5) * (1 << i); // downsampling
++        reach += (m_offset + 1.5) * (2 << i); // upsampling
++    }
++    m_reach = std::ceil(reach);
++
      for (auto &[window, data] : m_windows) {
++        data.blurItem->setReach(m_reach);
          data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
 +        data.blurItem->forgetBackgrounds();
      }
@@ -49,7 +62,7 @@
  void BlurEffect::updateBlurRegion(EffectWindow *w)
  {
      std::optional<RegionF> content;
-@@ -311,6 +319,11 @@
+@@ -311,6 +330,11 @@
          frame = decorationBlurRegion(w);
      }
  
@@ -61,7 +74,15 @@
      if (content.has_value() || frame.has_value()) {
          BlurEffectData &data = m_windows[w];
          data.content = content;
-@@ -330,6 +343,13 @@
+@@ -318,6 +342,7 @@
+         if (!data.blurItem) {
+             data.blurItem = std::make_unique<BackgroundEffectItem>(w->windowItem());
+         }
++        data.blurItem->setReach(m_reach);
+         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);
+         data.blurItem->setEffectBoundingRect(blurRegion(w).boundingRect());
+     } else {
+@@ -330,6 +355,13 @@
  
  void BlurEffect::slotWindowAdded(EffectWindow *w)
  {
@@ -75,7 +96,7 @@
      SurfaceInterface *surf = w->surface();
  
      if (surf) {
-@@ -366,7 +386,11 @@
+@@ -366,7 +398,11 @@
  
  void BlurEffect::slotViewRemoved(KWin::RenderView *view)
  {
@@ -87,7 +108,7 @@
          if (auto it = data.render.find(view); it != data.render.end()) {
              effects->makeOpenGLContextCurrent();
              data.render.erase(it);
-@@ -481,6 +505,8 @@
+@@ -481,6 +517,8 @@
  void BlurEffect::prePaintScreen(ScreenPrePaintData &data)
  {
      m_currentView = data.view;
@@ -96,7 +117,7 @@
  
      effects->prePaintScreen(data);
  }
-@@ -576,7 +602,7 @@
+@@ -576,7 +614,7 @@
      const Rect backgroundRect = blurShape.boundingRect().rounded();
      const Rect scaledBackgroundRect = backgroundRect.scaled(viewport.scale()).rounded();
      const Rect deviceBackgroundRect = viewport.mapToDeviceCoordinates(backgroundRect).rounded();
@@ -105,15 +126,54 @@
  
      // Get the effective shape that will be actually blurred. It's possible that all of it will be clipped.
      QList<RectF> effectiveShape;
-@@ -610,6 +636,7 @@
+@@ -610,13 +648,16 @@
      if (renderInfo.framebuffers.size() != (m_iterationCount + 1) || renderInfo.textures[0]->size() != backgroundRect.size() || renderInfo.textures[0]->internalFormat() != textureFormat) {
          renderInfo.framebuffers.clear();
          renderInfo.textures.clear();
++        renderInfo.upsampledFramebuffers.clear();
++        renderInfo.upsampledTextures.clear();
 +        renderInfo.blurred = false;
  
          glClearColor(0, 0, 0, 0);
-         for (size_t i = 0; i <= m_iterationCount; ++i) {
-@@ -636,8 +663,28 @@
+-        for (size_t i = 0; i <= m_iterationCount; ++i) {
+-            auto texture = GLTexture::allocate(textureFormat, backgroundRect.size() / (1 << i));
++        const auto allocate = [&](size_t level, auto &textures, auto &framebuffers) {
++            auto texture = GLTexture::allocate(textureFormat, backgroundRect.size() / (1 << level));
+             if (!texture) {
+                 qCWarning(KWIN_BLUR) << "Failed to allocate an offscreen texture";
+-                return;
++                return false;
+             }
+             texture->setFilter(GL_LINEAR);
+             texture->setWrapMode(GL_CLAMP_TO_EDGE);
+@@ -624,20 +665,58 @@
+             auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
+             if (!framebuffer->valid()) {
+                 qCWarning(KWIN_BLUR) << "Failed to create an offscreen framebuffer";
+-                return;
++                return false;
+             }
+             EglContext::currentContext()->pushFramebuffer(framebuffer.get());
+             glClear(GL_COLOR_BUFFER_BIT);
+             EglContext::currentContext()->popFramebuffer();
+-            renderInfo.textures.push_back(std::move(texture));
+-            renderInfo.framebuffers.push_back(std::move(framebuffer));
++            textures.push_back(std::move(texture));
++            framebuffers.push_back(std::move(framebuffer));
++            return true;
++        };
++        // The upsampled ones first: with them missing, the next frame allocates all again.
++        for (size_t i = 1; i < m_iterationCount; ++i) {
++            if (!allocate(i, renderInfo.upsampledTextures, renderInfo.upsampledFramebuffers)) {
++                return;
++            }
++        }
++        for (size_t i = 0; i <= m_iterationCount; ++i) {
++            if (!allocate(i, renderInfo.textures, renderInfo.framebuffers)) {
++                return;
++            }
+         }
+     }
  
      // Fetch the pixels behind the shape that is going to be blurred.
      const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
@@ -121,39 +181,90 @@
 -        renderInfo.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
 +
 +    // x86-64_setup: while nothing has changed behind the window, the last blur is
-+    // drawn again. Only for a window where it is on the screen: animated, or drawn
++    // drawn again; where something has, only that is blurred again. Only for a window where it is on the screen: animated, or drawn
 +    // elsewhere, what is behind it isn't what the scene knows of.
 +    const bool known = m_currentView
 +        && !(mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))
 +        && data.xScale() == 1 && data.yScale() == 1 && !data.xTranslation() && !data.yTranslation()
 +        && viewport.renderRect() == m_currentViewport && viewport.scale() == m_currentScale;
-+    Region unchanged;
-+    if (known && renderInfo.blurred && renderInfo.rect == backgroundRect && renderInfo.colorDescription
-+        && *renderInfo.colorDescription == *renderTarget.colorDescription()) {
-+        unchanged = blurInfo.blurItem->unchangedBackground(m_currentView);
-+    }
-+    const bool reuse = !unchanged.isEmpty() && (dirtyRegion - unchanged).isEmpty();
++    const bool partial = known && renderInfo.blurred && renderInfo.rect == backgroundRect && renderInfo.colorDescription
++        && *renderInfo.colorDescription == *renderTarget.colorDescription();
++    const Region unchanged = partial ? blurInfo.blurItem->unchangedBackground(m_currentView) : Region();
++    const Region changed = dirtyRegion - unchanged;
++    const bool reuse = partial && changed.isEmpty();
++    Region reached; // in the textures
 +    if (!reuse) {
-+        for (const Rect &dirtyRect : dirtyRegion.rects()) {
++        for (const Rect &dirtyRect : changed.rects()) {
 +            renderInfo.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, dirtyRect.translated(-backgroundRect.topLeft()));
 +        }
 +        renderInfo.rect = backgroundRect;
 +        renderInfo.colorDescription = renderTarget.colorDescription();
 +        renderInfo.blurred = known;
 +        blurInfo.blurItem->setUnchangedBackground(m_currentView, known ? unchanged | dirtyRegion : Region());
++        if (partial) {
++            reached = (changed.grownBy(QMargins(m_reach, m_reach, m_reach, m_reach)) & backgroundRect).translated(-backgroundRect.topLeft());
++            if (reached.rects().size() > 8) {
++                reached = reached.boundingRect();
++            }
++        }
      }
  
      // Upload the geometry: the first 6 vertices are used when downsampling and upsampling offscreen,
-@@ -745,7 +792,7 @@
+@@ -744,8 +823,30 @@
+ 
      vbo->bindArrays();
  
++    // x86-64_setup: only what the changed background reaches is blurred again.
++    const auto drawChanged = [&](GLFramebuffer *framebuffer) {
++        GLFramebuffer::pushFramebuffer(framebuffer);
++        if (partial) {
++            const double xScale = double(framebuffer->size().width()) / backgroundRect.width();
++            const double yScale = double(framebuffer->size().height()) / backgroundRect.height();
++            glEnable(GL_SCISSOR_TEST);
++            for (const Rect &rect : reached.rects()) {
++                const int left = std::floor(rect.left() * xScale);
++                const int right = std::ceil(rect.right() * xScale);
++                const int bottom = std::floor((backgroundRect.height() - rect.bottom()) * yScale);
++                const int top = std::ceil((backgroundRect.height() - rect.top()) * yScale);
++                glScissor(left, bottom, right - left, top - bottom);
++                vbo->draw(GL_TRIANGLES, 0, 6);
++            }
++            glDisable(GL_SCISSOR_TEST);
++        } else {
++            vbo->draw(GL_TRIANGLES, 0, 6);
++        }
++        GLFramebuffer::popFramebuffer();
++    };
++
      // The downsample pass of the dual Kawase algorithm: the background will be scaled down 50% every iteration.
 -    {
 +    if (!reuse) {
          ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
  
          QMatrix4x4 projectionMatrix;
-@@ -772,7 +819,7 @@
+@@ -755,24 +856,22 @@
+         m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, float(m_offset));
+ 
+         for (size_t i = 1; i < renderInfo.framebuffers.size(); ++i) {
+-            const auto &read = renderInfo.framebuffers[i - 1];
+-            const auto &draw = renderInfo.framebuffers[i];
++            const auto &read = renderInfo.textures[i - 1];
+ 
+-            const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+-                                      0.5 / read->colorAttachment()->height());
++            const QVector2D halfpixel(0.5 / read->width(),
++                                      0.5 / read->height());
+             m_downsamplePass.shader->setUniform(m_downsamplePass.halfpixelLocation, halfpixel);
+ 
+-            read->colorAttachment()->bind();
++            read->bind();
+ 
+-            GLFramebuffer::pushFramebuffer(draw.get());
+-            vbo->draw(GL_TRIANGLES, 0, 6);
++            drawChanged(renderInfo.framebuffers[i].get());
+         }
+ 
+         ShaderManager::instance()->popShader();
      }
  
      // The upsample pass of the dual Kawase algorithm: the background will be scaled up 200% every iteration.
@@ -162,46 +273,104 @@
          ShaderManager::instance()->pushShader(m_upsamplePass.shader.get());
  
          QMatrix4x4 projectionMatrix;
-@@ -794,6 +841,7 @@
-             vbo->draw(GL_TRIANGLES, 0, 6);
+@@ -781,17 +880,16 @@
+         m_upsamplePass.shader->setUniform(m_upsamplePass.mvpMatrixLocation, projectionMatrix);
+         m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, float(m_offset));
+ 
+-        for (size_t i = renderInfo.framebuffers.size() - 1; i > 1; --i) {
+-            GLFramebuffer::popFramebuffer();
+-            const auto &read = renderInfo.framebuffers[i];
+-
+-            const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+-                                      0.5 / read->colorAttachment()->height());
++        GLTexture *read = renderInfo.textures.back().get();
++        for (size_t i = renderInfo.upsampledFramebuffers.size(); i > 0; --i) {
++            const QVector2D halfpixel(0.5 / read->width(),
++                                      0.5 / read->height());
+             m_upsamplePass.shader->setUniform(m_upsamplePass.halfpixelLocation, halfpixel);
+ 
+-            read->colorAttachment()->bind();
++            read->bind();
+ 
+-            vbo->draw(GL_TRIANGLES, 0, 6);
++            drawChanged(renderInfo.upsampledFramebuffers[i - 1].get());
++            read = renderInfo.upsampledTextures[i - 1].get();
          }
  
-+        GLFramebuffer::popFramebuffer();
          ShaderManager::instance()->popShader();
-     }
- 
-@@ -805,7 +853,6 @@
+@@ -805,11 +903,10 @@
          QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
          projectionMatrix.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
  
 -        GLFramebuffer::popFramebuffer();
-         const auto &read = renderInfo.framebuffers[1];
+-        const auto &read = renderInfo.framebuffers[1];
++        GLTexture *const read = renderInfo.result();
  
-         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
-@@ -847,7 +894,6 @@
+-        const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+-                                  0.5 / read->colorAttachment()->height());
++        const QVector2D halfpixel(0.5 / read->width(),
++                                  0.5 / read->height());
+ 
+         const RectF transformedRect = RectF{
+             w->frameGeometry().x() + data.xTranslation(),
+@@ -831,7 +928,7 @@
+         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.cornerRadiusLocation, nativeCornerRadius.toVector());
+         m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.opacityLocation, modulation);
+ 
+-        read->colorAttachment()->bind();
++        read->bind();
+ 
+         glEnable(GL_BLEND);
+         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+@@ -847,18 +944,17 @@
          QMatrix4x4 projectionMatrix = viewport.projectionMatrix();
          projectionMatrix.translate(scaledBackgroundRect.x(), scaledBackgroundRect.y());
  
 -        GLFramebuffer::popFramebuffer();
-         const auto &read = renderInfo.framebuffers[1];
+-        const auto &read = renderInfo.framebuffers[1];
++        GLTexture *const read = renderInfo.result();
  
-         const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+-        const QVector2D halfpixel(0.5 / read->colorAttachment()->width(),
+-                                  0.5 / read->colorAttachment()->height());
++        const QVector2D halfpixel(0.5 / read->width(),
++                                  0.5 / read->height());
+ 
+         m_onscreenPass.shader->setUniform(m_onscreenPass.mvpMatrixLocation, projectionMatrix);
+         m_onscreenPass.shader->setUniform(m_onscreenPass.colorMatrixLocation, m_colorMatrix);
+         m_onscreenPass.shader->setUniform(m_onscreenPass.halfpixelLocation, halfpixel);
+         m_onscreenPass.shader->setUniform(m_onscreenPass.offsetLocation, float(m_offset));
+ 
+-        read->colorAttachment()->bind();
++        read->bind();
+ 
+         if (modulation < 1.0) {
+             glEnable(GL_BLEND);
 --- a/src/plugins/blur/blur.h
 +++ b/src/plugins/blur/blur.h
-@@ -26,6 +26,12 @@
+@@ -26,6 +26,22 @@
      /// contains not blurred background behind the window, it's cached.
      std::vector<std::unique_ptr<GLTexture>> textures;
      std::vector<std::unique_ptr<GLFramebuffer>> framebuffers;
 +
++    /// x86-64_setup: what is upsampled, apart from what is downsampled (both are
++    /// kept, so that a part can be blurred again), from the second size to the
++    /// last but one; the first one of these is what is drawn on the screen.
++    std::vector<std::unique_ptr<GLTexture>> upsampledTextures;
++    std::vector<std::unique_ptr<GLFramebuffer>> upsampledFramebuffers;
++    GLTexture *result() const
++    {
++        return upsampledTextures.empty() ? textures[1].get() : upsampledTextures[0].get();
++    }
++
 +    /// x86-64_setup: where the background in the textures is, and its colors.
 +    Rect rect;
 +    std::shared_ptr<ColorDescription> colorDescription;
-+    /// Whether the second texture has the first one's, blurred.
++    /// Whether the other textures have the first one's, blurred.
 +    bool blurred = false;
  };
  
  struct BlurEffectData
-@@ -145,6 +151,8 @@
+@@ -145,11 +161,14 @@
      long net_wm_blur_region = 0;
  #endif
      RenderView *m_currentView = nullptr;
@@ -210,6 +379,12 @@
  
      QMatrix4x4 m_colorMatrix;
      size_t m_iterationCount; // number of times the texture will be downsized to half size
+     int m_offset;
+     int m_expandSize;
++    int m_reach; // x86-64_setup: see BackgroundEffectItem::reach()
+     int m_noiseStrength;
+ 
+     struct OffsetStruct
 --- a/src/plugins/slidingpopups/slidingpopups.cpp
 +++ b/src/plugins/slidingpopups/slidingpopups.cpp
 @@ -174,7 +174,14 @@
@@ -230,7 +405,7 @@
              if (!w->isDeleted()) {
 --- a/src/scene/backgroundeffectitem.cpp
 +++ b/src/scene/backgroundeffectitem.cpp
-@@ -38,6 +38,37 @@
+@@ -38,6 +38,47 @@
      updateGeometry();
  }
  
@@ -253,6 +428,16 @@
 +        background.unchanged -= region;
 +    }
 +    background.frame = frame;
++}
++
++int BackgroundEffectItem::reach() const
++{
++    return m_reach;
++}
++
++void BackgroundEffectItem::setReach(int reach)
++{
++    m_reach = reach;
 +}
 +
 +void BackgroundEffectItem::forgetBackground(RenderView *view)
@@ -279,7 +464,7 @@
  namespace KWin
  {
  
-@@ -31,12 +33,32 @@
+@@ -31,12 +33,40 @@
      uint32_t pixelsToExpandRepaintsBelowOpaqueRegions() const;
      void setPixelsToExpandRepaintsBelowOpaqueRegions(uint32_t pixels);
  
@@ -296,6 +481,13 @@
 +    void forgetBackground(RenderView *view);
 +    void forgetBackgrounds();
 +
++    /**
++     * x86-64_setup: how far, in logical pixels, what is repainted below the window
++     * changes what the effect draws: only that is repainted, not all of the window.
++     */
++    int reach() const;
++    void setReach(int reach);
++
  private:
      void updateGeometry();
  
@@ -309,6 +501,7 @@
 +        uint64_t frame = 0;
 +    };
 +    QHash<RenderView *, Background> m_backgrounds;
++    int m_reach = 0;
  };
  
  }
@@ -329,15 +522,24 @@
      }
      if (view->shouldRenderItem(item)) {
          const Region repaints = item->takeDeviceRepaints(view);
-@@ -588,6 +588,7 @@
+@@ -588,9 +588,13 @@
      }
      if (auto background = qobject_cast<BackgroundEffectItem *>(item)) {
          const Rect viewRect = view->mapToDeviceCoordinates(item->mapToView(item->rect(), view)).rounded();
-+        background->backgroundRepainted(view, view->mapFromDeviceCoordinatesAligned((*accumulatedRepaints | effectRepaints) & viewRect), frame);
-         if (accumulatedRepaints->intersects(viewRect)) {
-             *windowRepaints |= viewRect;
-             *accumulatedRepaints |= viewRect;
-@@ -598,7 +599,7 @@
+-        if (accumulatedRepaints->intersects(viewRect)) {
+-            *windowRepaints |= viewRect;
+-            *accumulatedRepaints |= viewRect;
++        const Region repainted = (*accumulatedRepaints | effectRepaints) & viewRect;
++        background->backgroundRepainted(view, view->mapFromDeviceCoordinatesAligned(repainted), frame);
++        if (!repainted.isEmpty()) {
++            const int reach = std::ceil(background->reach() * view->scale());
++            const Region affected = repainted.grownBy(QMargins(reach, reach, reach, reach)) & viewRect;
++            *windowRepaints |= affected;
++            *accumulatedRepaints |= affected;
+             if (uint32_t pixels = background->pixelsToExpandRepaintsBelowOpaqueRegions()) {
+                 *forceTranslucent |= accumulatedRepaints->grownBy(QMargins(pixels, pixels, pixels, pixels)) & viewRect;
+             }
+@@ -598,7 +602,7 @@
      }
  
      for (; childIt != childItems.end(); childIt++) {
@@ -346,7 +548,7 @@
      }
  }
  
-@@ -666,6 +667,7 @@
+@@ -666,6 +670,7 @@
  
  Region WorkspaceScene::collectDamage()
  {
@@ -354,7 +556,7 @@
      if (m_paintContext.mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS)) {
          resetRepaintsHelper(m_overlayItem.get(), painted_delegate);
          m_paintContext.deviceDamage = painted_delegate->deviceRect();
-@@ -673,14 +675,16 @@
+@@ -673,14 +678,16 @@
      } else {
          const Region layerDamage = painted_delegate->layer()->deviceRepaints();
  
