@@ -178,6 +178,9 @@ function watch(window) {
             window[signal].connect(() => updateAll());
         }
     }
+    if (window.dock) { // a new panel, or Plasma just started: it wasn't told yet
+        sent = null;
+    }
     updateAll();
 }
 

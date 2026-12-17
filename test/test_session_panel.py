@@ -65,7 +65,12 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         self.assertIn("panel.screen = targetScreen;", repair_script)
         self.assertIn('panel.location = "bottom";', repair_script)
         self.assertIn("panel.floating = false;", repair_script)
-        self.assertIn('panel.opacity = "translucent";', repair_script)
+        # It runs again when a screen is connected: a panel that KWin's script made
+        # solid, for a maximized window, stays so.
+        self.assertIn(
+            'if (created || panel.opacity !== "opaque") {\n    panel.opacity = "translucent";\n}',
+            repair_script,
+        )
         self.assertIn("panel.length >= 100", repair_script)
         self.assertIn("systemctl --user restart plasma-plasmashell.service", repair_script)
         self.assertIn(

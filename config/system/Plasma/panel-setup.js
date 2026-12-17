@@ -39,8 +39,11 @@ panel.location = "bottom";
 panel.floating = false;
 // Translucent (translucent_panel/'s background), not "adaptive", which turns
 // solid whenever a window touches the panel: the translucent windows KWin
-// script turns it almost or fully solid while a window is maximized.
-panel.opacity = "translucent";
+// script turns it almost or fully solid ("opaque") while a window is maximized.
+// That is left as it is: this also runs when a screen is connected again.
+if (created || panel.opacity !== "opaque") {
+    panel.opacity = "translucent";
+}
 if (!panel.height || panel.height < 1) {
     panel.height = 46;
 }
