@@ -83,7 +83,8 @@ def receipt(root):
 
 
 def wanted(pin, backend, model):
-    return {'commit': pin['commit'], 'backend': backend, 'engine': engine_pin(pin, backend),
+    engine = {key: engine_pin(pin, backend)[key] for key in ('component', 'sha256')}  # not where it was downloaded from
+    return {'commit': pin['commit'], 'backend': backend, 'engine': engine,
             'python': pin['python'], 'model': model['sha256']}
 
 
