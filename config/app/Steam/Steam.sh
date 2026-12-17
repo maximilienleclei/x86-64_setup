@@ -97,14 +97,10 @@ sandbox_session_bus "Steam" \
 
 # SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0: the games read every controller by the position of
 # its buttons, as the session does (config/home/.config/environment.d/20-controller-layout.conf).
-# STEAM_FORCE_CLIENT=scout: Steam's own switch for its previous client. A fresh
-# Steam installation (a new machine) starts the newer one (Steam Runtime 3 client
-# container), which hangs at startup in this sandbox, with no window at all:
-# its steam-runtime-launch-client waits for the launcher service's
-# ProcessExited signal, which the service sends to the client's unique bus
-# name, and xdg-dbus-proxy denies it (--sloppy-names doesn't help). To drop
-# this switch: a proxy rule that lets it through, or a private bus between
-# Steam's own processes.
+# STEAM_FORCE_CLIENT=steamrt64: Steam's current client. Its previous one (scout) no longer
+# gets the updates its window (steamwebhelper) does, which then crashes in a loop, with no
+# window at all. Set rather than left out: scout left a .steam-disable-steamrt64-client file
+# in Steam's folder, which keeps the previous client until this value removes it.
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -115,7 +111,7 @@ exec bwrap \
   "${x11_binds[@]}" \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LANG en_US.UTF-8 \
-  --setenv STEAM_FORCE_CLIENT scout \
+  --setenv STEAM_FORCE_CLIENT steamrt64 \
   --setenv SDL_GAMECONTROLLER_USE_BUTTON_LABELS 0 \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
