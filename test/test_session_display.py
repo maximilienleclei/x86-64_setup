@@ -7,6 +7,7 @@ from util.testing import fake_build
 
 
 display = importlib.import_module("build.ob_configure_display")
+plasma_display = importlib.import_module("build.oca_configure_plasma_display")
 plasma_settings = importlib.import_module("build.oe_configure_plasma_settings")
 plasma_weather = importlib.import_module("build.od_configure_plasma_weather")
 
@@ -76,6 +77,14 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             commands = [c for c in build.chroot_commands if "kwinrulesrc" in c]
             self.assertFalse(any("retroarch" in c for c in commands))
             self.assertIn("sudo -u max kwriteconfig6 --file kwinrulesrc --group General --key rules 1", commands)
+
+    def test_plasma_draws_its_windows_one_at_a_time(self) -> None:
+        with fake_build() as build:
+            plasma_display.setup_plasma_render_loop()
+            dropin = build.path(
+                "/etc/systemd/user/plasma-plasmashell.service.d/x86-64-setup-render-loop.conf"
+            ).read_text()
+        self.assertEqual(dropin, "[Service]\nEnvironment=QSG_RENDER_LOOP=basic\n")
 
     def test_the_tv_screensaver_stays_above_on_every_host(self) -> None:
         for host in ("desktop", "legion", "macbook", "deck"):

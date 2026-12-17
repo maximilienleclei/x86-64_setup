@@ -39,3 +39,20 @@ ExecStartPre=/usr/local/bin/x86-64-setup-plasma-display-ready
         ),
         plasmashell_dropin,
     )
+
+
+def setup_plasma_render_loop() -> None:
+    """Have Plasma draw its windows one at a time (Qt's "basic" render loop).
+
+    In Qt's usual one, an animation that starts in a window has all the others of
+    the program drawn again: opening the start menu drew the wallpaper twice, and
+    what is blurred over it had to be blurred again, whole. Legion's integrated
+    GPU takes 50 ms for that at 4K. What Plasma starts inherits the variable.
+    """
+    write_file(
+        build_path(
+            "/etc/systemd/user/plasma-plasmashell.service.d/"
+            "x86-64-setup-render-loop.conf"
+        ),
+        "[Service]\nEnvironment=QSG_RENDER_LOOP=basic\n",
+    )
