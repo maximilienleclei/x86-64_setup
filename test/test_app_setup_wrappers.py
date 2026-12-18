@@ -161,9 +161,13 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"', wrapper)
         # The screen's HDR and VRR (screen-profile --retroarch), after them
         self.assertIn('/home/max/.local/bin/screen-profile --retroarch > "$display_settings"', wrapper)
-        self.assertIn('appended="$pc_settings|$display_settings_inside|$no_save_states"', wrapper)
-        self.assertIn('appended="$pc_settings|$display_settings_inside|$retroarch_launch_config|$no_save_states"',
+        # As many players as controllers on: the ports past them have none, the Wii U's a Pro Controller
+        self.assertIn("printf 'input_libretro_device_p%s = \"0\"\\n' \"$port\" >> \"$ports_settings\"", wrapper)
+        self.assertIn('[[ "$argument" == */cemu_libretro.so ]] && wii_u=1', wrapper)
+        self.assertIn('appended="$pc_settings|$display_settings_inside|$ports_settings_inside|$no_save_states"',
                       wrapper)
+        self.assertIn('appended="$pc_settings|$display_settings_inside|$ports_settings_inside|'
+                      '$retroarch_launch_config|$no_save_states"', wrapper)
         self.assertIn('retroarch_args=(--appendconfig="$appended")', wrapper)
         self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 

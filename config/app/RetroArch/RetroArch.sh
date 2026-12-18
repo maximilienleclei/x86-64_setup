@@ -71,6 +71,27 @@ fi
 hdr=0
 grep -q '^video_hdr_enable = "true"' "$display_settings" && hdr=1
 
+# As many players as controllers on at launch (at least one: a keyboard plays too), on every core:
+# each port past them has no controller, so a game counts only those there are (a port given a
+# controller is one it counts as connected, whether one is behind it or not). A port with one keeps
+# its core's own type (its override's: a DualShock on SwanStation), but the Wii U core's, which start
+# empty: a Wii U Pro Controller there (513: RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1)), port 1
+# being the GamePad. RetroArch doesn't keep these in its retroarch.cfg: set at every launch.
+ports_settings="$app_home/.config/retroarch/x86-64-setup-ports.cfg"
+controllers=$(grep -c -E '^H: Handlers=.*\<js[0-9]+' /proc/bus/input/devices || true)
+wii_u=0
+for argument in "$@"; do
+  [[ "$argument" == */cemu_libretro.so ]] && wii_u=1
+done
+: > "$ports_settings"
+for port in 2 3 4 5 6 7 8; do
+  if [ "$controllers" -lt "$port" ]; then
+    printf 'input_libretro_device_p%s = "0"\n' "$port" >> "$ports_settings"
+  elif [ "$wii_u" = 1 ]; then
+    printf 'input_libretro_device_p%s = "513"\n' "$port" >> "$ports_settings"
+  fi
+done
+
 display_binds=()
 wayland_socket=""
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] \
@@ -120,10 +141,11 @@ no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
 # The screen's (above), as the sandbox sees it: the app home is its /home/max
 display_settings_inside="/home/max/${display_settings#"$app_home"/}"
-appended="$pc_settings|$display_settings_inside|$no_save_states"
+ports_settings_inside="/home/max/${ports_settings#"$app_home"/}"
+appended="$pc_settings|$display_settings_inside|$ports_settings_inside|$no_save_states"
 if [ -f "$retroarch_launch_config" ]; then
   data_binds+=(--ro-bind "$retroarch_launch_config" "$retroarch_launch_config")
-  appended="$pc_settings|$display_settings_inside|$retroarch_launch_config|$no_save_states"
+  appended="$pc_settings|$display_settings_inside|$ports_settings_inside|$retroarch_launch_config|$no_save_states"
 fi
 retroarch_args=(--appendconfig="$appended")
 
