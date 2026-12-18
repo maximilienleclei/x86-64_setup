@@ -57,11 +57,33 @@ for content_path in "${content_paths[@]}"; do
   fi
 done
 
+# The screen's HDR and VRR for this game: screen-profile (config/home/.local/bin/) sets the screens
+# for it at once, then says what RetroArch is to use on the main one: HDR where it is in HDR (a game
+# from the Digital Play Interface on the TV, the desktop's AOC, legion's panel on mains power), Sync
+# to Exact Content Framerate where it has VRR. Written every launch, all of them: RetroArch keeps
+# what it was given in its retroarch.cfg. Anything wrong: no HDR, no VRR.
+display_settings="$app_home/.config/retroarch/x86-64-setup-display.cfg"
+mkdir -p "${display_settings%/*}"
+if ! /usr/bin/python /home/max/.local/bin/screen-profile --retroarch > "$display_settings"; then
+  printf '%s\n' 'video_hdr_enable = "false"' 'vrr_runloop_enable = "false"' \
+    'video_fullscreen_x = "0"' 'video_fullscreen_y = "0"' > "$display_settings"
+fi
+hdr=0
+grep -q '^video_hdr_enable = "true"' "$display_settings" && hdr=1
+
 display_binds=()
-# RetroArch 1.22 currently multiplies the physical Wayland output size by
-# KDE's output scale. Prefer XWayland when it is available so fullscreen uses
-# the actual mode rather than (for example) 11520x6480 on a 3840x2160 display.
-if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
+wayland_socket=""
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] \
+    && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+  wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+fi
+# HDR only on Wayland (XWayland offers Vulkan no HDR color space). RetroArch 1.22 there multiplies
+# the screen's pixel size by KDE's scale (11520x6480 on a 3840x2160 screen at 3): screen-profile gives
+# it the logical size for its fullscreen, which comes out right. Without HDR, XWayland when it is
+# available, with the screen's own size.
+if [ "$hdr" = 1 ] && [ -n "$wayland_socket" ]; then
+  display_binds+=(--ro-bind "$wayland_socket" "$wayland_socket" --unsetenv DISPLAY)
+elif [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
   display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
   xauthority="${XAUTHORITY:-/home/max/.Xauthority}"
   if [ -f "$xauthority" ]; then
@@ -70,10 +92,8 @@ if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
   display_binds+=(--setenv WAYLAND_DISPLAY "__retroarch_x11_only__")
   display_binds+=(--setenv XDG_SESSION_TYPE "x11")
   display_binds+=(--setenv QT_QPA_PLATFORM "xcb")
-elif [ -n "${WAYLAND_DISPLAY:-}" ] \
-    && [ -n "${XDG_RUNTIME_DIR:-}" ] \
-    && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
-  display_binds+=(--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")
+elif [ -n "$wayland_socket" ]; then
+  display_binds+=(--ro-bind "$wayland_socket" "$wayland_socket")
 fi
 
 device_binds=()
@@ -98,10 +118,12 @@ fi
 no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"
 # The PCs' settings that make the shared folder apply (config/app/RetroArch/pc-settings.cfg)
 pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"
-appended="$pc_settings|$no_save_states"
+# The screen's (above), as the sandbox sees it: the app home is its /home/max
+display_settings_inside="/home/max/${display_settings#"$app_home"/}"
+appended="$pc_settings|$display_settings_inside|$no_save_states"
 if [ -f "$retroarch_launch_config" ]; then
   data_binds+=(--ro-bind "$retroarch_launch_config" "$retroarch_launch_config")
-  appended="$pc_settings|$retroarch_launch_config|$no_save_states"
+  appended="$pc_settings|$display_settings_inside|$retroarch_launch_config|$no_save_states"
 fi
 retroarch_args=(--appendconfig="$appended")
 

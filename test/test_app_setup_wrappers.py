@@ -159,8 +159,11 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('no_save_states="/usr/local/share/x86-64-setup/retroarch/no-save-states.cfg"', wrapper)
         # Shaders on and the shared system folder (pc-settings.cfg), first
         self.assertIn('pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"', wrapper)
-        self.assertIn('appended="$pc_settings|$no_save_states"', wrapper)
-        self.assertIn('appended="$pc_settings|$retroarch_launch_config|$no_save_states"', wrapper)
+        # The screen's HDR and VRR (screen-profile --retroarch), after them
+        self.assertIn('/home/max/.local/bin/screen-profile --retroarch > "$display_settings"', wrapper)
+        self.assertIn('appended="$pc_settings|$display_settings_inside|$no_save_states"', wrapper)
+        self.assertIn('appended="$pc_settings|$display_settings_inside|$retroarch_launch_config|$no_save_states"',
+                      wrapper)
         self.assertIn('retroarch_args=(--appendconfig="$appended")', wrapper)
         self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 

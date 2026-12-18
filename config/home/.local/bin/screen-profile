@@ -1,0 +1,376 @@
+#!/usr/bin/python
+"""Keep the screens on their display profile: HDR, wide color and VRR for games only.
+
+The Sony TV: KWin saves display settings per EDID, and the TV reports a different
+EDID product ID for each HDMI input format: a new one makes KWin treat it as a new
+screen with default settings. Identify the TV by its EDID monitor name rather
+than its product ID or connector name, and set the whole profile on it
+ourselves, at login and every few seconds after.
+
+The game screens (GAME_SCREENS: the desktop's AOC, legion's own panel), known by their
+EDID's maker and product: only HDR, wide color and VRR are theirs to set, and their
+peak brightness. legion's panel gets them on mains power only.
+
+The settings KScreen reports back are checked on every pass. HDR, wide color and
+VRR are on only while the Digital Play Interface runs a game, and off the rest of the
+time: with HDR on all day the TV's video processing ran hot, and its driver hung and
+restarted it several times on 2026-12-09, while NVIDIA's driver on legion is known to
+lock up with HDR on the desktop (one froze it that day). Those KScreen does not report
+(bit depth, peak brightness, color accuracy) and the TV's mode are set once each time
+a screen appears, so a mode or setting chosen by hand afterwards stays until the next
+appearance.
+
+--retroarch (config/app/RetroArch/RetroArch.sh, at each launch): the screens set at
+once for the game it starts (the interface's: the profile's pass would come up to 5 s
+later, after RetroArch has chosen), then RetroArch's settings for the main screen
+printed: HDR where it is on, VRR (Sync to Exact Content Framerate) where the profile
+turned it on.
+"""
+
+import argparse
+from dataclasses import dataclass
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import subprocess
+import time
+
+
+DRM_ROOT = Path("/sys/class/drm")
+POWER_SUPPLY_ROOT = Path("/sys/class/power_supply")
+TV_VENDOR = "SNY"
+TV_NAME_PREFIX = "SONY TV"
+MONITOR_NAME_DESCRIPTOR = 0xFC
+
+SCALE = 3
+# While a game runs, in HDR: HDR content is mastered for about 200 nits of white,
+# and what is above SDR brightness is left for its highlights.
+GAME_SDR_BRIGHTNESS = 250  # nits
+# The process ID of the game the Digital Play Interface runs now (its paths.py
+# RUNNING_GAME names the same file).
+RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"
+MAX_BPC = 10
+PEAK_BRIGHTNESS = 1950  # nits
+COLOR_POWER_TRADEOFF = "preferAccuracy"
+WIDTH, HEIGHT = 3840, 2160
+NEVER_VRR, ALWAYS_VRR, AUTOMATIC_VRR = 0, 1, 2  # KScreen::Output::VrrPolicy
+DEFAULT_PAPER_WHITE = 200  # nits: KWin's own SDR brightness in HDR
+
+
+@dataclass(frozen=True)
+class GameScreen:
+    """A machine's own screen whose HDR, wide color and VRR are for games only."""
+    vendor: str   # The EDID's maker (its three letters)
+    product: int  # The EDID's product code
+    peak: int     # nits: its brightest highlights (KWin's maxBrightnessOverride)
+    average: int | None = None  # nits: its whole screen at once, where the EDID's isn't read
+    mains_only: bool = False    # A laptop's: on mains power only
+
+
+GAME_SCREENS = (
+    GameScreen("AOC", 45862, peak=1090),  # The desktop's
+    # legion's own OLED panel (ATNA60HU02): its EDID's HDR data is in a DisplayID block, which KWin's
+    # EDID reader skips; KWIN_FORCE_ASSUME_HDR_SUPPORT (legion's environment.d) offers HDR all the same,
+    # and these are its EDID's luminances (10 % of the screen, all of it)
+    GameScreen("SDC", 16923, peak=1100, average=500, mains_only=True),
+)
+
+
+def edid_monitor_name(edid):
+    """Return the monitor name descriptor of a base EDID block, or ''."""
+    for offset in range(54, 126, 18):
+        descriptor = edid[offset:offset + 18]
+        if descriptor[:3] == b"\0\0\0" and descriptor[3] == MONITOR_NAME_DESCRIPTOR:
+            return descriptor[5:].split(b"\n", 1)[0].decode("ascii", "replace").strip()
+    return ""
+
+
+def _edids(drm_root):
+    """(connector, EDID) for each connector with a valid EDID."""
+    for path in drm_root.glob("card*-*/edid"):
+        try:
+            edid = path.read_bytes()
+        except OSError:
+            continue
+        if len(edid) < 128 or edid[:8] != b"\x00\xff\xff\xff\xff\xff\xff\x00":
+            continue
+        yield path.parent.name.split("-", 1)[1], edid
+
+
+def edid_vendor(edid):
+    vendor = int.from_bytes(edid[8:10], "big")
+    return "".join(chr(((vendor >> shift) & 31) + 64) for shift in (10, 5, 0))
+
+
+def tv_connectors(drm_root=DRM_ROOT):
+    """Map the connector of each connected TV to an ID of its current EDID."""
+    return {
+        connector: hashlib.sha256(edid).hexdigest()
+        for connector, edid in _edids(drm_root)
+        if edid_vendor(edid) == TV_VENDOR and edid_monitor_name(edid[:128]).startswith(TV_NAME_PREFIX)
+    }
+
+
+def game_screen_connectors(drm_root=DRM_ROOT, screens=GAME_SCREENS):
+    """Map the connector of each game screen to (its GameScreen, an ID of its EDID)."""
+    found = {}
+    for connector, edid in _edids(drm_root):
+        product = int.from_bytes(edid[10:12], "little")
+        screen = next((s for s in screens if s.vendor == edid_vendor(edid) and s.product == product), None)
+        if screen is not None:
+            found[connector] = (screen, hashlib.sha256(edid).hexdigest())
+    return found
+
+
+def on_mains(root=POWER_SUPPLY_ROOT):
+    """Whether mains power is plugged in (a machine without a battery's charger: always)."""
+    supplies = [p for p in root.glob("*") if _read(p / "type") == "Mains"]
+    return not supplies or any(_read(p / "online") == "1" for p in supplies)
+
+
+def _read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def best_mode(output):
+    """The TV's 4K mode with the highest refresh rate, or None."""
+    modes = [
+        mode for mode in output.get("modes", [])
+        if mode.get("size") == {"width": WIDTH, "height": HEIGHT}
+    ]
+    if not modes:
+        return None
+    return max(modes, key=lambda mode: mode.get("refreshRate", 0))["id"]
+
+
+def game_running(marker=RUNNING_GAME):
+    """Whether the game in marker still runs: its process lives, and still leads
+    its own session as the game does (not a later process given the same ID)."""
+    try:
+        pid = int(marker.read_text())
+        return os.getsid(pid) == pid
+    except (OSError, ValueError):
+        return False
+
+
+def started_by_interface(marker=RUNNING_GAME, proc=Path("/proc")):
+    """Whether this process is part of the game the interface starts: its session's. The interface
+    writes the session's leader in marker just after it starts it, kde-inhibit (play/launch.py)."""
+    session = os.getsid(0)
+    try:
+        if int(marker.read_text()) == session:
+            return True
+    except (OSError, ValueError):
+        pass
+    try:
+        leader = (proc / str(session) / "cmdline").read_bytes().split(b"\0", 1)[0]
+    except OSError:
+        return False
+    return Path(leader.decode(errors="replace")).name == "kde-inhibit"
+
+
+def checked_changes(output, playing=False, tv=True):
+    """Changes for the settings KScreen reports, so they are checked each pass:
+    HDR, wide color and VRR while a game runs (playing), none of them otherwise.
+    A game screen (tv False) keeps its own scale and SDR brightness. KScreen names hdr
+    and wcg only for a screen that has them."""
+    name = output["name"]
+    changes = []
+    if tv and abs(output.get("scale", 0) - SCALE) > 0.01:
+        changes.append(f"output.{name}.scale.{SCALE}")
+    switch = "enable" if playing else "disable"
+    if "hdr" in output and output["hdr"] != playing:
+        changes.append(f"output.{name}.hdr.{switch}")
+    if "wcg" in output and output["wcg"] != playing:
+        changes.append(f"output.{name}.wcg.{switch}")
+    if tv and playing and output.get("sdr-brightness") != GAME_SDR_BRIGHTNESS:
+        changes.append(f"output.{name}.sdr-brightness.{GAME_SDR_BRIGHTNESS}")
+    vrr, policy = (AUTOMATIC_VRR, "automatic") if playing else (NEVER_VRR, "never")
+    if output.get("vrrPolicy") != vrr:
+        changes.append(f"output.{name}.vrrpolicy.{policy}")
+    return changes
+
+
+def appearance_changes(output):
+    """Changes made once when the TV appears: KScreen does not report these."""
+    name = output["name"]
+    changes = [
+        f"output.{name}.maxbpc.{MAX_BPC}",
+        f"output.{name}.maxBrightnessOverride.{PEAK_BRIGHTNESS}",
+        f"output.{name}.colorPowerTradeoff.{COLOR_POWER_TRADEOFF}",
+    ]
+    mode = best_mode(output)
+    if mode is not None and mode != output.get("currentModeId"):
+        changes.insert(0, f"output.{name}.mode.{mode}")
+    return changes
+
+
+def screen_appearance_changes(output, screen):
+    """Changes made once when a game screen appears."""
+    name = output["name"]
+    changes = [f"output.{name}.maxbpc.{MAX_BPC}", f"output.{name}.maxBrightnessOverride.{screen.peak}"]
+    if screen.average is not None:
+        changes.append(f"output.{name}.maxAverageBrightnessOverride.{screen.average}")
+    return changes
+
+
+def game_mode(screen, playing, mains):
+    """Whether a game screen is in its game settings: a game runs, on mains power if it needs it."""
+    return playing and (mains or not screen.mains_only)
+
+
+def desired_changes(outputs, connectors, seen, playing=False, screens=None, mains=True):
+    """Return (once, checked): the changes for every active TV and game screen.
+
+    connectors: the TVs' (tv_connectors()); screens: the game screens' (game_screen_connectors()).
+    once holds the changes for a screen not in seen, the (connector, EDID) pairs
+    already set up; seen is updated to the screens active now.
+    """
+    screens = screens or {}
+    once, checked = [], []
+    active = set()
+    for output in outputs:
+        name = output.get("name")
+        if (name not in connectors and name not in screens) or not output.get("connected") \
+                or not output.get("enabled"):
+            continue
+        if name in connectors:
+            appearance = (name, connectors[name])
+            new = appearance_changes(output)
+            checked += checked_changes(output, playing)
+        else:
+            screen, edid = screens[name]
+            appearance = (name, edid)
+            new = screen_appearance_changes(output, screen)
+            checked += checked_changes(output, game_mode(screen, playing, mains), tv=False)
+        active.add(appearance)
+        if appearance not in seen:
+            once += new
+    seen.intersection_update(active)
+    seen.update(active)
+    return once, checked
+
+
+def kscreen_doctor(changes):
+    """Apply changes; a failure is logged and the next pass retries what it checks."""
+    if not changes:
+        return
+    try:
+        subprocess.run(["kscreen-doctor", *changes], check=True, stdout=subprocess.DEVNULL)
+        logging.info("Applied: %s", " ".join(changes))
+    except (OSError, subprocess.CalledProcessError) as error:
+        logging.warning("Could not apply %s: %s", " ".join(changes), error)
+
+
+def kscreen_outputs():
+    result = subprocess.run(["kscreen-doctor", "--json"], capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)["outputs"]
+
+
+def apply_profile(seen, playing=None, once_too=True):
+    """Set every TV and game screen as it should be now. playing: a game runs (None: the interface's
+    marker says)."""
+    connectors, screens = tv_connectors(), game_screen_connectors()
+    if not connectors and not screens:
+        seen.clear()
+        return
+    once, checked = desired_changes(
+        kscreen_outputs(), connectors, seen, game_running() if playing is None else playing,
+        screens, on_mains())
+    # Separately: a setting the link refuses (bit depth, mode) must not keep
+    # the checked ones, HDR and scale among them, from being applied.
+    if once_too:
+        kscreen_doctor(once)
+    kscreen_doctor(checked)
+
+
+# --- RetroArch ---
+
+def main_output(outputs):
+    """The screen a fullscreen game goes on: the enabled one KDE puts first."""
+    enabled = [o for o in outputs if o.get("enabled")]
+    return min(enabled, key=lambda o: o.get("priority", 99), default=None)
+
+
+def logical_size(output):
+    """The output's size in KWin's logical pixels (its mode over its scale), or None."""
+    mode = next((m for m in output.get("modes", []) if m.get("id") == output.get("currentModeId")), None)
+    scale = output.get("scale") or 1
+    if mode is None:
+        return None
+    return round(mode["size"]["width"] / scale), round(mode["size"]["height"] / scale)
+
+
+def retroarch_settings(outputs, connectors, screens, playing, mains):
+    """RetroArch's settings for the main screen as the profile leaves it (all of them every time:
+    RetroArch keeps what it was given in its retroarch.cfg). HDR where the screen is in HDR, with its
+    peak and its SDR brightness for RetroArch's paper white; then on Wayland (XWayland has no HDR),
+    whose fullscreen RetroArch 1.22 sizes at the screen's pixels times its scale, unless given the
+    logical size. VRR where the profile turned it on (a screen of its own: KScreen doesn't say which
+    screens have VRR)."""
+    output = main_output(outputs)
+    name = output.get("name") if output else None
+    if name in connectors:
+        ours, peak = playing, PEAK_BRIGHTNESS
+    elif name in screens:
+        screen = screens[name][0]
+        ours, peak = game_mode(screen, playing, mains), screen.peak
+    else:
+        ours, peak = False, None
+    hdr = bool(ours and output.get("hdr"))
+    vrr = bool(ours and output.get("vrrPolicy") in (ALWAYS_VRR, AUTOMATIC_VRR))
+    size = logical_size(output) if hdr else None
+    if size is None:
+        hdr, size = False, (0, 0)  # 0: the screen's own size
+    settings = {
+        "video_hdr_enable": hdr,
+        "vrr_runloop_enable": vrr,
+        "video_fullscreen_x": size[0],
+        "video_fullscreen_y": size[1],
+    }
+    if hdr:
+        settings["video_hdr_max_nits"] = peak
+        settings["video_hdr_paper_white_nits"] = output.get("sdr-brightness", DEFAULT_PAPER_WHITE)
+    return "".join(f'{key} = "{str(value).lower()}"\n' for key, value in settings.items())
+
+
+def retroarch():
+    playing = game_running() or started_by_interface()
+    try:
+        apply_profile(set(), playing, once_too=False)  # The watcher sets the rest
+        outputs = kscreen_outputs()
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+        logging.warning("Could not read the screens: %s", error)
+        outputs = []
+    print(retroarch_settings(outputs, tv_connectors(), game_screen_connectors(), playing, on_mains()), end="")
+    return 0
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--retroarch", action="store_true", help="set the screens for a game, print RetroArch's settings")
+    args = parser.parse_args()
+    if args.retroarch:
+        return retroarch()
+    seen = set()
+    while True:
+        try:
+            apply_profile(seen)
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+            logging.warning("Could not apply the screen profile: %s", error)
+            if not args.watch:
+                return 1
+        if not args.watch:
+            return 0
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

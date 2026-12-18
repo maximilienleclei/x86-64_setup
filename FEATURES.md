@@ -70,6 +70,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **RetroArch** with one core per system, each machine getting those it runs at full speed.
 - **Standalone emulators** for Switch, Switch 2, PS4 and PS5 **(desktop, legion)**.
 - **Authentic looks**: CRT and handheld shaders per platform, with a tool to measure their speed.
+- **RetroArch in HDR and at each game's own frame rate** where the screen has HDR and VRR for games.
 - **Old games translated and fixed**: recipes with checksums, and patches, to build them from your own dumps.
 - **Same saves everywhere**: PCs through Proton Drive, Android devices through Syncthing.
 - **Android playlists** kept up to date, in release order **(desktop)**.
@@ -81,7 +82,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   on them.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
 - **Steam button opens the game library (deck)**.
-- **TV profile**: a Sony TV gets its display settings whichever input format it reports; HDR and VRR only in games.
+- **TV profile**: a Sony TV gets its display settings whichever input format it reports.
+- **HDR and VRR in games only**: on the Sony TV, the AOC monitor **(desktop)** and the built-in screen on mains
+  power **(legion)**.
 - **TV screensaver**: Wikimedia Commons' Featured pictures, instead of losing signal and sound.
 - **Racing gear**: G29 wheel settings, and a handbrake seen as a joystick **(desktop)**.
 

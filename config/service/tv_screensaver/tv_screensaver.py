@@ -1,7 +1,7 @@
 #!/usr/bin/python
 """Wikimedia Commons' Featured pictures on the TV, instead of its screen turning off.
 
-While a Sony TV is plugged in (found as config/home/.local/bin/sony-tv-profile finds
+While a Sony TV is plugged in (found as config/home/.local/bin/screen-profile finds
 it), the screen is never dimmed nor turned off: the TV would show "No signal" and,
 its HDMI input gone, stop playing the machine's sound. After IDLE_SECONDS without a
 key or mouse move (swayidle, through KWin's ext-idle-notify), every screen shows
@@ -61,7 +61,7 @@ MIN_WIDTH = 3840
 PAGE_PAUSE = 3  # Seconds between the list's pages: Commons refuses a fast series of them
 LANDSCAPE = (1.3, 2.4)  # Width over height: wider than 4:3, not a panorama
 
-SONY_TV_PROFILE = Path("/home/max/.local/bin/sony-tv-profile")  # Knows the TV by its EDID
+SCREEN_PROFILE = Path("/home/max/.local/bin/screen-profile")  # Knows the TV by its EDID
 AGENT = ("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent",
          "org.kde.Solid.PowerManagement.PolicyAgent")
 CHANGE_SCREEN_SETTINGS = 4  # PowerDevil's PolicyAgent::ChangeScreenSettings: dimming and turning off
@@ -75,7 +75,7 @@ log = logging.getLogger(APP_ID)
 
 @functools.cache
 def _tv_profile():
-    loader = importlib.machinery.SourceFileLoader("sony_tv_profile", str(SONY_TV_PROFILE))
+    loader = importlib.machinery.SourceFileLoader("screen_profile", str(SCREEN_PROFILE))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)

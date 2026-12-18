@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screen display preferences
+Comment=Keep the Sony TV and the game screens on their display profile (scale, HDR, VRR, brightness)
+Exec=/usr/bin/python /home/max/.local/bin/screen-profile --watch
+TryExec=/usr/bin/python
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

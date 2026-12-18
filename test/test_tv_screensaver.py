@@ -127,8 +127,8 @@ class ScreenTests(unittest.TestCase):
 
     def test_the_tv_is_found_as_the_display_profile_finds_it(self) -> None:
         tv_screensaver._tv_profile.cache_clear()
-        profile = ROOT / "config/home/.local/bin/sony-tv-profile"
-        with mock.patch.object(tv_screensaver, "SONY_TV_PROFILE", profile):
+        profile = ROOT / "config/home/.local/bin/screen-profile"
+        with mock.patch.object(tv_screensaver, "SCREEN_PROFILE", profile):
             module = tv_screensaver._tv_profile()
             with mock.patch.object(module, "tv_connectors", return_value={"HDMI-A-1": "edid"}):
                 self.assertTrue(tv_screensaver.tv_plugged_in())
