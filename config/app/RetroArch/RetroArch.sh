@@ -74,23 +74,54 @@ grep -q '^video_hdr_enable = "true"' "$display_settings" && hdr=1
 # As many players as controllers on at launch (at least one: a keyboard plays too), on every core:
 # each port past them has no controller, so a game counts only those there are (a port given a
 # controller is one it counts as connected, whether one is behind it or not). A port with one keeps
-# its core's own type (its override's: a DualShock on SwanStation), but the Wii U core's, which start
-# empty: a Wii U Pro Controller there (513: RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1)), port 1
-# being the GamePad. RetroArch doesn't keep these in its retroarch.cfg: set at every launch.
+# its core's own type, but the Wii U core's, which start empty: a Wii U Pro Controller there (513:
+# RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1)), port 1 being the GamePad.
+# RetroArch reads a port's type from the remap files alone (not from retroarch.cfg nor an appended
+# file): the shared folder's (config/remaps), copied here at every launch, the launched core's with
+# the ports added, and RetroArch pointed at the copy. The shared folder isn't written: Proton Drive
+# syncs it, and every machine has its own controllers.
 ports_settings="$app_home/.config/retroarch/x86-64-setup-ports.cfg"
+remaps="$app_home/.config/retroarch/x86-64-setup-remaps"
 controllers=$(grep -c -E '^H: Handlers=.*\<js[0-9]+' /proc/bus/input/devices || true)
-wii_u=0
+core=""
 for argument in "$@"; do
-  [[ "$argument" == */cemu_libretro.so ]] && wii_u=1
+  [[ "$argument" == */*_libretro.so ]] && core="$argument"
 done
-: > "$ports_settings"
-for port in 2 3 4 5 6 7 8; do
-  if [ "$controllers" -lt "$port" ]; then
-    printf 'input_libretro_device_p%s = "0"\n' "$port" >> "$ports_settings"
-  elif [ "$wii_u" = 1 ]; then
-    printf 'input_libretro_device_p%s = "513"\n' "$port" >> "$ports_settings"
-  fi
-done
+# The core's name, which names its remaps' folder: its core info file's (the Wii U core has none)
+core_name=""
+if [[ "$core" == */cemu_libretro.so ]]; then
+  core_name="Cemu"
+elif [ -n "$core" ]; then
+  core_info="/usr/share/libretro/info/$(basename "$core" .so).info"
+  [ -f "$core_info" ] && core_name=$(sed -n 's/^corename = "\(.*\)"$/\1/p' "$core_info")
+fi
+rm -rf "$remaps"
+mkdir -p "$remaps"
+[ -d "$retroarch_data/config/remaps" ] && cp -R "$retroarch_data/config/remaps/." "$remaps/"
+if [ -n "$core_name" ]; then
+  ports=""
+  set_ports=()
+  for port in 2 3 4 5 6 7 8; do
+    if [ "$controllers" -lt "$port" ]; then
+      ports+="input_libretro_device_p$port = \"0\""$'\n'
+      set_ports+=("$port")
+    elif [ "$core_name" = "Cemu" ]; then
+      ports+="input_libretro_device_p$port = \"513\""$'\n'
+      set_ports+=("$port")
+    fi
+  done
+  mkdir -p "$remaps/$core_name"
+  [ -f "$remaps/$core_name/$core_name.rmp" ] || : > "$remaps/$core_name/$core_name.rmp"
+  # Every remap of the core: its own, a content folder's, a game's (the one that applies replaces the
+  # others). The type RetroArch saved there for a port set here goes first: one line a port.
+  for remap in "$remaps/$core_name"/*.rmp; do
+    for port in "${set_ports[@]}"; do
+      sed -i "/^input_libretro_device_p$port = /d" "$remap"
+    done
+    printf '%s' "$ports" >> "$remap"
+  done
+fi
+printf 'input_remapping_directory = "/home/max/%s"\n' "${remaps#"$app_home"/}" > "$ports_settings"
 
 display_binds=()
 wayland_socket=""

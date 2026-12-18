@@ -162,8 +162,8 @@ class AppSetupWrapperTests(unittest.TestCase):
         # The screen's HDR and VRR (screen-profile --retroarch), after them
         self.assertIn('/home/max/.local/bin/screen-profile --retroarch > "$display_settings"', wrapper)
         # As many players as controllers on: the ports past them have none, the Wii U's a Pro Controller
-        self.assertIn("printf 'input_libretro_device_p%s = \"0\"\\n' \"$port\" >> \"$ports_settings\"", wrapper)
-        self.assertIn('[[ "$argument" == */cemu_libretro.so ]] && wii_u=1', wrapper)
+        self.assertIn('ports+="input_libretro_device_p$port = \\"0\\""', wrapper)
+        self.assertIn('input_remapping_directory = "/home/max/%s"', wrapper)  # Read from the remaps alone
         self.assertIn('appended="$pc_settings|$display_settings_inside|$ports_settings_inside|$no_save_states"',
                       wrapper)
         self.assertIn('appended="$pc_settings|$display_settings_inside|$ports_settings_inside|'
