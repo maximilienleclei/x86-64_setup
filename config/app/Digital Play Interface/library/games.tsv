@@ -72,14 +72,12 @@ Super Mario Land	Super Mario World	Snes9x	Super Famicom	1990-11-21
 	Sunset Riders	MAME	Arcade	1991-07-09
 Final Fantasy III	Final Fantasy IV	Snes9x	Super Famicom	1991-07-19
 Metroid	Metroid II: Return of Samus	SameBoy	Game Boy	1991-08-06
-Sonic the Hedgehog	Sonic the Hedgehog	Gearsystem	Sega Mark III	1991-10-25
 Zelda II: The Adventure of Link	The Legend of Zelda: A Link to the Past	Snes9x	Super Famicom	1991-11-21
 	Super Mario Kart	Snes9x	Super Famicom	1992-08-27
 Dragon Quest IV: Chapters of the Chosen	Dragon Quest V: Hand of the Heavenly Bride	Snes9x	Super Famicom	1992-09-27
 	Mortal Kombat	MAME	Arcade	1992-10-08
 Sonic the Hedgehog	Sonic the Hedgehog 2	Genesis Plus GX	Mega Drive	1992-10-16
 Super Mario World	Super Mario Land 2: 6 Golden Coins	SameBoy	Game Boy	1992-10-21
-Sonic the Hedgehog 2	Sonic the Hedgehog 2	Gearsystem	Sega Mark III	1992-11-21
 Final Fantasy IV	Final Fantasy V	Snes9x	Super Famicom	1992-12-06
 The Legend of Zelda: A Link to the Past	The Legend of Zelda: Link's Awakening	SameBoy	Game Boy	1993-06-06
 	Samurai Shodown	MAME	Arcade	1993-07-07
@@ -89,7 +87,6 @@ Sonic the Hedgehog 2	Sonic CD	Windows	Windows	1993-09-23
 	NBA Jam	MAME	Arcade	1993-09-24
 	Virtua Fighter	MAME	Arcade	1993-10-01
 	Ridge Racer	MAME	Arcade	1993-10-01
-Sonic CD	Sonic Chaos	Gearsystem	Sega Mark III	1993-10-25
 Akumajō Dracula	Akumajō Dracula X: Chi no Rondo	Beetle PCE Fast	PC Engine Super CD-ROM²	1993-10-29
 	DOOM	Windows	Windows	1993-12-10
 Mega Man 2	Mega Man X	Snes9x	Super Famicom	1993-12-17
@@ -105,10 +102,9 @@ Mother	Mother 2	Snes9x	Super Famicom	1994-08-27
 	Tekken	MAME	Arcade	1994-09-21
 	System Shock	Windows	Windows	1994-09-23
 DOOM	DOOM II	Windows	Windows	1994-10-10
-Sonic Chaos	Sonic the Hedgehog 3 & Knuckles	Genesis Plus GX	Mega Drive	1994-10-18
+Sonic CD	Sonic the Hedgehog 3 & Knuckles	Genesis Plus GX	Mega Drive	1994-10-18
 	Killer Instinct	MAME	Arcade	1994-10-28
 Virtua Fighter	Virtua Fighter 2	MAME	Arcade	1994-11-01
-Sonic the Hedgehog 3 & Knuckles	Sonic Triple Trouble	Gearsystem	Sega Game Gear	1994-11-11
 Mega Man X	Mega Man X2	Snes9x	Super Famicom	1994-12-16
 	Chrono Trigger	Snes9x	Super Famicom	1995-03-11
 Tekken	Tekken 2	MAME	Arcade	1995-03-31
@@ -116,7 +112,6 @@ Mortal Kombat II	Mortal Kombat 3	MAME	Arcade	1995-04-15
 	Air Combat	SwanStation	PlayStation	1995-06-30
 Wario Land: Super Mario Land 3	Super Mario World 2: Yoshi's Island	Snes9x	Super Famicom	1995-08-05
 	Rayman	SwanStation	PlayStation	1995-09-01
-	Tails Adventure	Gearsystem	Sega Game Gear	1995-09-22
 Donkey Kong Country	Donkey Kong Country 2: Diddy's Kong Quest	Snes9x	Super Famicom	1995-11-21
 Mega Man X2	Mega Man X3	Snes9x	Super Famicom	1995-12-01
 Dragon Quest V: Hand of the Heavenly Bride	Dragon Quest VI: Realms of Revelation	Snes9x	Super Famicom	1995-12-09
@@ -135,7 +130,6 @@ DOOM II	Final DOOM	Windows	Windows	1996-06-27
 The Elder Scrolls: Arena	The Elder Scrolls II: Daggerfall	Windows	Windows	1996-09-20
 	Tomb Raider	SwanStation	PlayStation	1996-10-25
 Donkey Kong Country 2: Diddy's Kong Quest	Donkey Kong Country 3: Dixie Kong's Double Trouble!	Snes9x	Super Famicom	1996-11-23
-Sonic Triple Trouble	Sonic Blast	Gearsystem	Sega Game Gear	1996-11-23
 Super Mario Kart	Mario Kart 64	Mupen64Plus-Next	Nintendo 64	1996-12-14
 	Diablo	Windows	Windows	1996-12-31
 Final Fantasy VI	Final Fantasy VII	SwanStation	PlayStation	1997-01-31
@@ -177,7 +171,7 @@ Crash Bandicoot 2: Cortex Strikes Back	Crash Bandicoot: Warped	SwanStation	PlayS
 Suikoden	Suikoden II	SwanStation	PlayStation	1998-12-17
 	Mario Party	Mupen64Plus-Next	Nintendo 64	1998-12-18
 	Baldur's Gate	Windows	Windows	1998-12-21
-Sonic Blast	Sonic Adventure	Flycast	Sega Dreamcast	1998-12-23
+Sonic the Hedgehog 3 & Knuckles	Sonic Adventure	Flycast	Sega Dreamcast	1998-12-23
 	Super Smash Bros.	Mupen64Plus-Next	Nintendo 64	1999-01-21
 	Worms Armageddon	Windows	Windows	1999-01-29
 	Silent Hill	SwanStation	PlayStation	1999-01-31
@@ -243,7 +237,6 @@ Tony Hawk's Pro Skater 2	Tony Hawk's Pro Skater 3	PCSX2	PlayStation 2	2001-10-30
 Super Smash Bros.	Super Smash Bros. Melee	Dolphin	Nintendo GameCube	2001-11-21
 Metal Gear Solid	Metal Gear Solid 2: Sons of Liberty	PCSX2	PlayStation 2	2001-11-29
 	Animal Crossing	Dolphin	Nintendo GameCube	2001-12-14
-Sonic Adventure 2	Sonic Advance	mGBA	Game Boy Advance	2001-12-20
 Jet Grind Radio	Jet Set Radio Future	xemu	Xbox	2002-02-22
 Mega Man X4	Mega Man Zero	mGBA	Game Boy Advance	2002-04-26
 The Elder Scrolls II: Daggerfall	The Elder Scrolls III: Morrowind	Windows	Windows	2002-05-01
@@ -268,7 +261,7 @@ Pokémon Gold Version	Pokémon Ruby Version	mGBA	Game Boy Advance	2002-11-21
 Gothic	Gothic II	Windows	Windows	2002-11-29
 The Legend of Zelda: Oracle of Ages	The Legend of Zelda: Four Swords	mGBA	Game Boy Advance	2002-12-02
 The Legend of Zelda: Four Swords	The Legend of Zelda: The Wind Waker	Dolphin	Nintendo GameCube	2002-12-13
-Sonic Advance	Sonic Advance 2	mGBA	Game Boy Advance	2002-12-19
+Sonic Adventure 2	Sonic Advance 2	mGBA	Game Boy Advance	2002-12-19
 	Kingdom Hearts Final Mix	PCSX2	PlayStation 2	2002-12-26
 	SimCity 4	Windows	Windows	2003-01-14
 Command & Conquer Red Alert 2 and Yuri’s Revenge	Command & Conquer: Generals	Windows	Windows	2003-02-11
@@ -414,7 +407,6 @@ Ratchet: Deadlocked	Ratchet & Clank Future: Tools of Destruction	RPCS3	PlayStati
 Mario Party 8	Mario Party DS	melonDS DS	Nintendo DS	2007-11-08
 	Assassin's Creed	Windows	Windows	2007-11-13
 	Uncharted: Drake's Fortune	RPCS3	PlayStation 3	2007-11-19
-	Mario & Sonic at the Olympic Games	Dolphin	Nintendo Wii	2007-11-20
 	Mass Effect	Windows	Windows	2007-11-20
 Tekken 5: Dark Resurrection	Tekken 6	RPCS3	PlayStation 3	2007-11-26
 Professor Layton and the Curious Village	Professor Layton and the Diabolical Box	melonDS DS	Nintendo DS	2007-11-29
@@ -462,7 +454,6 @@ Dragon Quest VIII: Journey of the Cursed King	Dragon Quest IX: Sentinels of the 
 	The Secret of Monkey Island	Windows	Windows	2009-07-15
 	Batman: Arkham Asylum	Windows	Windows	2009-08-25
 Halo 3	Halo 3: ODST	Windows	Windows	2009-09-22
-Mario & Sonic at the Olympic Games	Mario & Sonic at the Olympic Winter Games	Dolphin	Nintendo Wii	2009-10-13
 Uncharted: Drake's Fortune	Uncharted 2: Among Thieves	RPCS3	PlayStation 3	2009-10-13
 	STEINS;GATE	Windows	Windows	2009-10-15
 	Borderlands	Windows	Windows	2009-10-20
@@ -483,7 +474,6 @@ Kingdom Hearts: 358-2 Days	Kingdom Hearts: Birth by Sleep	PPSSPP	PlayStation Por
 Mass Effect	Mass Effect 2	Windows	Windows	2010-01-26
 	Star Trek Online	Windows	Windows	2010-02-02
 BioShock	BioShock 2	Windows	Windows	2010-02-09
-	Sonic & SEGA All-Stars Racing	Windows	Windows	2010-02-23
 Battlefield 1943	Battlefield: Bad Company 2	Windows	Windows	2010-03-02
 Pokémon Diamond Version	Pokémon Black Version	melonDS DS	Nintendo DS	2010-03-04
 God of War II	God of War III	RPCS3	PlayStation 3	2010-03-16
@@ -576,7 +566,6 @@ Forza Motorsport 4	Forza Horizon	Xenia	Xbox 360	2012-10-23
 	War Thunder	Windows	Windows	2012-11-01
 Halo: Reach	Halo 4	Windows	Windows	2012-11-06
 Call of Duty: Modern Warfare 3	Call of Duty: Black Ops II	Windows	Windows	2012-11-13
-Sonic & SEGA All-Stars Racing	Sonic & All-Stars Racing Transformed	Windows	Windows	2012-11-16
 	PlanetSide 2	Windows	Windows	2012-11-20
 	Far Cry 3	Windows	Windows	2012-11-29
 	The House in Fata Morgana	Windows	Windows	2012-11-30
@@ -807,7 +796,6 @@ Splatoon	Splatoon 2	Eden	Nintendo Switch	2017-07-21
 	Business Tour - Board Game with Online Multiplayer(大富翁)	Windows	Windows	2017-07-27
 	Black Squad	Windows	Windows	2017-07-28
 Dragon Quest IX: Sentinels of the Starry Skies	Dragon Quest XI: Echoes of an Elusive Age	Windows	Windows	2017-07-29
-Sonic Generations	Sonic Mania	Windows	Windows	2017-08-15
 	The Escapists 2	Windows	Windows	2017-08-21
 Quake 4	Quake Champions	Windows	Windows	2017-08-22
 	Destiny 2	Windows	Windows	2017-09-06
@@ -1053,7 +1041,7 @@ Uncharted 3: Drake's Deception	Uncharted: Legacy of Thieves Collection	Windows	W
 	SIGNALIS	Windows	Windows	2022-10-27
 	DAVE THE DIVER	Windows	Windows	2022-10-27
 Call of Duty: Vanguard	Call of Duty: Modern Warfare II	Windows	Windows	2022-10-28
-Sonic Mania	Sonic Frontiers	Windows	Windows	2022-11-08
+Sonic Generations	Sonic Frontiers	Windows	Windows	2022-11-08
 God of War	God of War Ragnarök	Windows	Windows	2022-11-09
 	Pentiment	Windows	Windows	2022-11-15
 Goat Simulator	Goat Simulator 3	Windows	Windows	2022-11-17
@@ -1073,7 +1061,6 @@ The Forest	Sons Of The Forest	Windows	Windows	2023-02-23
 	Pineapple on pizza	Windows	Windows	2023-03-28
 	DREDGE	Windows	Windows	2023-03-30
 	Papa's Freezeria Deluxe	Windows	Windows	2023-03-31
-Sonic Frontiers	The Murder of Sonic the Hedgehog	Windows	Windows	2023-03-31
 	Crab Champions	Windows	Windows	2023-04-01
 	Volcano Princess	Windows	Windows	2023-04-20
 	Farlight 84	Windows	Windows	2023-04-24
@@ -1158,7 +1145,6 @@ SMITE	SMITE 2	Windows	Windows	2024-08-27
 	Liar's Bar	Windows	Windows	2024-10-02
 	BALLxPIT	Windows	Windows	2024-10-15
 Mario Party Superstars	Super Mario Party Jamboree	Eden	Nintendo Switch	2024-10-17
-The Murder of Sonic the Hedgehog	Sonic X Shadow Generations	Windows	Windows	2024-10-25
 Call of Duty: Modern Warfare III	Call of Duty: Black Ops 6	Windows	Windows	2024-10-25
 Path of Exile	Path of Exile 2	Windows	Windows	2024-11-15
 	Dofus 3.0	Windows	Windows	2004-09-01
