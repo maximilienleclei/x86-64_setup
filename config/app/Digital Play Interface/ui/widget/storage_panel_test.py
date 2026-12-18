@@ -73,6 +73,7 @@ def test_a_row_says_what_play_does(app, setup):
     panel.start_download(sources[1])
     _wait(app, service)
     assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
+    assert panel.selected_row() == -1 and _what(panel) == "play"  # Downloaded: Play, not its row's Delete
     panel._select(1)
     assert _what(panel) == "delete"
     assert panel.unselect() and _what(panel) == "play" and not panel.unselect()

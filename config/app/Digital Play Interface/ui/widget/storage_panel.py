@@ -34,6 +34,7 @@ Play button acts on the selected row (none is selected when a page opens):
     A game already on this machine: another machine's Home from its own Proton Drive (the game in it), Steam's
     or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
+A finished Download unselects the row (it holds the game now: Play, not Delete).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
 panel's. A job keeps running when another game is shown.
 
@@ -242,6 +243,7 @@ class StoragePanel(QWidget):
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._confirming = False  # Delete pressed once: Play reads Confirm
+        self._downloading: str | None = None  # The game a Download of this panel's runs for (its normalized title)
         self._proton_copy_known: tuple[bool, Path | None] = (False, None)  # _proton_copy(), asked once a refresh
         self._focused = False
         self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok; not shown)
@@ -481,6 +483,7 @@ class StoragePanel(QWidget):
         loc = self.install_location()
         if loc is None or self.service is None:
             return
+        self._downloading = self.game.normalized_title
         if source.kind == "proton" and self._cloud_path() is None:  # On this machine too: kept by that machine's
             self.service.remote_download(self.game, loc, self._proton_copy())
             return
@@ -500,6 +503,7 @@ class StoragePanel(QWidget):
         loc = self.install_location()
         if loc is None or self.service is None:
             return
+        self._downloading = self.game.normalized_title
         cloud = self._cloud_path()
         torrent = self.install_source() == "torrent"
         if isinstance(loc, devices.RemoteLocation):  # Another machine's: its Proton Drive (its Home), steamcmd, qBittorrent
@@ -766,7 +770,12 @@ class StoragePanel(QWidget):
             del self._sizes[path]
         if self.game and job.game.normalized_title == self.game.normalized_title:
             self._message = (message, ok)
+        downloaded = ok and job.game.normalized_title == self._downloading
+        if job.game.normalized_title == self._downloading:
+            self._downloading = None
         self.reload_locations()  # A platform folder may have been made
+        if downloaded and self.game and job.game.normalized_title == self.game.normalized_title:
+            self.unselect()  # Its row has the game now: Play plays it, not Delete
 
     # --- controller / keyboard focus (driven by GameDetail) ---
 
