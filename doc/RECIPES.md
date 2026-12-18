@@ -271,6 +271,12 @@ is the most authentic picture each machine holds at full speed.
   leaves every `*.slangp` out of Syncthing), the best ones its GPU holds full speed with:
   AArch64_setup records them per device, with how to measure (`retroarch-fps.sh`).
 
+The PCs' `global.slangp` is also the look of the Windows games drawn for a CRT: each is a row of
+the Digital Play Interface's `library/crt.tsv` (its name and date as in `games.tsv`, and the
+resolution it draws at), and plays in gamescope at that resolution with the preset run over it by
+vkSlang (`config/app/vkSlang/package/vkslang`; `play/crt.py`). A game that looks wrong (scanlines
+not on its lines, the picture cut) mostly has the wrong resolution there.
+
 Choosing one: start from the best preset and step down until the game holds full speed,
 one game per platform. The ladders, best first:
 

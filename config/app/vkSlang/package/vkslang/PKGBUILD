@@ -1,0 +1,52 @@
+# vkSlang: a Vulkan layer that runs libretro .slangp shader presets (through librashader) on
+# any Vulkan swapchain, and vkslang-ui, its live control panel. The Digital Play Interface runs
+# its CRT games through gamescope with this layer on gamescope's output, so a Windows game gets
+# the same CRT preset as RetroArch (library/crt.tsv). In no repository and with no release: built
+# from a reviewed commit. Reviewed at 061ebe2 (2026-10-08): the layer only reads its preset and
+# configuration, and writes its log, its control socket (a Unix socket) and the captures and
+# profiles the panel asks for; no network, no other program run. Its dependencies are ash,
+# librashader (Vulkan runtime) and, for the panel, eframe.
+# The layer is installed in /usr: Steam's container (pressure-vessel) imports only the layers there.
+# It is off unless ENABLE_VKSLANG=1 is set, and runs only in the processes VKSLANG_PROCESS names.
+# x86_64 only: 32-bit games and OpenGL ones reach it through gamescope.
+# To update: read the new commit's diff, then change _commit, pkgver and the checksum.
+
+pkgname=vkslang
+pkgver=1.0.0.r20261008
+pkgrel=1
+_commit=061ebe2f2359a43b61e63454510b8bfc868f04ca
+pkgdesc='Vulkan layer running libretro .slangp shader presets on any swapchain'
+arch=('x86_64')
+url='https://github.com/Ataraxsys/vkSlang'
+license=('MPL-2.0')
+depends=('vulkan-icd-loader' 'gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon')
+makedepends=('cargo' 'cmake' 'python')
+options=('!lto')
+
+source=("${pkgname}-${_commit}.tar.gz::${url}/archive/${_commit}.tar.gz")
+sha256sums=('0ae28865aad7953392f0e0ab9127f74f991b50f604146bfa39f550d289e676c2')
+
+prepare() {
+  cd "vkSlang-${_commit}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "vkSlang-${_commit}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release --workspace
+}
+
+package() {
+  cd "vkSlang-${_commit}"
+  install -Dm755 target/release/libvkslang.so "${pkgdir}/usr/lib/vkslang/libvkslang.so"
+  install -Dm755 target/release/vkslang-ui "${pkgdir}/usr/bin/vkslang-ui"
+  install -d "${pkgdir}/usr/share/vulkan/implicit_layer.d"
+  sed 's|"library_path": "libvkslang.so"|"library_path": "/usr/lib/vkslang/libvkslang.so"|' \
+    layer/vkslang.json > "${pkgdir}/usr/share/vulkan/implicit_layer.d/vkslang.json"
+  install -Dm644 config/vkSlang.conf "${pkgdir}/usr/share/doc/vkslang/vkSlang.conf"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/vkslang/README.md"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/vkslang/LICENSE"
+}

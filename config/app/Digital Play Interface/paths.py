@@ -32,6 +32,9 @@ DIGITAL = CLOUD_ROOT / "consume/play/digital"
 RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves, synced by Proton Drive
 # Each Android device's RetroArch playlists (play/android_playlists.py), in that folder: Syncthing sends them
 ANDROID_PLAYLISTS = RETROARCH_SAVES / "device_playlists"
+# RetroArch's CRT preset (x86-64_setup's config/app/RetroArch/shared/global.slangp, its PCs' shared config):
+# vkSlang runs it over the CRT games too (play/crt.py)
+CRT_PRESET = RETROARCH_SAVES / "config/global.slangp"
 SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
 CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 
@@ -74,6 +77,8 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 
 # THE game list (library/registry.py), public like the code: this checkout's own
 GAMES_FILE = Path(__file__).parent / "library/games.tsv"
+# The games of it drawn for a CRT, with the resolution they draw at (play/crt.py), public too
+CRT_FILE = Path(__file__).parent / "library/crt.tsv"
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import paths
 
-from . import hooks
+from . import crt, hooks
 from .config import LaunchConfig, LaunchType, game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
@@ -24,12 +24,13 @@ INHIBIT = ("kde-inhibit", "--power", "--screenSaver", "--")
 
 
 def game_command(normalized_title: str, online: bool = False, steam: bool = False,
-                 config: LaunchConfig | None = None) -> str:
+                 config: LaunchConfig | None = None, screen: tuple[int, int] | None = None) -> str:
     """The shell command from a game's launch config (ValueError if it has none; config: this
     one instead, play.config.config_to_play()'s),
     online or not (play/online.py plays_online()), through the Steam client or not
     (play/online.py through_steam()), after the before_launch hook (play/hooks.py)
-    when there is one."""
+    when there is one; a CRT game's inside gamescope with the CRT preset (play/crt.py),
+    screen: the screen's size in pixels."""
     config = config or get_config(normalized_title)
     if not config:
         raise ValueError("Game not configured")
@@ -38,11 +39,11 @@ def game_command(normalized_title: str, online: bool = False, steam: bool = Fals
     if config.executable_path:
         folder = game_folder_of(Path(config.executable_path), installs)
     command = config.get_command(folder, online=online, steam=steam)
-    if config.launch_type == LaunchType.CUSTOM:
-        return command
-    folders = [folder] if folder else installs
-    return hooks.command_prefix("before_launch", "online" if online else "offline",
-                                str(config.steam_app_id or 0), *folders) + command
+    if config.launch_type != LaunchType.CUSTOM:
+        folders = [folder] if folder else installs
+        command = hooks.command_prefix("before_launch", "online" if online else "offline",
+                                       str(config.steam_app_id or 0), *folders) + command
+    return crt.command_for(normalized_title, command, screen)
 
 
 def start(command: str, log_path: Path | None = None) -> subprocess.Popen:

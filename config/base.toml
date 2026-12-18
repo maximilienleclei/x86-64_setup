@@ -162,6 +162,8 @@ extra = [
     "steam",
     "steamcmd", # Steam command-line client (config/app/Steam/package/steamcmd, from Valve): the game interface installs Steam games with it
     "umu-launcher", # Runs Proton without the Steam client (config/app/Proton/Proton.sh): the game interface plays Windows games with it
+    "gamescope", # The game interface's CRT games run in it, at their own resolution, for vkSlang's shader (its library/crt.tsv)
+    "vkslang", # RetroArch's CRT preset over the game interface's CRT games (config/app/vkSlang/package/vkslang)
     "tailscale",
     "tmux",
     "tree",

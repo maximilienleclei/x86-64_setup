@@ -9,6 +9,7 @@ import logging
 import subprocess
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
 
 from log_files import game_log
 from play import launch
@@ -17,6 +18,15 @@ from play.config import LaunchConfig
 log = logging.getLogger("ui.interface.play")
 
 POLL_MS = 500
+
+
+def _screen_size() -> tuple[int, int] | None:
+    """The primary screen's size in pixels (a CRT game fills it: play/crt.py)."""
+    screen = QGuiApplication.primaryScreen()
+    if screen is None:
+        return None
+    size, ratio = screen.size(), screen.devicePixelRatio()
+    return round(size.width() * ratio), round(size.height() * ratio)
 
 
 class GameRunner(QObject):
@@ -44,7 +54,7 @@ class GameRunner(QObject):
             return "Another game is already running"
         try:
             if command is None:
-                command = launch.game_command(normalized_title, online, steam, config)
+                command = launch.game_command(normalized_title, online, steam, config, _screen_size())
             self._process = launch.start(command, game_log(normalized_title))
         except (ValueError, OSError) as e:
             return str(e)
