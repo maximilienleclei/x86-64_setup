@@ -6,6 +6,26 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 
 mkdir -p "$HOME/app/Proton VPN"
 
+# A kill switch left behind blocks every connection. Turned off from Plasma's network
+# applet once the app has quit, it keeps its interface (pvpnksintrf1) with no connection
+# on it; the next start's kill switch never comes up there, and each connection attempt
+# times out (2026-12-18). So, with the app not running and none of its connections
+# active, its leftovers protect nothing: remove them and let it make new ones. An active
+# one is the permanent kill switch at work, from login until the VPN connects: kept.
+clear_stale_kill_switch() {
+  pgrep -x -u "$(id -u)" protonvpn-app >/dev/null && return
+  nmcli -t -f NAME connection show --active | grep -q '^pvpn-' && return
+  local uuid name device
+  while IFS=: read -r uuid name; do
+    [[ $name == pvpn-* ]] && nmcli connection delete "$uuid" >/dev/null
+  done < <(nmcli -t -f UUID,NAME connection show)
+  for device in /sys/class/net/pvpnksintrf*; do
+    [ -e "$device" ] && nmcli device delete "${device##*/}" >/dev/null
+  done
+  return 0
+}
+clear_stale_kill_switch
+
 # Dynamically resolve GPU sysfs paths
 gpu_binds=()
 [ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)
