@@ -269,13 +269,18 @@ class Matcher:
                 add(loose_key(normalize_title(title)), g)
 
     def _pick(self, key: str, platform: str, near_year: float | None = None) -> str | None:
-        """Prefer the game whose games.tsv System plays this platform folder
-        (then, if given, the one released closest to near_year)."""
+        """The game whose games.tsv System plays this platform folder (then, if given, the one
+        released closest to near_year); a game whose System has no platform folder of its own
+        (SYSTEM_PLATFORMS) matches in any. None when the name is only another system's game's:
+        MAME's tetris.zip in the arcade folder isn't the Windows Tetris."""
         candidates = self._index.get(key)
         if not candidates:
             return None
         platform_name = platform.split(" ", 1)[-1]  # "19941203 PlayStation" -> "PlayStation"
-        on_platform = [t for t, platforms in candidates if platform_name in platforms] or [candidates[0][0]]
+        on_platform = ([t for t, platforms in candidates if platform_name in platforms]
+                       or [t for t, platforms in candidates if not platforms])
+        if not on_platform:
+            return None
         if near_year is not None and len(on_platform) > 1:
             return min(on_platform, key=lambda t: abs(self._year.get(t, 9999) - near_year))
         return on_platform[0]
