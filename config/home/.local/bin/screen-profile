@@ -11,9 +11,11 @@ The game screens (GAME_SCREENS: the desktop's AOC, legion's own panel), known by
 EDID's maker and product: only HDR, wide color and VRR are theirs to set, and their
 peak brightness. legion's panel gets them on mains power only.
 
-The settings KScreen reports back are checked on every pass. HDR, wide color and
-VRR are on only while the Digital Play Interface runs a game, and off the rest of the
-time: with HDR on all day the TV's video processing ran hot, and its driver hung and
+The settings KScreen reports back are checked on every pass. VRR is on only while the
+Digital Play Interface runs a game, HDR and wide color only while it runs one that
+draws in HDR (HDR_GAME: RetroArch with a CRT or handheld shader, whose dark mask HDR's
+brightness makes up for; no console here made HDR games, and Proton gets none yet),
+and all of them off the rest of the time: with HDR on all day the TV's video processing ran hot, and its driver hung and
 restarted it several times on 2026-12-09, while NVIDIA's driver on legion is known to
 lock up with HDR on the desktop (one froze it that day). Those KScreen does not report
 (bit depth, peak brightness, color accuracy) and the TV's mode are set once each time
@@ -22,9 +24,13 @@ appearance.
 
 --retroarch (config/app/RetroArch/RetroArch.sh, at each launch): the screens set at
 once for the game it starts (the interface's: the profile's pass would come up to 5 s
-later, after RetroArch has chosen), then RetroArch's settings for the main screen
-printed: HDR where it is on, VRR (Sync to Exact Content Framerate) where the profile
-turned it on.
+later, after RetroArch has chosen), in HDR unless --sdr (a core without a shader), then
+RetroArch's settings for the main screen printed: HDR where it is on, VRR (Sync to
+Exact Content Framerate) where the profile turned it on.
+
+While a game runs, the pointer hides after a few seconds without the mouse moving
+(KWin's Hide Cursor effect, loaded for the game only: build/oea_configure_plasma_basics.py
+sets its delay).
 """
 
 import argparse
@@ -51,6 +57,9 @@ GAME_SDR_BRIGHTNESS = 250  # nits
 # The process ID of the game the Digital Play Interface runs now (its paths.py
 # RUNNING_GAME names the same file).
 RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "digital-play-interface-game.pid"
+# The game that draws in HDR: its session, as RUNNING_GAME names it (written by --retroarch)
+HDR_GAME = RUNNING_GAME.with_name("screen-profile-hdr-game")
+HIDE_CURSOR_EFFECT = "hidecursor"
 MAX_BPC = 10
 PEAK_BRIGHTNESS = 1950  # nits
 COLOR_POWER_TRADEOFF = "preferAccuracy"
@@ -158,6 +167,14 @@ def game_running(marker=RUNNING_GAME):
         return False
 
 
+def game_wants_hdr(marker=HDR_GAME, game=RUNNING_GAME):
+    """Whether the game running now draws in HDR: --retroarch named its session."""
+    try:
+        return game_running(game) and int(marker.read_text()) == int(game.read_text())
+    except (OSError, ValueError):
+        return False
+
+
 def started_by_interface(marker=RUNNING_GAME, proc=Path("/proc")):
     """Whether this process is part of the game the interface starts: its session's. The interface
     writes the session's leader in marker just after it starts it, kde-inhibit (play/launch.py)."""
@@ -174,21 +191,23 @@ def started_by_interface(marker=RUNNING_GAME, proc=Path("/proc")):
     return Path(leader.decode(errors="replace")).name == "kde-inhibit"
 
 
-def checked_changes(output, playing=False, tv=True):
+def checked_changes(output, playing=False, tv=True, hdr=None):
     """Changes for the settings KScreen reports, so they are checked each pass:
-    HDR, wide color and VRR while a game runs (playing), none of them otherwise.
-    A game screen (tv False) keeps its own scale and SDR brightness. KScreen names hdr
-    and wcg only for a screen that has them."""
+    VRR while a game runs (playing), HDR and wide color while it draws in HDR (hdr,
+    by default playing), none of them otherwise. A game screen (tv False) keeps its
+    own scale and SDR brightness. KScreen names hdr and wcg only for a screen that
+    has them."""
+    hdr = playing if hdr is None else hdr and playing
     name = output["name"]
     changes = []
     if tv and abs(output.get("scale", 0) - SCALE) > 0.01:
         changes.append(f"output.{name}.scale.{SCALE}")
-    switch = "enable" if playing else "disable"
-    if "hdr" in output and output["hdr"] != playing:
+    switch = "enable" if hdr else "disable"
+    if "hdr" in output and output["hdr"] != hdr:
         changes.append(f"output.{name}.hdr.{switch}")
-    if "wcg" in output and output["wcg"] != playing:
+    if "wcg" in output and output["wcg"] != hdr:
         changes.append(f"output.{name}.wcg.{switch}")
-    if tv and playing and output.get("sdr-brightness") != GAME_SDR_BRIGHTNESS:
+    if tv and hdr and output.get("sdr-brightness") != GAME_SDR_BRIGHTNESS:
         changes.append(f"output.{name}.sdr-brightness.{GAME_SDR_BRIGHTNESS}")
     vrr, policy = (AUTOMATIC_VRR, "automatic") if playing else (NEVER_VRR, "never")
     if output.get("vrrPolicy") != vrr:
@@ -224,7 +243,7 @@ def game_mode(screen, playing, mains):
     return playing and (mains or not screen.mains_only)
 
 
-def desired_changes(outputs, connectors, seen, playing=False, screens=None, mains=True):
+def desired_changes(outputs, connectors, seen, playing=False, screens=None, mains=True, hdr=None):
     """Return (once, checked): the changes for every active TV and game screen.
 
     connectors: the TVs' (tv_connectors()); screens: the game screens' (game_screen_connectors()).
@@ -242,12 +261,12 @@ def desired_changes(outputs, connectors, seen, playing=False, screens=None, main
         if name in connectors:
             appearance = (name, connectors[name])
             new = appearance_changes(output)
-            checked += checked_changes(output, playing)
+            checked += checked_changes(output, playing, hdr=hdr)
         else:
             screen, edid = screens[name]
             appearance = (name, edid)
             new = screen_appearance_changes(output, screen)
-            checked += checked_changes(output, game_mode(screen, playing, mains), tv=False)
+            checked += checked_changes(output, game_mode(screen, playing, mains), tv=False, hdr=hdr)
         active.add(appearance)
         if appearance not in seen:
             once += new
@@ -272,21 +291,35 @@ def kscreen_outputs():
     return json.loads(result.stdout)["outputs"]
 
 
-def apply_profile(seen, playing=None, once_too=True):
-    """Set every TV and game screen as it should be now. playing: a game runs (None: the interface's
-    marker says)."""
+def apply_profile(seen, playing=None, once_too=True, hdr=None):
+    """Set every TV and game screen as it should be now. playing: a game runs; hdr: it draws in HDR
+    (None: the interface's marker, and HDR_GAME, say)."""
     connectors, screens = tv_connectors(), game_screen_connectors()
     if not connectors and not screens:
         seen.clear()
         return
     once, checked = desired_changes(
         kscreen_outputs(), connectors, seen, game_running() if playing is None else playing,
-        screens, on_mains())
+        screens, on_mains(), game_wants_hdr() if hdr is None else hdr)
     # Separately: a setting the link refuses (bit depth, mode) must not keep
     # the checked ones, HDR and scale among them, from being applied.
     if once_too:
         kscreen_doctor(once)
     kscreen_doctor(checked)
+
+
+def hide_cursor(playing):
+    """KWin's Hide Cursor effect loaded while a game runs, unloaded otherwise."""
+    effects = ["busctl", "--user", "call", "org.kde.KWin", "/Effects", "org.kde.kwin.Effects"]
+    try:
+        loaded = subprocess.run([*effects, "isEffectLoaded", "s", HIDE_CURSOR_EFFECT], capture_output=True,
+                                text=True, check=True).stdout.strip() == "b true"
+        if loaded != playing:
+            subprocess.run([*effects, "loadEffect" if playing else "unloadEffect", "s", HIDE_CURSOR_EFFECT],
+                           capture_output=True, check=True)
+            logging.info("Pointer hiding %s", "on" if playing else "off")
+    except (OSError, subprocess.CalledProcessError) as error:
+        logging.warning("Could not set the pointer's hiding: %s", error)
 
 
 # --- RetroArch ---
@@ -329,6 +362,8 @@ def retroarch_settings(outputs, connectors, screens, playing, mains):
         hdr, size = False, (0, 0)  # 0: the screen's own size
     settings = {
         "video_hdr_enable": hdr,
+        # The game's colors as made, not stretched over the screen's wider gamut
+        "video_hdr_expand_gamut": False,
         "vrr_runloop_enable": vrr,
         "video_fullscreen_x": size[0],
         "video_fullscreen_y": size[1],
@@ -339,10 +374,18 @@ def retroarch_settings(outputs, connectors, screens, playing, mains):
     return "".join(f'{key} = "{str(value).lower()}"\n' for key, value in settings.items())
 
 
-def retroarch():
+def retroarch(sdr=False):
     playing = game_running() or started_by_interface()
+    hdr = playing and not sdr
     try:
-        apply_profile(set(), playing, once_too=False)  # The watcher sets the rest
+        if hdr:
+            HDR_GAME.write_text(f"{os.getsid(0)}\n")  # The watcher keeps HDR on for this game
+        else:
+            HDR_GAME.unlink(missing_ok=True)
+    except OSError as error:
+        logging.warning("Could not note the game's HDR: %s", error)
+    try:
+        apply_profile(set(), playing, once_too=False, hdr=hdr)  # The watcher sets the rest
         outputs = kscreen_outputs()
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
         logging.warning("Could not read the screens: %s", error)
@@ -356,11 +399,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--retroarch", action="store_true", help="set the screens for a game, print RetroArch's settings")
+    parser.add_argument("--sdr", action="store_true", help="with --retroarch: a game that doesn't draw in HDR")
     args = parser.parse_args()
     if args.retroarch:
-        return retroarch()
+        return retroarch(args.sdr)
     seen = set()
     while True:
+        hide_cursor(game_running())
         try:
             apply_profile(seen)
         except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:

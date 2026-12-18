@@ -160,7 +160,8 @@ class AppSetupWrapperTests(unittest.TestCase):
         # Shaders on and the shared system folder (pc-settings.cfg), first
         self.assertIn('pc_settings="/usr/local/share/x86-64-setup/retroarch/pc-settings.cfg"', wrapper)
         # The screen's HDR and VRR (screen-profile --retroarch), after them
-        self.assertIn('/home/max/.local/bin/screen-profile --retroarch > "$display_settings"', wrapper)
+        self.assertIn('/home/max/.local/bin/screen-profile "${profile_args[@]}" > "$display_settings"', wrapper)
+        self.assertIn('profile_args+=(--sdr)', wrapper)  # A core without a shader: no HDR
         # As many players as controllers on: the ports past them have none, the Wii U's a Pro Controller
         self.assertIn('ports+="input_libretro_device_p$port = \\"0\\""', wrapper)
         self.assertIn('input_remapping_directory = "/home/max/%s"', wrapper)  # Read from the remaps alone

@@ -289,10 +289,11 @@ def _configure_critical_battery_action(username: str, hostname: HostName) -> Non
 
 
 def _hide_idle_cursor(username: str) -> None:
-    """The pointer hidden after a few seconds without the mouse moving (KWin's Hide Cursor
-    effect): played with a controller, a game left it over the picture. A move brings it back.
-    Typing keeps it: only the mouse's rest hides it."""
-    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled true")
+    """The pointer hidden after a few seconds without the mouse moving, while a game runs (KWin's
+    Hide Cursor effect): played with a controller, a game left it over the picture. Not loaded at
+    login: config/home/.local/bin/screen-profile loads it for a game, unloads it after. A move brings
+    the pointer back; typing doesn't hide it."""
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled false")
     chroot(
         f"sudo -u {username} kwriteconfig6 --file kwinrc "
         f"--group Effect-hidecursor --key InactivityDuration {IDLE_CURSOR_SECONDS}"

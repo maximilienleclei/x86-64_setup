@@ -57,14 +57,36 @@ for content_path in "${content_paths[@]}"; do
   fi
 done
 
+# The core launched, and its name, which names its folders in the shared config (its override, its
+# remaps): its core info file's (the Wii U core has none)
+core=""
+for argument in "$@"; do
+  [[ "$argument" == */*_libretro.so ]] && core="$argument"
+done
+# The core's name, which names its remaps' folder: its core info file's (the Wii U core has none)
+core_name=""
+if [[ "$core" == */cemu_libretro.so ]]; then
+  core_name="Cemu"
+elif [ -n "$core" ]; then
+  core_info="/usr/share/libretro/info/$(basename "$core" .so).info"
+  [ -f "$core_info" ] && core_name=$(sed -n 's/^corename = "\(.*\)"$/\1/p' "$core_info")
+fi
+
 # The screen's HDR and VRR for this game: screen-profile (config/home/.local/bin/) sets the screens
 # for it at once, then says what RetroArch is to use on the main one: HDR where it is in HDR (a game
 # from the Digital Play Interface on the TV, the desktop's AOC, legion's panel on mains power), Sync
-# to Exact Content Framerate where it has VRR. Written every launch, all of them: RetroArch keeps
-# what it was given in its retroarch.cfg. Anything wrong: no HDR, no VRR.
+# to Exact Content Framerate where it has VRR. HDR only for a core with a shader (CRT, handheld):
+# HDR's brightness makes up for the mask's dark; a core whose override turns the shader off (the HD
+# era's) draws as made, in SDR (--sdr). Written every launch, all of them: RetroArch keeps what it was
+# given in its retroarch.cfg. Anything wrong: no HDR, no VRR.
+profile_args=(--retroarch)
+if [ -n "$core_name" ] \
+    && grep -q '^video_shader_enable = "false"' "$retroarch_data/config/$core_name/$core_name.cfg" 2>/dev/null; then
+  profile_args+=(--sdr)
+fi
 display_settings="$app_home/.config/retroarch/x86-64-setup-display.cfg"
 mkdir -p "${display_settings%/*}"
-if ! /usr/bin/python /home/max/.local/bin/screen-profile --retroarch > "$display_settings"; then
+if ! /usr/bin/python /home/max/.local/bin/screen-profile "${profile_args[@]}" > "$display_settings"; then
   printf '%s\n' 'video_hdr_enable = "false"' 'vrr_runloop_enable = "false"' \
     'video_fullscreen_x = "0"' 'video_fullscreen_y = "0"' > "$display_settings"
 fi
@@ -83,18 +105,6 @@ grep -q '^video_hdr_enable = "true"' "$display_settings" && hdr=1
 ports_settings="$app_home/.config/retroarch/x86-64-setup-ports.cfg"
 remaps="$app_home/.config/retroarch/x86-64-setup-remaps"
 controllers=$(grep -c -E '^H: Handlers=.*\<js[0-9]+' /proc/bus/input/devices || true)
-core=""
-for argument in "$@"; do
-  [[ "$argument" == */*_libretro.so ]] && core="$argument"
-done
-# The core's name, which names its remaps' folder: its core info file's (the Wii U core has none)
-core_name=""
-if [[ "$core" == */cemu_libretro.so ]]; then
-  core_name="Cemu"
-elif [ -n "$core" ]; then
-  core_info="/usr/share/libretro/info/$(basename "$core" .so).info"
-  [ -f "$core_info" ] && core_name=$(sed -n 's/^corename = "\(.*\)"$/\1/p' "$core_info")
-fi
 rm -rf "$remaps"
 mkdir -p "$remaps"
 [ -d "$retroarch_data/config/remaps" ] && cp -R "$retroarch_data/config/remaps/." "$remaps/"

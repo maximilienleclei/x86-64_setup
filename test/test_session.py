@@ -157,14 +157,14 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             ],
         )
 
-    def test_the_pointer_hides_when_the_mouse_rests(self) -> None:
+    def test_the_pointer_hides_when_the_mouse_rests_in_games(self) -> None:
         with fake_build() as build:
             plasma_basics._hide_idle_cursor("max")
 
         self.assertEqual(
             build.chroot_commands,
             [
-                "sudo -u max kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled true",
+                "sudo -u max kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled false",
                 "sudo -u max kwriteconfig6 --file kwinrc --group Effect-hidecursor --key InactivityDuration 5",
                 "sudo -u max kwriteconfig6 --file kwinrc --group Effect-hidecursor --key HideOnTyping false",
             ],

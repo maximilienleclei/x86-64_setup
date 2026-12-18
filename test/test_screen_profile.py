@@ -234,6 +234,38 @@ class GameScreenTests(unittest.TestCase):
             self.assertTrue(profile.started_by_interface(marker, proc))
 
 
+class HdrPerGameTests(unittest.TestCase):
+    def test_a_game_without_hdr_gets_vrr_alone(self):
+        _, checked = profile.desired_changes(
+            [tv()], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, playing=True, hdr=False)
+        self.assertEqual(checked, ["output.HDMI-A-1.vrrpolicy.automatic"])
+        _, checked = profile.desired_changes(
+            [screen()], {}, {("DP-1", "a")}, True, {"DP-1": (AOC, "a")}, hdr=False)
+        self.assertEqual(checked, ["output.DP-1.vrrpolicy.automatic"])
+
+    def test_hdr_off_when_the_hdr_game_gives_way_to_one_without(self):
+        in_hdr = tv(hdr=True, wcg=True, vrrPolicy=2, **{"sdr-brightness": 250})
+        _, checked = profile.desired_changes([in_hdr], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, True, hdr=False)
+        self.assertEqual(checked, ["output.HDMI-A-1.hdr.disable", "output.HDMI-A-1.wcg.disable"])
+
+    def test_the_hdr_game_is_the_running_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            game, marker = Path(directory) / "game.pid", Path(directory) / "hdr"
+            session = os.getsid(0)
+            game.write_text(f"{session}\n")
+            self.assertFalse(profile.game_wants_hdr(marker, game))  # No note: no HDR
+            marker.write_text(f"{session}\n")
+            self.assertEqual(profile.game_wants_hdr(marker, game), profile.game_running(game))
+            marker.write_text("999999999\n")  # An earlier game's
+            self.assertFalse(profile.game_wants_hdr(marker, game))
+
+    def test_retroarch_without_hdr_keeps_vrr(self):
+        sdr = tv(vrrPolicy=2, priority=1)  # As the profile leaves it for a game without HDR
+        got = settings(profile.retroarch_settings([sdr], {"HDMI-A-1": "a"}, {}, True, True))
+        self.assertEqual((got["video_hdr_enable"], got["vrr_runloop_enable"], got["video_fullscreen_x"]),
+                         ("false", "true", "0"))
+
+
 def settings(text):
     return dict(line.replace('"', "").split(" = ") for line in text.splitlines())
 
@@ -242,14 +274,14 @@ class RetroArchTests(unittest.TestCase):
     def test_hdr_and_vrr_on_the_tv_in_a_game(self):
         out = tv(hdr=True, wcg=True, vrrPolicy=2, priority=1, **{"sdr-brightness": 250})
         self.assertEqual(settings(profile.retroarch_settings([out], {"HDMI-A-1": "a"}, {}, True, True)), {
-            "video_hdr_enable": "true", "vrr_runloop_enable": "true",
+            "video_hdr_enable": "true", "video_hdr_expand_gamut": "false", "vrr_runloop_enable": "true",
             "video_fullscreen_x": "1280", "video_fullscreen_y": "720",  # Its logical size: 3840x2160 at 3
             "video_hdr_max_nits": "1950", "video_hdr_paper_white_nits": "250",
         })
 
     def test_none_of_them_outside_a_game(self):
         self.assertEqual(settings(profile.retroarch_settings([tv(priority=1)], {"HDMI-A-1": "a"}, {}, False, True)), {
-            "video_hdr_enable": "false", "vrr_runloop_enable": "false",
+            "video_hdr_enable": "false", "video_hdr_expand_gamut": "false", "vrr_runloop_enable": "false",
             "video_fullscreen_x": "0", "video_fullscreen_y": "0",
         })
 
