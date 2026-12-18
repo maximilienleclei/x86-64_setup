@@ -112,16 +112,17 @@ class PicturesTests(unittest.TestCase):
 
 
 class ScreenTests(unittest.TestCase):
+    # As PowerDevil lists them: kde-inhibit --power --screenSaver, as a game runs, holds both kinds
     def test_a_video_or_a_game_keeps_the_pictures_away(self) -> None:
-        video = ["screen", "/opt/brave-bin/brave", "Playing video", "block", 4]
-        self.assertTrue(tv_screensaver.others_keep_screen_on([video]))
+        game = [["sleep", "Running Script", "sh", "block", 3], ["idle", "Running Script", "sh", "block", 3]]
+        self.assertTrue(tv_screensaver.others_keep_screen_on(game))
 
     def test_music_does_not(self) -> None:
         music = ["sleep", "/opt/brave-bin/brave", "Playing audio", "block", 3]
         self.assertFalse(tv_screensaver.others_keep_screen_on([music]))
 
     def test_its_own_inhibition_does_not(self) -> None:
-        own = ["screen", tv_screensaver.INHIBITION_NAME, "Pictures on the TV", "block", 4]
+        own = ["idle", tv_screensaver.INHIBITION_NAME, "Pictures on the TV", "block", 3]
         self.assertFalse(tv_screensaver.others_keep_screen_on([own]))
 
     def test_the_tv_is_found_as_the_display_profile_finds_it(self) -> None:

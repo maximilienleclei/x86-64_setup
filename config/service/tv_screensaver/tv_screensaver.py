@@ -65,6 +65,7 @@ SONY_TV_PROFILE = Path("/home/max/.local/bin/sony-tv-profile")  # Knows the TV b
 AGENT = ("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent",
          "org.kde.Solid.PowerManagement.PolicyAgent")
 CHANGE_SCREEN_SETTINGS = 4  # PowerDevil's PolicyAgent::ChangeScreenSettings: dimming and turning off
+SCREEN_KIND = "idle"  # How ActiveInhibitions names a ChangeScreenSettings hold (a sleep one is "sleep")
 INHIBITION_NAME = "TV screensaver"
 
 log = logging.getLogger(APP_ID)
@@ -93,8 +94,9 @@ def tv_plugged_in() -> bool:
 def others_keep_screen_on(inhibitions: list) -> bool:
     """Whether an inhibition of PowerDevil's but ours keeps the screen on.
 
-    inhibitions: ActiveInhibitions, as (kind, app, reason, mode, types) lists."""
-    return any(len(entry) >= 5 and entry[1] != INHIBITION_NAME and int(entry[4]) & CHANGE_SCREEN_SETTINGS
+    inhibitions: ActiveInhibitions, as (kind, app, reason, mode, flags) lists. The kind
+    tells a screen hold from a sleep one: the last number isn't the types asked for."""
+    return any(len(entry) >= 2 and entry[0] == SCREEN_KIND and entry[1] != INHIBITION_NAME
                for entry in inhibitions)
 
 
