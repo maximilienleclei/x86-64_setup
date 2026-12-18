@@ -31,7 +31,7 @@ class ShellSyntaxTests(unittest.TestCase):
 class SandboxLibraryUsageTests(unittest.TestCase):
     def test_games_render_on_the_nvidia_gpu(self) -> None:
         for launcher in (
-            "Steam/Steam.sh", "osu!/osu!.sh", "Proton/Proton.sh", "lib/standalone_emulator.sh",
+            "Steam/Steam.sh", "Proton/Proton.sh", "lib/standalone_emulator.sh",
         ):
             with self.subTest(launcher=launcher):
                 text = (PROJECT_ROOT / "config/app" / launcher).read_text()

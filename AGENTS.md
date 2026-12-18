@@ -57,7 +57,7 @@ Read these two files before changing anything non-trivial:
 | | A name that is a product's or a project's is spelled as it spells itself (`Proton Drive`, `qBittorrent`, `mkinitcpio`, `media_ranking`); any other is lowercase, words joined by `_` (`home_layout`). |
 | `config/host/<host>/` | One machine's own: its `<host>.toml`, the files only its hardware needs (legion's NVIDIA power rules, ...), its `home/` files and its `package/` recipes. |
 | `config/home/`, `config/host/<host>/home/` | Files copied verbatim into the user's home (host directory wins). |
-| `config/<group>/<owner>/package/<name>/` | A package's recipe, next to the app, part of the system or machine it is for (`config/app/osu!/package/osu-lazer/`, `config/host/legion/package/...`): a locally patched package, or one the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). The build finds a recipe by its name. |
+| `config/<group>/<owner>/package/<name>/` | A package's recipe, next to the app, part of the system or machine it is for (`config/app/Oversteer/package/oversteer/`, `config/host/legion/package/...`): a locally patched package, or one the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). The build finds a recipe by its name. |
 | `build/install/` | The live USB used for a fresh installation (`build/install/install`: its one command). |
 | `.claude/skills/clean-torrents/` | A skill: tidying the downloads into the library. Public, so only general rules and made-up examples; what it knows of this library is in `private/clean_torrents/`. |
 | `doc/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |

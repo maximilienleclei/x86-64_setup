@@ -167,13 +167,6 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
         qt_dark_theme=True,
     ),
-    # The menu entry is ours: the package installs none (config/app/osu!/package/osu-lazer).
-    App(
-        "osu!",
-        package="osu-lazer",
-        wrappers={"x86-64-setup-osu": "config/app/osu!/osu!.sh"},
-        launcher="osu",
-    ),
     # Windows games through Proton without the Steam client (umu-launcher),
     # started by the Digital Play Interface; no menu entry. ~/app/Proton
     # holds the Proton builds, the per-game prefixes and umu's runtime,

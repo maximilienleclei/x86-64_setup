@@ -1,5 +1,5 @@
 """Build and install a package from its recipe in this repository: ``package/<name>/`` next to
-what the package is for (``config/app/osu!/package/osu-lazer/``, ``config/host/legion/package/...``).
+what the package is for (``config/app/Oversteer/package/oversteer/``, ``config/host/legion/package/...``).
 
 A built package is kept in the persisted Paru cache under a fingerprint of the
 recipe (and of the code it is built from, when that code is in this
