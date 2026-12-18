@@ -35,6 +35,7 @@ TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
 # their text and icons (config/system/Plasma/translucent_backgrounds/).
 TRANSLUCENT_BACKGROUNDS_EFFECT = "x86-64-setup-translucent-backgrounds"
 
+IDLE_CURSOR_SECONDS = 5  # The mouse at rest this long: the pointer hidden
 _CRITICAL_BATTERY_LEVEL = 25
 _CRITICAL_BATTERY_ACTIONS = {
     "macbook": 8,  # PowerDevil::PowerButtonAction::Shutdown
@@ -102,6 +103,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         "--group org.kde.kdecoration2 --key ShowToolTips false"
     )
     _disable_idle_screen_lock(username)
+    _hide_idle_cursor(username)
 
     # Disable idle auto-suspend. Configure laptop lid behavior explicitly;
     # PowerDevil may otherwise inhibit logind while the session is running.
@@ -284,6 +286,18 @@ def _configure_critical_battery_action(username: str, hostname: HostName) -> Non
             f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
             f"--group BatteryManagement --key {key} {value}"
         )
+
+
+def _hide_idle_cursor(username: str) -> None:
+    """The pointer hidden after a few seconds without the mouse moving (KWin's Hide Cursor
+    effect): played with a controller, a game left it over the picture. A move brings it back.
+    Typing keeps it: only the mouse's rest hides it."""
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled true")
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        f"--group Effect-hidecursor --key InactivityDuration {IDLE_CURSOR_SECONDS}"
+    )
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Effect-hidecursor --key HideOnTyping false")
 
 
 def _disable_idle_screen_lock(username: str) -> None:

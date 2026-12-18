@@ -81,6 +81,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Every controller plays the same**: buttons go by their position, as on an Xbox controller, whatever is printed
   on them.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
+- **Pointer hidden** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
 - **Steam button opens the game library (deck)**.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.
 - **HDR and VRR in games only**: on the Sony TV, the AOC monitor **(desktop)** and the built-in screen on mains

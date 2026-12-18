@@ -157,6 +157,19 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             ],
         )
 
+    def test_the_pointer_hides_when_the_mouse_rests(self) -> None:
+        with fake_build() as build:
+            plasma_basics._hide_idle_cursor("max")
+
+        self.assertEqual(
+            build.chroot_commands,
+            [
+                "sudo -u max kwriteconfig6 --file kwinrc --group Plugins --key hidecursorEnabled true",
+                "sudo -u max kwriteconfig6 --file kwinrc --group Effect-hidecursor --key InactivityDuration 5",
+                "sudo -u max kwriteconfig6 --file kwinrc --group Effect-hidecursor --key HideOnTyping false",
+            ],
+        )
+
     def test_macbook_power_events_shutdown_in_every_power_profile(self) -> None:
         with fake_build() as build:
             plasma_basics._setup_plasma_basics("max", "macbook")
