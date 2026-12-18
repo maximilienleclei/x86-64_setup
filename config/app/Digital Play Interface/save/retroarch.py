@@ -10,6 +10,8 @@ arrive (save/retroarch_watch.py, in .played/android.json). history() lists them 
 """
 
 import json
+import re
+import struct
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -21,6 +23,14 @@ from save.proton_drive import sha1 as _sha1
 PLAYED_DIR = ".played"
 # The PS2 cores' memory cards (ParaLLEl PS2, ARMSX2 on Android: Mcd001.ps2, Mcd002.ps2), every game's saves
 PS2_CARDS = "system/pcsx2/memcards"
+# The Wii U core's saves: in its console's storage, a folder per title (00050000/<title ID's low half>)
+WII_U_SAVES = "saves/Cemu/mlc01/usr/save/00050000"
+# A .wua (Cemu's ZArchive): its footer, at its end, locates its name table, which is not compressed;
+# the title's folder in it is named <title ID>_v<version>
+_ZARCHIVE_FOOTER = 144
+_ZARCHIVE_MAGIC = 0x169F52D6
+_WII_U_FOLDER = re.compile(rb"0005000[0-9a-f]([0-9a-f]{8})_v[0-9]+", re.IGNORECASE)
+_WII_U_META = re.compile(rb"<title_id[^>]*>\s*0005000[0-9a-f]([0-9a-f]{8})\s*<", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -39,13 +49,39 @@ def _key(name: str) -> str:
     return unicodedata.normalize("NFKC", name).replace("∶", ":").casefold()
 
 
-def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> list[SaveFile]:
+def wii_u_titles(game: Path) -> set[str]:
+    """The low halves of the title IDs a Wii U game's file holds (its update's and DLC's share the
+    game's): a .wua's folder names, an unpacked game's meta/meta.xml. Unreadable: none."""
+    try:
+        if game.is_dir():
+            meta = game / "meta/meta.xml"
+            if meta.is_file():
+                return {m.decode().lower() for m in _WII_U_META.findall(meta.read_bytes())}
+            return set().union(*(wii_u_titles(p) for p in game.glob("*.wua")))
+        if game.suffix.lower() != ".wua":
+            return set()
+        with game.open("rb") as f:
+            f.seek(-_ZARCHIVE_FOOTER, 2)
+            footer = f.read(_ZARCHIVE_FOOTER)
+            if struct.unpack(">I", footer[-4:])[0] != _ZARCHIVE_MAGIC:
+                return set()
+            names_offset, names_size = struct.unpack(">2Q", footer[32:48])
+            f.seek(names_offset)
+            names = f.read(min(names_size, 16 << 20))
+        return {m.decode().lower() for m in _WII_U_FOLDER.findall(names)}
+    except (OSError, struct.error):
+        return set()
+
+
+def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES, games=()) -> list[SaveFile]:
     """Match exact ROM stems within its core; never count screenshots/configs.
 
     MAME NVRAM lives below mame/nvram/<romset>, rather than in a .srm.
     Shared memory cards and emulator-internal saves cannot safely be attributed
     to a title by filename and are left out, except the PS2 cores' cards (PS2_CARDS):
-    every PS2 game saves on them, on every machine and Android device.
+    every PS2 game saves on them, on every machine and Android device. A Wii U game's
+    are found by its title ID instead (games: its files, wii_u_titles()): its folder of the
+    core's storage, the save of each account and those they share.
     """
     names = {_key(name) for name in names}
     found = []
@@ -63,6 +99,12 @@ def find_saves(system: str, names: set[str], root: Path = RETROARCH_SAVES) -> li
                 label = "Save (NVRAM)"
         if label:
             found.append(SaveFile(path, path.stat().st_mtime, label))
+    if system == "Cemu":
+        for title in sorted(set().union(*(wii_u_titles(Path(g)) for g in games))):
+            for path in sorted((root / WII_U_SAVES / title / "user").rglob("*")):
+                if path.is_file():
+                    shared = path.relative_to(root / WII_U_SAVES / title / "user").parts[0] == "common"
+                    found.append(SaveFile(path, path.stat().st_mtime, "Save (every account)" if shared else "Save"))
     if system == "PCSX2":
         for path in sorted((root / PS2_CARDS).glob("*.ps2")):
             if path.is_file():

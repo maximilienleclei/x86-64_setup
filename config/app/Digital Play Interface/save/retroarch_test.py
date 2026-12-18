@@ -81,3 +81,37 @@ def test_a_record_from_before_histories_is_its_machines_one_change(tmp_path):
     (tmp_path / ".played/legion.json").write_text(json.dumps(
         {"saves/MAME/mame/nvram/mario/nvram": {"sha1": sha1(nvram), "time": "2026-12-12T16:39:05"}}))
     assert [f.machine for f in history([SaveFile(nvram, 0, "Save (NVRAM)")], tmp_path)] == ["legion"]
+
+
+def wua(path, folders):
+    """A .wua as Cemu writes them: some data, its name table, the footer that locates it."""
+    names = b"".join(bytes([len(n)]) + n.encode() for n in folders)
+    data = b"\0" * 64
+    sections = [0, len(data), len(data), 0, len(data), len(names)] + [0] * 6
+    import struct
+    footer = struct.pack(">12Q", *sections) + b"\0" * 32 + struct.pack(">QII", 0, 1, 0x169F52D6)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data + names + footer)
+    return path
+
+
+def test_wii_u_saves_by_the_games_title(tmp_path):
+    game = wua(tmp_path / "content/Mario Kart 8.wua", ["000500001010ec00_v1", "0005000e1010ec00_v64", "content"])
+    own = put(tmp_path, "saves/Cemu/mlc01/usr/save/00050000/1010ec00/user/80000001/userdata.dat")
+    shared = put(tmp_path, "saves/Cemu/mlc01/usr/save/00050000/1010ec00/user/common/rp0011.dat")
+    put(tmp_path, "saves/Cemu/mlc01/usr/save/00050000/1010ec00/meta/meta.xml")  # Not a save
+    put(tmp_path, "saves/Cemu/mlc01/usr/save/00050000/10143500/user/80000001/other.dat")  # Another game's
+    found = find_saves("Cemu", {"Mario Kart 8"}, tmp_path, games=[game])
+    assert sorted((f.path, f.label) for f in found) == sorted(
+        [(own, "Save"), (shared, "Save (every account)")])
+    assert find_saves("Cemu", {"Mario Kart 8"}, tmp_path) == []  # No file to read the title from
+
+
+def test_wii_u_title_of_an_unpacked_game_or_an_unreadable_file(tmp_path):
+    from .retroarch import wii_u_titles
+    meta = tmp_path / "Game/meta/meta.xml"
+    meta.parent.mkdir(parents=True)
+    meta.write_text('<menu><title_id type="hexBinary" length="8">000500001010EC00</title_id></menu>')
+    assert wii_u_titles(tmp_path / "Game") == {"1010ec00"}
+    (tmp_path / "broken.wua").write_bytes(b"short")
+    assert wii_u_titles(tmp_path / "broken.wua") == set()

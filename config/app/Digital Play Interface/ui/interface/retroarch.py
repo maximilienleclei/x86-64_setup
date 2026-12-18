@@ -34,7 +34,8 @@ class _Scan(BackgroundWorker):
                 titles = {name.casefold() for name in names}
                 names.update(stem for stem, title in _load_mame_names().items()
                              if title.casefold() in titles)
-            result = find_saves(self.game.system, names)
+            result = find_saves(self.game.system, names,
+                                games=[Path(location) for _, location in self.locations])
             if self.since is not None:
                 record_played(result, self.since, machine_name())
             result = history(result)

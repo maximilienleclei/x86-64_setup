@@ -12,7 +12,7 @@ def test_worker_matches_rom_filename_without_creating_playlist(tmp_path, monkeyp
     (rom / 'Actual ROM (Disc 1).cue').touch()
     (rom / 'Actual ROM (Disc 2).cue').touch()
     captured = []
-    monkeypatch.setattr(retroarch, 'find_saves', lambda system, names: captured.append(names) or [])
+    monkeypatch.setattr(retroarch, 'find_saves', lambda system, names, games=(): captured.append(names) or [])
     game = SimpleNamespace(system='SwanStation', name='Display Title', title='Library Title')
     worker = retroarch._Scan(1, game, [('PlayStation', str(rom))], None)
     worker.run()
