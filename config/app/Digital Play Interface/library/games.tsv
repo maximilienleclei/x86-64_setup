@@ -87,7 +87,7 @@ Sonic the Hedgehog 2	Sonic CD	Windows	Windows	1993-09-23
 	NBA Jam	MAME	Arcade	1993-09-24
 	Virtua Fighter	MAME	Arcade	1993-10-01
 	Ridge Racer	MAME	Arcade	1993-10-01
-Akumajō Dracula	Akumajō Dracula X: Chi no Rondo	Beetle PCE Fast	PC Engine Super CD-ROM²	1993-10-29
+Akumajō Dracula	Akumajō Dracula X: Chi no Rondo	Windows	Windows	1993-10-29
 	DOOM	Windows	Windows	1993-12-10
 Mega Man 2	Mega Man X	Snes9x	Super Famicom	1993-12-17
 Street Fighter	Super Street Fighter II Turbo	MAME	Arcade	1994-02-23
@@ -285,9 +285,10 @@ Mario Kart: Super Circuit	Mario Kart: Double Dash!!	Dolphin	Nintendo GameCube	20
 Mario Party 4	Mario Party 5	Dolphin	Nintendo GameCube	2003-11-10
 Ratchet & Clank	Ratchet & Clank: Going Commando	PCSX2	PlayStation 2	2003-11-11
 Need for Speed: Hot Pursuit 2	Need for Speed: Underground	PCSX2	PlayStation 2	2003-11-17
+Sonic Advance 2	Sonic Battle	mGBA	Game Boy Advance	2003-12-04
 FINAL FANTASY XI	Final Fantasy X-2	PCSX2	PlayStation 2	2003-12-18
 	Fatal Frame II: Crimson Butterfly	PCSX2	PlayStation 2	2003-12-27
-Sonic Adventure 2	Sonic Heroes	Dolphin	Nintendo GameCube	2003-12-30
+Sonic Battle	Sonic Heroes	Dolphin	Nintendo GameCube	2003-12-30
 	CLANNAD	Windows	Windows	2004-01-01
 Phoenix Wright: Ace Attorney - Justice for All	Phoenix Wright: Ace Attorney - Trials and Tribulations	melonDS DS	Nintendo DS	2004-01-23
 	Ninja Gaiden	xemu	Xbox	2004-03-02
@@ -325,7 +326,7 @@ Metroid Prime	Metroid Prime 2: Echoes	Dolphin	Nintendo GameCube	2004-11-18
 Dragon Quest VII: Fragments of the Forgotten Past	Dragon Quest VIII: Journey of the Cursed King	PCSX2	PlayStation 2	2004-11-27
 STAR WARS Battlefront	STAR WARS: Knights of the Old Republic II: The Sith Lords	Windows	Windows	2004-12-06
 Resident Evil Zero	Resident Evil 4	PCSX2	PlayStation 2	2004-12-11
-	Cave Story+	Windows	Windows	2004-12-20
+	Cave Story	Windows	Windows	2004-12-20
 	Garry's Mod	Windows	Windows	2004-12-24
 	Gran Turismo 4	PCSX2	PlayStation 2	2004-12-28
 Devil May Cry	Devil May Cry 3: Dante's Awakening	PCSX2	PlayStation 2	2005-02-17
@@ -380,9 +381,12 @@ Ace Combat Zero: The Belkan War	Ace Combat X: Skies of Deception	PPSSPP	PlayStat
 Need for Speed: Most Wanted	Need for Speed: Carbon	PCSX2	PlayStation 2	2006-10-31
 Call of Duty 2	Call of Duty 3	RPCS3	PlayStation 3	2006-11-07
 	Gears of War	Xenia	Xbox 360	2006-11-12
+Shadow the Hedgehog	Sonic the Hedgehog	Xenia	Xbox 360	2006-11-14
+Sonic the Hedgehog	Sonic Rivals	PPSSPP	PlayStation Portable	2006-11-16
 The Legend of Zelda: The Minish Cap	The Legend of Zelda: Twilight Princess	Dolphin	Nintendo Wii	2006-11-19
 Yakuza	Yakuza 2	PCSX2	PlayStation 2	2006-12-07
 	Professor Layton and the Curious Village	melonDS DS	Nintendo DS	2007-02-15
+Sonic Rivals	Sonic and the Secret Rings	Dolphin	Nintendo Wii	2007-02-20
 Fire Emblem: Path of Radiance	Fire Emblem: Radiant Dawn	Dolphin	Nintendo Wii	2007-02-22
 God of War	God of War II	PCSX2	PlayStation 2	2007-03-13
 Phoenix Wright: Ace Attorney - Trials and Tribulations	Apollo Justice: Ace Attorney	melonDS DS	Nintendo DS	2007-04-12
@@ -393,7 +397,7 @@ The Legend of Zelda: Twilight Princess	The Legend of Zelda: Phantom Hourglass	me
 The Legend of Heroes: Trails in the Sky SC	The Legend of Heroes: Trails in the Sky the 3rd	Windows	Windows	2007-06-28
 	Umineko When They Cry - Question Arcs	Windows	Windows	2007-08-17
 	BioShock	Windows	Windows	2007-08-21
-Shadow the Hedgehog	Sonic Rush Adventure	melonDS DS	Nintendo DS	2007-09-13
+Sonic and the Secret Rings	Sonic Rush Adventure	melonDS DS	Nintendo DS	2007-09-13
 Halo 2	Halo 3	Windows	Windows	2007-09-25
 	Portal	Windows	Windows	2007-10-09
 	Team Fortress 2	Windows	Windows	2007-10-10
@@ -406,6 +410,7 @@ Call of Duty 3	Call of Duty 4: Modern Warfare	Windows	Windows	2007-11-05
 Ratchet: Deadlocked	Ratchet & Clank Future: Tools of Destruction	RPCS3	PlayStation 3	2007-11-06
 Mario Party 8	Mario Party DS	melonDS DS	Nintendo DS	2007-11-08
 	Assassin's Creed	Windows	Windows	2007-11-13
+Sonic Rush Adventure	Sonic Rivals 2	PPSSPP	PlayStation Portable	2007-11-13
 	Uncharted: Drake's Fortune	RPCS3	PlayStation 3	2007-11-19
 	Mass Effect	Windows	Windows	2007-11-20
 	Mario & Sonic at the Olympic Games	Dolphin	Nintendo Wii	2007-11-20
@@ -439,10 +444,12 @@ Animal Crossing: Wild World	Animal Crossing: City Folk	Dolphin	Nintendo Wii	2008
 Mortal Kombat: Armageddon	Mortal Kombat vs. DC Universe	RPCS3	PlayStation 3	2008-11-16
 	Left 4 Dead	Windows	Windows	2008-11-17
 Tomb Raider: Legend	Tomb Raider: Underworld	Windows	Windows	2008-11-18
+Sonic Rivals 2	Sonic Unleashed	Xenia	Xbox 360	2008-11-18
 Professor Layton and the Diabolical Box	Professor Layton and the Unwound Future	melonDS DS	Nintendo DS	2008-11-27
 Umineko When They Cry - Question Arcs	Umineko When They Cry - Answer Arcs	Windows	Windows	2008-12-29
 	Demon's Souls	RPCS3	PlayStation 3	2009-02-05
 Yakuza 2	Yakuza 3	RPCS3	PlayStation 3	2009-02-26
+Sonic Unleashed	Sonic and the Black Knight	Dolphin	Nintendo Wii	2009-03-03
 Resident Evil 4	Resident Evil 5	Windows	Windows	2009-03-05
 	Plants vs. Zombies	Windows	Windows	2009-05-09
 	Killing Floor	Windows	Windows	2009-05-14
@@ -501,7 +508,8 @@ Final Fantasy XIII	FINAL FANTASY XIV Online	Windows	Windows	2010-09-30
 Fallout 3	Fallout: New Vegas	Windows	Windows	2010-10-19
 	Super Meat Boy	Windows	Windows	2010-10-20
 Call of Duty: Modern Warfare 2	Call of Duty: Black Ops	Windows	Windows	2010-11-09
-Sonic Rush Adventure	Sonic Colors	Dolphin	Nintendo Wii	2010-11-11
+Sonic Colors	Sonic Colors	Dolphin	Nintendo Wii	2010-11-11
+Sonic and the Black Knight	Sonic Colors	melonDS DS	Nintendo DS	2010-11-11
 Assassin's Creed 2	Assassin’s Creed Brotherhood	Windows	Windows	2010-11-16
 	Ghost Trick: Phantom Detective	melonDS DS	Nintendo DS	2010-11-19
 Donkey Kong 64	Donkey Kong Country Returns	Dolphin	Nintendo Wii	2010-11-21
@@ -606,6 +614,7 @@ Grand Theft Auto IV	Grand Theft Auto V	Windows	Windows	2013-09-17
 	Just Dance 2014	RPCS3	PlayStation 3	2013-10-01
 	The Wolf Among Us	Windows	Windows	2013-10-11
 Pokémon Black Version 2	Pokémon X Version	Azahar	Nintendo 3DS	2013-10-12
+Sonic Generations	Sonic Lost World	Cemu	Nintendo Wii U	2013-10-18
 LEGO Batman: The Videogame	LEGO MARVEL Super Heroes	Windows	Windows	2013-10-22
 	Path of Exile	Windows	Windows	2013-10-23
 Batman: Arkham City	Batman: Arkham Origins	Windows	Windows	2013-10-25
@@ -813,6 +822,7 @@ Middle-earth: Shadow of Mordor	Middle-earth: Shadow of War	Windows	Windows	2017-
 	Brawlhalla	Windows	Windows	2017-10-17
 Super Mario Maker	Super Mario Odyssey	Eden	Nintendo Switch	2017-10-27
 Call of Duty: Infinite Warfare	Call of Duty: WWII	Windows	Windows	2017-11-03
+Sonic Lost World	Sonic Forces	Windows	Windows	2017-11-07
 	Slay the Spire	Windows	Windows	2017-11-14
 STAR WARS: The Old Republic	STAR WARS Battlefront II	Windows	Windows	2017-11-17
 	CarX Drift Racing Online	Windows	Windows	2017-11-17
@@ -881,6 +891,7 @@ Devil May Cry 4	Devil May Cry 5	Windows	Windows	2019-03-08
 	KARDS - The WWII Card Game	Windows	Windows	2019-04-12
 	Katana ZERO	Windows	Windows	2019-04-18
 Mortal Kombat X	Mortal Kombat 11	Windows	Windows	2019-04-23
+Sonic Forces	Team Sonic Racing	Windows	Windows	2019-05-21
 Total War: WARHAMMER II	Total War: Three Kingdoms	Windows	Windows	2019-05-23
 	Pathologic 2	Windows	Windows	2019-05-23
 	Splitgate	Windows	Windows	2019-05-24
@@ -1043,7 +1054,7 @@ Uncharted 3: Drake's Deception	Uncharted: Legacy of Thieves Collection	Windows	W
 	SIGNALIS	Windows	Windows	2022-10-27
 	DAVE THE DIVER	Windows	Windows	2022-10-27
 Call of Duty: Vanguard	Call of Duty: Modern Warfare II	Windows	Windows	2022-10-28
-Sonic Generations	Sonic Frontiers	Windows	Windows	2022-11-08
+Team Sonic Racing	Sonic Frontiers	Windows	Windows	2022-11-08
 God of War	God of War Ragnarök	Windows	Windows	2022-11-09
 	Pentiment	Windows	Windows	2022-11-15
 Goat Simulator	Goat Simulator 3	Windows	Windows	2022-11-17
