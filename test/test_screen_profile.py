@@ -235,10 +235,11 @@ class GameScreenTests(unittest.TestCase):
 
 
 class HdrPerGameTests(unittest.TestCase):
-    def test_a_game_without_hdr_gets_vrr_alone(self):
+    def test_a_game_without_hdr_gets_vrr_alone_but_on_the_tv(self):
+        """The TV's VRR switched alone cost it the HDMI sound: there it goes with HDR."""
         _, checked = profile.desired_changes(
             [tv()], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, playing=True, hdr=False)
-        self.assertEqual(checked, ["output.HDMI-A-1.vrrpolicy.automatic"])
+        self.assertEqual(checked, [])
         _, checked = profile.desired_changes(
             [screen()], {}, {("DP-1", "a")}, True, {"DP-1": (AOC, "a")}, hdr=False)
         self.assertEqual(checked, ["output.DP-1.vrrpolicy.automatic"])
@@ -246,7 +247,8 @@ class HdrPerGameTests(unittest.TestCase):
     def test_hdr_off_when_the_hdr_game_gives_way_to_one_without(self):
         in_hdr = tv(hdr=True, wcg=True, vrrPolicy=2, **{"sdr-brightness": 250})
         _, checked = profile.desired_changes([in_hdr], {"HDMI-A-1": "a"}, {("HDMI-A-1", "a")}, True, hdr=False)
-        self.assertEqual(checked, ["output.HDMI-A-1.hdr.disable", "output.HDMI-A-1.wcg.disable"])
+        self.assertEqual(checked, ["output.HDMI-A-1.hdr.disable", "output.HDMI-A-1.wcg.disable",
+                                   "output.HDMI-A-1.vrrpolicy.never"])
 
     def test_the_hdr_game_is_the_running_one(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -260,8 +262,8 @@ class HdrPerGameTests(unittest.TestCase):
             self.assertFalse(profile.game_wants_hdr(marker, game))
 
     def test_retroarch_without_hdr_keeps_vrr(self):
-        sdr = tv(vrrPolicy=2, priority=1)  # As the profile leaves it for a game without HDR
-        got = settings(profile.retroarch_settings([sdr], {"HDMI-A-1": "a"}, {}, True, True))
+        sdr = screen(vrrPolicy=2)  # As the profile leaves the AOC for a game without HDR
+        got = settings(profile.retroarch_settings([sdr], {}, {"DP-1": (AOC, "a")}, True, True))
         self.assertEqual((got["video_hdr_enable"], got["vrr_runloop_enable"], got["video_fullscreen_x"]),
                          ("false", "true", "0"))
 

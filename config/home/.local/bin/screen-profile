@@ -196,8 +196,14 @@ def checked_changes(output, playing=False, tv=True, hdr=None):
     VRR while a game runs (playing), HDR and wide color while it draws in HDR (hdr,
     by default playing), none of them otherwise. A game screen (tv False) keeps its
     own scale and SDR brightness. KScreen names hdr and wcg only for a screen that
-    has them."""
+    has them.
+
+    The TV's VRR goes with its HDR: VRR switched alone leaves the TV without the
+    HDMI sound until it reads its input again (2026-12-17, VRR for a game without
+    HDR); switched with HDR, a whole new mode, the TV takes both."""
     hdr = playing if hdr is None else hdr and playing
+    if tv:
+        playing = hdr
     name = output["name"]
     changes = []
     if tv and abs(output.get("scale", 0) - SCALE) > 0.01:

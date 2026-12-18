@@ -85,8 +85,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Pointer hidden in games** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
 - **Steam button opens the game library (deck)**.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.
-- **VRR in games, HDR in games that draw in it**: on the Sony TV, the AOC monitor **(desktop)** and the built-in
-  screen on mains power **(legion)**.
+- **VRR in games, HDR in games that draw in it**: on the AOC monitor **(desktop)** and the built-in screen on mains
+  power **(legion)**; on the Sony TV, both only in games that draw in HDR (VRR alone costs it its sound).
 - **TV screensaver**: Wikimedia Commons' Featured pictures, instead of losing signal and sound.
 - **Racing gear**: G29 wheel settings, and a handbrake seen as a joystick **(desktop)**.
 
