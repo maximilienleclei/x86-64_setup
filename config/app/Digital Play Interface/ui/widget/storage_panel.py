@@ -13,7 +13,8 @@ same colours), the space left, and the size of this game's copy there.
 The table fills the height under the series row, whatever the number of
 locations (more drives: thinner rows), like the rank table. No buttons of its own: the detail page's
 Play button acts on the selected row (none is selected when a page opens):
-  none:                Play for a game on this machine, else Download (as below, to Proton Drive or greyed out)
+  none:                Play for a game on this machine, else Download (as below: to Proton Drive, else to
+                       this machine's Home, else greyed out)
   a row with the game: Delete (pressed twice: Confirm; a folder of 3 games: Delete ×3); a copy Proton Drive has
                        (deleting it would delete it everywhere): taken off that machine only (unsynced)
   a row without it:    Download to that row (needs_install(), install_location(), download_sources()):
@@ -386,8 +387,8 @@ class StoragePanel(QWidget):
 
     def install_location(self) -> "storage.Location | None":
         """Where Download puts the game: the selected row, if it can hold it and hasn't it (the game on this
-        machine too: a copy there); none selected: Proton Drive for a game in it and nowhere here, else
-        nowhere (Download is greyed out)."""
+        machine too: a copy there); none selected: Proton Drive for a game in it and nowhere here, else this
+        machine's Home if it can get it there (Steam, a torrent, a copy), else nowhere (Download is greyed out)."""
         if self.game is None:
             return None
         row = self.selected_row()
@@ -395,9 +396,23 @@ class StoragePanel(QWidget):
             return None  # Already there: Play reads Delete
         if self._selectable(row) and self._sources_for(row):
             return self._locations[row]
-        if self.needs_install() and self._cloud_path() is not None:
+        if not self.needs_install():
+            return None
+        if self._cloud_path() is not None:
             return next((loc for loc in self._locations if loc.storage == "proton"), None)
+        if row >= 0:
+            return None  # A row that can't have it picked: not elsewhere
+        home = self._home_row()
+        if home >= 0 and home not in self._copies and self._selectable(home) and self._sources_for(home):
+            return self._locations[home]
         return None
+
+    def _home_row(self) -> int:
+        """This machine's Home's row (today's layout), -1: none."""
+        if not paths.HOME_IS_PROTON_DRIVE:
+            return -1
+        return next((r for r, loc in enumerate(self._locations)
+                     if loc.storage == "proton" and not isinstance(loc, devices.RemoteLocation)), -1)
 
     def downloads(self) -> bool:
         """Play reads Download: the game is nowhere here (needs_install()), or a row without it is selected."""

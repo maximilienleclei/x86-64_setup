@@ -490,6 +490,29 @@ def test_a_torrent_game_is_downloaded_by_qbittorrent_here_or_on_another_machine(
     assert [c[0] for c in calls] == ["torrent_install", "remote_torrent"] and calls[1][2] is panel._locations[2]
 
 
+def test_no_row_picked_downloads_a_steam_or_torrent_game_to_this_machines_home(app, setup, monkeypatch):
+    """As a game in Proton Drive syncs back to it: Download isn't greyed out until a row is picked."""
+    import paths
+    import shutil
+    from play import config
+    panel, service, a, b = setup
+    home = Location("Legion", "proton", b, b, host="legion")
+    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", a, a), home])
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
+    calls = []
+    monkeypatch.setattr(service, "torrent_install", lambda *args: calls.append(("torrent_install", *args)))
+    shutil.rmtree(a / "Game")
+    config._scanned = {}
+    panel.reload_locations()
+    panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="ab" * 20))
+    assert panel.selected_row() == -1 and panel.install_location() is panel._locations[1]
+    assert [s.kind for s in panel.download_sources()] == ["torrent"]
+    panel.install()
+    assert calls == [("torrent_install", panel.game, panel._locations[1])]
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # The layout before: no Home row, greyed out
+    assert panel.install_location() is None
+
+
 def test_downloads_sources_are_the_service_then_the_places_that_have_it_fastest_first(app, other_machine):
     """The game nowhere here, Steam's and on the desktop's Home: Download's buttons are Steam's, then the
     desktop's dot (its colour); one pressed copies from there (nothing more for a Steam game)."""
