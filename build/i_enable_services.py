@@ -76,6 +76,13 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         build_path("/etc/ssh/sshd_config.d/11-x86-64-setup-keepalive.conf"),
         "ClientAliveInterval 30\nClientAliveCountMax 3\n",
     )
+    # Keys only (config/home/.ssh/authorized_keys): a password can be guessed by
+    # anyone who reaches the port. The firewall lets SSH in only through the
+    # tailnet and the direct link (config/system/firewall/firewall.nft).
+    write_file(
+        build_path("/etc/ssh/sshd_config.d/12-x86-64-setup-keys-only.conf"),
+        "PasswordAuthentication no\nKbdInteractiveAuthentication no\n",
+    )
     write_file(
         build_path("/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"),
         "[Unit]\n"

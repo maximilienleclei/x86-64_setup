@@ -1,0 +1,73 @@
+# This setup's firewall (x86-64-setup-firewall.service, every host): nothing
+# comes in unless it answers this machine, or is let in below. The build
+# appends the host's own rules (config/host/<host>/firewall.nft, the direct
+# link's interface) to the host_input and host_lan_input chains.
+#
+# Its own table, so that it never touches Tailscale's (tailscaled writes
+# them): a packet must be accepted by every table's input chain, so
+# tailscaled's rules still apply, and these ones on top.
+
+# Replaced as a whole at each load
+table inet x86_64_setup
+delete table inet x86_64_setup
+
+table inet x86_64_setup {
+    # The networks a machine is on at home, at school or in a café: never
+    # where the internet comes in, but not trusted either.
+    set lan4 {
+        type ipv4_addr; flags interval
+        elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }
+    }
+    set lan6 {
+        type ipv6_addr; flags interval
+        elements = { fe80::/10, fc00::/7 }
+    }
+
+    chain input {
+        type filter hook input priority filter; policy drop
+
+        ct state established,related accept
+        ct state invalid drop
+        iifname "lo" accept
+        # Ping, and IPv6's own workings (neighbours, routers, path MTU)
+        meta l4proto { icmp, ipv6-icmp } accept
+        # DHCP's answers (v4 and v6)
+        udp dport 68 accept
+        ip6 saddr fe80::/10 udp dport 546 accept
+
+        # The tailnet: only this setup's own devices, tagged by hand in
+        # Headscale (config/app/Headscale/acl.hujson). SSH and KRDP are reached
+        # through it.
+        iifname "tailscale0" accept
+        udp dport 41641 accept
+
+        # Proton VPN forwards one port at a time to qBittorrent or Nicotine+
+        # (config/service/forwarded_port): another one at each connection.
+        # Nothing else comes in through the tunnel.
+        iifname "proton*" meta l4proto { tcp, udp } th dport 1024-65535 accept
+        iifname "proton*" drop
+
+        jump host_input
+
+        # mDNS (adb's wireless debugging, local names)
+        ip daddr 224.0.0.251 udp dport 5353 accept
+        ip6 daddr ff02::fb udp dport 5353 accept
+
+        ip saddr @lan4 jump lan_input
+        ip6 saddr @lan6 jump lan_input
+    }
+
+    # From the local network only
+    chain lan_input {
+        # Steam: Remote Play and game transfers between the machines
+        udp dport 27031-27036 accept
+        tcp dport { 27036, 27037, 27040 } accept
+        jump host_lan_input
+    }
+
+    chain host_input {
+    }
+
+    chain host_lan_input {
+    }
+}

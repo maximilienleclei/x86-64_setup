@@ -128,7 +128,8 @@ extra = [
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
     "github-cli", # gh: pull requests and issues on GitHub
-    "iptables-nft", # Without: no firewall (fine on home network)
+    "iptables-nft", # iptables' commands, on nftables
+    "nftables", # nft: the firewall (config/system/firewall)
     "android-tools", # adb, used by scrcpy
     "kdeplasma-addons", # Weather Report widget
     "kate",

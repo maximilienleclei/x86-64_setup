@@ -73,7 +73,8 @@ Replace these **before** adding your machine:
 2. [`config/home/.gitconfig`](config/home/.gitconfig) and [`config/home/.ssh/config`](config/home/.ssh/config): my git identity and my hosts.
 3. `main_disk` in `config/host/<host>/<host>.toml`: the disk that an install erases.
 4. `/home/max` and the user name `max`, all over the repository.
-5. `leclei.net`, and what runs on my `desktop` for the other machines (Headscale, Jellyfin, Syncthing, ...).
+5. `leclei.net`, and what runs on my `desktop` for the other machines (Headscale, Jellyfin, Syncthing, ...), with the
+   ports its firewall opens for them ([`config/host/desktop/firewall.nft`](config/host/desktop/firewall.nft)).
 6. The time zone and locale ([`build/j_configure_system.py`](build/j_configure_system.py)).
 7. The USB stick that [`build/install/flash_iso.sh`](build/install/flash_iso.sh) writes to.
 

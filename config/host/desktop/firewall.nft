@@ -1,0 +1,16 @@
+# The desktop's own firewall rules, added to config/system/firewall/firewall.nft.
+table inet x86_64_setup {
+    # From the internet: the ports the router forwards here
+    # (config/app/Headscale/headscale_ddns.py): Headscale, Clipboard Sync's
+    # hub, Jellyfin's proxy, Syncthing
+    chain host_input {
+        tcp dport { 8443, 1765, 8920, 22000 } accept
+    }
+
+    # From the local network: Jellyfin itself and its discovery, Syncthing's
+    # QUIC and local discovery
+    chain host_lan_input {
+        tcp dport 8096 accept
+        udp dport { 7359, 22000, 21027 } accept
+    }
+}

@@ -76,7 +76,7 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | g | `g_setup_user` | user account (password hash from the git-ignored `private/secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
 | h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in the `package/` folders (`he`: from each project's newest release), locally patched packages; never the AUR |
 | i | `i_enable_services` | system services, KWallet |
-| j | `j_configure_system` | hostname, locale, timezone |
+| j | `j_configure_system` | hostname, locale, timezone, firewall (`config/system/firewall/`), LLMNR off |
 | k | `k_configure_gpu` | GPU environment variables |
 | l | `l_configure_hardware` (+ `la`-`lf`) | battery, keyboard, logind, per-host hardware fixes, Deck GPU memory ceiling |
 | m | `m_copy_home_files` | rename `~/app` homes listed in `RENAMED_APP_HOMES` (`ma_rename_app_homes`); copy `config/home/` into the home directory |

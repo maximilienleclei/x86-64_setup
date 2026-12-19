@@ -114,6 +114,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **VPN watchdog**: reconnects Proton VPN when it hangs.
 - **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it.
 - **Post-quantum SSH host keys** between the machines.
+- **Firewall**: nothing comes in unasked but through the private network, the VPN's forwarded port, Steam on the
+  local network and the desktop's public services; LLMNR off.
+- **SSH by key only**, and only over the private network.
 
 ## Media and web
 

@@ -3,6 +3,7 @@ import uuid
 
 from util.login_password import MAIN_CHECKOUT
 from util.shell import (
+    PROJECT_ROOT,
     HostName,
     build_path,
     chroot,
@@ -28,6 +29,8 @@ def j_configure_system(
     _install_persist_snapshots()
     _install_machine_state(hostname, username, machine_state)
     _install_llm_direct_link(hostname, llm_direct_link)
+    _install_firewall(hostname, llm_direct_link)
+    _disable_llmnr()
 
 
 def _install_machine_state(hostname: HostName, username: str, paths: list[str]) -> None:
@@ -73,6 +76,37 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
         path,
         template.format(uuid=connection_uuid, interface=link["interface"], address=link["address"]),
         mode=0o600,
+    )
+
+
+def _install_firewall(hostname: HostName, link: dict[str, str] | None) -> None:
+    """Let nothing in unasked but what config/system/firewall/firewall.nft
+    allows, the host's own rules (config/host/<host>/firewall.nft) and the
+    direct link's cable: until 2026-12-18 every listening port was open to any
+    network a machine joined, a café's included."""
+    ruleset = read_project_file("config/system/firewall/firewall.nft")
+    host_rules = PROJECT_ROOT / f"config/host/{hostname}/firewall.nft"
+    if host_rules.exists():
+        ruleset += "\n" + host_rules.read_text()
+    if link is not None:
+        ruleset += (
+            "\n# The direct link's cable (config/system/llm_direct_link): only the other machine\n"
+            f'table inet x86_64_setup {{\n    chain host_input {{\n        iifname "{link["interface"]}" accept\n    }}\n}}\n'
+        )
+    write_file(build_path("/etc/x86-64-setup/firewall.nft"), ruleset)
+    copy_project_file(
+        "config/system/firewall/x86-64-setup-firewall.service",
+        build_path("/etc/systemd/system/x86-64-setup-firewall.service"),
+    )
+    chroot("systemctl enable x86-64-setup-firewall.service")
+
+
+def _disable_llmnr() -> None:
+    """No LLMNR: anyone on the same network could answer a name lookup with
+    their own address. The machines find each other through the tailnet."""
+    write_file(
+        build_path("/etc/systemd/resolved.conf.d/10-x86-64-setup-no-llmnr.conf"),
+        "[Resolve]\nLLMNR=no\n",
     )
 
 
