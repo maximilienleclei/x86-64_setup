@@ -2565,12 +2565,27 @@
     "prev_rank": 78
   },
   {
-    "title": "Command & Conquer: Red Alert 2",
+    "title": "Command & Conquer Red Alert 2 and Yuri\u2019s Revenge",
+    "curr_rank": -1,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer",
     "curr_rank": 79,
     "prev_rank": 79
   },
   {
-    "title": "Command & Conquer Red Alert 2 and Yuri\u2019s Revenge",
+    "title": "Command & Conquer: Red Alert",
+    "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer: Tiberian Sun",
+    "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer: Red Alert 2",
     "curr_rank": 79,
     "prev_rank": 79
   },
@@ -2580,8 +2595,28 @@
     "prev_rank": 79
   },
   {
-    "title": "Command & Conquer Remastered Collection",
+    "title": "Command & Conquer: Generals \u2013 Zero Hour",
     "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer 3: Tiberium Wars",
+    "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer 3: Kane's Wrath",
+    "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer: Red Alert 3",
+    "curr_rank": 79,
+    "prev_rank": 79
+  },
+  {
+    "title": "Command & Conquer Remastered Collection",
+    "curr_rank": -1,
     "prev_rank": 79
   },
   {

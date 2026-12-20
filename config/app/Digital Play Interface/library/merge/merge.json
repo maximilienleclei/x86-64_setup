@@ -3324,12 +3324,42 @@
       }
     ]
   },
+  "command & conquer": {
+    "display_title": "Command & Conquer",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer 3: kane's wrath": {
+    "display_title": "Command & Conquer 3: Kane's Wrath",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer 3: tiberium wars": {
+    "display_title": "Command & Conquer 3: Tiberium Wars",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
   "command & conquer red alert 2 and yuri's revenge": {
     "display_title": "Command & Conquer Red Alert 2 and Yuri's Revenge",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": 79,
+        "curr_rank": -1,
         "prev_rank": 79
       }
     ]
@@ -3339,13 +3369,33 @@
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": 79,
+        "curr_rank": -1,
         "prev_rank": 79
       }
     ]
   },
   "command & conquer: generals": {
     "display_title": "Command & Conquer: Generals",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer: generals – zero hour": {
+    "display_title": "Command & Conquer: Generals – Zero Hour",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer: red alert": {
+    "display_title": "Command & Conquer: Red Alert",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -3362,6 +3412,26 @@
         "curr_rank": 196,
         "prev_rank": 177
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer: red alert 3": {
+    "display_title": "Command & Conquer: Red Alert 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer: tiberian sun": {
+    "display_title": "Command & Conquer: Tiberian Sun",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 79,

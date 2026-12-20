@@ -828,10 +828,15 @@ FRANCHISE_GAMES = {
         "Tony Hawk's American Wasteland",
     ],
     "Command & Conquer": [
+        "Command & Conquer",
+        "Command & Conquer: Red Alert",
+        "Command & Conquer: Tiberian Sun",
         "Command & Conquer: Red Alert 2",
-        "Command & Conquer Red Alert 2 and Yuri’s Revenge",
         "Command & Conquer: Generals",
-        "Command & Conquer Remastered Collection",
+        "Command & Conquer: Generals – Zero Hour",
+        "Command & Conquer 3: Tiberium Wars",
+        "Command & Conquer 3: Kane's Wrath",
+        "Command & Conquer: Red Alert 3",
     ],
     "James Bond": [
         "GoldenEye 007",
