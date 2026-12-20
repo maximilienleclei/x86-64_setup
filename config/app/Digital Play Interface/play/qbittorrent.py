@@ -36,21 +36,22 @@ import subprocess
 import tarfile
 import threading
 import time
+import http.cookiejar
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import paths
-from paths import QBITTORRENT_MOVES
 from play import bencode, scan, storage
 from play.storage import Cancelled, JobError, Progress, format_size
 
 log = logging.getLogger("play.qbittorrent")
 
 
-def record_move(src: Path, dest: Path, moves: Path = QBITTORRENT_MOVES) -> Path | None:
-    """Write the note (None if it couldn't be: the move itself is done all the same)."""
+def record_move(src: Path, dest: Path, moves: Path | None = None) -> Path | None:
+    """Write the note (None if it couldn't be: the move itself is done all the same). moves: paths.QBITTORRENT_MOVES."""
+    moves = moves or paths.QBITTORRENT_MOVES
     name = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9:09d}-{socket.gethostname()}.json"
     try:
         moves.mkdir(parents=True, exist_ok=True)
@@ -64,7 +65,7 @@ def record_move(src: Path, dest: Path, moves: Path = QBITTORRENT_MOVES) -> Path 
         return None
 
 
-def record_delete(path: Path, remaining: list[Path], moves: Path = QBITTORRENT_MOVES) -> Path | None:
+def record_delete(path: Path, remaining: list[Path], moves: Path | None = None) -> Path | None:
     """A copy of a game was deleted: a torrent that had it takes a copy that is left (the
     first listed), so it never misses its files; a torrent on another copy stays where it is
     (follow_moves.py finds no torrent in the deleted copy). A note like a move's; nothing to
@@ -89,8 +90,11 @@ class Client:
     """qBittorrent's web interface, logged in (once: repeated refused logins get 127.0.0.1 banned)."""
 
     def __init__(self, password: str):
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
-        if self.call("auth/login", username="admin", password=password).strip() != "Ok.":
+        cookies = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+        self.call("auth/login", username="admin", password=password)
+        # Logged in: a session cookie (the answer is "Ok." before qBittorrent 5.3, nothing since)
+        if not any(c.name.startswith("QBT_SID") or c.name == "SID" for c in cookies):
             raise JobError("qBittorrent refused the login")
 
     def call(self, route: str, **fields) -> str:

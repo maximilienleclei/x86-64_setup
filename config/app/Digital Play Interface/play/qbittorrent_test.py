@@ -249,3 +249,44 @@ def test_a_qbittorrent_that_was_already_running_stays_open(tmp_path, monkeypatch
     monkeypatch.setattr(qbittorrent, "shutdown", lambda c, p, cancel: closed.append(c))
     qbittorrent.download([H1], place, lambda f, t: None, threading.Event())
     assert closed == [client]  # Only the close that let the torrent in: not closed again at the end
+
+
+def _web_interface(monkeypatch, status: int, body: bytes, cookie: str | None):
+    """A local server answering a login as qBittorrent does."""
+    import http.server
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(status)
+            if cookie:
+                self.send_header("Set-Cookie", f"{cookie}=abc; HttpOnly; path=/")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(qbittorrent, "WEBUI", f"http://127.0.0.1:{server.server_port}")
+    return server
+
+
+@pytest.mark.parametrize("status, body, cookie", [(204, b"", "QBT_SID_8085"), (200, b"Ok.", "SID")])
+def test_a_login_is_accepted_as_qbittorrent_5_3_and_older_answer_it(monkeypatch, status, body, cookie):
+    server = _web_interface(monkeypatch, status, body, cookie)
+    try:
+        qbittorrent.Client("password")
+    finally:
+        server.shutdown()
+
+
+def test_a_refused_login_is_one(monkeypatch):
+    server = _web_interface(monkeypatch, 200, b"Fails.", None)
+    try:
+        with pytest.raises(storage.JobError):
+            qbittorrent.Client("wrong")
+    finally:
+        server.shutdown()

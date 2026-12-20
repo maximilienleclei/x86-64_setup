@@ -6,7 +6,8 @@ anything (its list of what is kept here is the real one); steamcmd's home is a t
 a started game holds no inhibition of the desktop's idle and sleep, and is not
 recorded as the running game (the TV's display profile reads that); this machine's
 status is never published into Proton Drive, nor are the real drives walked for it, no other
-machine is asked anything (ssh) nor listed (only those a test gives)."""
+machine is asked anything (ssh) nor listed (only those a test gives); this machine's
+qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes."""
 
 import pytest
 
@@ -28,6 +29,9 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.proton_sync.SIZES", SizeCache(tmp_path / "proton_sizes.json"))
     monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))
     monkeypatch.setattr("play.qbittorrent.SIZES", SizeCache(tmp_path / "torrent_sizes.json"))
+    monkeypatch.setattr("paths.QBITTORRENT_PASSWORD", tmp_path / "no-qbittorrent-password")  # connect(): None
+    monkeypatch.setattr("paths.QBITTORRENT_STATE", tmp_path / "qbittorrent-state")  # Not Proton Drive's BT_backup
+    monkeypatch.setattr("paths.QBITTORRENT_MOVES", tmp_path / "qbittorrent-moves")  # Not the real notes
     monkeypatch.setattr("paths.STEAMCMD_HOME", tmp_path / "steamcmd-home")  # Not the real logins
     monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)
     monkeypatch.setattr("play.launch.INHIBIT", ("no-inhibit-in-tests",))  # Not found: games start bare
