@@ -57,6 +57,16 @@ class FirewallTests(unittest.TestCase):
                 for port in router_ports:
                     self.assertNotIn(port, ruleset, hostname)
 
+    def test_the_desktop_hears_the_routers_upnp_answers(self) -> None:
+        # The router answers a search from a port of its own: without these,
+        # headscale_ddns.py finds no router (2026-12-19 to 2026-12-20).
+        for hostname in HOSTS:
+            ruleset, _ = _ruleset(hostname)
+            remembers = "udp dport 1900 update @upnp_search { udp sport timeout" in ruleset
+            lets_in = re.search(r"chain host_lan_input \{(?:[^{}]|\{[^}]*\})*udp dport @upnp_search accept", ruleset)
+            self.assertEqual(remembers, hostname == "desktop", hostname)
+            self.assertEqual(lets_in is not None, hostname == "desktop", hostname)
+
     def test_the_direct_link_is_let_in_on_its_two_ends_only(self) -> None:
         for hostname in HOSTS:
             link = load_config(hostname).llm_direct_link

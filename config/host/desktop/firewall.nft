@@ -1,5 +1,19 @@
 # The desktop's own firewall rules, added to config/system/firewall/firewall.nft.
 table inet x86_64_setup {
+    # The router's UPnP answers (headscale_ddns.py asks it to forward the
+    # ports below): upnpc asks every device on the network (SSDP multicast),
+    # and the router answers from a port of its own, which the connection
+    # tracking doesn't take for an answer. So the port each search leaves
+    # from is let in, for a few seconds, from the local network.
+    set upnp_search {
+        type inet_service; flags timeout
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept
+        ip daddr 239.255.255.250 udp dport 1900 update @upnp_search { udp sport timeout 10s }
+    }
+
     # From the internet: the ports the router forwards here
     # (config/app/Headscale/headscale_ddns.py): Headscale, Clipboard Sync's
     # hub, Jellyfin's proxy, Syncthing
@@ -12,5 +26,6 @@ table inet x86_64_setup {
     chain host_lan_input {
         tcp dport 8096 accept
         udp dport { 7359, 22000, 21027 } accept
+        udp dport @upnp_search accept
     }
 }
