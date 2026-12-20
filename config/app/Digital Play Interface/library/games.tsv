@@ -237,6 +237,7 @@ Tony Hawk's Pro Skater 2	Tony Hawk's Pro Skater 3	PCSX2	PlayStation 2	2001-10-30
 Super Smash Bros.	Super Smash Bros. Melee	Dolphin	Nintendo GameCube	2001-11-21
 Metal Gear Solid	Metal Gear Solid 2: Sons of Liberty	PCSX2	PlayStation 2	2001-11-29
 	Animal Crossing	Dolphin	Nintendo GameCube	2001-12-14
+Sonic Adventure 2	Sonic Advance	mGBA	Game Boy Advance	2001-12-20
 Jet Grind Radio	Jet Set Radio Future	xemu	Xbox	2002-02-22
 Mega Man X4	Mega Man Zero	mGBA	Game Boy Advance	2002-04-26
 The Elder Scrolls II: Daggerfall	The Elder Scrolls III: Morrowind	Windows	Windows	2002-05-01
@@ -261,7 +262,7 @@ Pokémon Gold Version	Pokémon Ruby Version	mGBA	Game Boy Advance	2002-11-21
 Gothic	Gothic II	Windows	Windows	2002-11-29
 The Legend of Zelda: Oracle of Ages	The Legend of Zelda: Four Swords	mGBA	Game Boy Advance	2002-12-02
 The Legend of Zelda: Four Swords	The Legend of Zelda: The Wind Waker	Dolphin	Nintendo GameCube	2002-12-13
-Sonic Adventure 2	Sonic Advance 2	mGBA	Game Boy Advance	2002-12-19
+Sonic Advance	Sonic Advance 2	mGBA	Game Boy Advance	2002-12-19
 	Kingdom Hearts Final Mix	PCSX2	PlayStation 2	2002-12-26
 	SimCity 4	Windows	Windows	2003-01-14
 Command & Conquer Red Alert 2 and Yuri’s Revenge	Command & Conquer: Generals	Windows	Windows	2003-02-11
@@ -808,6 +809,7 @@ Splatoon	Splatoon 2	Eden	Nintendo Switch	2017-07-21
 	Business Tour - Board Game with Online Multiplayer(大富翁)	Windows	Windows	2017-07-27
 	Black Squad	Windows	Windows	2017-07-28
 Dragon Quest IX: Sentinels of the Starry Skies	Dragon Quest XI: Echoes of an Elusive Age	Windows	Windows	2017-07-29
+Sonic Lost World	Sonic Mania	Windows	Windows	2017-08-15
 	The Escapists 2	Windows	Windows	2017-08-21
 Quake 4	Quake Champions	Windows	Windows	2017-08-22
 	Destiny 2	Windows	Windows	2017-09-06
@@ -823,7 +825,7 @@ Middle-earth: Shadow of Mordor	Middle-earth: Shadow of War	Windows	Windows	2017-
 	Brawlhalla	Windows	Windows	2017-10-17
 Super Mario Maker	Super Mario Odyssey	Eden	Nintendo Switch	2017-10-27
 Call of Duty: Infinite Warfare	Call of Duty: WWII	Windows	Windows	2017-11-03
-Sonic Lost World	Sonic Forces	Windows	Windows	2017-11-07
+Sonic Mania	Sonic Forces	Windows	Windows	2017-11-07
 	Slay the Spire	Windows	Windows	2017-11-14
 STAR WARS: The Old Republic	STAR WARS Battlefront II	Windows	Windows	2017-11-17
 	CarX Drift Racing Online	Windows	Windows	2017-11-17
@@ -892,7 +894,6 @@ Devil May Cry 4	Devil May Cry 5	Windows	Windows	2019-03-08
 	KARDS - The WWII Card Game	Windows	Windows	2019-04-12
 	Katana ZERO	Windows	Windows	2019-04-18
 Mortal Kombat X	Mortal Kombat 11	Windows	Windows	2019-04-23
-Sonic Forces	Team Sonic Racing	Windows	Windows	2019-05-21
 Total War: WARHAMMER II	Total War: Three Kingdoms	Windows	Windows	2019-05-23
 	Pathologic 2	Windows	Windows	2019-05-23
 	Splitgate	Windows	Windows	2019-05-24
@@ -1055,7 +1056,7 @@ Uncharted 3: Drake's Deception	Uncharted: Legacy of Thieves Collection	Windows	W
 	SIGNALIS	Windows	Windows	2022-10-27
 	DAVE THE DIVER	Windows	Windows	2022-10-27
 Call of Duty: Vanguard	Call of Duty: Modern Warfare II	Windows	Windows	2022-10-28
-Team Sonic Racing	Sonic Frontiers	Windows	Windows	2022-11-08
+Sonic Forces	Sonic Frontiers	Windows	Windows	2022-11-08
 God of War	God of War Ragnarök	Windows	Windows	2022-11-09
 	Pentiment	Windows	Windows	2022-11-15
 Goat Simulator	Goat Simulator 3	Windows	Windows	2022-11-17
@@ -1097,6 +1098,7 @@ Mortal Kombat 11	Mortal Kombat 1	Windows	Windows	2023-09-14
 Counter-Strike: Global Offensive	Counter-Strike 2	Windows	Windows	2023-09-27
 	MY HERO ULTRA RUMBLE	Windows	Windows	2023-09-28
 Forza Horizon 5	Forza Motorsport	Windows	Windows	2023-10-23
+Sonic Frontiers	Sonic Superstars	Windows	Windows	2023-10-17
 Marvel’s Spider-Man: Miles Morales	Marvel’s Spider-Man 2	Windows	Windows	2023-10-20
 Super Mario Maker 2	Super Mario Bros. Wonder	Eden	Nintendo Switch	2023-10-20
 	Lethal Company	Windows	Windows	2023-10-23
