@@ -111,6 +111,7 @@ Tekken	Tekken 2	MAME	Arcade	1995-03-31
 Mortal Kombat II	Mortal Kombat 3	MAME	Arcade	1995-04-15
 	Air Combat	SwanStation	PlayStation	1995-06-30
 Wario Land: Super Mario Land 3	Super Mario World 2: Yoshi's Island	Snes9x	Super Famicom	1995-08-05
+	Command & Conquer	Windows	Windows	1995-08-31
 	Rayman	SwanStation	PlayStation	1995-09-01
 Donkey Kong Country	Donkey Kong Country 2: Diddy's Kong Quest	Snes9x	Super Famicom	1995-11-21
 Mega Man X2	Mega Man X3	Snes9x	Super Famicom	1995-12-01
@@ -129,6 +130,7 @@ DOOM II	Final DOOM	Windows	Windows	1996-06-27
 	Revelations: Persona	SwanStation	PlayStation	1996-09-20
 The Elder Scrolls: Arena	The Elder Scrolls II: Daggerfall	Windows	Windows	1996-09-20
 	Tomb Raider	SwanStation	PlayStation	1996-10-25
+Command & Conquer	Command & Conquer: Red Alert	Windows	Windows	1996-10-31
 Donkey Kong Country 2: Diddy's Kong Quest	Donkey Kong Country 3: Dixie Kong's Double Trouble!	Snes9x	Super Famicom	1996-11-23
 Super Mario Kart	Mario Kart 64	Mupen64Plus-Next	Nintendo 64	1996-12-14
 	Diablo	Windows	Windows	1996-12-31
@@ -181,6 +183,7 @@ Ace Combat 2	Ace Combat 3: Electrosphere	SwanStation	PlayStation	1999-05-27
 	Ape Escape	SwanStation	PlayStation	1999-05-31
 Revelations: Persona	Persona 2: Innocent Sin	SwanStation	PlayStation	1999-06-24
 System Shock	System Shock 2	Windows	Windows	1999-08-11
+Command & Conquer: Red Alert	Command & Conquer: Tiberian Sun	Windows	Windows	1999-08-27
 	Wipeout 3	SwanStation	PlayStation	1999-09-08
 Resident Evil 2	Resident Evil 3: Nemesis	SwanStation	PlayStation	1999-09-22
 	Tony Hawk's Pro Skater	SwanStation	PlayStation	1999-09-29
@@ -209,7 +212,7 @@ Tony Hawk's Pro Skater	Tony Hawk's Pro Skater 2	SwanStation	PlayStation	2000-09-
 Baldur's Gate	Baldur's Gate II	Windows	Windows	2000-09-21
 Persona 2: Innocent Sin	Persona 2: Eternal Punishment	SwanStation	PlayStation	2000-09-29
 	Skies of Arcadia	Flycast	Sega Dreamcast	2000-10-05
-	Command & Conquer Red Alert 2 and Yuri’s Revenge	Windows	Windows	2000-10-25
+Command & Conquer: Tiberian Sun	Command & Conquer: Red Alert 2	Windows	Windows	2000-10-25
 Spyro 2: Ripto's Rage!	Spyro: Year of the Dragon	SwanStation	PlayStation	2000-11-09
 	Counter-Strike	Windows	Windows	2000-11-09
 Tomb Raider: The Last Revelation	Tomb Raider: Chronicles	SwanStation	PlayStation	2000-11-21
@@ -265,7 +268,7 @@ The Legend of Zelda: Four Swords	The Legend of Zelda: The Wind Waker	Dolphin	Nin
 Sonic Advance	Sonic Advance 2	mGBA	Game Boy Advance	2002-12-19
 	Kingdom Hearts Final Mix	PCSX2	PlayStation 2	2002-12-26
 	SimCity 4	Windows	Windows	2003-01-14
-Command & Conquer Red Alert 2 and Yuri’s Revenge	Command & Conquer: Generals	Windows	Windows	2003-02-11
+Command & Conquer: Red Alert 2	Command & Conquer: Generals	Windows	Windows	2003-02-11
 Rayman 2: The Great Escape	Rayman 3: Hoodlum Havoc	PCSX2	PlayStation 2	2003-03-03
 Mega Man Zero	Mega Man Zero 2	mGBA	Game Boy Advance	2003-04-14
 	Postal 2	Windows	Windows	2003-04-14
@@ -278,6 +281,7 @@ Silent Hill 2	Silent Hill 3	PCSX2	PlayStation 2	2003-07-03
 	STAR WARS: Knights of the Old Republic	Windows	Windows	2003-07-15
 	F-Zero GX	Dolphin	Nintendo GameCube	2003-07-25
 	Touhou Eiyashou: Imperishable Night	Windows	Windows	2003-08-17
+Command & Conquer: Generals	Command & Conquer: Generals – Zero Hour	Windows	Windows	2003-09-22
 	Age of Mythology	Windows	Windows	2003-09-30
 Tony Hawk's Pro Skater 4	Tony Hawk's Underground	PCSX2	PlayStation 2	2003-10-21
 	SpongeBob SquarePants: Battle for Bikini Bottom	PCSX2	PlayStation 2	2003-10-28
@@ -390,6 +394,7 @@ Yakuza	Yakuza 2	PCSX2	PlayStation 2	2006-12-07
 Sonic Rivals	Sonic and the Secret Rings	Dolphin	Nintendo Wii	2007-02-20
 Fire Emblem: Path of Radiance	Fire Emblem: Radiant Dawn	Dolphin	Nintendo Wii	2007-02-22
 God of War	God of War II	PCSX2	PlayStation 2	2007-03-13
+Command & Conquer: Generals – Zero Hour	Command & Conquer 3: Tiberium Wars	Windows	Windows	2007-03-26
 Phoenix Wright: Ace Attorney - Trials and Tribulations	Apollo Justice: Ace Attorney	melonDS DS	Nintendo DS	2007-04-12
 	The Lord of the Rings Online	Windows	Windows	2007-04-24
 Mario Party 7	Mario Party 8	Dolphin	Nintendo Wii	2007-05-29
@@ -422,6 +427,7 @@ Professor Layton and the Curious Village	Professor Layton and the Diabolical Box
 	999: Nine Hours, Nine Persons, Nine Doors	melonDS DS	Nintendo DS	2007-12-13
 Super Smash Bros. Melee	Super Smash Bros. Brawl	Dolphin	Nintendo Wii	2008-01-31
 Devil May Cry 3: Dante's Awakening	Devil May Cry 4	Windows	Windows	2008-01-31
+Command & Conquer 3: Tiberium Wars	Command & Conquer 3: Kane's Wrath	Windows	Windows	2008-03-24
 Monster Hunter 2	Monster Hunter Freedom Unite	PPSSPP	PlayStation Portable	2008-03-27
 Mario Kart DS	Mario Kart Wii	Dolphin	Nintendo Wii	2008-04-10
 Grand Theft Auto: San Andreas	Grand Theft Auto IV	Windows	Windows	2008-04-29
@@ -439,6 +445,7 @@ Rhythm Tengoku	Rhythm Heaven	melonDS DS	Nintendo DS	2008-08-01
 	Dead Space	Windows	Windows	2008-10-14
 	Digital Combat Simulator World	Windows	Windows	2008-10-17
 Fallout Tactics	Fallout 3	Windows	Windows	2008-10-28
+Command & Conquer 3: Kane's Wrath	Command & Conquer: Red Alert 3	Windows	Windows	2008-10-28
 Gears of War	Gears of War 2	Xenia	Xbox 360	2008-11-07
 Call of Duty 4: Modern Warfare	Call of Duty: World at War	Windows	Windows	2008-11-11
 	Mirror's Edge	Windows	Windows	2008-11-11
@@ -945,7 +952,6 @@ Mount & Blade: Warband	Mount & Blade II: Bannerlord	Windows	Windows	2020-03-30
 	Library of Ruina	Windows	Windows	2020-05-15
 	Monster Train	Windows	Windows	2020-05-21
 	shapez	Windows	Windows	2020-05-24
-Command & Conquer: Generals	Command & Conquer Remastered Collection	Windows	Windows	2020-06-05
 	ATRI -My Dear Moments-	Windows	Windows	2020-06-19
 	ULTRAKILL	Windows	Windows	2020-07-03
 	Ghost of Tsushima	Windows	Windows	2020-07-17
