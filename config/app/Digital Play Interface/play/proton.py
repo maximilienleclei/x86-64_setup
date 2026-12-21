@@ -122,13 +122,6 @@ class Choice:
         """There is something to choose."""
         return self.changed or self.previous is not None or bool(self.suggested)
 
-    def uses(self, suggestion: Suggestion) -> bool:
-        if suggestion.options != self.options:
-            return False
-        if suggestion.build is None:
-            return self.used == self.newest and self.missing is None
-        return suggestion.build in (self.missing, (self.used or "").removesuffix("-x86_64"))
-
 
 def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, ...] = ()) -> Choice:
     """The game's builds. prefix: a game played before this was kept worked with the build its prefix names."""

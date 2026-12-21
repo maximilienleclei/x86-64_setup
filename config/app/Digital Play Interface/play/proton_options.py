@@ -42,6 +42,17 @@ def known(option: str) -> str | None:
     return ARGUMENTS.get(option.lower())
 
 
+def clash(one: str, other: str) -> bool:
+    """They can't both be on: a variable has one value, a game draws with one graphics interface."""
+    if "=" in one and "=" in other:
+        return one != other and one.partition("=")[0] == other.partition("=")[0]
+    if "=" in one or "=" in other:
+        variable, argument = (one, other) if "=" in one else (other, one)
+        without, graphics = known(variable), known(argument)
+        return without is not None and without == f"without {graphics}"
+    return one != other and all((known(o) or "").startswith(("DirectX", "Vulkan")) for o in (one, other))
+
+
 def found_in(launch_options: str) -> set[str]:
     """The known ones in what a player wrote ("PROTON_NO_FSYNC=1 mangohud %command% -dx11")."""
     before, command, after = launch_options.partition("%command%")
@@ -49,7 +60,8 @@ def found_in(launch_options: str) -> set[str]:
     options = set()
     for word in words:
         name, equals, value = word.partition("=")
-        option = f"{name}={value.strip(chr(34) + chr(39))}" if equals else word.lower()
+        value = ",".join(sorted(value.strip("\"'").split(",")))  # (One list, whatever order a player wrote it in)
+        option = f"{name}={value}" if equals else word.lower()
         if known(option):
             options.add(option)
     return options

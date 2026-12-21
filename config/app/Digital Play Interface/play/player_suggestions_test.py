@@ -17,9 +17,18 @@ def _report(app, options="", build="", gpu="AMD Radeon RX 7900", days=0, verdict
             "responses": {"verdict": verdict, "launchOptions": options, "customProtonVersion": build}}
 
 
+def test_options_that_cannot_go_together():
+    clash = proton_options.clash
+    assert clash("VKD3D_CONFIG=nodxr", "VKD3D_CONFIG=descriptor_heap") and clash("-dx11", "-vulkan")
+    assert clash("PROTON_NO_D3D11=1", "-d3d11") and clash("-dx11", "PROTON_NO_D3D11=1")
+    assert not clash("PROTON_NO_ESYNC=1", "PROTON_NO_FSYNC=1") and not clash("--launcher-skip", "-dx11")
+    assert not clash("PROTON_NO_D3D12=1", "-dx11") and not clash("-dx11", "-dx11")
+
+
 def test_only_known_harmless_options():
     found = proton_options.found_in
     assert found('PROTON_NO_FSYNC=1 mangohud %command% -DX11 -high') == {"PROTON_NO_FSYNC=1", "-dx11"}
+    assert found("VKD3D_CONFIG=nodxr,dxr %command%") == found("VKD3D_CONFIG=dxr,nodxr %command%")
     assert found('PROTON_NO_FSYNC="1" %command%') == {"PROTON_NO_FSYNC=1"}
     assert found("LD_PRELOAD=/tmp/x.so PROTON_NO_FSYNC=2 VKD3D_CONFIG=a;reboot PATH=/tmp %command%; rm -rf ~") == set()
     assert found("-dx11") == set()  # (Not said to be the game's)
