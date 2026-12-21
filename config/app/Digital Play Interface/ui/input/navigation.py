@@ -35,7 +35,6 @@ class FocusPanel(Enum):
 
 class SidebarZone(Enum):
     """Sub-focus zones within the sidebar, top to bottom."""
-    SOURCES = auto()  # The sources' line, above the search box
     SEARCH = auto()
     FILTER = auto()
     LIST = auto()
@@ -50,10 +49,9 @@ class NavigationManager(QObject):
              twice to its bottom (the platforms' column: its first / last platform).
              At the top of the list, up moves focus to the filter (its cursor on its last
              line: the d-pad moves it cell to cell, A chooses; up from its first line), then
-             the search box (A starts typing; Enter/Down/B leave it), then the sources' line above
-             it.  Right from the sources' last dot goes to the window buttons (Left from Minimize
-             comes back, to the sources), from the search box or the filter's last cell to the game's page
-             (as from the list). Left from the list, the search box or the filter's first
+             the search box (A starts typing; Enter/Down/B leave it).  Right from the search box
+             goes to the window buttons (Left from Minimize comes back, to the search box), from the
+             filter's last cell to the game's page (as from the list). Left from the list, the search box or the filter's first
              cell enters the platforms' column on the platform level with it (up/down, A chooses;
              Right goes to what's level with it: the search box, the filter's line or that game (no game
              listed: the filter);
@@ -259,8 +257,7 @@ class NavigationManager(QObject):
             return
         sidebar, detail = self._sidebar, self._detail
         if sidebar is not None:
-            zones = ((SidebarZone.SOURCES, sidebar.source_bar),
-                     (SidebarZone.SEARCH, sidebar.search_box), (SidebarZone.FILTER, sidebar.filter_bar),
+            zones = ((SidebarZone.SEARCH, sidebar.search_box), (SidebarZone.FILTER, sidebar.filter_bar),
                      (SidebarZone.PLATFORMS, sidebar.platform_bar), (SidebarZone.LIST, sidebar.game_list))
             for zone, zone_widget in zones:
                 if zone_widget is widget or zone_widget.isAncestorOf(widget):
@@ -308,7 +305,6 @@ class NavigationManager(QObject):
         if self._sidebar:
             self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER, from_below)
             self._sidebar.set_platforms_highlighted(zone == SidebarZone.PLATFORMS)
-            self._sidebar.set_sources_highlighted(zone == SidebarZone.SOURCES)
             self._sidebar.set_search_highlighted(zone == SidebarZone.SEARCH)
             if old == SidebarZone.SEARCH and self._sidebar_list is not None:  # (Even empty)
                 self._sidebar_list.setFocus()  # Done typing: keys back to navigation
@@ -387,9 +383,7 @@ class NavigationManager(QObject):
         elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
             bar = self._sidebar.platform_bar
             self._platforms_to_end(-1) if self._double else bar.move(-1, 0)
-        elif self._sidebar_zone == SidebarZone.SEARCH:
-            self._set_sidebar_zone(SidebarZone.SOURCES)
-        # SOURCES + UP: do nothing (already at top)
+        # SEARCH + UP: do nothing (already at top)
 
     def _nav_down(self):
         if self._panel == FocusPanel.DETAIL:
@@ -400,9 +394,7 @@ class NavigationManager(QObject):
         if self._panel != FocusPanel.SIDEBAR:
             return
 
-        if self._sidebar_zone == SidebarZone.SOURCES:
-            self._set_sidebar_zone(SidebarZone.SEARCH)
-        elif self._sidebar_zone == SidebarZone.SEARCH:
+        if self._sidebar_zone == SidebarZone.SEARCH:
             self._set_sidebar_zone(SidebarZone.FILTER)
         elif self._sidebar_zone == SidebarZone.FILTER:
             if not (self._sidebar and self._sidebar.filter_bar.move(1, 0)):
@@ -465,8 +457,6 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
                 self._sidebar.filter_bar.activate()
-            elif self._sidebar_zone == SidebarZone.SOURCES and self._sidebar:
-                self._sidebar.source_bar.activate()
             elif self._sidebar_zone == SidebarZone.PLATFORMS and self._sidebar:
                 bar = self._sidebar.platform_bar
                 bar.activate()
@@ -519,18 +509,13 @@ class NavigationManager(QObject):
             if not self._detail.focus_prev_button():
                 self.set_focus(FocusPanel.SIDEBAR)
                 if from_window:
-                    # Window buttons sit level with the sources' line: Left from Minimize goes there, to
-                    # its last dot (the nearest)
-                    self._set_sidebar_zone(SidebarZone.SOURCES)
-                    if self._sidebar:
-                        self._sidebar.source_bar.move_to_end(1)
+                    # Window buttons sit in the top-right corner: Left from Minimize goes to the sidebar's
+                    # top, the search box
+                    self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
             self._to_platforms()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.FILTER and self._sidebar:
             if not self._sidebar.filter_bar.move(0, -1):
-                self._to_platforms()
-        elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.SOURCES and self._sidebar:
-            if not self._sidebar.source_bar.move(0, -1):
                 self._to_platforms()
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.SEARCH:
             self._to_platforms()
@@ -548,8 +533,7 @@ class NavigationManager(QObject):
             return lst.viewport().mapTo(sidebar, middle).y()
         if zone == SidebarZone.SEARCH:
             return sidebar.search_box.mapTo(sidebar, sidebar.search_box.rect().center()).y()
-        bar = {SidebarZone.FILTER: sidebar.filter_bar, SidebarZone.SOURCES: sidebar.source_bar}.get(
-            zone, sidebar.platform_bar)
+        bar = sidebar.filter_bar if zone == SidebarZone.FILTER else sidebar.platform_bar
         y = bar.cursor_height()
         return None if y is None else bar.mapTo(sidebar, QPoint(0, round(y))).y()
 
@@ -576,11 +560,8 @@ class NavigationManager(QObject):
             top = widget.mapTo(sidebar, QPoint(0, 0)).y()
             return top, top + widget.height()
 
-        sources, search = span(sidebar.source_bar), span(sidebar.search_box)
-        filters, games = span(sidebar.filter_bar), span(lst)
-        if y < (sources[1] + search[0]) / 2:
-            self._set_sidebar_zone(SidebarZone.SOURCES)
-        elif y < (search[1] + filters[0]) / 2:
+        search, filters, games = span(sidebar.search_box), span(sidebar.filter_bar), span(lst)
+        if y < (search[1] + filters[0]) / 2:
             self._set_sidebar_zone(SidebarZone.SEARCH)
         elif y < (filters[1] + games[0]) / 2:
             self._set_sidebar_zone(SidebarZone.FILTER)
@@ -665,15 +646,13 @@ class NavigationManager(QObject):
                 self._from_platforms()
             elif self._sidebar_zone == SidebarZone.FILTER and self._sidebar and self._sidebar.filter_bar.move(0, 1):
                 pass  # The filter's next cell
-            elif self._sidebar_zone == SidebarZone.SOURCES and self._sidebar and self._sidebar.source_bar.move(0, 1):
-                pass  # The next source
-            elif self._sidebar_zone == SidebarZone.SOURCES:
-                # The sources' line, level with the window buttons in the top-right corner: those
+            elif self._sidebar_zone == SidebarZone.SEARCH:
+                # The search box, on top, level with the window buttons in the top-right corner: those
                 self.set_focus(FocusPanel.DETAIL)
                 if self._detail:
                     self._detail.focus_window_row()
-            elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
-                self.set_focus(FocusPanel.DETAIL)  # The search box, the filter's last cell: the game's page
+            elif self._sidebar_zone == SidebarZone.FILTER:
+                self.set_focus(FocusPanel.DETAIL)  # The filter's last cell: the game's page
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.focus_next_button()
 

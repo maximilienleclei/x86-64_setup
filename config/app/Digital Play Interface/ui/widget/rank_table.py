@@ -94,7 +94,7 @@ class RankingsTable(InfoTable):
     """Table displaying game rankings across all sources.
 
     Columns: Change, Rank, Source (in that order). One row a source, always the same, in the order of
-    SOURCES (that of the dots): a source the game isn't ranked by is a blank row. The rows share the
+    SOURCES (that of the rank dots): a source the game isn't ranked by is a blank row. The rows share the
     table's whole height, down to the bottom.
     """
 

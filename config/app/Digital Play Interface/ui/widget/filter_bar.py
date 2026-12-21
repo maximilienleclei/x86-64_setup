@@ -1,8 +1,7 @@
-"""The sidebar's filter: three kinds of choices, in two FilterBars.
+"""The sidebar's filter: two kinds of choices, in two FilterBars.
 
-Under the search box, one line under the other:
+Under the search box, a line:
     [Date] [A-Z] [# Sources] [# Top 5s]      what to list, in what order: one always chosen
-    (o) (o) (o) ...                       a source: its ranking (none chosen: every source)
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
     (icon)
@@ -10,23 +9,22 @@ Down the window's left edge, a column (PlatformBar):
 
 The platforms are their logos (paths.PLATFORM_LOGOS: one SVG a platform, kept out of git, their
 black turned white for the dark background), else RetroArch's menu icons (its "monochrome" theme,
-retroarch-assets-xmb), in release order, as big as the column's height lets them; a source is a circle in its colour (the
-one of the rank dots in each game's row). A chosen platform or source chosen again lets it go.
-The sidebar applies the three together (Sidebar._filter_games). Driven by the mouse (a click; a source's name on hover) or the
+retroarch-assets-xmb), in release order, as big as the column's height lets them. A chosen platform chosen again
+lets it go. The sidebar applies the two together (Sidebar._filter_games). Driven by the mouse (a click) or the
 controller (a cursor moved cell to cell: move(), activate(); ui/input/navigation.py).
 """
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QLabel, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from paths import PLATFORM_LOGOS
 from ..input.input_mode import focus_shown, mode as input_mode
-from ..theme import TEXT, TEXT_SECONDARY, get_shown_source_name, get_source_color
+from ..theme import TEXT, TEXT_SECONDARY
 
 FILTER_TOP_5 = "__top_5__"
 FILTER_ALPHABETICAL = "__alphabetical__"
@@ -83,12 +81,7 @@ ORDER_FONT_PX = 11
 ORDER_PADDING = 8  # Between a button's label and its edges
 PLATFORM_CELL = 34  # A platform's height at most (its logo, or icon in a square, PLATFORM_PADDING of it from its edges)
 PLATFORM_PADDING = 0.12
-SOURCE_CELL = 18  # A source's square (its circle inside)
-SOURCE_DOT = 10
-SOURCE_CELL_MIN = 14  # Smaller, to keep them on one line
 SPACING = 3  # Between two cells of a line
-LINE_SPACING = 6  # Between two lines
-TIP_GAP = 5  # A source's name: this far right (or left) of its dot, centred on it (the dots under it hidden)
 CELL_BACKGROUND = QColor(45, 45, 45, 80)  # As the search box (sidebar.FIELD_BACKGROUND)
 CHOSEN_BACKGROUND = QColor(255, 255, 255, 70)  # The chosen cell of a line: lighter, over any hero
 # The cursor (controller or mouse) on a cell: lighter still, no outline (as the buttons' hover)
@@ -98,25 +91,22 @@ CHOSEN_CURSOR_BACKGROUND = QColor(255, 255, 255, 110)
 
 @dataclass(frozen=True)
 class Cell:
-    kind: str  # "order", "platform" or "source"
+    kind: str  # "order" or "platform"
     value: str | None
     rect: QRectF
     line: int  # Its line (in the platforms' column, each one its own)
 
 
 class FilterBar(QWidget):
-    """The choices of some kinds ("order", "source"; "platform": PlatformBar), each kind in lines."""
+    """The orders, on one line (PlatformBar: the platforms, in a column)."""
     changed = pyqtSignal()
     VERTICAL = False
-    ORDERS_LINE = True  # Its first line: the orders (SourceBar: none, the sources only)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.order: str | None = None
         self.platform: str | None = None
-        self.source: str | None = None
         self._platforms: list[str] = []
-        self._sources: list[str] = []
         self._icons: dict[str, QPixmap | None] = {}
         self._logos: dict[tuple[str, int, int], QImage | None] = {}
         self._cells: list[Cell] = []
@@ -125,26 +115,23 @@ class FilterBar(QWidget):
         self._cursor: int | None = None
         self._lit = False
         self._hovered = False
-        self._tip: QLabel | None = None  # A source's name (_update_tip)
-        self._tip_span: tuple[Cell, float, float] | None = None  # (Its source, its left, its right): the dots under it hidden
         self.setMouseTracking(True)
         input_mode.changed.connect(self._on_input_mode)
 
     # --- contents ---
 
-    def set_choices(self, platforms: list[str] = (), sources: list[str] = ()):
-        """The platforms (in their order) and sources there are (a PlatformBar: platforms only)."""
-        self._platforms, self._sources = list(platforms), list(sources)
+    def set_choices(self, platforms: list[str] = ()):
+        """The platforms there are, in their order (a PlatformBar's)."""
+        self._platforms = list(platforms)
         if self.platform not in self._platforms:
             self.platform = None
         self._layout()
-        self._update_tip()
 
     def reset(self) -> bool:
         """Back to every game, most sources first (True: it changed)."""
-        if (self.order, self.platform, self.source) == (None, None, None):
+        if (self.order, self.platform) == (None, None):
             return False
-        self.order = self.platform = self.source = None
+        self.order = self.platform = None
         self.update()
         self.changed.emit()
         return True
@@ -158,13 +145,11 @@ class FilterBar(QWidget):
         self.changed.emit()
 
     def choose(self, kind: str, value: str | None):
-        """A click: an order is chosen; a platform or source toggles."""
+        """A click: an order is chosen; a platform toggles."""
         if kind == "order":
             self.order = value
-        elif kind == "platform":
-            self.platform = None if self.platform == value else value
         else:
-            self.source = None if self.source == value else value
+            self.platform = None if self.platform == value else value
         self.update()
         self.changed.emit()
 
@@ -172,11 +157,10 @@ class FilterBar(QWidget):
 
     def set_lit(self, lit: bool, from_below: bool = False):
         """The controller's focus on it: its cursor on the first line (from above) or the last (from below),
-        on its chosen cell (the order sorting the list, the source filtering it), else its first."""
+        on its chosen cell (the order sorting the list), else its first."""
         self._lit = lit
         if lit and self._cells:
             self._cursor = self._entry_cell(self._cells[-1].line if from_below else 0)
-        self._update_tip()
         self.update()
 
     def move(self, d_line: int, d_cell: int) -> bool:
@@ -194,7 +178,6 @@ class FilterBar(QWidget):
                 return False
             target = min(line, key=lambda i: abs(self._cells[i].rect.center().x() - here.rect.center().x()))
         self._cursor = target
-        self._update_tip()
         self.update()
         return True
 
@@ -206,7 +189,6 @@ class FilterBar(QWidget):
         if target == self._cursor:
             return False
         self._cursor = target
-        self._update_tip()
         self.update()
         return True
 
@@ -223,7 +205,6 @@ class FilterBar(QWidget):
             return
         nearest = min(self._cells, key=lambda c: abs(c.rect.center().y() - y))
         self._cursor = next(i for i, c in enumerate(self._cells) if c.line == nearest.line)
-        self._update_tip()
         self.update()
 
     def _entry_cell(self, line: int) -> int:
@@ -239,43 +220,21 @@ class FilterBar(QWidget):
     # --- layout ---
 
     def _layout(self):
-        self._tip_span = None  # (Its cells are new: placed again by the caller's _update_tip, if any)
         if self.VERTICAL:
             self._layout_column()
             return
-        width = self.width()
         cells = []
-        y = 0.0
-        line = 0
         metrics = QFontMetricsF(self._order_font())  # Each as wide as its label and ORDER_PADDING each side
         x = 0.0
-        if self.ORDERS_LINE:
-            for label, key in ORDERS:
-                order_width = metrics.horizontalAdvance(label) + 2 * ORDER_PADDING
-                cells.append(Cell("order", key, QRectF(x, y, order_width, ORDER_HEIGHT), line))
-                x += order_width + SPACING
-            y += ORDER_HEIGHT
-            line += 1
-        if self._sources and cells:
-            y += LINE_SPACING
-        # The sources on one line, their squares smaller if need be (down to SOURCE_CELL_MIN), else on more
-        count = max(1, len(self._sources))
-        side = max(SOURCE_CELL_MIN, min(SOURCE_CELL, (width + SPACING) / count - SPACING))
-        per_line = max(1, int((width + SPACING) // (side + SPACING)))
-        for i, source in enumerate(self._sources):
-            if i and i % per_line == 0:
-                y += side + SPACING
-                line += 1
-            x = (i % per_line) * (side + SPACING)
-            cells.append(Cell("source", source, QRectF(x, y, side, side), line))
-        if self._sources:
-            y += side
+        for label, key in ORDERS:
+            order_width = metrics.horizontalAdvance(label) + 2 * ORDER_PADDING
+            cells.append(Cell("order", key, QRectF(x, 0, order_width, ORDER_HEIGHT), 0))
+            x += order_width + SPACING
         self._cells = cells
         if self._cursor is not None and self._cursor >= len(cells):
             self._cursor = None
-        height = round(y)
-        if self.minimumHeight() != height:
-            self.setFixedHeight(height)
+        if self.minimumHeight() != ORDER_HEIGHT:
+            self.setFixedHeight(ORDER_HEIGHT)
         self.update()
 
     def _layout_column(self):
@@ -293,7 +252,6 @@ class FilterBar(QWidget):
         super().resizeEvent(event)
         if event.oldSize() != event.size():
             self._layout()
-            self._update_tip()
 
     # --- painting ---
 
@@ -310,7 +268,7 @@ class FilterBar(QWidget):
         return self._icons[platform]
 
     def _chosen(self, cell: Cell) -> bool:
-        return {"order": self.order, "platform": self.platform, "source": self.source}[cell.kind] == cell.value
+        return (self.order if cell.kind == "order" else self.platform) == cell.value
 
     def paintEvent(self, event):
         with QPainter(self) as p:
@@ -318,8 +276,6 @@ class FilterBar(QWidget):
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             font = self._order_font()
             for i, cell in enumerate(self._cells):
-                if self._covered(cell):
-                    continue  # Under a source's name: hidden
                 chosen = self._chosen(cell)
                 p.setOpacity(1.0)
                 p.setPen(Qt.PenStyle.NoPen)
@@ -329,21 +285,14 @@ class FilterBar(QWidget):
                     p.setBrush(CHOSEN_CURSOR_BACKGROUND if chosen else CURSOR_BACKGROUND)
                 else:
                     p.setBrush(CHOSEN_BACKGROUND if chosen else CELL_BACKGROUND)
-                if cell.kind != "source" or chosen or cursor:
-                    p.drawRoundedRect(cell.rect, 4, 4)
+                p.drawRoundedRect(cell.rect, 4, 4)
                 if cell.kind == "order":
                     p.setFont(font)
                     p.setPen(QColor(TEXT if chosen else TEXT_SECONDARY))
                     label = next(label for label, key in ORDERS if key == cell.value)
                     p.drawText(cell.rect, Qt.AlignmentFlag.AlignCenter, label)
                     continue
-                p.setOpacity(1.0)  # (The others aren't dimmed: only the chosen one's background shows it)
-                if cell.kind == "platform":
-                    self._paint_platform(p, cell)
-                else:
-                    p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor(get_source_color(cell.value)))
-                    p.drawEllipse(cell.rect.center(), SOURCE_DOT / 2, SOURCE_DOT / 2)
+                self._paint_platform(p, cell)
 
     def _logo(self, platform: str, width: int, height: int) -> QImage | None:
         """Its logo drawn width x height (screen pixels), fitted and centred, black turned white; None: none."""
@@ -411,90 +360,22 @@ class FilterBar(QWidget):
         if cursor != self._cursor or self._hovered != (cell is not None):
             self._cursor, self._hovered = cursor, cell is not None
             self.update()
-            self._update_tip()
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
         if self._hovered:
             self._hovered = False
             self.update()
-            self._update_tip()
-
-    def hideEvent(self, event):
-        super().hideEvent(event)
-        if self._tip is not None:
-            self._tip.hide()
-        self._tip_span = None
 
     def mousePressEvent(self, event):
         cell = self._cell_at(event.position())
         if cell is not None and event.button() == Qt.MouseButton.LeftButton:
             self._cursor = self._cells.index(cell)  # One cursor: the controller's goes where the mouse chose
             self.choose(cell.kind, cell.value)
-            self._update_tip()
-
-    def event(self, event):
-        if event.type() == QEvent.Type.ToolTip:
-            return True  # No tooltip of Qt's: a source's name is _tip
-        return super().event(event)
 
     def _on_input_mode(self):
         """The last input used changed: its cursor shown (the controller's or the mouse's)."""
         self.update()
-        self._update_tip()
-
-    def tip_cell(self) -> Cell | None:
-        """The source whose name shows: under the cursor of the input used last (the controller's while
-        lit, the mouse's while it's over a cell)."""
-        on = self._lit if focus_shown() else self._hovered
-        cell = self._cells[self._cursor] if on and self._cursor is not None and self._cursor < len(self._cells) else None
-        return cell if cell is not None and cell.kind == "source" and self.isVisible() else None
-
-    def _update_tip(self):
-        """The name of tip_cell()'s source, right of its dot, over the dots after it: a label of this
-        window's (the interface is drawn scaled, the label with it; a tooltip of Qt's would not be)."""
-        cell = self.tip_cell()
-        if cell is None:
-            if self._tip is not None:
-                self._tip.hide()
-            if self._tip_span is not None:
-                self._tip_span = None
-                self.update()
-            return
-        window = self.window()
-        if self._tip is None or self._tip.parent() is not window:
-            self._tip = QLabel(window)
-            self._tip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            # No background: the dots it covers are hidden instead (_covered)
-            self._tip.setStyleSheet(f"QLabel {{ background: transparent; color: {TEXT}; border: none; padding: 0; }}")
-        self._tip.setText(get_shown_source_name(cell.value))
-        self._tip.adjustSize()
-        center = cell.rect.center()
-        if self._tip_on_left(cell):
-            x = center.x() - SOURCE_DOT / 2 - TIP_GAP - self._tip.width()
-        else:
-            x = center.x() + SOURCE_DOT / 2 + TIP_GAP
-        at = QPointF(x, center.y() - self._tip.height() / 2)
-        self._tip.move(self.mapTo(window, at.toPoint()))
-        self._tip.raise_()
-        self._tip.show()
-        span = (cell, at.x(), at.x() + self._tip.width())
-        if span != self._tip_span:
-            self._tip_span = span
-            self.update()
-
-    def _tip_on_left(self, cell: Cell) -> bool:
-        """A source's name goes left of its dot past the middle of the line (16 sources: after the 9th,
-        μ rating | SteamDB), over the dots before it, so it stays on the line."""
-        sources = [c for c in self._cells if c.kind == "source"]
-        return sources.index(cell) > len(sources) // 2
-
-    def _covered(self, cell: Cell) -> bool:
-        """A source under the name shown (those after the one named, or before it: _tip_on_left)."""
-        if self._tip_span is None or cell.kind != "source":
-            return False
-        named, left, right = self._tip_span
-        return cell is not named and cell.rect.right() > left and cell.rect.left() < right
 
 
 DARK = 60  # A logo's pixel darker than this (grey level) is drawn white: black on the dark background
@@ -537,11 +418,6 @@ def _render_logo(path: Path, width: int, height: int) -> QImage | None:
     with QPainter(image) as p:
         p.drawImage(0, 0, white)
     return image
-
-
-class SourceBar(FilterBar):
-    """The sources' line, above the search box."""
-    ORDERS_LINE = False
 
 
 CURRENT_CORNER_WIDTH = 1  # The shown game's platform: a corner (two lines this thick) at each corner of its cell

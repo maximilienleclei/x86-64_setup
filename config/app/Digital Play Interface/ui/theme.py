@@ -247,7 +247,7 @@ def get_source_name(source_id: str) -> str:
 
 
 def shown_name(name: str) -> str:
-    """A source's name as the rank table and the source dots' tooltips show it: a space after each
+    """A source's name as the rank table shows it: a space after each
     comma, its words capitalized ("f(μ rating,# ratings) | Grouvee" -> "f(μ Rating, # Ratings) | Grouvee";
     f and μ stay symbols)."""
     name = re.sub(r",(?! )", ", ", name)

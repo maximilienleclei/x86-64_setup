@@ -62,7 +62,7 @@ def test_the_platform_filter_follows_games_tsvs_platform_then_the_copies_then_th
         app.processEvents()
 
 
-def test_the_filter_combines_its_order_platform_and_source(app, monkeypatch):
+def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
     from library.registry import Game, Ranking
     from play import scan
     from ui.widget import sidebar as sidebar_module
@@ -88,14 +88,8 @@ def test_the_filter_combines_its_order_platform_and_source(app, monkeypatch):
         assert shown() == ["Hades", "Okami"]  # Best rank 1-5, on any source
         sidebar.platform_bar.choose("platform", "PlayStation 2")
         assert shown() == ["Okami"]
-        sidebar.source_bar.choose("source", "steamdb_avg_rating")
-        assert shown() == []  # Okami is 40th there
-        sidebar.platform_bar.choose("platform", "PlayStation 2")  # Every platform again
-        assert shown() == ["Hades"]
-        f.choose("order", None)
-        assert shown() == ["Hades", "Celeste", "Okami"]  # That source's ranking
-        sidebar.reveal_game(games[1])  # Not shown: the filter lets everything through again
-        assert (f.order, sidebar.platform_bar.platform, sidebar.source_bar.source) == (None, None, None)
+        sidebar.reveal_game(games[3])  # Not shown: the filter lets everything through again
+        assert (f.order, sidebar.platform_bar.platform) == (None, None)
         assert len(shown()) == 4
     finally:
         sidebar.deleteLater()

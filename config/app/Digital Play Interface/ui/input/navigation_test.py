@@ -194,9 +194,7 @@ def test_left_and_right_between_the_list_and_the_platforms_stay_level(ui):
     _wait_platforms(nav)
     assert bar._cursor == 0
     _key(win, Qt.Key.Key_Right)
-    assert nav._sidebar_zone == SidebarZone.SOURCES  # The sources' line, on top
-    _key(win, Qt.Key.Key_Down)
-    assert nav._sidebar_zone == SidebarZone.SEARCH  # The search box, under it
+    assert nav._sidebar_zone == SidebarZone.SEARCH  # The search box, on top
     QTest.qWait(400)
     _key(win, Qt.Key.Key_Left)
     _key(win, Qt.Key.Key_Down)
@@ -271,7 +269,7 @@ def test_down_and_escape_leave_the_search_box(ui):
     assert nav._sidebar_zone == SidebarZone.LIST and sidebar.game_list.hasFocus()
 
 
-def test_right_from_the_sources_to_window_buttons_from_search_or_filter_to_the_page(ui):
+def test_right_from_search_to_window_buttons_from_the_filter_to_the_page(ui):
     from ui.input.navigation import SidebarZone
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
@@ -281,22 +279,21 @@ def test_right_from_the_sources_to_window_buttons_from_search_or_filter_to_the_p
         detail.add_nav_button(b, "", "")
         b.show()
     sidebar.search_box.clear()
-    for zone in (SidebarZone.SEARCH, SidebarZone.FILTER, SidebarZone.SOURCES):
+    for zone in (SidebarZone.FILTER, SidebarZone.SEARCH):  # (Minimize last: Left comes back from it)
         nav.set_focus(FocusPanel.SIDEBAR)
         nav._set_sidebar_zone(zone)
-        for _ in range(40):  # (The filter, the sources: along their line first)
+        for _ in range(40):  # (The filter: along its line first)
             _key(win, Qt.Key.Key_Right)
             if nav.current_focus == FocusPanel.DETAIL:
                 break
         assert nav.current_focus == FocusPanel.DETAIL
-        if zone == SidebarZone.SOURCES:
+        if zone == SidebarZone.SEARCH:
             assert detail._focused_btn is window_btns[0]
         else:
             assert detail._focused_btn in (detail.play_btn, detail.change_cover_btn)  # The page, as from the list
-    _key(win, Qt.Key.Key_Left)  # From Minimize: the sources' line, level with it, its last dot
+    _key(win, Qt.Key.Key_Left)  # From Minimize: the search box, level with it
     assert nav.current_focus == FocusPanel.SIDEBAR
-    assert nav._sidebar_zone == SidebarZone.SOURCES
-    assert sidebar.source_bar._cursor == len(sidebar.source_bar._cells) - 1
+    assert nav._sidebar_zone == SidebarZone.SEARCH
 
 
 def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
@@ -309,7 +306,7 @@ def test_left_from_the_search_box_into_the_platforms_column_and_back(ui):
     nav.set_focus(FocusPanel.SIDEBAR)
     nav._set_sidebar_zone(SidebarZone.SEARCH)
     _key(win, Qt.Key.Key_Left)
-    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 1  # Level with it
+    assert nav._sidebar_zone == SidebarZone.PLATFORMS and sidebar.platform_bar._cursor == 0  # Level with it
     QTest.qWait(400)
     _key(win, Qt.Key.Key_Down)
     _key(win, Qt.Key.Key_Return)
@@ -329,14 +326,12 @@ def test_a_click_takes_the_controllers_focus_there(ui):
     """One focus: after a click, the d-pad goes on from what was clicked."""
     from ui.input.navigation import SidebarZone
     win, nav, sidebar, detail, FocusPanel = ui
-    sidebar.filter_bar.set_choices(sources=["steamdb", "backloggd"])
-    QApplication.processEvents()
-    # A source, while the controller is in the game list: the filter's cursor on it
+    # An order, while the controller is in the game list: the filter's cursor on it
     cells = sidebar.filter_bar._cells
-    last = max(i for i, c in enumerate(cells) if c.kind == "source")
+    last = len(cells) - 1
     _click(sidebar.filter_bar, cells[last].rect.center().toPoint())
     assert nav._sidebar_zone == SidebarZone.FILTER and sidebar.filter_bar._cursor == last
-    assert sidebar.filter_bar.source == cells[last].value
+    assert sidebar.filter_bar.order == cells[last].value
     # Change Art, from the filter: the detail panel's focus on it, the filter's cursor gone
     _click(detail.change_cover_btn)
     assert nav.current_focus == FocusPanel.DETAIL and detail._focused_btn is detail.change_cover_btn
@@ -386,18 +381,17 @@ def test_the_last_input_used_shows_the_other_is_hidden(ui):
     assert detail.change_cover_btn.styleSheet() == SECONDARY_BTN_STYLE
 
 
-def test_escape_clears_platform_source_and_search(ui):
+def test_escape_clears_platform_and_search(ui):
     win, nav, sidebar, detail, FocusPanel = ui
     if QApplication.activeWindow() is not win:
         pytest.skip("platform can't activate windows")
     sidebar.show_current(sidebar.games[1])
     sidebar.platform_bar.choose("platform", "Windows")
-    sidebar.source_bar.source = "steam_peak"
     sidebar.filter_bar.choose("order", "release")
     sidebar.search_box.setText("zzz")
     assert sidebar.game_list.count() == 0
     _key(win, Qt.Key.Key_Escape)
-    assert sidebar.platform_bar.platform is None and sidebar.source_bar.source is None
+    assert sidebar.platform_bar.platform is None
     assert sidebar.search_box.text() == ""
     assert sidebar.filter_bar.order == "release"  # The order stays
     assert sidebar.game_list.count() == 3

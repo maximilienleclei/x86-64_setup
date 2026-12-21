@@ -1,5 +1,4 @@
-"""Sidebar with the sources (filter_bar.SourceBar), search, the filter (filter_bar.FilterBar: the order), the
-platforms (filter_bar.PlatformBar) and the game list.
+"""Sidebar with search, the filter (filter_bar.FilterBar: the order), the platforms (filter_bar.PlatformBar) and the game list.
 
 Each row of the list is painted by game_row.GameItemDelegate, from the row's
 item: its game (UserRole), icon, and the *_ROLE data set in _set_item_roles.
@@ -19,9 +18,9 @@ from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
 from ..input.input_mode import focus_shown, mode as input_mode
-from ..theme import SOURCES, HOME_LABELS, home_slot, set_style
+from ..theme import HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
-from .filter_bar import FilterBar, PlatformBar, SourceBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
+from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -45,7 +44,7 @@ _SEARCH_LIT_STYLE = f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; }}"
 
 
 class Sidebar(QFrame):
-    """Left sidebar with search, source filter, and game list."""
+    """Left sidebar with search, the filter, the platforms and the game list."""
 
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)
@@ -97,15 +96,6 @@ class Sidebar(QFrame):
         # than the search box and filter, which are indented by FIELD_INDENT
         layout.setContentsMargins(LIST_LEFT_MARGIN, 8, 8, 0)
         layout.setSpacing(8)
-
-        # The sources (a line of dots, each a ranking source), above the search box, up to where the
-        # longest names end
-        self.source_bar = SourceBar()
-        self.source_bar.changed.connect(self._rebuild_list)
-        source_row = QHBoxLayout()
-        source_row.setContentsMargins(FIELD_INDENT, 0, NAME_END_PADDING, 0)
-        source_row.addWidget(self.source_bar)
-        layout.addLayout(source_row)
 
         # Search
         self.search_box = QLineEdit()
@@ -186,13 +176,11 @@ class Sidebar(QFrame):
         bar.setVisible(maximum > minimum)
 
     def _set_filter_choices(self):
-        """The filter's platforms (by release, as their folders' names; those without a folder last, A-Z)
-        and sources."""
+        """The filter's platforms (by release, as their folders' names; those without a folder last, A-Z)."""
         dates = platform_dates()
         platforms = {p for g in self.games for p in self._platforms(g)}
         self.platform_bar.set_choices(
             platforms=sorted(platforms, key=lambda p: (p not in dates, dates.get(p, ""), p.lower())))
-        self.source_bar.set_choices(sources=list(SOURCES))
 
     def _platforms(self, game: Game) -> set[str]:
         """Its platforms (play.scan.game_platforms), worked out once per change of what is installed."""
@@ -233,31 +221,20 @@ class Sidebar(QFrame):
         self.setFixedWidth(width)
 
     def _filter_games(self) -> list[Game]:
-        """The games the filter lets through, in its order: of its platform (any if none), ranked by its
-        source (any if none); its first line's choice orders them, or keeps a range of ranks."""
+        """The games the filter lets through, in its order: of its platform (any if none); its choice
+        orders them, or keeps a range of ranks (the best of each game's)."""
         f = self.filter_bar
-        source = self.source_bar.source
         games = self.games
         platform = self.platform_bar.platform
         if platform is not None:
             games = [g for g in games if platform in self._platforms(g)]
-        if source is not None:
-            games = [g for g in games if source in g.source_ids]  # (Not one it fell off)
-
-            def rank(g: Game) -> int:
-                return g.get_ranking(source).rank
-        else:
-            def rank(g: Game) -> int:
-                return g.best_rank
         if f.order in RANK_RANGES:
             lo, hi = RANK_RANGES[f.order]
-            return sorted((g for g in games if lo <= rank(g) <= hi), key=lambda g: (rank(g), g.name.lower()))
+            return sorted((g for g in games if lo <= g.best_rank <= hi), key=lambda g: (g.best_rank, g.name.lower()))
         if f.order == FILTER_ALPHABETICAL:
             return sorted(games, key=lambda g: g.name.lower())
         if f.order == FILTER_DATE:  # Oldest first; undated games last
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
-        if source is not None:  # Its ranking
-            return sorted(games, key=lambda g: (rank(g), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
 
     def set_installed_games(self, installed: dict[str, list[str]]):
@@ -337,10 +314,9 @@ class Sidebar(QFrame):
             self.platform_bar.blockSignals(True)
             self.platform_bar.reset()
             self.platform_bar.blockSignals(False)
-            for bar in (self.filter_bar, self.source_bar):
-                bar.blockSignals(True)
-                bar.reset()
-                bar.blockSignals(False)
+            self.filter_bar.blockSignals(True)
+            self.filter_bar.reset()
+            self.filter_bar.blockSignals(False)
             self._rebuild_list()
         self.select_game(game)
 
@@ -427,14 +403,13 @@ class Sidebar(QFrame):
     # --- filter ---
 
     def clear_filters(self) -> bool:
-        """B / Escape: every platform, every source, nothing searched (the order stays), the detail
+        """B / Escape: every platform, nothing searched (the order stays), the detail
         page's game selected again (True: something was cleared)."""
-        widgets = (self.platform_bar, self.source_bar, self.search_box)
+        widgets = (self.platform_bar, self.search_box)
         for w in widgets:
             w.blockSignals(True)
         try:
             changed = self.platform_bar.reset()
-            changed = self.source_bar.reset() or changed
             if self.search_box.text():
                 self.search_box.clear()
                 changed = True
@@ -493,10 +468,6 @@ class Sidebar(QFrame):
     def set_filter_highlighted(self, highlighted: bool, from_below: bool = False):
         """Controller focus on the filter: its cursor shown (on its last line when come from the list)."""
         self.filter_bar.set_lit(highlighted, from_below)
-
-    def set_sources_highlighted(self, highlighted: bool):
-        """Controller focus on the sources' line: its cursor shown."""
-        self.source_bar.set_lit(highlighted)
 
     def set_platforms_highlighted(self, highlighted: bool):
         """Controller focus on the platforms' column: its cursor shown."""
