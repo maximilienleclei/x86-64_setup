@@ -1,6 +1,7 @@
 #!/bin/bash
 # Epic's launcher and the games it starts (Windows ones through the Proton it downloads
-# itself), in one sandbox: its home is ~/app/Epic Games Launcher, games in its Games/.
+# itself), in one sandbox: its home is ~/app/Epic Games Launcher, games in its Games/. Of a
+# drive (~/mnt) it sees the folders of game_folders alone, where the drive is plugged in.
 
 # Shared sandbox building blocks (config/app/lib/sandbox.sh in the repository).
 # shellcheck source=config/app/lib/sandbox.sh
@@ -38,6 +39,15 @@ for path in \
   /sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c \
 ; do
   [ -e "$path" ] && eac_binds+=(--ro-bind "$path" "$path")
+done
+
+# Its games on the drives, beside the others' (made by hand, empty, before the install)
+game_folders=(
+  /home/max/mnt/USB_SSD_1000GB/Fortnite
+)
+drive_binds=()
+for dir in "${game_folders[@]}"; do
+  [ -d "$dir" ] && drive_binds+=(--bind "$dir" "$dir")
 done
 
 # The games run through Xwayland
@@ -86,6 +96,7 @@ exec bwrap \
   --ro-bind /etc/ld.so.conf /etc/ld.so.conf \
   --ro-bind /etc/ld.so.conf.d /etc/ld.so.conf.d \
   --bind "$app_home" /home/max \
+  "${drive_binds[@]}" \
   --tmpfs /tmp \
   --proc /proc \
   --dev /dev \
