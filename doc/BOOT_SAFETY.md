@@ -99,7 +99,9 @@ sudo mount -o ro,subvol=@failed /dev/mapper/root /run/x86-64-setup/failed-root
 A host whose packages have `linux-cachyos-eac` gets a third entry, **Arch (Easy
 Anti-Cheat)** (`loader/entries/arch-eac.conf`): the same image and the same `@clean`,
 with CachyOS's signed kernel and the options Easy Anti-Cheat asks for. It is never
-the default. That kernel loads no DKMS module.
+the default. That kernel loads no DKMS module. Easy Anti-Cheat's own service, which runs
+as root, is started in this entry alone, and only while a game that has it runs
+(`config/app/Epic Games Launcher/package/easyanticheat-eos/`).
 
 `build/s_sign_boot_files.py` signs the normal kernel with the machine's own key
 (`/var/lib/x86-64-setup-secure-boot`, persisted) and checks that systemd-boot and

@@ -1,0 +1,23 @@
+# Built by build/he_upstream_packages.py. In place of Epic's own installer, which runs as root
+# and gives the service no restriction: its program where the games look for it, and this
+# recipe's units (easyanticheat_eos.service says what it may do).
+pkgname=easyanticheat-eos
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Easy Anti-Cheat's service for Linux, restricted"
+arch=('x86_64')
+url="https://easy.ac/"
+license=('LicenseRef-proprietary')
+depends=('systemd-libs' 'gcc-libs' 'glibc')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  install -Dm755 easyanticheat_eos "$pkgdir/usr/local/bin/easyanticheat_eos"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" easyanticheat_eos.service easyanticheat_eos.socket
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../easyanticheat_eos.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/"
+  install -Dm644 easyanticheat-ca.pem "$pkgdir/usr/share/easyanticheat-eos/ca.pem"
+  install -Dm644 easyanticheat_eos.conf "$pkgdir/usr/lib/tmpfiles.d/easyanticheat_eos.conf"
+}

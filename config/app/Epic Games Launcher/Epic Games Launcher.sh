@@ -50,7 +50,7 @@ for dir in "${game_folders[@]}"; do
   [ -d "$dir" ] && drive_binds+=(--bind "$dir" "$dir")
 done
 
-# Easy Anti-Cheat's service runs outside (anti_cheat/), reached by its abstract socket: the game only
+# Easy Anti-Cheat's service runs outside (package/easyanticheat-eos/), reached by its abstract socket: the game only
 # looks whether it and the user's authorization are there. Without them it would install its own.
 for path in /usr/local/bin/easyanticheat_eos /var/lib/easyanticheat_eos; do
   [ -e "$path" ] && eac_binds+=(--ro-bind "$path" "$path")

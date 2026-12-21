@@ -29,7 +29,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 # It runs any code signed under an authority of this list: Epic's (DigiCert's) alone, not the
 # system's hundred (https://github.com/DavidBuchanan314/fortnite2shell)
-BindReadOnlyPaths=/usr/local/share/x86-64-setup/easyanticheat-ca.pem:/etc/ssl/certs/ca-certificates.crt
+BindReadOnlyPaths=/usr/share/easyanticheat-eos/ca.pem:/etc/ssl/certs/ca-certificates.crt
 
 # Network
 PrivateNetwork=yes

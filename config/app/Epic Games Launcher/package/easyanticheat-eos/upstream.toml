@@ -1,0 +1,4 @@
+# Easy Anti-Cheat's service for Linux (build/he_upstream_packages.py), from Epic's fixed
+# download URL, which always serves the newest version.
+[files]
+"easyanticheat_eos" = { url = "https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup" }
