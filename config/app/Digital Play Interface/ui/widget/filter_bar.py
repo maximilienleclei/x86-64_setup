@@ -544,14 +544,14 @@ class SourceBar(FilterBar):
     ORDERS_LINE = False
 
 
-CURRENT_BAR_WIDTH = 1  # The shown game's platform: a bar this wide on each edge of its cell
+CURRENT_BAR_WIDTH = 1  # The shown game's platform: a bar this thick on each of its cell's four edges
 CURRENT_BAR_INSET = 0  # From the cell's edges (the logo is 2 PLATFORM_PADDING of its height in)
-CURRENT_BAR_HEIGHT = 0.7 * (1 - 2 * PLATFORM_PADDING)  # Of the cell's height, centred: 70% of the logo's
+CURRENT_BAR_LENGTH = 0.7  # Of the logo's height (left and right) or width (top and bottom), centred
 
 
 class PlatformBar(FilterBar):
     """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN). The platform of
-    the game on the detail page has a bar on each side of its logo (set_current)."""
+    the game on the detail page has a bar on each side of its logo, above and under it (set_current)."""
     VERTICAL = True
 
     def __init__(self, parent=None):
@@ -574,12 +574,17 @@ class PlatformBar(FilterBar):
             p.setBrush(QColor(TEXT))
             for cell in self._cells:
                 if cell.value in self._current:
-                    height = cell.rect.height() * CURRENT_BAR_HEIGHT
-                    top = cell.rect.center().y() - height / 2
-                    for x in (cell.rect.left() + CURRENT_BAR_INSET,
-                              cell.rect.right() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH):
-                        bar = QRectF(x, top, CURRENT_BAR_WIDTH, height)
-                        p.drawRect(bar)  # (Square ends)
+                    pad = cell.rect.height() * PLATFORM_PADDING
+                    height = (cell.rect.height() - 2 * pad) * CURRENT_BAR_LENGTH
+                    width = (cell.rect.width() - 4 * pad) * CURRENT_BAR_LENGTH
+                    center = cell.rect.center()
+                    inset = CURRENT_BAR_INSET
+                    # (Square ends)
+                    for x in (cell.rect.left() + inset, cell.rect.right() - inset - CURRENT_BAR_WIDTH):
+                        p.drawRect(QRectF(x, center.y() - height / 2, CURRENT_BAR_WIDTH, height))
+                    # On whole pixels: a cell's top may be between two, which would blur them
+                    for y in (round(cell.rect.top() + inset), round(cell.rect.bottom() - inset) - CURRENT_BAR_WIDTH):
+                        p.drawRect(QRectF(center.x() - width / 2, y, width, CURRENT_BAR_WIDTH))
 
     def set_lit(self, lit: bool, from_below: bool = False):
         """The controller's focus on it: its cursor on the chosen platform, else the first."""
