@@ -94,6 +94,37 @@ sudo mkdir -p /run/x86-64-setup/failed-root
 sudo mount -o ro,subvol=@failed /dev/mapper/root /run/x86-64-setup/failed-root
 ```
 
+## Secure Boot and the Easy Anti-Cheat entry (desktop)
+
+A host whose packages have `linux-cachyos-eac` gets a third entry, **Arch (Easy
+Anti-Cheat)** (`loader/entries/arch-eac.conf`): the same image and the same `@clean`,
+with CachyOS's signed kernel and the options Easy Anti-Cheat asks for. It is never
+the default. That kernel loads no DKMS module.
+
+`build/s_sign_boot_files.py` signs the normal kernel with the machine's own key
+(`/var/lib/x86-64-setup-secure-boot`, persisted) and checks that systemd-boot and
+the EAC kernel have CachyOS's signature alone. A file that isn't signed stops the
+build, before anything is published. The boot files start with Secure Boot on or off.
+
+To turn it on, once, from an image built with this:
+
+1. `sudo x86-64-setup-secure-boot check`: the entries' files are signed (the
+   previous build's may not be yet: `enroll` signs it).
+2. `systemctl reboot --firmware-setup`: Secure Boot in Setup Mode (delete its keys),
+   Secure Boot itself off.
+3. `sudo x86-64-setup-secure-boot enroll`: this machine's key, Microsoft's (Windows,
+   the graphics card's firmware) and CachyOS's go into the firmware.
+4. `systemctl reboot --firmware-setup`: Secure Boot on.
+5. `sudo x86-64-setup-secure-boot eac` reboots into the entry once; there,
+   `sudo eac-status` says whether Easy Anti-Cheat's conditions are met.
+
+**If the machine refuses to boot, turn Secure Boot off in the firmware settings:**
+everything starts as before. The install USB isn't signed and needs it off too, and
+so does an image built from a commit older than this. To undo it all, turn it off
+there and restore the firmware's factory keys. If the persisted keys are lost, the
+next build makes new ones: do the steps above again. Turn Secure Boot off **before**
+rebooting into such a build.
+
 ## The disk does not accept the password
 
 `build.py update` can change the disk (LUKS) password: after a successful

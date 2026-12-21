@@ -4,7 +4,7 @@ This protects command failures and interrupted builds. FAT and Btrfs cannot be
 committed atomically together; a power loss during final publication may require
 restoring the retained backup and @clean.old from a live USB.
 
-The ESP holds two boot menu entries after an update:
+The ESP holds two boot menu entries after an update, three on a host with the EAC kernel:
 
 * ``loader/entries/arch.conf``: "Arch", the image just built (``@clean``).
   It is first in the menu and the default.
@@ -12,6 +12,8 @@ The ESP holds two boot menu entries after an update:
   initramfs and options of the entry it replaces, copied to ``/arch-previous``
   and pointed at the ``@clean.previous`` image. build/z_cleanup.py decides
   whether the old image becomes the previous build (``rotate_previous``).
+* ``loader/entries/arch-eac.conf``: "Arch (Easy Anti-Cheat)", the image just built
+  with the EAC kernel (build/s_sign_boot_files.py). Gone with the build that has none.
 """
 import logging
 import os
@@ -29,6 +31,7 @@ from util.shell import run_cmd
 BACKUP_NAME = ".arch-setup-boot-backup"
 ENTRY = Path("loader/entries/arch.conf")
 PREVIOUS_ENTRY = Path("loader/entries/arch-previous.conf")
+EAC_ENTRY = Path("loader/entries/arch-eac.conf")
 PREVIOUS_DIR = Path("arch-previous")
 PREVIOUS_IMAGE = "@clean.previous"
 # systemd-boot lists entries by ascending sort-key: the current build first.
@@ -39,7 +42,26 @@ PREVIOUS_SORT_KEY = "arch-2-previous"
 def validate_boot(build: Path) -> None:
     """Reject missing images and kernel/initramfs/module version mismatches."""
     boot = build / "boot"
-    entry = (boot / ENTRY).read_text()
+    _validate_entry(build, ENTRY)
+    if (boot / EAC_ENTRY).is_file():
+        _validate_entry(build, EAC_ENTRY)
+    loader = _loader(build)
+    if not loader.is_file() or loader.stat().st_size == 0:
+        raise RuntimeError("Missing systemd-boot EFI executable")
+    if not (boot / "loader/loader.conf").is_file():
+        raise RuntimeError("Missing loader configuration")
+
+
+def _loader(build: Path) -> Path:
+    """systemd-boot as the build has it: the signed one of a host set up for Secure Boot."""
+    loader = build / "usr/lib/systemd/boot/efi/systemd-bootx64.efi"
+    signed = loader.with_name(loader.name + ".signed")
+    return signed if signed.is_file() else loader
+
+
+def _validate_entry(build: Path, entry_file: Path) -> None:
+    boot = build / "boot"
+    entry = (boot / entry_file).read_text()
     images = {}
     for line in entry.splitlines():
         fields = line.split()
@@ -72,11 +94,6 @@ def validate_boot(build: Path) -> None:
     for hook in ("encrypt", "impermanence", "bootlog"):
         if f"hooks/{hook}" not in listing.splitlines():
             raise RuntimeError(f"Initramfs is missing {hook}")
-    loader = build / "usr/lib/systemd/boot/efi/systemd-bootx64.efi"
-    if not loader.is_file() or loader.stat().st_size == 0:
-        raise RuntimeError("Missing systemd-boot EFI executable")
-    if not (boot / "loader/loader.conf").is_file():
-        raise RuntimeError("Missing loader configuration")
 
 
 def _replace_file(source: Path, target: Path) -> None:
@@ -236,22 +253,19 @@ def boot_files_transaction(build: Path, esp: Path, backup: Path,
         elif not keep_previous:
             _remove_previous_build(esp)
         _copy_tree(build / "boot", esp)
-        loader = build / "usr/lib/systemd/boot/efi/systemd-bootx64.efi"
+        loader = _loader(build)
         for relative in ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI"):
             _replace_file(loader, esp / relative)
-        # Remove only images owned by the previous Arch entry. Other loader
+        # Remove only images owned by the replaced build's entries. Other loader
         # entries may reference their own vmlinuz/initramfs files.
-        previous_entry = backup / ENTRY
-        if previous_entry.is_file():
-            for line in previous_entry.read_text().splitlines():
-                fields = line.split()
-                if len(fields) == 2 and fields[0] in ("linux", "initrd"):
-                    relative = Path(fields[1].lstrip("/"))
-                    if ".." in relative.parts:
-                        raise RuntimeError("Previous boot entry escapes the ESP")
-                    old = esp / relative
-                    if old.is_file() and not (build / "boot" / relative).exists():
-                        old.unlink()
+        for replaced in (ENTRY, EAC_ENTRY):
+            if not (backup / replaced).is_file():
+                continue
+            for relative in _entry_images((backup / replaced).read_text()):
+                if not (build / "boot" / relative).exists():
+                    (esp / relative).unlink(missing_ok=True)
+        if not (build / "boot" / EAC_ENTRY).exists():
+            (esp / EAC_ENTRY).unlink(missing_ok=True)
         os.sync()
         yield
         os.sync()

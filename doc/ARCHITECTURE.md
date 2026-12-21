@@ -85,6 +85,7 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
 | r | `r_prune_caches` | prune the persistent pacman and patched package caches, remove old AUR checkouts (best effort) |
+| s | `s_sign_boot_files` | with the EAC kernel (desktop): sign and check the boot files for Secure Boot, add the Easy Anti-Cheat entry |
 | z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
 
 Naming: a module with a longer prefix is part of the step with the shorter

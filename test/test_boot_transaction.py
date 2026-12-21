@@ -115,6 +115,48 @@ class BootTransactionTests(unittest.TestCase):
         self.assertEqual([p.name for p in (self.esp / "loader/entries").iterdir()], ["arch.conf"])
         self.assertEqual((self.esp / "EFI/BOOT/BOOTX64.EFI").read_bytes(), b"new-loader")
 
+    def add_eac_entry(self):
+        (self.build / "boot/vmlinuz-eac").write_bytes(b"eac-kernel")
+        (self.build / "boot/initramfs-eac.img").write_bytes(b"eac-initramfs")
+        (self.build / "boot/loader/entries/arch-eac.conf").write_text(
+            "title EAC\nlinux /vmlinuz-eac\ninitrd /initramfs-eac.img\noptions rw\n")
+        (self.build / "usr/lib/modules/test-version/vmlinuz").write_bytes(b"new-kernel")
+        module = self.build / "usr/lib/modules/eac-version"
+        module.mkdir()
+        (module / "vmlinuz").write_bytes(b"eac-kernel")
+        transaction.subprocess.check_output.side_effect = lambda args, **kw: (
+            f"Kernel: {'eac' if 'eac' in args[-1] else 'test'}-version\n" if "-a" in args else
+            "hooks/encrypt\nhooks/impermanence\nhooks/bootlog\n")
+
+    def test_the_signed_loader_is_published_when_the_build_has_one(self):
+        (self.build / "usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed").write_bytes(b"signed")
+        with self.publish():
+            pass
+        for loader in ("EFI/BOOT/BOOTX64.EFI", "EFI/systemd/systemd-bootx64.efi"):
+            self.assertEqual((self.esp / loader).read_bytes(), b"signed")
+
+    def test_the_eac_entry_comes_and_goes_with_its_images(self):
+        self.add_eac_entry()
+        with self.publish():
+            pass
+        self.assertEqual((self.esp / "vmlinuz-eac").read_bytes(), b"eac-kernel")
+        self.assertTrue((self.esp / "loader/entries/arch-eac.conf").is_file())
+        # The next build has no EAC kernel
+        for name in ("vmlinuz-eac", "initramfs-eac.img", "loader/entries/arch-eac.conf"):
+            (self.build / "boot" / name).unlink()
+        with self.publish():
+            pass
+        self.assertFalse([name for name in self.contents(self.esp) if "eac" in name])
+        self.assertEqual((self.esp / "vmlinuz-test").read_bytes(), b"new-kernel")
+
+    def test_a_broken_eac_entry_never_changes_esp(self):
+        self.add_eac_entry()
+        (self.build / "boot/initramfs-eac.img").unlink()
+        with self.assertRaisesRegex(RuntimeError, "Missing or empty"):
+            with self.publish():
+                pass
+        self.assertEqual(self.contents(self.esp), self.original)
+
     def test_leftover_backup_blocks_overwrite(self):
         self.backup.mkdir()
         with self.assertRaisesRegex(RuntimeError, "Unfinished"):

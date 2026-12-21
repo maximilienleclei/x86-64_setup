@@ -83,6 +83,7 @@ llm_direct_link = { interface = "enp16s0", address = "10.42.0.1/24" }
 persisting_dirs = [
     "/var/lib/private/headscale",
     "/var/lib/x86-64-setup-headscale-cert", # Let's Encrypt account and certificate
+    "/var/lib/x86-64-setup-secure-boot", # Its Secure Boot keys: the firmware knows these
 ]
 
 [packages]
@@ -100,6 +101,13 @@ extra = [
     "jq", # Reads Porkbun's API key for lego (config/app/Headscale/headscale_cert.sh)
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "caddy", # Jellyfin from the internet, under its secret path (config/app/Jellyfin)
+    # Easy Anti-Cheat (Fortnite): CachyOS's signed kernel, in a boot entry of its own, and what signs
+    # the others for Secure Boot (build/s_sign_boot_files.py, doc/BOOT_SAFETY.md)
+    "linux-cachyos-eac",
+    "cachyos-eac-signing-key", # Its certificate, for the firmware
+    "sbctl", # Makes this machine's keys and gives them to the firmware
+    "sbsigntools", # Signs and checks the boot files
+    "tpm2-tools", # eac-status reads how the machine was booted
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "oversteer", # The G29 racing wheel's settings (config/app/Oversteer/package/oversteer)
     "syncthing", # RetroArch saves and content with the Android phones

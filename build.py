@@ -70,6 +70,7 @@ from build import (
     p_setup_storage,
     q_setup_drivers,
     r_prune_caches,
+    s_sign_boot_files,
     resolve_main_partition_name,
     z_cleanup,
 )
@@ -257,6 +258,7 @@ if __name__ == "__main__":
         )
         q_setup_drivers(config.hostname)
         r_prune_caches(config.username)
+        s_sign_boot_files(config.kernel, config.packages.extra)
 
         fix_home_ownership(config.username, mode)
 

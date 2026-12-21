@@ -1,0 +1,124 @@
+#!/bin/bash
+# Secure Boot and the Easy Anti-Cheat boot entry (doc/BOOT_SAFETY.md, "Secure Boot"):
+#
+#   sudo x86-64-setup-secure-boot check    # are the boot files signed? changes nothing
+#   sudo x86-64-setup-secure-boot enroll   # firmware in Setup Mode: give it the keys, once
+#   sudo x86-64-setup-secure-boot eac      # reboot into the Easy Anti-Cheat entry, once
+set -euo pipefail
+
+KEYS=/var/lib/x86-64-setup-secure-boot
+CERT=$KEYS/db/db.pem
+CA=/usr/share/cachyos-eac/cachyos-eac-ca.crt
+EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+PREVIOUS_ENTRY=/boot/loader/entries/arch-previous.conf
+
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+# Whether a firmware variable (SecureBoot, SetupMode) is 1; its first 4 bytes are attributes
+firmware_flag() {
+    [ "$(tail -c +5 "/sys/firmware/efi/efivars/$1-$EFI_GLOBAL" 2>/dev/null | od -An -tu1 | tr -d ' ')" = 1 ]
+}
+
+entry_kernel() {
+    awk '$1 == "linux" {print "/boot" $2}' "$1"
+}
+
+signed_by() {
+    sbverify --cert "$1" "$2" >/dev/null 2>&1
+}
+
+check_files() {
+    local file bad=0
+    while read -r cert file; do
+        if signed_by "$cert" "$file"; then
+            echo "signed      $file"
+        else
+            echo "NOT SIGNED  $file"
+            bad=1
+        fi
+    done < <(
+        echo "$CERT $(entry_kernel /boot/loader/entries/arch.conf)"
+        if [ -f "$PREVIOUS_ENTRY" ]; then
+            echo "$CERT $(entry_kernel "$PREVIOUS_ENTRY")"
+        fi
+        echo "$CA /boot/vmlinuz-linux-cachyos-eac"
+        echo "$CA /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "$CA /boot/EFI/BOOT/BOOTX64.EFI"
+    )
+    return "$bad"
+}
+
+# The previous build may be from before the builds signed their kernels
+sign_previous() {
+    local kernel
+    [ -f "$PREVIOUS_ENTRY" ] || return 0
+    kernel=$(entry_kernel "$PREVIOUS_ENTRY")
+    if signed_by "$CERT" "$kernel"; then
+        return 0
+    fi
+    sbsign --key "$KEYS/db/db.key" --cert "$CERT" --output "$kernel.new" "$kernel"
+    signed_by "$CERT" "$kernel.new" || die "$kernel could not be signed"
+    sync "$kernel.new"
+    mv "$kernel.new" "$kernel"
+}
+
+# Whether the firmware's database holds this certificate
+enrolled() {
+    local folder found=1 der
+    folder=$(mktemp -d)
+    sbctl --disable-landlock --quiet export-enrolled-keys --dir "$folder/keys" >/dev/null 2>&1 || true
+    openssl x509 -in "$1" -outform DER -out "$folder/wanted.der"
+    for der in "$folder"/keys/DB/*.der; do
+        if cmp -s "$der" "$folder/wanted.der"; then
+            found=0
+        fi
+    done
+    rm -rf "$folder"
+    return "$found"
+}
+
+enroll() {
+    local flags=(--microsoft --custom) vendor item
+    if ! firmware_flag SetupMode; then
+        if enrolled "$CERT" && enrolled "$CA"; then
+            echo "The keys are enrolled already."
+            return
+        fi
+        die "the firmware isn't in Setup Mode (systemctl reboot --firmware-setup; keep Secure Boot off)"
+    fi
+    sign_previous
+    check_files || die "not every boot file is signed: nothing was enrolled"
+
+    # Gigabyte's and ASUS's boards end up with their built-in keys twice, and then refuse to boot
+    vendor=$(cat /sys/class/dmi/id/board_vendor 2>/dev/null || true)
+    if [ -e "/sys/firmware/efi/efivars/dbDefault-$EFI_GLOBAL" ] && [[ ! "${vendor,,}" =~ asus|gigabyte ]]; then
+        flags+=(--firmware-builtin)
+    fi
+    # sbctl's own folder, beside the CachyOS certificate its package put there: only meanwhile
+    trap 'rm -rf /var/lib/sbctl/keys/{PK,KEK,db} /var/lib/sbctl/GUID' EXIT
+    for item in PK KEK db; do
+        cp -a "$KEYS/$item" /var/lib/sbctl/keys/
+    done
+    cp -a "$KEYS/GUID" /var/lib/sbctl/
+    sbctl enroll-keys "${flags[@]}"
+    enrolled "$CERT" || die "this machine's key was not enrolled: leave Secure Boot off"
+    enrolled "$CA" || die "CachyOS's certificate was not enrolled: leave Secure Boot off"
+    echo "Enrolled. Now turn Secure Boot on: systemctl reboot --firmware-setup"
+}
+
+[ "$(id -u)" -eq 0 ] || die "run it with sudo"
+[ -s "$CERT" ] || die "no keys in $KEYS: this image's build made none"
+
+case "${1:-}" in
+    check)
+        if firmware_flag SecureBoot; then echo "Secure Boot: on"; else echo "Secure Boot: off"; fi
+        if firmware_flag SetupMode; then echo "Setup Mode: on"; else echo "Setup Mode: off"; fi
+        check_files
+        ;;
+    enroll) enroll ;;
+    eac) systemctl reboot --boot-loader-entry=arch-eac.conf ;;
+    *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac
