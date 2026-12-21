@@ -1,0 +1,4 @@
+# Epic's launcher for Linux (build/he_upstream_packages.py), from its fixed
+# download URL, which always serves the newest version.
+[files]
+"epic.deb" = { url = "https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncher-x86_64.deb" }

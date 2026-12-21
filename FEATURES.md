@@ -64,6 +64,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Rankings** merged from many sources, to sort and filter by.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
+- **Epic Games Launcher**, in a sandbox of its own with the games it runs **(desktop)**.
 - **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
 
 ## Emulation

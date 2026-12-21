@@ -103,6 +103,15 @@ APPS: tuple[App, ...] = (
         launcher="Eden",
     ),
     App(
+        "Epic Games Launcher",
+        package="epic-games-launcher",
+        wrappers={
+            "x86-64-setup-epic-games-launcher": "config/app/Epic Games Launcher/Epic Games Launcher.sh",
+        },
+        launcher="Epic Games Launcher",
+        vendor_desktop_files=("epic-games-launcher.desktop",),
+    ),
+    App(
         "FortiGate VPN",
         package="openfortivpn",
         wrappers={

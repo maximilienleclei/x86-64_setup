@@ -1,0 +1,16 @@
+# Built by build/he_upstream_packages.py from Epic's own Debian package.
+pkgname=epic-games-launcher
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Epic Games Launcher (Epic's Linux build)"
+arch=('x86_64')
+url="https://launcher.epicgames.com/"
+license=('LicenseRef-proprietary')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'dbus' 'libx11' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  bsdtar -xf data.tar.* -C "$pkgdir" ./usr
+}

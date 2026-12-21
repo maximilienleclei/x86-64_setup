@@ -108,6 +108,7 @@ extra = [
     "sbctl", # Makes this machine's keys and gives them to the firmware
     "sbsigntools", # Signs and checks the boot files
     "tpm2-tools", # eac-status reads how the machine was booted
+    "epic-games-launcher", # Epic's store and its games (config/app/Epic Games Launcher)
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "oversteer", # The G29 racing wheel's settings (config/app/Oversteer/package/oversteer)
     "syncthing", # RetroArch saves and content with the Android phones

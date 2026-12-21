@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Epic Games Launcher
+Comment=Download, install and play games from the Epic Games Store
+Exec=/usr/local/bin/x86-64-setup-epic-games-launcher %u
+Icon=EpicGamesLauncher
+Categories=Game;
+MimeType=x-scheme-handler/com.epicgames.launcher;
+StartupWMClass=EpicGamesLauncher
