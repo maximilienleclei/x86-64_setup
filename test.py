@@ -29,6 +29,9 @@ def main() -> int:
 
     os.chdir(PROJECT_ROOT)
     sys.path.insert(0, str(PROJECT_ROOT))
+    from util.testing import no_network
+
+    no_network()
     suite = unittest.defaultTestLoader.discover("test", pattern=pattern)
 
     if not verbose:

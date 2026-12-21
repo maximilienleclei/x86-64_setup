@@ -30,6 +30,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Iterator
 from unittest.mock import patch
+from urllib.error import URLError
 
 import util.shell
 
@@ -62,6 +63,17 @@ class FakeBuild:
             for command in self.commands
             if command.startswith(prefix)
         ]
+
+
+def no_network() -> None:
+    """Steps that ask a project for its newest release find it out of reach, at once: asked for real, a few test
+    runs use up GitHub's requests of the hour, then each one waits for its retries."""
+    from build import he_upstream_packages
+
+    def unreachable(url: str, method: str = "GET"):
+        raise URLError(f"a test never uses the network ({url})")
+
+    he_upstream_packages._open = unreachable
 
 
 @contextmanager
