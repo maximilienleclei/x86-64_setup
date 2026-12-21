@@ -169,25 +169,29 @@ def test_past_the_middle_a_source_s_name_goes_left_of_its_dot(app):
 
 
 def test_the_shown_game_s_platform_is_marked(app):
-    """A bar on each of the four edges of the detail page's game's platform, none on the others."""
+    """The four corners of the detail page's game's platform, none on the others; nothing between them."""
     from PyQt6.QtGui import QColor
     from ui.theme import TEXT
-    from ui.widget.filter_bar import CURRENT_BAR_INSET, CURRENT_BAR_WIDTH, PlatformBar
+    from ui.widget.filter_bar import PlatformBar
     bar = PlatformBar()
     bar.resize(90, 120)
     bar.set_choices(platforms=["Nintendo Switch", "PlayStation 2", "Xbox"])
+
+    def marked(image, x, edge):
+        return {c.value for c in bar._cells if image.pixelColor(x, edge(c.rect)) == QColor(TEXT)}
+
+    edges = (lambda r: round(r.top()), lambda r: round(r.bottom()) - 1)
     bar.set_current({"PlayStation 2"})
     image = bar.grab().toImage()
-    for x in (CURRENT_BAR_INSET + CURRENT_BAR_WIDTH / 2, bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2):
-        marked = {c.value: image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells}
-        assert marked == {"Nintendo Switch": False, "PlayStation 2": True, "Xbox": False}
-    for edge in (lambda r: round(r.top()), lambda r: round(r.bottom()) - 1):
-        marked = {c.value: image.pixelColor(bar.width() // 2, edge(c.rect)) == QColor(TEXT) for c in bar._cells}
-        assert marked == {"Nintendo Switch": False, "PlayStation 2": True, "Xbox": False}
+    for edge in edges:
+        for x in (0, 3, bar.width() - 4, bar.width() - 1):
+            assert marked(image, x, edge) == {"PlayStation 2"}
+        assert not marked(image, bar.width() // 2, edge)
+    for x in (0, bar.width() - 1):
+        assert not marked(image, x, lambda r: round(r.center().y()))
     bar.set_current(set())
     image = bar.grab().toImage()
-    x = bar.width() - CURRENT_BAR_INSET - CURRENT_BAR_WIDTH / 2
-    assert not any(image.pixelColor(int(x), int(c.rect.center().y())) == QColor(TEXT) for c in bar._cells)
+    assert not any(marked(image, x, edge) for x in (0, bar.width() - 1) for edge in edges)
 
 
 def test_entering_the_sorting_row_lands_on_the_chosen_order(app):

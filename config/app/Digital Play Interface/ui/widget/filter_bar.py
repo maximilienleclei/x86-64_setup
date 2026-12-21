@@ -544,14 +544,13 @@ class SourceBar(FilterBar):
     ORDERS_LINE = False
 
 
-CURRENT_BAR_WIDTH = 1  # The shown game's platform: a bar this thick on each of its cell's four edges
-CURRENT_BAR_INSET = 0  # From the cell's edges (the logo is 2 PLATFORM_PADDING of its height in)
-CURRENT_BAR_LENGTH = 0.7  # Of the logo's height (left and right) or width (top and bottom), centred
+CURRENT_CORNER_WIDTH = 1  # The shown game's platform: a corner (two lines this thick) at each corner of its cell
+CURRENT_CORNER_LENGTH = 0.25  # Each of its lines, of the cell's height
 
 
 class PlatformBar(FilterBar):
     """The platforms' column, down the window's left edge (its width: PLATFORM_COLUMN). The platform of
-    the game on the detail page has a bar on each side of its logo, above and under it (set_current)."""
+    the game on the detail page has its cell's four corners drawn (set_current)."""
     VERTICAL = True
 
     def __init__(self, parent=None):
@@ -574,17 +573,15 @@ class PlatformBar(FilterBar):
             p.setBrush(QColor(TEXT))
             for cell in self._cells:
                 if cell.value in self._current:
-                    pad = cell.rect.height() * PLATFORM_PADDING
-                    height = (cell.rect.height() - 2 * pad) * CURRENT_BAR_LENGTH
-                    width = (cell.rect.width() - 4 * pad) * CURRENT_BAR_LENGTH
-                    center = cell.rect.center()
-                    inset = CURRENT_BAR_INSET
-                    # (Square ends)
-                    for x in (cell.rect.left() + inset, cell.rect.right() - inset - CURRENT_BAR_WIDTH):
-                        p.drawRect(QRectF(x, center.y() - height / 2, CURRENT_BAR_WIDTH, height))
-                    # On whole pixels: a cell's top may be between two, which would blur them
-                    for y in (round(cell.rect.top() + inset), round(cell.rect.bottom() - inset) - CURRENT_BAR_WIDTH):
-                        p.drawRect(QRectF(center.x() - width / 2, y, width, CURRENT_BAR_WIDTH))
+                    # On whole pixels: a cell's edges may be between two, which would blur the lines
+                    left, right = round(cell.rect.left()), round(cell.rect.right())
+                    top, bottom = round(cell.rect.top()), round(cell.rect.bottom())
+                    thick = CURRENT_CORNER_WIDTH
+                    length = round(cell.rect.height() * CURRENT_CORNER_LENGTH)
+                    for y, line_y in ((top, top), (bottom - length, bottom - thick)):
+                        for x, line_x in ((left, left), (right - length, right - thick)):
+                            p.drawRect(QRectF(line_x, y, thick, length))
+                            p.drawRect(QRectF(x, line_y, length, thick))
 
     def set_lit(self, lit: bool, from_below: bool = False):
         """The controller's focus on it: its cursor on the chosen platform, else the first."""
