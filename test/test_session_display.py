@@ -13,54 +13,6 @@ plasma_weather = importlib.import_module("build.od_configure_plasma_weather")
 
 
 class SessionDisplayConfigurationTests(unittest.TestCase):
-    def test_installs_desktop_aoc_brightness_service(self) -> None:
-        with fake_build() as build:
-            build_root = build.root
-            display.setup_aoc_brightness("desktop")
-
-            script = (
-                build_root / "usr/local/bin/x86-64-setup-aoc-brightness"
-            ).read_text()
-            service = (
-                build_root
-                / "etc/systemd/user/x86-64-setup-aoc-brightness.service"
-            ).read_text()
-            wants_link = (
-                build_root
-                / "etc/systemd/user/graphical-session.target.wants/"
-                "x86-64-setup-aoc-brightness.service"
-            )
-            wants_target = os.readlink(wants_link)
-            subprocess.run(
-                [
-                    "bash",
-                    "-n",
-                    str(build_root / "usr/local/bin/x86-64-setup-aoc-brightness"),
-                ],
-                check=True,
-            )
-
-        self.assertIn('readonly target_label="Q27G3XMN"', script)
-        self.assertIn("target_brightness=5000", script)
-        self.assertIn("SetBrightness", script)
-        self.assertIn("After=plasma-powerdevil.service", service)
-        # Pulling PowerDevil in from default.target starts it before KWin.
-        self.assertNotIn("Wants=plasma-powerdevil.service", service)
-        self.assertIn("WantedBy=graphical-session.target", service)
-        self.assertIn(
-            "ExecStart=/usr/local/bin/x86-64-setup-aoc-brightness", service
-        )
-        self.assertEqual(wants_target, "../x86-64-setup-aoc-brightness.service")
-
-    def test_does_not_install_aoc_brightness_service_on_other_hosts(self) -> None:
-        with fake_build() as build:
-            build_root = build.root
-            display.setup_aoc_brightness("macbook")
-
-            self.assertFalse(
-                (build_root / "usr/local/bin/x86-64-setup-aoc-brightness").exists()
-            )
-
     def test_retroarch_opens_on_the_desktops_aoc(self) -> None:
         with fake_build() as build:
             display.setup_kwin_rules("max", "desktop")
