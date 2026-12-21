@@ -118,7 +118,7 @@ _platform_dates: dict[str, str] | None = None
 
 # The dates of platforms with games in games.tsv but no folder in the library (none of their games kept),
 # as a folder would be named: its first release anywhere
-FOLDERLESS_PLATFORM_DATES = {"Xbox One": "20131122"}
+FOLDERLESS_PLATFORM_DATES: dict[str, str] = {}
 
 
 def platform_dates() -> dict[str, str]:

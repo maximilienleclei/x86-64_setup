@@ -71,7 +71,6 @@ PLATFORM_ICONS = {
     "Nintendo 3DS": ("Nintendo - Nintendo 3DS", ""),
     "Nintendo Wii U": ("Nintendo - Wii U", ""),
     "PlayStation 4": ("Sony - PlayStation 4", "4"),
-    "Xbox One": ("Microsoft - Xbox One", "1"),
     "Nintendo Switch": ("Nintendo - Switch", "1"),
     "PlayStation 5": ("Sony - PlayStation 4", "5"),
     "Nintendo Switch 2": ("Nintendo - Switch", "2"),

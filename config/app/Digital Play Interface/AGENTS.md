@@ -195,7 +195,7 @@ config/app/Digital Play Interface/
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
 - RetroArch cores and standalone emulators (Eden, ShadPS4, Lichii, SharpEmu; Wii U, PS3, Xbox and Xbox 360 are RetroArch's Cemu, RPCS3, xemu and Xenia Edge cores) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Proton Drive content, ~/consume#play#digital#content, the desktop HDD's play#digital#content) read-only
-- Systems without an emulator (Xbox One, ...) or with a missing core: Play greyed out
+- Systems without an emulator or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
 - Download (Play's place): `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in x86-64_setup's base packages); downloaded into `.<game>.partial`, renamed once complete; a cancelled install removes it, one that failed half-way keeps it (Download again resumes)
