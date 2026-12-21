@@ -44,7 +44,7 @@ def test_what_stands_out():
     reports += [_report(2, "PROTON_NO_ESYNC=1 %command%") for _ in range(4)]                          # Too few
     for app in range(10, 40):  # A matter of taste: as common everywhere
         reports += [_report(app, "PROTON_ENABLE_WAYLAND=1 %command%")] * 6 + [_report(app)] * 14
-    out = ps.boil_down(reports)
+    out, _ = ps.boil_down(reports)
     assert out == {"1": {card: {} and None or [{"options": ["PROTON_USE_WINED3D=1"], "players": 6, "of": 26}]
                          for card in ("", "amd")}}
 
@@ -53,7 +53,7 @@ def test_a_build_named_more_than_its_month_explains():
     reports = [_report(1, build="GE-Proton9-20", days=3)] * 6 + [_report(1, build="GE-Proton11-3-x86_64")] * 4
     reports += [_report(app, build="GE-Proton11-3") for app in range(100, 190)]
     reports += [_report(5, build="9.0-4")] * 8  # Valve's: comes with Steam alone
-    assert ps.boil_down(reports) == {
+    assert ps.boil_down(reports)[0] == {
         "1": {"": [{"build": "GE-Proton9-20", "players": 6, "of": 10}]}}
 
 

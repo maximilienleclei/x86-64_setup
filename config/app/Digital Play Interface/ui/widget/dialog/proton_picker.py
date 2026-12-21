@@ -1,9 +1,10 @@
 """Which Proton build a game plays with, and with which launch options of other players: two short lists, opened by the Proton button under Play (play/proton.py)."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from library import Game
+from play.player_fixes import Fix
 from play.proton import Choice, find, label
 from play.proton_options import clash, known
 from ...input.gamepad import GamepadAction
@@ -23,7 +24,7 @@ class ProtonPickerDialog(QDialog):
     def __init__(self, game: Game, choice: Choice, parent=None):
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(460)
         self.setStyleSheet(f"""
             QDialog {{ background-color: {BACKGROUND}; border: 1px solid {BORDER}; }}
             QLabel {{ color: {TEXT}; }}
@@ -54,17 +55,28 @@ class ProtonPickerDialog(QDialog):
         self._was_ticked = choice.options
 
         self._add_heading("Proton version (pick one)")
-        for build, text in self._version_texts(choice).items():
+        texts = self._version_texts(choice)
+        fix_builds = {fix.build for fix in choice.fixes if fix.build} - {*texts}
+        for build, text in texts.items():
             self._versions[self._add_row(text, lambda _, build=build: self._pick(build))] = build
         players = {s.options[0]: f"{s.players} of {s.of} players" for s in choice.suggested if s.options}
-        options = list(dict.fromkeys([*players, *choice.options]))  # (One chosen before may be suggested no longer)
+        fix_options = {fix.option for fix in choice.fixes if fix.option}
+        # (One chosen before may be suggested no longer)
+        options = list(dict.fromkeys([*players, *(o for o in choice.options if o not in fix_options)]))
         if options:
             self._add_heading("Options from other players (pick any)")
         for option in options:
             what = known(option) or option
             text = f"{what[0].upper()}{what[1:]}\n      {players.get(option, 'chosen before')}:  {option}"
             self._options[self._add_row(text, lambda _, option=option: self._tick(option))] = option
-        if choice.suggested:
+        self.fixes_btn: QPushButton | None = None
+        self._fixes: list[QWidget] = []  # Shown once asked for
+        if choice.fixes:
+            count = len(choice.fixes)
+            self.fixes_btn = self._add_row(f"▸  If it won't run:  {count} fix{'es' * (count > 1)} from players", self._toggle_fixes)
+            for fix in choice.fixes:
+                self._add_fix(fix, fix.build in fix_builds)
+        if choice.suggested or choice.fixes:
             credit = QLabel("Players' suggestions: ProtonDB.com (Open Database License)")
             credit.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")
             layout.addWidget(credit)
@@ -72,8 +84,12 @@ class ProtonPickerDialog(QDialog):
         self.done_btn.setStyleSheet("text-align: center;")
 
         self._index = next(i for i, row in enumerate(self.rows) if self._versions.get(row) == self._build)
-        if choice.failed and self._build is None and len(self._versions) + len(self._options) > 1:
+        if choice.failed and self._build is None and len(self.rows) > 2:
             self._index = 1  # What to try next
+        for widget in self._fixes:
+            widget.hide()
+        if choice.fixes and (choice.failed or self._build in fix_builds or fix_options & {*choice.options}):
+            self._toggle_fixes()
         self._show_state()
         self._show_focus()
 
@@ -91,9 +107,42 @@ class ProtonPickerDialog(QDialog):
                 here = "installed" if find(build) else "downloaded first, 600 MB or more"
                 texts[build] = f"Suggested by {players}:  {label(build)}\n      {here}"
         chosen = choice.missing or choice.used
-        if chosen != choice.newest:  # Suggested once, no longer
+        if chosen != choice.newest and _release(chosen) not in {fix.build for fix in choice.fixes}:  # Suggested once, no longer
             texts.setdefault(_release(chosen), f"Chosen before:  {label(chosen)}")
         return texts
+
+    def _add_fix(self, fix: Fix, new_build: bool):
+        """What can be turned on is a row like the others; under it (or alone) what the player wrote."""
+        who = f"{fix.players} player{'s' * (fix.players > 1)}, {fix.month}"
+        here = len(self.rows)
+        if fix.option:
+            what = known(fix.option) or fix.option
+            row = self._add_row(f"{what[0].upper()}{what[1:]}\n      {who}:  {fix.option}", lambda: self._tick(fix.option))
+            self._options[row] = fix.option
+        elif fix.build and new_build:
+            more = "" if find(fix.build) else "  (downloaded first, 600 MB or more)"
+            row = self._add_row(f"{label(fix.build)}{more}\n      {who}", lambda: self._pick(fix.build))
+            self._versions[row] = fix.build
+        self._fixes += self.rows[here:]
+        text = f"“{fix.text}”" if fix.text else "The game didn't run as it came, and did with this."
+        said = QLabel(text if fix.option or fix.build else f"{text}\n{who}")
+        said.setTextFormat(Qt.TextFormat.PlainText)  # A stranger's
+        said.setWordWrap(True)
+        said.setStyleSheet(f"color: {TEXT_SECONDARY}; padding: 0px 12px 6px 12px;")
+        self.layout().addWidget(said)
+        self._fixes.append(said)
+
+    def _toggle_fixes(self):
+        show = self._fixes[-1].isHidden()
+        for widget in self._fixes:
+            widget.setVisible(show)
+        self.fixes_btn.setText(f"{'▾' if show else '▸'}{self.fixes_btn.text()[1:]}")
+        if self.isVisible():  # Grown or shrunk around its middle
+            middle = self.geometry().center()
+            self.adjustSize()
+            frame = self.geometry()
+            frame.moveCenter(middle)
+            self.setGeometry(frame)
 
     def _add_heading(self, text: str):
         heading = QLabel(text)
@@ -142,8 +191,9 @@ class ProtonPickerDialog(QDialog):
     def handle_nav_action(self, action: GamepadAction):
         """Called by NavigationManager for d-pad/arrows, A/Enter, B/Escape."""
         if action in (GamepadAction.UP, GamepadAction.DOWN):
+            shown = [i for i, row in enumerate(self.rows) if not row.isHidden()]
             step = -1 if action == GamepadAction.UP else 1
-            self._index = max(0, min(len(self.rows) - 1, self._index + step))
+            self._index = shown[max(0, min(len(shown) - 1, shown.index(self._index) + step))]
             self._show_focus()
         elif action == GamepadAction.SELECT:
             self.rows[self._index].click()

@@ -25,10 +25,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import paths
-from play import proton_options
+from play import player_fixes, proton_options
 
 LISTING = "https://api.github.com/repos/bdefore/protondb-data/contents/reports"
-FORMAT = 1                  # Of the file made: another one is made again
+FORMAT = 2                  # Of the file made: another one is made again
 DAYS = 365
 MIN_PLAYERS = 5             # Who say the same
 MIN_SHARE = 0.10            # Of the game's players
@@ -97,9 +97,10 @@ class _Game:
     builds: list = field(default_factory=list)                                         # (month, build)
 
 
-def boil_down(all_reports) -> dict[str, dict]:
+def boil_down(all_reports) -> tuple[dict[str, dict], dict[str, list]]:
     """{app ID: {card ("": every): {"players": n, "suggestions": [{"options": [...]} or {"build": ...}, "players": k,
-    "of": n}, ...]}}}."""
+    "of": n}, ...]}}}, and {app ID: single players' fixes (play/player_fixes.py)}."""
+    fixes = defaultdict(list)
     games: dict[str, _Game] = defaultdict(_Game)
     kept = []
     latest = 0
@@ -108,7 +109,11 @@ def boil_down(all_reports) -> dict[str, dict]:
         if responses.get("verdict") != "yes":
             continue
         latest = max(latest, stamp)
-        kept.append((stamp, str(((report.get("app") or {}).get("steam") or {}).get("appId")),
+        app = str(((report.get("app") or {}).get("steam") or {}).get("appId"))
+        fix = player_fixes.of_report(report)
+        if fix:
+            fixes[app].append(fix)
+        kept.append((stamp, app,
                      card_make(str((report.get("systemInfo") or {}).get("gpu", ""))),
                      frozenset(proton_options.found_in(str(responses.get("launchOptions") or ""))), _build(responses)))
     usual, months = Counter(), defaultdict(Counter)
@@ -139,7 +144,7 @@ def boil_down(all_reports) -> dict[str, dict]:
             cards[card] = sorted(builds + found, key=lambda s: -s["players"] / s["of"])[:SHOWN]
         if any(cards.values()):
             out[app] = cards
-    return out
+    return out, {app: best for app, found in fixes.items() if (best := player_fixes.best(found, latest))}
 
 
 def _outstanding_builds(game: _Game, months) -> list[dict]:
@@ -163,15 +168,20 @@ def update() -> bool:
     with tempfile.TemporaryDirectory(prefix="protondb-") as folder:
         archive = Path(folder) / "reports.tar.gz"
         urllib.request.urlretrieve(dump[1], archive)
-        games = boil_down(reports(archive))
+        games, fixes = boil_down(reports(archive))
     if not games:
         raise ValueError(f"No suggestion in {dump[0]}")
     tmp = paths.PLAYER_SUGGESTIONS.with_suffix(".tmp")
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps({"format": FORMAT, "dump": dump[0], "source": "ProtonDB.com, Open Database License",
-                               "games": games}), encoding="utf-8")
+                               "games": games, "fixes": fixes}), encoding="utf-8")
     tmp.replace(paths.PLAYER_SUGGESTIONS)
     return True
+
+
+def outdated() -> bool:
+    """The file is missing, or as an earlier version of this wrote it."""
+    return not _read()
 
 
 # --- Reading it ---
@@ -216,6 +226,13 @@ def suggestions(app_id: int | None, card: str | None = None) -> list[Suggestion]
     cards = _read().get("games", {}).get(str(app_id), {})
     found = cards.get(this_card() if card is None else card, cards.get("", []))
     return [Suggestion(s["players"], s["of"], s.get("build"), tuple(s.get("options", []))) for s in found]
+
+
+def fixes(app_id: int | None, newest: str | None, card: str | None = None) -> list[player_fixes.Fix]:
+    """What single players did, but what suggestions() says already. newest: the build games play with, no reason to choose it."""
+    already = {what for s in suggestions(app_id, card) for what in (s.build, *s.options)} - {None}
+    return player_fixes.shown(_read().get("fixes", {}).get(str(app_id), []), this_card() if card is None else card,
+                              (newest or "").removesuffix("-x86_64"), already)
 
 
 if __name__ == "__main__":

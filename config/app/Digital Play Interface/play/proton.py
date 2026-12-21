@@ -16,6 +16,7 @@ from pathlib import Path
 
 import paths
 from play import proton_options
+from play.player_fixes import Fix
 from play.player_suggestions import Suggestion
 
 log = logging.getLogger("play.proton")
@@ -111,6 +112,7 @@ class Choice:
     options: tuple[str, ...] = ()  # The players' launch options it plays with
     missing: str | None = None   # The build chosen for it, not installed (yet): it plays with the newest meanwhile
     suggested: tuple[Suggestion, ...] = ()
+    fixes: tuple[Fix, ...] = ()  # What single players did when it didn't start
 
     @property
     def changed(self) -> bool:
@@ -125,10 +127,11 @@ class Choice:
     @property
     def others(self) -> bool:
         """There is something to choose."""
-        return self.changed or self.previous is not None or bool(self.suggested)
+        return self.changed or self.previous is not None or bool(self.suggested or self.fixes)
 
 
-def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, ...] = ()) -> Choice:
+def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, ...] = (),
+           fixes: tuple[Fix, ...] = ()) -> Choice:
     """The game's builds. prefix: a game played before this was kept worked with the build its prefix names."""
     builds = installed()
     if not builds:
@@ -141,7 +144,7 @@ def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, 
     options = tuple(o for o in game.get("options", []) if isinstance(o, str) and proton_options.known(o))
     missing = wanted if wanted and find(wanted) is None else None
     return Choice(builds[-1], previous, used, game.get("failed") == used, options, missing,
-                  tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]))
+                  tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]), fixes)
 
 
 def choose(title: str, version: str | None, options: tuple[str, ...] = ()):

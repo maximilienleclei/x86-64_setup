@@ -21,6 +21,8 @@ VARIABLES = {
     "PROTON_MEDIA_USE_GST": ("1", "videos through GStreamer"),
     "PULSE_LATENCY_MSEC": (r"\d{1,3}", "a longer sound buffer"),
     "VKD3D_DISABLE_EXTENSIONS": (r"VK_\w+(,VK_\w+)*", "without some graphics extensions"),
+    "SteamDeck": ("1", "the game takes this for a Steam Deck"),
+    "WINE_CPU_TOPOLOGY": (r"\d{1,2}:\d{1,2}(,\d{1,2})*", "fewer processor cores"),
     "VKD3D_CONFIG": (r"[a-z0-9_]+(,[a-z0-9_]+)*", "DirectX 12 translation settings"),
 }
 # Suggested for many games that run well without it: rather a taste than a repair
@@ -28,10 +30,11 @@ TASTE = "PROTON_ENABLE_WAYLAND=1"
 # The game's own arguments (any letter case)
 ARGUMENTS = {
     **dict.fromkeys(("-dx9", "-d3d9"), "DirectX 9"),
-    **dict.fromkeys(("-dx11", "-d3d11", "-force-d3d11"), "DirectX 11"),
+    **dict.fromkeys(("-dx11", "-d3d11", "-force-d3d11", "--use-d3d11"), "DirectX 11"),
     **dict.fromkeys(("-dx12", "-d3d12", "-force-d3d12"), "DirectX 12"),
     **dict.fromkeys(("-vulkan", "-force-vulkan"), "Vulkan graphics"),
-    **dict.fromkeys(("-nolauncher", "-skiplauncher", "-skip_launcher", "--launcher-skip"), "skips the launcher"),
+    **dict.fromkeys(("-nolauncher", "-skiplauncher", "-skip_launcher", "--launcher-skip", "--no-launcher"), "skips the launcher"),
+    **dict.fromkeys(("-windowed", "-window"), "in a window"),
 }
 
 
@@ -62,7 +65,9 @@ def found_in(launch_options: str) -> set[str]:
     options = set()
     for word in words:
         name, equals, value = word.partition("=")
-        value = ",".join(sorted(value.strip("\"'").split(",")))  # (One list, whatever order a player wrote it in)
+        value = value.strip("\"'")
+        if name.startswith("VKD3D_"):  # One list, whatever order a player wrote it in
+            value = ",".join(sorted(value.split(",")))
         option = f"{name}={value}" if equals else word.lower()
         if known(option):
             options.add(option)

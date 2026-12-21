@@ -11,7 +11,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 import paths
-from play import proton_install
+from play import player_suggestions, proton_install
 
 log = logging.getLogger("ui.interface.proton")
 
@@ -48,7 +48,7 @@ class ProtonService(QObject):
 
     def _refresh_suggestions(self):
         try:
-            if time.time() - paths.PLAYER_SUGGESTIONS.stat().st_mtime < ASK_AFTER:
+            if not player_suggestions.outdated() and time.time() - paths.PLAYER_SUGGESTIONS.stat().st_mtime < ASK_AFTER:
                 return
         except OSError:
             pass

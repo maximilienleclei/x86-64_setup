@@ -344,7 +344,8 @@ def proton_choice(game) -> proton.Choice:
     if not uses_setup(game.system) or game.windows_only or (config and not config.proton_version):
         return proton.Choice()
     prefix = Path(config.proton_prefix) if config and config.proton_prefix else PROTON_PREFIXES / game.title
-    return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(game.steam_app_id)))
+    return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(game.steam_app_id)),
+                         tuple(player_suggestions.fixes(game.steam_app_id, proton.newest())))
 
 
 # --- Linux incompatibility ---

@@ -517,14 +517,14 @@ def test_proton_button_says_which_build_and_opens_its_list(detail, monkeypatch, 
     assert d.proton_btn.icon().pixmap(24).toImage() != grey
     proton.choose(middle.normalized_title, None)
     for option, dot in (("PROTON_ENABLE_WAYLAND=1", False), ("-dx11", True)):  # A taste, a repair
-        monkeypatch.setattr("play.player_suggestions.suggestions", lambda app: [Suggestion(9, 50, None, (option,))])
+        monkeypatch.setattr("play.player_suggestions.suggestions", lambda app, card=None: [Suggestion(9, 50, None, (option,))])
         d.refresh_proton()
         assert (d.proton_btn.icon().pixmap(24).toImage() != grey) == dot
         assert ("players suggest something" in d.proton_btn.toolTip()) == dot
     proton.choose(middle.normalized_title, None, ("-dx11",))  # Taken: no dot
     d.refresh_proton()
     assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-19 -dx11"
-    monkeypatch.setattr("play.player_suggestions.suggestions", lambda app: [])
+    monkeypatch.setattr("play.player_suggestions.suggestions", lambda app, card=None: [])
     asked = []
     d.proton_requested.connect(asked.append)
     d._set_focus_button(d.online_btn)

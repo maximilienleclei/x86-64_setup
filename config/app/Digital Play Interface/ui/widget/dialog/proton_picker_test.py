@@ -8,6 +8,7 @@ import pytest
 from PyQt6.QtWidgets import QApplication
 
 from library.registry import Game
+from play.player_fixes import Fix
 from play.player_suggestions import Suggestion
 from play.proton import Choice
 from ui.input.gamepad import GamepadAction as A
@@ -109,3 +110,25 @@ def test_a_choice_no_longer_suggested_stays_shown(app):
 def test_a_suggested_version_that_worked_here_is_one_row(app):
     dialog, _ = _open(Choice(NEW, OLD, NEW, suggested=(Suggestion(5, 20, "GE-Proton11-12"),)))
     assert _marks(dialog) == "●○" and "also suggested by 5 of 20" in dialog.rows[1].text()
+
+
+def test_single_players_fixes_are_folded_until_it_fails(app):
+    fixes = (Fix("Had to delete a.dll or it wouldn't launch.", month="2026-01"), Fix("", "-dx11", month="2026-08"),
+             Fix("Only works with this one.", None, "GE-Proton10-5", "2026-02", 3))
+    dialog, taken = _open(Choice(NEW, None, NEW, fixes=fixes))
+    fold, option, build = dialog.rows[1:4]
+    assert fold is dialog.fixes_btn and "3 fixes" in fold.text() and option.isHidden() and build.isHidden()
+    dialog.handle_nav_action(A.DOWN)
+    dialog.handle_nav_action(A.DOWN)
+    assert dialog.rows[dialog._index] is dialog.done_btn  # Past the folded ones
+    dialog.handle_nav_action(A.UP)
+    dialog.handle_nav_action(A.SELECT)
+    assert option.isVisible() and build.isVisible() and "1 player, 2026-08:  -dx11" in option.text()
+    option.click()
+    build.click()
+    dialog.done_btn.click()
+    assert taken == [("GE-Proton10-5", ("-dx11",))]
+    dialog, _ = _open(Choice(NEW, None, NEW, options=("-dx11",), missing="GE-Proton10-5", fixes=fixes))
+    assert [r.text()[0] for r in dialog.rows] == ["○", "▾", "☑", "●", "D"] and dialog.rows[2].isVisible()  # Each once
+    dialog, _ = _open(Choice(NEW, None, NEW, failed=True, fixes=fixes))
+    assert dialog.rows[2].isVisible() and dialog.rows[dialog._index] is dialog.fixes_btn
