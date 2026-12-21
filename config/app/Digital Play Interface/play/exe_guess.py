@@ -168,6 +168,9 @@ def exes_under(folder: Path, depth: int = SEARCH_DEPTH) -> list[Path]:
         level = len(Path(root).relative_to(folder).parts)
         dirs[:] = sorted(d for d in dirs if d.lower() not in skip and not d.startswith(".")) \
             if level < depth else []
+        if any(f.lower() == "era.vbi" for f in files):  # An Xbox One game's own files: what runs it is beside them
+            dirs.clear()
+            continue
         found += [Path(root) / f for f in sorted(files) if f.lower().endswith(".exe")]
     return found
 

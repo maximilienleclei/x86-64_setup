@@ -91,3 +91,8 @@ def test_folders_named_in_the_private_skip_list_are_skipped(tmp_path, monkeypatc
     assert exe_guess.exes_under(folder) == [folder / "Game.exe"]
     monkeypatch.setattr(exe_guess, "EXE_GUESS_SKIP_DIRS", tmp_path / "missing.txt")
     assert exe_guess.exes_under(folder) == [folder / "Game.exe", folder / "extras/Other.exe"]
+
+
+def test_an_xbox_one_game_starts_with_what_runs_it(tmp_path):
+    folder = _files(tmp_path / "Some Racer 6", "runner.exe", "SR6/era.vbi", "SR6/Mount/some_racer_6.exe")
+    assert guess_exe([folder], ["Some Racer 6"], None, INDEX) == str(folder / "runner.exe")
