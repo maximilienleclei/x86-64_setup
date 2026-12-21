@@ -1,0 +1,53 @@
+# Easy Anti-Cheat's service (Fortnite): started by its socket when the game connects, gone
+# when the game exits. It is root and loads the code Epic sends with each start, so it gets
+# as little as it runs with: no file of the user's, a read-only system, no network.
+# Not a full containment: what it must have (bpf, other processes' memory) could be abused.
+[Unit]
+Description=Easy Anti-Cheat (Epic Online Services)
+Documentation=https://easy.ac
+Requires=easyanticheat_eos.socket
+ConditionKernelCommandLine=lockdown=integrity
+StartLimitIntervalSec=10
+StartLimitBurst=20
+
+[Service]
+# As Epic's own unit has it
+ExecStart=/usr/local/bin/easyanticheat_eos
+Type=notify
+NotifyAccess=main
+NonBlocking=yes
+TimeoutStartSec=10
+Environment=EAC_MODE_SERVICE=1
+
+# Files
+ProtectSystem=strict
+ReadWritePaths=/var/lib/easyanticheat_eos
+ProtectHome=yes
+InaccessiblePaths=-/persist -/boot -/mnt -/media -/etc/shadow -/etc/ssh -/etc/NetworkManager
+InaccessiblePaths=-/var/lib/x86-64-setup-secure-boot -/var/lib/tailscale -/var/lib/arch-setup-disk-password
+PrivateTmp=yes
+PrivateDevices=yes
+# It runs any code signed under an authority of this list: Epic's (DigiCert's) alone, not the
+# system's hundred (https://github.com/DavidBuchanan314/fortnite2shell)
+BindReadOnlyPaths=/usr/local/share/x86-64-setup/easyanticheat-ca.pem:/etc/ssl/certs/ca-certificates.crt
+
+# Network
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+
+# Privileges: its eBPF programs and reading the other processes
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @debug bpf
+SystemCallErrorNumber=EPERM

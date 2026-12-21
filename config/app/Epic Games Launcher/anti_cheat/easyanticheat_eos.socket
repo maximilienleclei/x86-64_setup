@@ -1,0 +1,10 @@
+# Epic's own unit (its name, its socket), in the Easy Anti-Cheat boot entry alone.
+[Unit]
+Description=Easy Anti-Cheat (Epic Online Services) socket
+ConditionKernelCommandLine=lockdown=integrity
+
+[Socket]
+ListenSequentialPacket=@easyanticheat_eos
+
+[Install]
+WantedBy=sockets.target
