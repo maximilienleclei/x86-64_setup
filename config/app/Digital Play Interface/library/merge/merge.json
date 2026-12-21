@@ -16169,6 +16169,26 @@
       }
     ]
   },
+  "sonic rivals": {
+    "display_title": "Sonic Rivals",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic rivals 2": {
+    "display_title": "Sonic Rivals 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic rush": {
     "display_title": "Sonic Rush",
     "collections": [
