@@ -1,6 +1,6 @@
 """Removes the Proton builds no game needs any more (1.6 GB each):
 
-    drop_old_versions.py <~/app/Proton>
+    drop_old_versions.py <~/app/Proton> [<build to keep> ...]
 
 Kept: the KEPT newest ones, those a game was put back on or worked with last (games.json, written by the
 Digital Play Interface: its play/proton.py), and those its prefixes were last used with (a game not played
@@ -38,7 +38,7 @@ def main() -> int:
     builds = sorted((d for d in (home / "version").iterdir() if (d / "proton").is_file()),
                     key=lambda d: version_key(d.name))
     try:
-        keep = needed(home)
+        keep = needed(home) | set(sys.argv[2:])
     except (OSError, ValueError, AttributeError, TypeError) as e:
         print(f"Proton: every build kept ({e})", file=sys.stderr)
         return 0

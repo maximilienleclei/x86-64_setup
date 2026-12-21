@@ -48,18 +48,26 @@ def test_newest_unless_put_back():
     proton.record_run("g", V19, PROVEN_SECONDS)          # (Ran long, but the player may still see something wrong)
     assert proton.choice("g") == Choice(V19, V12, V19)
     proton.choose("g", V12)
-    assert proton.choice("g") == Choice(V19, V12, V12) and proton.choice("g").put_back
+    assert proton.choice("g") == Choice(V19, V12, V12) and proton.choice("g").changed
     assert proton.choice("other") == Choice(V19, None, V19)
     proton.choose("g", V19)                              # The newest: later ones too
     _install("GE-Proton11-20-x86_64")
     assert proton.choice("g") == Choice("GE-Proton11-20-x86_64", V19, "GE-Proton11-20-x86_64")
 
 
+def test_a_suggested_build_that_is_the_newest_adds_nothing():
+    _install(V12, V19)
+    same, older = proton.Suggestion(9, 10, "GE-Proton11-19"), proton.Suggestion(9, 10, "GE-Proton11-12")
+    assert proton.choice("g", suggested=(same, older)).suggested == (older,)
+    proton.choose("g", "GE-Proton11-19")
+    assert not proton.choice("g").changed
+
+
 def test_a_build_gone_is_not_offered():
     _install(V12, V19)
     proton.record_run("g", V2, PROVEN_SECONDS)
     proton.choose("g", V2)
-    assert proton.choice("g") == Choice(V19, None, V19)
+    assert proton.choice("g") == Choice(V19, None, V19, missing=V2)  # (It plays with the newest)
 
 
 def test_closing_right_after_starting():

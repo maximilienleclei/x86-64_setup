@@ -1,10 +1,12 @@
-"""Which Proton build a game plays with: a short list, opened by the Proton button under Play (play/proton.py)."""
+"""Which Proton build a game plays with, and with which launch options of other players: a short list, opened by the Proton button under Play (play/proton.py)."""
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
 
 from library import Game
-from play.proton import Choice, label
+from play.player_suggestions import Suggestion
+from play.proton import Choice, find, label
+from play.proton_options import known
 from ...input.gamepad import GamepadAction
 from ...theme import BACKGROUND, BACKGROUND_HOVER, BACKGROUND_LIGHT, BORDER, TEXT, TEXT_SECONDARY
 
@@ -13,7 +15,7 @@ class ProtonPickerDialog(QDialog):
     """One row per choice, the one in use marked; a press takes it and closes the list.
     Controller/keyboard (NavigationManager): Up/Down, A takes the row, B closes."""
 
-    chosen = pyqtSignal(object)  # The build to play with (None: always the newest)
+    chosen = pyqtSignal(object, object)  # The build to play with (None: always the newest), launch options (a tuple)
 
     def __init__(self, game: Game, choice: Choice, parent=None):
         super().__init__(parent)
@@ -41,26 +43,48 @@ class ProtonPickerDialog(QDialog):
             layout.addWidget(hint)
 
         self.rows: list[QPushButton] = []
-        self._add_row("Newest", choice.newest, None, not choice.put_back)
+        plain = not choice.options and choice.missing is None
+        self._add_row(f"Newest:  {label(choice.newest)}", None, (), not choice.changed)
         if choice.previous:
-            self._add_row("Last that worked here", choice.previous, choice.previous, choice.used == choice.previous)
+            self._add_row(f"Last that worked here:  {label(choice.previous)}", choice.previous, (),
+                          plain and choice.used == choice.previous)
+        for suggestion in choice.suggested:
+            self._add_suggestion(suggestion, choice.uses(suggestion))
+        if choice.changed and not any(row.property("inUse") for row in self.rows):  # Suggested once, no longer
+            self._add_row(f"Chosen before:  {' '.join([label(choice.missing or choice.used), *choice.options])}",
+                          None if choice.used == choice.newest and not choice.missing else choice.missing or choice.used,
+                          choice.options, True)
         for row in self.rows:
             layout.addWidget(row)
+        if choice.suggested:
+            credit = QLabel("Players' suggestions: ProtonDB.com (Open Database License)")
+            credit.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")
+            layout.addWidget(credit)
         self._index = next((i for i, row in enumerate(self.rows) if row.property("inUse")), 0)
-        if choice.failed and not choice.put_back and len(self.rows) > 1:
+        if choice.failed and not choice.changed and len(self.rows) > 1:
             self._index = 1  # What to try next
         self._show_focus()
 
-    def _add_row(self, name: str, build: str, value: str | None, in_use: bool):
-        row = QPushButton(f"{'●' if in_use else '○'}  {name}:  {label(build)}")
+    def _add_row(self, text: str, build: str | None, options: tuple[str, ...], in_use: bool):
+        row = QPushButton(f"{'●' if in_use else '○'}  {text}")
         row.setProperty("inUse", in_use)
         row.setAutoDefault(False)
         row.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # The focus is handle_nav_action's
-        row.clicked.connect(lambda: self._take(value))
+        row.clicked.connect(lambda: self._take(build, options))
         self.rows.append(row)
 
-    def _take(self, value: str | None):
-        self.chosen.emit(value)
+    def _add_suggestion(self, suggestion: Suggestion, in_use: bool):
+        """What it does, how many players say so; under it, the options as they are written."""
+        if suggestion.build:
+            what = label(suggestion.build)
+            more = "installed" if find(suggestion.build) else "downloaded first, 600 MB or more"
+        else:
+            what, more = ", ".join(known(o) or "" for o in suggestion.options), "  ".join(suggestion.options)
+        self._add_row(f"Suggested by {suggestion.players} of {suggestion.of} players:  {what}\n     {more}",
+                      suggestion.build, suggestion.options, in_use)
+
+    def _take(self, build: str | None, options: tuple[str, ...]):
+        self.chosen.emit(build, options)
         self.accept()
 
     def _show_focus(self):

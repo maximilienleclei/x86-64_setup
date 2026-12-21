@@ -46,6 +46,7 @@ GAME_STORAGE = HOME / "local/storage"       # Where Setup's file dialog starts
 PROTON = HOME / "app/Proton"
 PROTON_VERSIONS = PROTON / "version"        # One folder per Proton build, each with a `proton` executable
 PROTON_PREFIXES = PROTON / "prefix"         # One Proton prefix per game, named after it (Game.title)
+PLAYER_SUGGESTIONS = PROTON / "player_suggestions.json"  # play/player_suggestions.py: boiled down from ProtonDB
 PROTON_GAMES = PROTON / "games.json"        # Which build each game plays with, which worked (play/proton.py)
 
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---

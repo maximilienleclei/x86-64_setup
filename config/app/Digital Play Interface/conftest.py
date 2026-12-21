@@ -18,6 +18,9 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.online.ONLINE_GAMES", tmp_path / "online.json")
     monkeypatch.setattr("play.online._online", None)
     monkeypatch.setattr("paths.PROTON_GAMES", tmp_path / "proton-games.json")
+    monkeypatch.setattr("paths.PLAYER_SUGGESTIONS", tmp_path / "player_suggestions.json")
+    monkeypatch.setattr("ui.interface.proton.ProtonService.start", lambda self: None)  # Nothing asked of ProtonDB
+    monkeypatch.setattr("play.proton_install.install", lambda tag: False)
     monkeypatch.setattr("paths.PROTON_VERSIONS", tmp_path / "proton-versions")  # No build (a test makes its own)
     monkeypatch.setattr("log_files.LOG_DIR", tmp_path / "logs")
 

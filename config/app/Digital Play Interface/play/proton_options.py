@@ -1,0 +1,61 @@
+"""The launch options the interface takes from other players' reports (play/player_suggestions.py): only these, each
+with what it does. A launch option can run any command, so nothing else of a report is ever used. Checked again
+when a game starts (parse()): what was chosen is in a file."""
+
+import re
+
+# Environment variables: the values allowed (all of it must match), what it does
+VARIABLES = {
+    "PROTON_USE_WINED3D": ("1", "older graphics translation (OpenGL)"),
+    "PROTON_ENABLE_WAYLAND": ("1", "draws through Wayland, not XWayland"),
+    "PROTON_NO_ESYNC": ("1", "without esync"),
+    "PROTON_NO_FSYNC": ("1", "without fsync"),
+    "PROTON_NO_NTSYNC": ("1", "without ntsync"),
+    "PROTON_USE_WOW64": ("1", "32-bit games in 64-bit mode"),
+    "PROTON_FORCE_LARGE_ADDRESS_AWARE": ("1", "more memory for a 32-bit game"),
+    "PROTON_NO_D3D10": ("1", "without DirectX 10"),
+    "PROTON_NO_D3D11": ("1", "without DirectX 11"),
+    "PROTON_NO_D3D12": ("1", "without DirectX 12"),
+    "PROTON_HIDE_NVIDIA_GPU": ("[01]", "whether the game sees an NVIDIA card"),
+    "PROTON_PREFER_SDL": ("1", "controllers through SDL"),
+    "PROTON_MEDIA_USE_GST": ("1", "videos through GStreamer"),
+    "PULSE_LATENCY_MSEC": (r"\d{1,3}", "a longer sound buffer"),
+    "VKD3D_DISABLE_EXTENSIONS": (r"VK_\w+(,VK_\w+)*", "without some graphics extensions"),
+    "VKD3D_CONFIG": (r"[a-z0-9_]+(,[a-z0-9_]+)*", "DirectX 12 translation settings"),
+}
+# The game's own arguments (any letter case)
+ARGUMENTS = {
+    **dict.fromkeys(("-dx9", "-d3d9"), "DirectX 9"),
+    **dict.fromkeys(("-dx11", "-d3d11", "-force-d3d11"), "DirectX 11"),
+    **dict.fromkeys(("-dx12", "-d3d12", "-force-d3d12"), "DirectX 12"),
+    **dict.fromkeys(("-vulkan", "-force-vulkan"), "Vulkan graphics"),
+    **dict.fromkeys(("-nolauncher", "-skiplauncher", "-skip_launcher", "--launcher-skip"), "skips the launcher"),
+}
+
+
+def known(option: str) -> str | None:
+    """What the option does; None: not one of these."""
+    name, equals, value = option.partition("=")
+    if equals:
+        allowed, what = VARIABLES.get(name, (None, None))
+        return what if allowed and re.fullmatch(allowed, value, re.ASCII) else None
+    return ARGUMENTS.get(option.lower())
+
+
+def found_in(launch_options: str) -> set[str]:
+    """The known ones in what a player wrote ("PROTON_NO_FSYNC=1 mangohud %command% -dx11")."""
+    before, command, after = launch_options.partition("%command%")
+    words = [w for w in before.split() if "=" in w] + (after.split() if command else [])
+    options = set()
+    for word in words:
+        name, equals, value = word.partition("=")
+        option = f"{name}={value.strip(chr(34) + chr(39))}" if equals else word.lower()
+        if known(option):
+            options.add(option)
+    return options
+
+
+def parse(options: list[str]) -> tuple[dict[str, str], list[str]]:
+    """(environment variables, arguments) of the known ones."""
+    good = [o for o in options if isinstance(o, str) and known(o)]
+    return dict(o.split("=", 1) for o in good if "=" in o), [o for o in good if "=" not in o]

@@ -8,7 +8,7 @@ from enum import Enum
 from pathlib import Path
 
 from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
-from play import proton
+from play import player_suggestions, proton, proton_options
 
 
 def _expand(path: str | None) -> str | None:
@@ -66,10 +66,12 @@ class LaunchConfig:
     proton_prefix: str | None = None
     proton_version: str | None = None
     custom_command: str | None = None
+    options: tuple[str, ...] = ()  # Players' launch options (play/proton_options.py), put in for one start: not saved
 
     def to_dict(self) -> dict:
         data = asdict(self)
         data["launch_type"] = self.launch_type.value
+        del data["options"]
         result = {k: v for k, v in data.items() if v is not None}
         for key in ("executable_path", "proton_prefix"):
             if key in result:
@@ -117,6 +119,10 @@ class LaunchConfig:
                 env = (f'export PROTONPATH={_q(str(Path(proton_path).parent))} '
                        f'WINEPREFIX={_q(self.proton_prefix)} '
                        f'GAMEID=umu-{self.steam_app_id or 0} && ')
+                variables, arguments = proton_options.parse(list(self.options))
+                if variables:
+                    env += f'export {" ".join(f"{name}={_q(value)}" for name, value in variables.items())} && '
+                exe = " ".join([exe, *map(_q, arguments)])
                 # First the prefix, for this Proton build if it had another (play/proton_prefix.py)
                 prepare = f'{_q(sys.executable)} {_q(str(PROTON_PREFIX))}; '
                 # Then what Steam would do before a first launch: the game's install
@@ -338,7 +344,7 @@ def proton_choice(game) -> proton.Choice:
     if not uses_setup(game.system) or game.windows_only or (config and not config.proton_version):
         return proton.Choice()
     prefix = Path(config.proton_prefix) if config and config.proton_prefix else PROTON_PREFIXES / game.title
-    return proton.choice(game.normalized_title, prefix)
+    return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(game.steam_app_id)))
 
 
 # --- Linux incompatibility ---

@@ -34,10 +34,7 @@ class AutoConfigJob(BackgroundWorker):
         game = self._game
         config = config_to_play(get_config(game.normalized_title), self._folders)
         if is_usable(config):
-            build = proton_choice(game).used if config.proton_version else None
-            if build:  # The newest, or the one the game was put back on (launch.json's: any machine's, long ago)
-                config = replace(config, proton_version=build)
-            self.done.emit(game, config, False, self._through_steam(config))
+            self.done.emit(game, self._with_choice(config), False, self._through_steam(config))
             return
         made: LaunchConfig | None = None
         try:
@@ -45,7 +42,16 @@ class AutoConfigJob(BackgroundWorker):
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Guessing how to start '{game.name}' failed")
         log.info(f"Guessed launch config for '{game.name}': {made}")
+        made = made and self._with_choice(made)
         self.done.emit(game, made, made is not None, self._through_steam(made))
+
+    def _with_choice(self, config: LaunchConfig) -> LaunchConfig:
+        """With the game's Proton build here: the newest, or the one chosen for it (launch.json's: any machine's, long
+        ago), and its launch options (the Proton button, play/proton.py)."""
+        choice = proton_choice(self._game) if config.proton_version else None
+        if choice is None or choice.used is None:
+            return config
+        return replace(config, proton_version=choice.used, options=choice.options)
 
     def _through_steam(self, config: LaunchConfig | None) -> bool:
         if config is None or not plays_online(self._game):

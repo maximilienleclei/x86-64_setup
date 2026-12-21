@@ -508,11 +508,11 @@ def test_proton_button_says_which_build_and_opens_its_list(detail, monkeypatch, 
     assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-19"
     proton.record_run(middle.normalized_title, "GE-Proton11-12-x86_64", proton.PROVEN_SECONDS)
     d.refresh_proton()
-    assert d.proton_btn.isEnabled() and d.proton_btn.toolTip() == "Proton: GE-Proton 11-19, press for GE-Proton 11-12"
+    assert d.proton_btn.isEnabled() and d.proton_btn.toolTip() == "Proton: GE-Proton 11-19"
     grey = d.proton_btn.icon().pixmap(24).toImage()
     proton.choose(middle.normalized_title, "GE-Proton11-12-x86_64")
     d.refresh_proton()
-    assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-12, press for GE-Proton 11-19"
+    assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-12"
     assert d.proton_btn.icon().pixmap(24).toImage() != grey
     asked = []
     d.proton_requested.connect(asked.append)

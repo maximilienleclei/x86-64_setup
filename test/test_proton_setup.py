@@ -94,6 +94,19 @@ class ProtonSetupTests(unittest.TestCase):
                              sorted(f"GE-Proton11-{n}-x86_64" for n in (3, 4, 5, 12, 19)))
             self.assertEqual([p.name for p in home.glob(".setup.*")], [])
 
+    def test_an_older_build_asked_for_stays_and_gets_its_runtime(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home, name = Path(tmp) / "Proton", "GE-Proton9-20"
+            for n in (12, 19):
+                self._build(home, f"GE-Proton11-{n}-x86_64")
+            self._build(Path(tmp) / "new", name)
+            archive = Path(tmp) / f"{name}.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(Path(tmp) / "new/version" / name, name)
+            done = self._run(home, archive.as_uri(), hashlib.sha512(archive.read_bytes()).hexdigest())  # Its checksum then
+            self.assertIn("umu " + str(home / "version" / name), done.stdout, done.stderr)
+            self.assertEqual(len(list((home / "version").iterdir())), 3)
+
     def test_unreadable_choices_remove_nothing_and_no_build_at_all_stops(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "Proton"

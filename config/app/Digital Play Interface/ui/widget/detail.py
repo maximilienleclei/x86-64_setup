@@ -607,19 +607,22 @@ class GameDetail(QScrollArea):
             self.online_changed.emit(self.current_game, online)
 
     def refresh_proton(self):
-        """The Proton button's look: grey (the newest build), orange (put back on an earlier one), yellow (it closed
-        right after starting: another may do better); greyed out with no other build to choose, or while it runs."""
+        """The Proton button's look: grey (the newest build), orange (put back on an earlier one, or with players'
+        launch options), yellow (it closed right after starting: another choice may do better); greyed out with
+        nothing else to choose, or while the game runs."""
         choice = proton_choice(self.current_game) if self.current_game else proton.Choice()
-        other = choice.previous if not choice.put_back else choice.newest
-        self.proton_btn.setEnabled(other is not None and not self._game_running)
-        color = PROTON_FAILED if choice.failed and other else PROTON_PUT_BACK if choice.put_back else TEXT_SECONDARY
+        self.proton_btn.setEnabled(choice.others and not self._game_running)
+        color = PROTON_FAILED if choice.failed and choice.others else PROTON_PUT_BACK if choice.changed else TEXT_SECONDARY
         self.proton_btn.setIcon(svg_icon(SVG_PROTON, color))
         if choice.used is None:
             self.proton_btn.setToolTip("")
-        else:
-            failed = " (it closed right after starting)" if choice.failed else ""
-            self.proton_btn.setToolTip(f"Proton: {proton.label(choice.used)}{failed}"
-                                       + (f", press for {proton.label(other)}" if other else ""))
+            return
+        says = [f"Proton: {' '.join([proton.label(choice.used), *choice.options])}"]
+        if choice.missing:
+            says.append(f"{proton.label(choice.missing)} isn't here yet")
+        if choice.failed:
+            says.append("it closed right after starting")
+        self.proton_btn.setToolTip(", ".join(says))
 
     def _on_proton_clicked(self):
         if self.current_game:

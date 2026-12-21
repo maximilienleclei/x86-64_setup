@@ -67,6 +67,9 @@ def _stub_side_effects():
     qbittorrent.SIZES = storage.SizeCache(TMP / "torrent_sizes.json")
     scan.save_cache = lambda *args, **kwargs: None
     import paths
+    from ui.interface.proton import ProtonService
+    ProtonService.start = ProtonService.install = lambda self, *args: None  # Nothing downloaded
+    paths.PLAYER_SUGGESTIONS = TMP / "player_suggestions.json"  # None
     paths.PROTON_GAMES = TMP / "proton_games.json"  # Every game on the newest build
     hooks.HOOKS_DIR = TMP / "no-hooks"  # None of the personal hooks in data/hooks/ runs
     window.LAST_PLAYED_MARKER = TMP / "last_played"

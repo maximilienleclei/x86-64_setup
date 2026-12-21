@@ -3,7 +3,8 @@ back on an earlier one (the Proton button under Play).
 
 Kept in paths.PROTON_GAMES, next to the builds it names: per machine, as the builds, the prefixes and the graphics
 card are. Per game (normalized title): {"worked": [builds the game ran PROVEN_SECONDS with, the latest last],
-"use": the build chosen for it (absent: the newest), "failed": the build it last closed right after starting with}.
+"use": the build chosen for it (absent: the newest), "options": the players' launch options chosen for it
+(play/proton_options.py), "failed": the build it last closed right after starting with}.
 x86-64_setup's build reads it too, to keep the builds the games need (config/app/Proton/drop_old_versions.py)."""
 
 import json
@@ -14,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import paths
+from play import proton_options
+from play.player_suggestions import Suggestion
 
 log = logging.getLogger("play.proton")
 
@@ -105,13 +108,29 @@ class Choice:
     previous: str | None = None  # The last build that worked here, but the newest
     used: str | None = None      # What it plays with
     failed: bool = False         # It closed right after starting, with the one it plays with
+    options: tuple[str, ...] = ()  # The players' launch options it plays with
+    missing: str | None = None   # The build chosen for it, not installed (yet): it plays with the newest meanwhile
+    suggested: tuple[Suggestion, ...] = ()
 
     @property
-    def put_back(self) -> bool:
-        return self.used != self.newest
+    def changed(self) -> bool:
+        """Not just the newest build."""
+        return self.used != self.newest or bool(self.options) or self.missing is not None
+
+    @property
+    def others(self) -> bool:
+        """There is something to choose."""
+        return self.changed or self.previous is not None or bool(self.suggested)
+
+    def uses(self, suggestion: Suggestion) -> bool:
+        if suggestion.options != self.options:
+            return False
+        if suggestion.build is None:
+            return self.used == self.newest and self.missing is None
+        return suggestion.build in (self.missing, (self.used or "").removesuffix("-x86_64"))
 
 
-def choice(title: str, prefix: Path | None = None) -> Choice:
+def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, ...] = ()) -> Choice:
     """The game's builds. prefix: a game played before this was kept worked with the build its prefix names."""
     builds = installed()
     if not builds:
@@ -119,13 +138,18 @@ def choice(title: str, prefix: Path | None = None) -> Choice:
     game = _load().get(title, {})
     worked = game.get("worked") or ([version_in(prefix)] if prefix else [])
     previous = next((v for v in reversed(worked) if v in builds and v != builds[-1]), None)
-    used = game.get("use") if game.get("use") in builds else builds[-1]
-    return Choice(builds[-1], previous, used, game.get("failed") == used)
+    wanted = game.get("use")
+    used = find(wanted) or builds[-1]
+    options = tuple(o for o in game.get("options", []) if isinstance(o, str) and proton_options.known(o))
+    missing = wanted if wanted and find(wanted) is None else None
+    return Choice(builds[-1], previous, used, game.get("failed") == used, options, missing,
+                  tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]))
 
 
-def choose(title: str, version: str | None):
-    """The game plays with version from now on (None or the newest: always the newest one, of later builds too)."""
-    _change(title, use=None if version == newest() else version, failed=None)
+def choose(title: str, version: str | None, options: tuple[str, ...] = ()):
+    """The game plays with version from now on (None or the newest: always the newest one, of later builds too),
+    and these launch options."""
+    _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None, failed=None)
 
 
 def record_run(title: str, version: str, seconds: float, before: str | None = None):
@@ -135,7 +159,7 @@ def record_run(title: str, version: str, seconds: float, before: str | None = No
     if seconds >= PROVEN_SECONDS:
         worked = [v for v in worked if v != version] + [version]
         _change(title, worked=worked[-WORKED_KEPT:], failed=None)
-    elif seconds < FAILED_SECONDS and version not in worked:
+    elif seconds < FAILED_SECONDS and (version not in worked or game.get("options")):
         _change(title, worked=worked or None, failed=version)
     elif worked != game.get("worked", []):
         _change(title, worked=worked)  # (Its prefix names the new build from now on)

@@ -44,6 +44,7 @@ from .interface.save import NOT_ALL_HERE
 from .interface.save_watch import SaveWatcher
 from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
+from .interface.proton import ProtonService
 from .interface.size_sweep import SizeSweeper
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.frame_pacer import FramePacer
@@ -232,6 +233,10 @@ class MainWindow(QMainWindow):
         self.size_sweeper = SizeSweeper(self)
         self.size_sweeper.sized.connect(self._refresh_play_button)
         self.size_sweeper.start()
+        # A Proton build a game is given, installed; the players' suggestions, kept up to date
+        self.proton_service = ProtonService(self)
+        self.proton_service.installed.connect(lambda *_: self.game_detail.refresh_proton())
+        self.proton_service.start()
 
         if self.games:
             initial_game = self._last_focused_game() or self.games[0]
@@ -551,8 +556,11 @@ class MainWindow(QMainWindow):
 
     def _on_proton(self, game: Game):
         dialog = ProtonPickerDialog(game, proton_choice(game), self)
-        dialog.chosen.connect(lambda version: proton.choose(game.normalized_title, version))
+        dialog.chosen.connect(lambda version, options: proton.choose(game.normalized_title, version, options))
         self._exec_blurred(dialog)
+        missing = proton_choice(game).missing
+        if missing:  # The game plays with the newest one until it's here
+            self.proton_service.install(missing)
         self.game_detail.refresh_proton()
 
     def _exec_blurred(self, dialog):
@@ -860,6 +868,7 @@ class MainWindow(QMainWindow):
             self.install_watcher.stop()
         if hasattr(self, "size_sweeper"):
             self.size_sweeper.stop()
+            self.proton_service.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
         for job in (self._auto_config_job, self._index_warmup):
