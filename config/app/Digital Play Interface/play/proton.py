@@ -4,7 +4,9 @@ back on an earlier one (the Proton button under Play).
 Kept in paths.PROTON_GAMES, next to the builds it names: per machine, as the builds, the prefixes and the graphics
 card are. Per game (normalized title): {"worked": [builds the game ran PROVEN_SECONDS with, the latest last],
 "use": the build chosen for it (absent: the newest), "options": the players' launch options chosen for it
-(play/proton_options.py), "failed": the build it last closed right after starting with}.
+(play/proton_options.py), "failed": the build it last closed right after starting with,
+"why" and "guesses": what its log said then (play/crash_log.py), "tried": the options it has failed with since it last
+ran}.
 x86-64_setup's build reads it too, to keep the builds the games need (config/app/Proton/drop_old_versions.py)."""
 
 import json
@@ -113,6 +115,9 @@ class Choice:
     missing: str | None = None   # The build chosen for it, not installed (yet): it plays with the newest meanwhile
     suggested: tuple[Suggestion, ...] = ()
     fixes: tuple[Fix, ...] = ()  # What single players did when it didn't start
+    proven: bool = False         # It has worked here with the build it plays with
+    why: str = ""                # It failed: why, as far as its log says
+    guesses: tuple[str, ...] = ()  # And the options that may be worth a try, those above and those tried left out
 
     @property
     def changed(self) -> bool:
@@ -127,7 +132,7 @@ class Choice:
     @property
     def others(self) -> bool:
         """There is something to choose."""
-        return self.changed or self.previous is not None or bool(self.suggested or self.fixes)
+        return self.changed or self.previous is not None or bool(self.suggested or self.fixes or self.guesses or self.why)
 
 
 def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, ...] = (),
@@ -143,8 +148,12 @@ def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, 
     used = find(wanted) or builds[-1]
     options = tuple(o for o in game.get("options", []) if isinstance(o, str) and proton_options.known(o))
     missing = wanted if wanted and find(wanted) is None else None
-    return Choice(builds[-1], previous, used, game.get("failed") == used, options, missing,
-                  tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]), fixes)
+    failed = game.get("failed") == used
+    known = {*options, *(o for s in suggested for o in s.options), *(f.option for f in fixes), *game.get("tried", [])}
+    guesses = tuple(g for g in game.get("guesses", []) if g not in known and proton_options.known(g)) if failed else ()
+    return Choice(builds[-1], previous, used, failed, options, missing,
+                  tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]), fixes,
+                  used in game.get("worked", []), game.get("why", "") if failed else "", guesses)
 
 
 def choose(title: str, version: str | None, options: tuple[str, ...] = ()):
@@ -153,14 +162,18 @@ def choose(title: str, version: str | None, options: tuple[str, ...] = ()):
     _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None, failed=None)
 
 
-def record_run(title: str, version: str, seconds: float, before: str | None = None):
-    """The game ran that long with that build. before: the build its prefix was used with until then."""
+def record_run(title: str, version: str, seconds: float, before: str | None = None, diagnose=None):
+    """The game ran that long with that build. before: the build its prefix was used with until then.
+    diagnose: called if it failed, for its play.crash_log.Diagnosis."""
     game = _load().get(title, {})
     worked = game.get("worked") or ([before] if before else [])
     if seconds >= PROVEN_SECONDS:
         worked = [v for v in worked if v != version] + [version]
-        _change(title, worked=worked[-WORKED_KEPT:], failed=None)
+        _change(title, worked=worked[-WORKED_KEPT:], failed=None, why=None, guesses=None, tried=None)
     elif seconds < FAILED_SECONDS and (version not in worked or game.get("options")):
-        _change(title, worked=worked or None, failed=version)
+        said = diagnose() if diagnose else None
+        tried = list(dict.fromkeys([*game.get("tried", []), *game.get("options", [])]))
+        _change(title, worked=worked or None, failed=version, tried=tried or None,
+                why=said.why if said else None, guesses=list(said.guesses) or None if said else None)
     elif worked != game.get("worked", []):
         _change(title, worked=worked)  # (Its prefix names the new build from now on)

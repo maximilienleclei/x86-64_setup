@@ -42,8 +42,10 @@ class ProtonPickerDialog(QDialog):
         title.setWordWrap(True)
         layout.addWidget(title)
         if choice.failed:
-            hint = QLabel(f"It closed right after starting with {label(choice.used)}.")
+            hint = QLabel(" ".join(filter(None, [f"It closed right after starting with {label(choice.used)}.", choice.why])))
             hint.setStyleSheet(f"color: {TEXT_SECONDARY};")
+            hint.setTextFormat(Qt.TextFormat.PlainText)
+            hint.setWordWrap(True)
             layout.addWidget(hint)
 
         self.rows: list[QPushButton] = []  # Every one the controller stops at: versions, options, Done
@@ -76,6 +78,11 @@ class ProtonPickerDialog(QDialog):
             self.fixes_btn = self._add_row(f"▸  If it won't run:  {count} fix{'es' * (count > 1)} from players", self._toggle_fixes)
             for fix in choice.fixes:
                 self._add_fix(fix, fix.build in fix_builds)
+        if choice.guesses:
+            self._add_heading("Worth a try (guesses, nobody said so for this game)")
+        for option in choice.guesses:
+            what = known(option) or option
+            self._options[self._add_row(f"{what[0].upper()}{what[1:]}\n      {option}", lambda _, option=option: self._tick(option))] = option
         if choice.suggested or choice.fixes:
             credit = QLabel("Players' suggestions: ProtonDB.com (Open Database License)")
             credit.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")

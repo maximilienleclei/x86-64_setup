@@ -51,7 +51,8 @@ class AutoConfigJob(BackgroundWorker):
         choice = proton_choice(self._game) if config.proton_version else None
         if choice is None or choice.used is None:
             return config
-        return replace(config, proton_version=choice.used, options=choice.options)
+        return replace(config, proton_version=choice.used, options=choice.options,
+                       logged=not choice.proven)
 
     def _through_steam(self, config: LaunchConfig | None) -> bool:
         if config is None or not plays_online(self._game):

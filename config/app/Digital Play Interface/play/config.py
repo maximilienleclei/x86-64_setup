@@ -8,7 +8,7 @@ from enum import Enum
 from pathlib import Path
 
 from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
-from play import player_suggestions, proton, proton_options
+from play import crash_log, player_suggestions, proton, proton_options
 
 
 def _expand(path: str | None) -> str | None:
@@ -67,11 +67,12 @@ class LaunchConfig:
     proton_version: str | None = None
     custom_command: str | None = None
     options: tuple[str, ...] = ()  # Players' launch options (play/proton_options.py), put in for one start: not saved
+    logged: bool = False  # Proton says what goes wrong (play/crash_log.py); not saved either
 
     def to_dict(self) -> dict:
         data = asdict(self)
         data["launch_type"] = self.launch_type.value
-        del data["options"]
+        del data["options"], data["logged"]
         result = {k: v for k, v in data.items() if v is not None}
         for key in ("executable_path", "proton_prefix"):
             if key in result:
@@ -123,14 +124,16 @@ class LaunchConfig:
                 if variables:
                     env += f'export {" ".join(f"{name}={_q(value)}" for name, value in variables.items())} && '
                 exe = " ".join([exe, *map(_q, arguments)])
+                # (Only the game itself: not what's prepared before it)
+                logged = "".join(f"{name}={_q(value)} " for name, value in crash_log.LOGGED.items()) if self.logged else ""
                 # First the prefix, for this Proton build if it had another (play/proton_prefix.py)
                 prepare = f'{_q(sys.executable)} {_q(str(PROTON_PREFIX))}; '
                 # Then what Steam would do before a first launch: the game's install
                 # scripts (redistributables...), once each, in the same sandbox
                 install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
                 if online and steam:
-                    return f'{cd}{env}{prepare}{install}{self._through_steam(folder, proton_path, exe)}'
-                return f'{cd}{env}{prepare}{install}{_q(wrapper)} {_q(folder)} {exe}'
+                    return f'{cd}{env}{prepare}{install}{self._through_steam(folder, proton_path, exe, logged)}'
+                return f'{cd}{env}{prepare}{install}{logged}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
 
         elif self.launch_type == LaunchType.CUSTOM:
@@ -140,7 +143,7 @@ class LaunchConfig:
 
         raise ValueError(f"Unknown launch type: {self.launch_type}")
 
-    def _through_steam(self, folder: str, proton_path: str, exe: str) -> str:
+    def _through_steam(self, folder: str, proton_path: str, exe: str, logged: str = "") -> str:
         """Steam up, the game through Proton as Steam would start it (the variables
         it would set), Steam closed after if it was opened for the game."""
         from play.emulator import which_wrapper
@@ -158,7 +161,7 @@ class LaunchConfig:
                      f'STEAM_COMPAT_INSTALL_PATH={_q(folder)} STEAM_COMPAT_APP_ID={app_id} '
                      f'SteamAppId={app_id} SteamGameId={app_id} && ')
         return (f'{session}start {_q(client)} && {steam_env}'
-                f'{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}; '
+                f'{logged}{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}; '
                 f'{session}stop {_q(client)}')
 
     @staticmethod
@@ -343,9 +346,10 @@ def proton_choice(game) -> proton.Choice:
     config = get_config(game.normalized_title)
     if not uses_setup(game.system) or game.windows_only or (config and not config.proton_version):
         return proton.Choice()
+    app_id = player_suggestions.app_id(game)
     prefix = Path(config.proton_prefix) if config and config.proton_prefix else PROTON_PREFIXES / game.title
-    return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(game.steam_app_id)),
-                         tuple(player_suggestions.fixes(game.steam_app_id, proton.newest())))
+    return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(app_id)),
+                         tuple(player_suggestions.fixes(app_id, proton.newest())))
 
 
 # --- Linux incompatibility ---

@@ -4,21 +4,19 @@ when a game starts (parse()): what was chosen is in a file."""
 
 import re
 
+# Left out, as they'd change nothing here: PROTON_FORCE_LARGE_ADDRESS_AWARE (Proton's default), PROTON_NO_NTSYNC (the
+# sandbox has no ntsync), PROTON_NO_ESYNC (fsync comes first; parse() turns both off), what Proton no longer reads
+# (PROTON_NO_D3D12, PROTON_MEDIA_USE_GST).
 # Environment variables: the values allowed (all of it must match), what it does
 VARIABLES = {
     "PROTON_USE_WINED3D": ("1", "older graphics translation (OpenGL)"),
     "PROTON_ENABLE_WAYLAND": ("1", "draws through Wayland, not XWayland"),
-    "PROTON_NO_ESYNC": ("1", "without esync"),
-    "PROTON_NO_FSYNC": ("1", "without fsync"),
-    "PROTON_NO_NTSYNC": ("1", "without ntsync"),
+    "PROTON_NO_FSYNC": ("1", "without fast thread waiting (fsync)"),
     "PROTON_USE_WOW64": ("1", "32-bit games in 64-bit mode"),
-    "PROTON_FORCE_LARGE_ADDRESS_AWARE": ("1", "more memory for a 32-bit game"),
     "PROTON_NO_D3D10": ("1", "without DirectX 10"),
     "PROTON_NO_D3D11": ("1", "without DirectX 11"),
-    "PROTON_NO_D3D12": ("1", "without DirectX 12"),
     "PROTON_HIDE_NVIDIA_GPU": ("[01]", "whether the game sees an NVIDIA card"),
     "PROTON_PREFER_SDL": ("1", "controllers through SDL"),
-    "PROTON_MEDIA_USE_GST": ("1", "videos through GStreamer"),
     "PULSE_LATENCY_MSEC": (r"\d{1,3}", "a longer sound buffer"),
     "VKD3D_DISABLE_EXTENSIONS": (r"VK_\w+(,VK_\w+)*", "without some graphics extensions"),
     "SteamDeck": ("1", "the game takes this for a Steam Deck"),
@@ -42,6 +40,8 @@ def known(option: str) -> str | None:
     """What the option does; None: not one of these."""
     name, equals, value = option.partition("=")
     if equals:
+        if option == "VKD3D_CONFIG=nodxr":
+            return "without ray tracing"
         allowed, what = VARIABLES.get(name, (None, None))
         return what if allowed and re.fullmatch(allowed, value, re.ASCII) else None
     return ARGUMENTS.get(option.lower())
@@ -77,4 +77,7 @@ def found_in(launch_options: str) -> set[str]:
 def parse(options: list[str]) -> tuple[dict[str, str], list[str]]:
     """(environment variables, arguments) of the known ones."""
     good = [o for o in options if isinstance(o, str) and known(o)]
-    return dict(o.split("=", 1) for o in good if "=" in o), [o for o in good if "=" not in o]
+    variables = dict(o.split("=", 1) for o in good if "=" in o)
+    if "PROTON_NO_FSYNC" in variables:
+        variables["PROTON_NO_ESYNC"] = "1"  # (Proton would use that instead)
+    return variables, [o for o in good if "=" not in o]

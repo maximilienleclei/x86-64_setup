@@ -21,8 +21,8 @@ def test_options_that_cannot_go_together():
     clash = proton_options.clash
     assert clash("VKD3D_CONFIG=nodxr", "VKD3D_CONFIG=descriptor_heap") and clash("-dx11", "-vulkan")
     assert clash("PROTON_NO_D3D11=1", "-d3d11") and clash("-dx11", "PROTON_NO_D3D11=1")
-    assert not clash("PROTON_NO_ESYNC=1", "PROTON_NO_FSYNC=1") and not clash("--launcher-skip", "-dx11")
-    assert not clash("PROTON_NO_D3D12=1", "-dx11") and not clash("-dx11", "-dx11")
+    assert not clash("PROTON_USE_WOW64=1", "PROTON_NO_FSYNC=1") and not clash("--launcher-skip", "-dx11")
+    assert not clash("PROTON_NO_D3D10=1", "-dx11") and not clash("-dx11", "-dx11")
 
 
 def test_only_known_harmless_options():
@@ -33,7 +33,7 @@ def test_only_known_harmless_options():
     assert found("LD_PRELOAD=/tmp/x.so PROTON_NO_FSYNC=2 VKD3D_CONFIG=a;reboot PATH=/tmp %command%; rm -rf ~") == set()
     assert found("-dx11") == set()  # (Not said to be the game's)
     assert proton_options.parse(["PROTON_NO_FSYNC=1", "LD_PRELOAD=x", "-dx11", "-x; reboot", 3]) == (
-        {"PROTON_NO_FSYNC": "1"}, ["-dx11"])
+        {"PROTON_NO_FSYNC": "1", "PROTON_NO_ESYNC": "1"}, ["-dx11"])
     assert proton_options.known("PULSE_LATENCY_MSEC=60\n") is None
 
 
@@ -44,7 +44,7 @@ def test_what_stands_out():
     reports += [_report(2, "PROTON_NO_ESYNC=1 %command%") for _ in range(4)]                          # Too few
     for app in range(10, 40):  # A matter of taste: as common everywhere
         reports += [_report(app, "PROTON_ENABLE_WAYLAND=1 %command%")] * 6 + [_report(app)] * 14
-    out, _ = ps.boil_down(reports)
+    out, *_ = ps.boil_down(reports)
     assert out == {"1": {card: {} and None or [{"options": ["PROTON_USE_WINED3D=1"], "players": 6, "of": 26}]
                          for card in ("", "amd")}}
 
@@ -108,6 +108,24 @@ def test_launch_command_and_launch_json(monkeypatch):
     config = LaunchConfig(LaunchType.EXECUTABLE, executable_path="/g/a.exe", proton_prefix="/x", proton_version="P",
                           options=("PROTON_NO_FSYNC=1", "-dx11", "LD_PRELOAD=/x.so", "-x;reboot"))
     command = config.get_command("/g")
-    assert "export PROTON_NO_FSYNC=1 && " in command and command.endswith("./a.exe -dx11")
+    assert "export PROTON_NO_FSYNC=1 PROTON_NO_ESYNC=1 && " in command and command.endswith("./a.exe -dx11")
     assert "LD_PRELOAD" not in command and "reboot" not in command
     assert "options" not in config.to_dict()
+
+
+def test_a_game_that_is_not_from_steam_is_found_by_its_name(monkeypatch):
+    class Game:
+        def __init__(self, title, steam_app_id=None):
+            self.title, self.steam_app_id = title, steam_app_id
+    reports = [_report(app, "%command% -dx11") for app, count in ((7, 9), (8, 6)) for _ in range(count)]
+    for report in reports:
+        report["app"]["title"] = "Call of Duty®: Black Ops"
+    games, fixes, names = ps.boil_down([*reports, *(_report(9) for _ in range(40))])
+    assert names == {"callofdutyblackops": "7"}  # On Steam twice: the one with more reports
+    monkeypatch.setattr(ps, "_read", lambda: {"games": games, "names": names})
+    assert ps.app_id(Game("Call of Duty: Black Ops")) == 7 and ps.app_id(Game("Call of Duty: Black Ops", 5)) == 5
+    assert ps.app_id(Game("Baldur's Gate III")) == 1086940 and ps.app_id(Game("Call of Duty")) is None
+
+
+def test_every_other_name_is_one():
+    assert all(name == ps._name(name) for name in ps.OTHER_NAMES)

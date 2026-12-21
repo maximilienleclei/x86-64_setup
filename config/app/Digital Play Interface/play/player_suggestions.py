@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import unicodedata
 import urllib.request
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ import paths
 from play import player_fixes, proton_options
 
 LISTING = "https://api.github.com/repos/bdefore/protondb-data/contents/reports"
-FORMAT = 2                  # Of the file made: another one is made again
+FORMAT = 3                  # Of the file made: another one is made again
 DAYS = 365
 MIN_PLAYERS = 5             # Who say the same
 MIN_SHARE = 0.10            # Of the game's players
@@ -36,6 +37,16 @@ OPTION_LIFT = 2.5           # Times as common as for the average game
 BUILD_LIFT, BUILD_SHARE = 3, 0.20  # The same for a build: as expected from the months; of those who name one
 MIN_CARD_REPORTS = 20       # Fewer reports with this make of card: everybody's
 SHOWN = 3
+# Games the library has under another name than Steam (_name()'s of it): the same program, not a remaster of it
+OTHER_NAMES = {
+    "assassinscreedivblackflag": 242050, "baldursgateiii": 1086940, "callofdutymodernwarfareii2022": 3595230,
+    "callofdutymodernwarfareiii2023": 3595270, "control": 870780, "crashbandicoot4itsabouttime": 1378990,
+    "crimsondesert": 3321460, "dynastywarriorsorigin": 2384580, "forzamotorsport2023": 2440510, "ghostoftsushima": 2215430,
+    "godofwar2018": 1593500, "horizonforbiddenwest": 2420110, "horizonzerodawn": 1151640, "marvelsspiderman": 1817070,
+    "microsoftflightsimulator2020": 1250410, "sekiroshadowsdietwice": 814380, "sonicgenerations": 71340,
+    "ageofempiresiv": 1466860, "thelegendofheroestrailsintheskyfc": 251150, "unchartedlegacyofthievescollection": 1659420,
+    "legobatmanlegacyofthedarkknight": 2215200, "easportsfc27": 4080220, "battlefield6": 2807960,
+}
 MONTH = 30 * 86400
 
 
@@ -97,9 +108,16 @@ class _Game:
     builds: list = field(default_factory=list)                                         # (month, build)
 
 
-def boil_down(all_reports) -> tuple[dict[str, dict], dict[str, list]]:
+def _name(title: str) -> str:
+    """The title as names are compared: letters and digits only ("Call of Duty®: Black Ops" is "callofdutyblackops")."""
+    plain = unicodedata.normalize("NFKD", re.sub("[™®©]", "", title)).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", plain.lower().replace("&", "and"))
+
+
+def boil_down(all_reports) -> tuple[dict[str, dict], dict[str, list], dict[str, str]]:
     """{app ID: {card ("": every): {"players": n, "suggestions": [{"options": [...]} or {"build": ...}, "players": k,
-    "of": n}, ...]}}}, and {app ID: single players' fixes (play/player_fixes.py)}."""
+    "of": n}, ...]}}}, {app ID: single players' fixes (play/player_fixes.py)}, and {_name(): app ID} of those games."""
+    titles, count = {}, Counter()
     fixes = defaultdict(list)
     games: dict[str, _Game] = defaultdict(_Game)
     kept = []
@@ -110,6 +128,8 @@ def boil_down(all_reports) -> tuple[dict[str, dict], dict[str, list]]:
             continue
         latest = max(latest, stamp)
         app = str(((report.get("app") or {}).get("steam") or {}).get("appId"))
+        count[app] += 1
+        titles[app] = (report.get("app") or {}).get("title") or titles.get(app, "")
         fix = player_fixes.of_report(report)
         if fix:
             fixes[app].append(fix)
@@ -144,7 +164,10 @@ def boil_down(all_reports) -> tuple[dict[str, dict], dict[str, list]]:
             cards[card] = sorted(builds + found, key=lambda s: -s["players"] / s["of"])[:SHOWN]
         if any(cards.values()):
             out[app] = cards
-    return out, {app: best for app, found in fixes.items() if (best := player_fixes.best(found, latest))}
+    fixed = {app: best for app, found in fixes.items() if (best := player_fixes.best(found, latest))}
+    # (A game on Steam twice: the one with more reports, whether there's something about it or not)
+    names = {_name(titles[app]): app for app, _ in reversed(count.most_common())}
+    return out, fixed, {name: app for name, app in names.items() if name and (app in out or app in fixed)}
 
 
 def _outstanding_builds(game: _Game, months) -> list[dict]:
@@ -168,13 +191,13 @@ def update() -> bool:
     with tempfile.TemporaryDirectory(prefix="protondb-") as folder:
         archive = Path(folder) / "reports.tar.gz"
         urllib.request.urlretrieve(dump[1], archive)
-        games, fixes = boil_down(reports(archive))
+        games, fixes, names = boil_down(reports(archive))
     if not games:
         raise ValueError(f"No suggestion in {dump[0]}")
     tmp = paths.PLAYER_SUGGESTIONS.with_suffix(".tmp")
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps({"format": FORMAT, "dump": dump[0], "source": "ProtonDB.com, Open Database License",
-                               "games": games, "fixes": fixes}), encoding="utf-8")
+                               "games": games, "fixes": fixes, "names": names}), encoding="utf-8")
     tmp.replace(paths.PLAYER_SUGGESTIONS)
     return True
 
@@ -219,6 +242,14 @@ def this_card() -> str:
         except OSError:
             pass
     return "nvidia" if "nvidia" in makes else "amd" if "amd" in makes else ""
+
+
+def app_id(game) -> int | None:
+    """The Steam game ProtonDB knows the game (library.registry.Game) as: its own, or the one of that name."""
+    if game.steam_app_id:
+        return game.steam_app_id
+    found = _read().get("names", {}).get(_name(game.title)) or OTHER_NAMES.get(_name(game.title))
+    return int(found) if found else None
 
 
 def suggestions(app_id: int | None, card: str | None = None) -> list[Suggestion]:

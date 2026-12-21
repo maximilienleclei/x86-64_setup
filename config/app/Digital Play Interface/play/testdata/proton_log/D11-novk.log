@@ -1,0 +1,17 @@
+00a8:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c0000142
+0140:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\xalia.exe" at 0000000000400000: native
+0150:trace:loaddll:build_module Loaded L"S:\\Game\\D11.exe" at 0000000140000000: native
+0150:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\dxgi.dll" at 00006FFFFCA50000: native
+0150:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\d3d11.dll" at 00006FFFFCF10000: native
+0140:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\Superpower.dll" at 00000000036A0000: native
+0140:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\SDL3.dll" at 00006FFFFBF50000: native
+0150:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+err:   DxvkInstance::createInstance: Failed to create Vulkan instance
+err:   Failed to initialize DXVK.
+err:   D3D11CreateDevice: Failed to create a DXGI factory
+0140:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\DXGI.DLL" at 00006FFFFD0D0000: native
+0140:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+err:   DxvkInstance::createInstance: Failed to create Vulkan instance
+err:   Failed to initialize DXVK.
+0140:err:seh:user_callback_handler ignoring exception c0000005
+Unhandled exception in Xalia:

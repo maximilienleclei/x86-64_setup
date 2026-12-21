@@ -1,0 +1,21 @@
+00a4:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c0000142
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\xalia.exe" at 0000000000400000: native
+0150:trace:loaddll:build_module Loaded L"S:\\Game\\D11.exe" at 0000000140000000: native
+0150:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\dxgi.dll" at 00006FFFFCA50000: native
+0150:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\d3d11.dll" at 00006FFFFCF10000: native
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\Superpower.dll" at 00000000036A0000: native
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\SDL3.dll" at 00006FFFFBF50000: native
+0150:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+013c:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\DXGI.DLL" at 00006FFFFCA50000: native
+013c:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+0150:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+013c:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\Tmds.DBus.Protocol.dll" at 00000000069C0000: native
+wine: Unhandled page fault on write access to 0000000000000010 at address 000000014000109F (thread 0150), starting debugger...
+Unhandled exception: page fault on write access to 0x0000000000000010 in 64-bit code (0x0000014000109f).
+Backtrace:
+=>0 0x0000014000109f in d11 (+0x109f) (0000000000000000)
+  1 0x006fffffe81739 in kernel32 (+0x11739) (0000000000000000)
+  2 0x006ffffff00e0f in ntdll (+0x10e0f) (0000000000000000)
+00000138 xalia.exe
+	["\\?\X:\version\GE-Proton11-19-x86_64\files\share\wine/../xalia/xalia.exe"]

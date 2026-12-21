@@ -55,13 +55,13 @@ def test_an_option_the_game_did_not_run_without():
     one, = _best(_report(options="PROTON_USE_WINED3D=1 %command%", needed=True), _report(options="PROTON_USE_WINED3D=1 %command%", needed=True, days=40))
     assert one["option"] == "PROTON_USE_WINED3D=1" and one["players"] == 2 and one["month"] == "1975-06" and one["text"] == ""
     assert not _best(_report(options="PROTON_ENABLE_WAYLAND=1 LD_PRELOAD=/x.so %command%", needed=True))
-    assert not _best(_report(options="PROTON_NO_ESYNC=1 PROTON_NO_FSYNC=1 PROTON_USE_WOW64=1 %command%", needed=True))  # Which?
+    assert not _best(_report(options="PROTON_NO_D3D10=1 PROTON_NO_FSYNC=1 PROTON_USE_WOW64=1 %command%", needed=True))  # Which?
 
 
 def test_a_text_stays_with_the_option_it_is_about():
-    note = "The game would crash on launch, adding PROTON_NO_ESYNC=1 fixed it completely."
-    found = {f["option"]: f["text"] for f in _best(_report(note, "PROTON_NO_ESYNC=1 %command% -dx11", needed=True))}
-    assert found == {"PROTON_NO_ESYNC=1": note, "-dx11": ""}
+    note = "The game would crash on launch, adding PROTON_NO_FSYNC=1 fixed it completely."
+    found = {f["option"]: f["text"] for f in _best(_report(note, "PROTON_NO_FSYNC=1 %command% -dx11", needed=True))}
+    assert found == {"PROTON_NO_FSYNC=1": note, "-dx11": ""}
 
 
 def test_a_text_about_something_else_is_a_fix_of_its_own():

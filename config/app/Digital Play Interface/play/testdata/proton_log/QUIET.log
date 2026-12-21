@@ -1,0 +1,8 @@
+00a4:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c0000142
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\xalia.exe" at 0000000000400000: native
+0154:trace:loaddll:build_module Loaded L"S:\\Game\\QUIET.exe" at 0000000140000000: native
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\Superpower.dll" at 00000000036A0000: native
+013c:trace:loaddll:build_module Loaded L"X:\\version\\GE-Proton11-19-x86_64\\files\\share\\xalia\\SDL3.dll" at 00006FFFFCAB0000: native
+013c:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\DXGI.DLL" at 00006FFFFC520000: native
+013c:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.
+013c:err:openxr:get_vulkan_extensions Error getting openxr_vulkan_instance_extensions, status 0x2.

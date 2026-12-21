@@ -30,7 +30,8 @@ from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
     uses_setup, saves_folders as emulator_saves_folders,
 )
-from play import devices, proton, scan as install_scan
+import log_files
+from play import crash_log, devices, proton, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -733,7 +734,8 @@ class MainWindow(QMainWindow):
         if self._proton_run is not None:  # Whether the game works with that Proton build (play/proton.py)
             version, before, since = self._proton_run
             self._proton_run = None
-            proton.record_run(normalized_title, version, time.monotonic() - since, before)
+            proton.record_run(normalized_title, version, time.monotonic() - since, before,
+                              lambda: crash_log.examine(log_files.game_log(normalized_title)))
         self.game_detail.refresh_proton()
         self._post_game_backup()
         played = self._retroarch_played

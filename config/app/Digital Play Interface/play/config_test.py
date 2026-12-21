@@ -176,3 +176,11 @@ def test_config_to_play_starts_the_same_exe_in_the_first_copy_that_has_it(tmp_pa
     (other / "bin/g.exe").write_text("")
     by_hand = config.LaunchConfig(config.LaunchType.EXECUTABLE, executable_path=str(other / "bin/g.exe"))
     assert config.config_to_play(by_hand, folders) == by_hand
+
+
+def test_a_game_not_proven_yet_is_logged(tmp_path, monkeypatch):
+    from dataclasses import replace
+    config, *_ = _proton_game(tmp_path, monkeypatch)
+    assert "WINEDEBUG" not in config.get_command()
+    command = replace(config, logged=True).get_command()
+    assert "; WINEDEBUG=-all,err+all,+loaddll DXVK_LOG_LEVEL=warn" in command and "logged" not in config.to_dict()

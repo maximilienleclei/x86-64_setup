@@ -95,7 +95,7 @@ def test_options_go_together_and_with_any_version(app):
 
 def test_an_option_turns_off_those_it_cannot_go_with(app):
     dialog, _ = _open(Choice(NEW, None, NEW, suggested=tuple(
-        Suggestion(9, 50, None, (o,)) for o in ("-dx11", "-vulkan", "PROTON_NO_ESYNC=1"))))
+        Suggestion(9, 50, None, (o,)) for o in ("-dx11", "-vulkan", "PROTON_NO_FSYNC=1"))))
     for row in dialog.rows[3], dialog.rows[1], dialog.rows[2]:
         row.click()
     assert _marks(dialog) == "●☐☑☑"
@@ -132,3 +132,12 @@ def test_single_players_fixes_are_folded_until_it_fails(app):
     assert [r.text()[0] for r in dialog.rows] == ["○", "▾", "☑", "●", "D"] and dialog.rows[2].isVisible()  # Each once
     dialog, _ = _open(Choice(NEW, None, NEW, failed=True, fixes=fixes))
     assert dialog.rows[2].isVisible() and dialog.rows[dialog._index] is dialog.fixes_btn
+
+
+def test_why_it_failed_and_what_is_worth_a_try(app):
+    from PyQt6.QtWidgets import QLabel
+    dialog, taken = _open(Choice(NEW, None, NEW, failed=True, why="The graphics didn't start.", guesses=("PROTON_USE_WINED3D=1",)))
+    assert any("The graphics didn't start." in label.text() for label in dialog.findChildren(QLabel))
+    dialog.handle_nav_action(A.SELECT)  # Ready to try
+    dialog.done_btn.click()
+    assert taken == [(None, ("PROTON_USE_WINED3D=1",))]

@@ -42,13 +42,13 @@ def test_builds_are_numbers_and_names_exact():
 def test_newest_unless_put_back():
     _install(V12)
     proton.record_run("g", V12, PROVEN_SECONDS)
-    assert proton.choice("g") == Choice(V12, None, V12)  # Nothing to go back to
+    assert proton.choice("g") == Choice(V12, None, V12, proven=True)  # Nothing to go back to
     _install(V19)
     assert proton.choice("g") == Choice(V19, V12, V19)
     proton.record_run("g", V19, PROVEN_SECONDS)          # (Ran long, but the player may still see something wrong)
-    assert proton.choice("g") == Choice(V19, V12, V19)
+    assert proton.choice("g") == Choice(V19, V12, V19, proven=True)
     proton.choose("g", V12)
-    assert proton.choice("g") == Choice(V19, V12, V12) and proton.choice("g").changed
+    assert proton.choice("g") == Choice(V19, V12, V12, proven=True) and proton.choice("g").changed
     assert proton.choice("other") == Choice(V19, None, V19)
     proton.choose("g", V19)                              # The newest: later ones too
     _install("GE-Proton11-20-x86_64")
@@ -80,7 +80,7 @@ def test_closing_right_after_starting():
     proton.record_run("g", V12, 5)                       # It worked with that one: closed on purpose
     assert not proton.choice("g").failed
     proton.record_run("g", V19, 5 * 60)                  # Neither: says nothing
-    assert proton.choice("g") == Choice(V19, V12, V12)
+    assert proton.choice("g") == Choice(V19, V12, V12, proven=True)
 
 
 def test_a_game_played_before_this_was_kept(tmp_path):
@@ -148,3 +148,21 @@ def test_the_game_starts_whatever_happens(tmp_path):
     result = subprocess.run([sys.executable, script], capture_output=True, text=True,
                             env={**env, "WINEPREFIX": str(prefix), "PROTONPATH": f"/x/{V19}"})
     assert result.returncode == 0 and (tmp_path / "prefix_kept/G" / V12 / "system.reg").exists(), result.stderr
+
+
+def test_a_failed_start_says_why_and_what_may_help():
+    from play.crash_log import Diagnosis
+    _install(V12, V19)
+    said = Diagnosis("It crashed.", ("PROTON_USE_WINED3D=1", "PROTON_NO_FSYNC=1"))
+    assert not proton.choice("g").proven and not proton.choice("g").others
+    proton.record_run("g", V19, FAILED_SECONDS - 1, diagnose=lambda: said)
+    choice = proton.choice("g")
+    assert choice.failed and choice.others and choice.why == "It crashed." and choice.guesses == said.guesses
+    proton.choose("g", None, ("PROTON_USE_WINED3D=1",))
+    assert proton.choice("g").why == "" and proton.choice("g").guesses == ()  # Being tried
+    proton.record_run("g", V19, FAILED_SECONDS - 1, diagnose=lambda: said)
+    proton.choose("g", None)
+    proton.record_run("g", V19, FAILED_SECONDS - 1, diagnose=lambda: said)
+    assert proton.choice("g").guesses == ("PROTON_NO_FSYNC=1",)  # The other one didn't help
+    proton.record_run("g", V19, PROVEN_SECONDS, diagnose=lambda: pytest.fail("It ran"))
+    assert proton.choice("g").proven and not proton.choice("g").why
