@@ -57,6 +57,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **One library for every game**: Windows, emulated and arcade, with artwork.
 - **Full controller support**, beside keyboard and mouse.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
+- **The newest Proton with each build**, and a button per game to go back to the last one that worked, saves kept.
 - **Automatic setup**: finds the game's executable and runs its redistributables.
 - **Games that need no installer**: put the folder in the library, and Play finds what to run.
 - **Online or offline per game**: no network unless you allow it. Steam games I bought start without Steam when

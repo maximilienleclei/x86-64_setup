@@ -17,6 +17,8 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.hooks.HOOKS_DIR", tmp_path / "no-hooks")
     monkeypatch.setattr("play.online.ONLINE_GAMES", tmp_path / "online.json")
     monkeypatch.setattr("play.online._online", None)
+    monkeypatch.setattr("paths.PROTON_GAMES", tmp_path / "proton-games.json")
+    monkeypatch.setattr("paths.PROTON_VERSIONS", tmp_path / "proton-versions")  # No build (a test makes its own)
     monkeypatch.setattr("log_files.LOG_DIR", tmp_path / "logs")
 
     def no_proton(*args, **kwargs):

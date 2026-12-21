@@ -24,13 +24,13 @@ from library import Game, get_all_games
 from paths import CLOUD_ROOT, RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
 from play.config import (
     is_installed, install_storages, get_incompatible_games, set_scanned,
-    get_install_locations, set_config,
+    get_install_locations, set_config, proton_choice,
 )
 from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
     uses_setup, saves_folders as emulator_saves_folders,
 )
-from play import devices, scan as install_scan
+from play import devices, proton, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -50,7 +50,7 @@ from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
-from .widget.dialog import ArtPickerDialog, SetupDialog
+from .widget.dialog import ArtPickerDialog, ProtonPickerDialog, SetupDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -121,6 +121,7 @@ class MainWindow(QMainWindow):
         self._upload_check = QTimer(self)
         self._upload_check.setInterval(UPLOAD_CHECK_MS)
         self._upload_check.timeout.connect(self._check_uploads)
+        self._proton_run: tuple[str, str | None, float] | None = None  # A Proton game running: its build, its prefix's before, since when
         self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
         self._setup_window(fullscreen)
@@ -269,6 +270,7 @@ class MainWindow(QMainWindow):
             lambda game: game is self.game_detail.storage_panel.game and self.game_detail.storage_panel.delete())
         self.storage_service.progress.connect(self._on_storage_progress)
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
+        self.game_detail.proton_requested.connect(self._on_proton)
         self.game_detail.storage_panel.set_service(self.storage_service)
         # Play reads Download for a Steam game that is nowhere: to the selected row
         self.game_detail.storage_panel.actions_changed.connect(self._refresh_play_button)
@@ -547,6 +549,12 @@ class MainWindow(QMainWindow):
         dialog.logo_selected.connect(lambda pixmap: self.art_service.set_art("logo", game, pixmap))
         self._exec_blurred(dialog)
 
+    def _on_proton(self, game: Game):
+        dialog = ProtonPickerDialog(game, proton_choice(game), self)
+        dialog.chosen.connect(lambda version: proton.choose(game.normalized_title, version))
+        self._exec_blurred(dialog)
+        self.game_detail.refresh_proton()
+
     def _exec_blurred(self, dialog):
         """Run a (frameless) dialog over a blurred snapshot of the window."""
         overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
@@ -690,8 +698,11 @@ class MainWindow(QMainWindow):
 
         if game.system in RETROARCH_CORES:  # Its files written from now on are this machine's
             self._retroarch_played = (game, time.time())
+        before = proton.version_in(Path(config.proton_prefix)) if config is not None and config.proton_prefix else None
         error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
                                        config=config)
+        if not error and config is not None and config.proton_version and config.proton_prefix:
+            self._proton_run = (config.proton_version, before, time.monotonic())
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)
@@ -711,6 +722,11 @@ class MainWindow(QMainWindow):
         self._refresh_play_button()
         self.save_watcher.stop()
         self._playing = None
+        if self._proton_run is not None:  # Whether the game works with that Proton build (play/proton.py)
+            version, before, since = self._proton_run
+            self._proton_run = None
+            proton.record_run(normalized_title, version, time.monotonic() - since, before)
+        self.game_detail.refresh_proton()
         self._post_game_backup()
         played = self._retroarch_played
         self._retroarch_played = None

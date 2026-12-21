@@ -3,11 +3,12 @@ config gets one from its guessed exe (play.config.guessed_config), in a
 background thread (it looks at the game's folders, on drives that may be asleep)."""
 
 import logging
+from dataclasses import replace
 
 from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
-from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable
+from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -33,6 +34,9 @@ class AutoConfigJob(BackgroundWorker):
         game = self._game
         config = config_to_play(get_config(game.normalized_title), self._folders)
         if is_usable(config):
+            build = proton_choice(game).used if config.proton_version else None
+            if build:  # The newest, or the one the game was put back on (launch.json's: any machine's, long ago)
+                config = replace(config, proton_version=build)
             self.done.emit(game, config, False, self._through_steam(config))
             return
         made: LaunchConfig | None = None

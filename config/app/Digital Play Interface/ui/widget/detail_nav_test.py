@@ -307,11 +307,11 @@ def test_main_buttons_share_the_span(detail):
     assert d.change_cover_btn.width() == d.change_cover_btn.sizeHint().width()  # As narrow as it can be
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
     assert 0 <= d._span - max(download_width(d.play_btn) + BUTTON_SPACING + d.change_cover_btn.sizeHint().width(),
-                          d.online_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING
+                          d.online_btn.width() + d.proton_btn.width() + d.dbox_btn.width() + 4 * BUTTON_SPACING
                           + 2 * max(d.prev_title_btn.sizeHint().width(), d.next_title_btn.sizeHint().width()),
                           StoragePanel.needed_width()) < 6  # (Rounded up: the buttons below exactly as wide)
     assert d.prev_title_btn.width() == d.next_title_btn.width()
-    assert d.online_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING + 2 * d.prev_title_btn.width() == d._span
+    assert d.online_btn.width() + d.proton_btn.width() + d.dbox_btn.width() + 4 * BUTTON_SPACING + 2 * d.prev_title_btn.width() == d._span
     d.set_game_playable(True, install=True, source="proton", size=33_554_432)
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase
@@ -347,12 +347,12 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     assert d.online_btn.width() == d.online_btn.height() < d.prev_title_btn.width()
     from ui.widget.detail import BUTTON_SPACING
     titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
-    assert d.online_btn.width() + d.dbox_btn.width() + 2 * BUTTON_SPACING + titles == d._span
+    assert d.online_btn.width() + d.proton_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING + titles == d._span
     online.add("f")  # Even if listed, an emulated game plays offline
     _start(d, Game(id=12, title="F", normalized_title="f", system="Super Nintendo Entertainment System"))
     assert d.online_btn.isVisible() and not d.online_btn.isEnabled() and not d.online_btn.isChecked()
     assert d.online_btn.toolTip() == ""
-    assert d.online_btn.width() + d.dbox_btn.width() + 2 * BUTTON_SPACING + titles == d._span  # Same row as Windows games'
+    assert d.online_btn.width() + d.proton_btn.width() + d.dbox_btn.width() + 3 * BUTTON_SPACING + titles == d._span  # Same row as Windows games'
     d._set_focus_button(d.play_btn)
     d.focus_down()
     assert d._focused_btn is not d.online_btn  # Greyed out: skipped
@@ -491,6 +491,48 @@ def test_play_reads_delete_for_a_row_with_the_game(detail):
     assert d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()
 
 
+def test_proton_button_says_which_build_and_opens_its_list(detail, monkeypatch, tmp_path):
+    """Between the wifi and D-BOX buttons: greyed out with one build to choose from, orange once put back."""
+    from play import proton
+    for name in ("GE-Proton11-12-x86_64", "GE-Proton11-19-x86_64"):
+        (tmp_path / "builds" / name).mkdir(parents=True)
+        (tmp_path / "builds" / name / "proton").touch()
+    monkeypatch.setattr("paths.PROTON_VERSIONS", tmp_path / "builds")
+    monkeypatch.setattr("play.config.get_config", lambda title: None)
+    d = detail
+    first, middle, *_ = _games()
+    _start(d, middle)
+    assert d.online_btn.x() < d.proton_btn.x() < d.dbox_btn.x()
+    assert d.proton_btn.size() == d.online_btn.size()
+    assert d.proton_btn.isVisible() and not d.proton_btn.isEnabled()
+    assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-19"
+    proton.record_run(middle.normalized_title, "GE-Proton11-12-x86_64", proton.PROVEN_SECONDS)
+    d.refresh_proton()
+    assert d.proton_btn.isEnabled() and d.proton_btn.toolTip() == "Proton: GE-Proton 11-19, press for GE-Proton 11-12"
+    grey = d.proton_btn.icon().pixmap(24).toImage()
+    proton.choose(middle.normalized_title, "GE-Proton11-12-x86_64")
+    d.refresh_proton()
+    assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-12, press for GE-Proton 11-19"
+    assert d.proton_btn.icon().pixmap(24).toImage() != grey
+    asked = []
+    d.proton_requested.connect(asked.append)
+    d._set_focus_button(d.online_btn)
+    d.focus_next_button()
+    assert d._focused_btn is d.proton_btn
+    d.activate_focused()
+    assert asked == [middle]
+    d.focus_up()
+    assert d._focused_btn is d.play_btn
+    d.set_game_playable(True, running=True)
+    assert not d.proton_btn.isEnabled()
+    d.set_game_playable(True)
+    assert d.proton_btn.isEnabled()
+    _start(d, first)  # Its own choice: none
+    assert not d.proton_btn.isEnabled()
+    _start(d, Game(id=12, title="F", normalized_title="f", system="Super Nintendo Entertainment System"))
+    assert d.proton_btn.isVisible() and not d.proton_btn.isEnabled() and d.proton_btn.toolTip() == ""
+
+
 def test_dbox_button_is_one_switch_for_every_game(detail):
     """Right of the wifi button, on every game's page: on / off (nothing else yet), the same for all games."""
     d = detail
@@ -588,7 +630,7 @@ def test_back_goes_to_play_when_the_game_can_be_played(detail):
     """From anywhere but Play and the window buttons; else (and from Play) back to the game list."""
     d = detail
     _start(d, _games()[1])
-    others = (d.change_cover_btn, d.online_btn, d.dbox_btn, d.prev_title_btn, d.next_title_btn, d.storage_panel)
+    others = (d.change_cover_btn, d.online_btn, d.proton_btn, d.dbox_btn, d.prev_title_btn, d.next_title_btn, d.storage_panel)
     for target in others:
         d.focus_target(target)
         assert d.handle_back() is True and d._focused_btn is d.play_btn

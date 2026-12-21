@@ -1,0 +1,141 @@
+"""Which Proton build each Windows game plays with, on this machine: the newest installed, unless the game was put
+back on an earlier one (the Proton button under Play).
+
+Kept in paths.PROTON_GAMES, next to the builds it names: per machine, as the builds, the prefixes and the graphics
+card are. Per game (normalized title): {"worked": [builds the game ran PROVEN_SECONDS with, the latest last],
+"use": the build chosen for it (absent: the newest), "failed": the build it last closed right after starting with}.
+x86-64_setup's build reads it too, to keep the builds the games need (config/app/Proton/drop_old_versions.py)."""
+
+import json
+import logging
+import re
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+
+import paths
+
+log = logging.getLogger("play.proton")
+
+PROVEN_SECONDS = 10 * 60  # A game that ran this long works with its Proton build (what only shows, the player judges)
+FAILED_SECONDS = 60       # One that closed sooner, with a build it never worked with: likely the build's fault
+WORKED_KEPT = 2           # The latest builds that worked, per game: the newest one and the one to go back to
+
+_lock = threading.Lock()
+
+
+def version_key(name: str) -> list:
+    """"GE-Proton11-12" -> [..., 11, ..., 12]: numbers compared as numbers."""
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", name)]
+
+
+def installed() -> list[str]:
+    """The Proton builds in ~/app/Proton/version (their folders' names), the newest last."""
+    try:
+        return sorted((d.name for d in paths.PROTON_VERSIONS.iterdir() if (d / "proton").is_file()), key=version_key)
+    except OSError:
+        return []
+
+
+def newest() -> str | None:
+    return next(reversed(installed()), None)
+
+
+def find(name: str | None) -> str | None:
+    """The installed build of that name, its folder's or its release's ("GE-Proton11-12" is in
+    GE-Proton11-12-x86_64). Exact: GE-Proton11-1 isn't GE-Proton11-12."""
+    return next((v for v in installed() if name and v.lower() in (name.lower(), f"{name.lower()}-x86_64")), None)
+
+
+def executable(name: str | None) -> str | None:
+    """Its `proton`."""
+    build = find(name)
+    return str(paths.PROTON_VERSIONS / build / "proton") if build else None
+
+
+def label(version: str) -> str:
+    """As the interface names a build: "GE-Proton11-12-x86_64" -> "GE-Proton 11-12"."""
+    return re.sub(r"^(\D*?)(\d)", r"\1 \2", version.removesuffix("-x86_64"), count=1)
+
+
+def version_in(prefix: Path) -> str | None:
+    """The build a prefix was last used with (its folder's name): Proton notes its paths in config_info."""
+    try:
+        lines = (prefix / "config_info").read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        parts = Path(line).parts
+        if "files" in parts[1:]:
+            return parts[parts.index("files") - 1]
+    return None
+
+
+# --- Per game ---
+
+def _load() -> dict[str, dict]:
+    try:
+        data = json.loads(paths.PROTON_GAMES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {title: game for title, game in data.items() if isinstance(game, dict)} if isinstance(data, dict) else {}
+
+
+def _change(title: str, **values):
+    """Set the game's values (None: removed)."""
+    with _lock:
+        data = _load()
+        game = {**data.get(title, {}), **values}
+        data[title] = {key: value for key, value in game.items() if value is not None}
+        if not data[title]:
+            del data[title]
+        tmp = paths.PROTON_GAMES.with_suffix(".tmp")
+        try:
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+            tmp.replace(paths.PROTON_GAMES)
+        except OSError as e:
+            log.warning(f"Failed to save {paths.PROTON_GAMES}: {e}")
+
+
+@dataclass(frozen=True)
+class Choice:
+    """What a game's Proton button offers."""
+    newest: str | None = None
+    previous: str | None = None  # The last build that worked here, but the newest
+    used: str | None = None      # What it plays with
+    failed: bool = False         # It closed right after starting, with the one it plays with
+
+    @property
+    def put_back(self) -> bool:
+        return self.used != self.newest
+
+
+def choice(title: str, prefix: Path | None = None) -> Choice:
+    """The game's builds. prefix: a game played before this was kept worked with the build its prefix names."""
+    builds = installed()
+    if not builds:
+        return Choice()
+    game = _load().get(title, {})
+    worked = game.get("worked") or ([version_in(prefix)] if prefix else [])
+    previous = next((v for v in reversed(worked) if v in builds and v != builds[-1]), None)
+    used = game.get("use") if game.get("use") in builds else builds[-1]
+    return Choice(builds[-1], previous, used, game.get("failed") == used)
+
+
+def choose(title: str, version: str | None):
+    """The game plays with version from now on (None or the newest: always the newest one, of later builds too)."""
+    _change(title, use=None if version == newest() else version, failed=None)
+
+
+def record_run(title: str, version: str, seconds: float, before: str | None = None):
+    """The game ran that long with that build. before: the build its prefix was used with until then."""
+    game = _load().get(title, {})
+    worked = game.get("worked") or ([before] if before else [])
+    if seconds >= PROVEN_SECONDS:
+        worked = [v for v in worked if v != version] + [version]
+        _change(title, worked=worked[-WORKED_KEPT:], failed=None)
+    elif seconds < FAILED_SECONDS and version not in worked:
+        _change(title, worked=worked or None, failed=version)
+    elif worked != game.get("worked", []):
+        _change(title, worked=worked)  # (Its prefix names the new build from now on)

@@ -1,9 +1,12 @@
 import json
+import logging
 import os
 import shlex
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from build.he_upstream_packages import github_release
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
 from util.shell import (
@@ -286,10 +289,21 @@ _PROTON_SETUP = "/usr/local/lib/x86-64-setup-proton/setup.sh"
 
 
 def setup_proton(username: str) -> None:
-    """Fill ~/app/Proton (the Proton sandbox's home, config/app/Proton/Proton.sh) with the pinned
-    Proton build and umu's runtime: config/app/Proton/setup.sh."""
+    """Fill ~/app/Proton (the Proton sandbox's home, config/app/Proton/Proton.sh) with the newest
+    Proton build (config/app/Proton/upstream.toml) and umu's runtime: config/app/Proton/setup.sh.
+    When the project can't be asked, with the builds already there."""
+    folder = Path(_PROTON_SETUP).parent
     copy_project_file("config/app/Proton/setup.sh", build_path(_PROTON_SETUP), mode=0o755)
-    chroot_user(_PROTON_SETUP, username)
+    copy_project_file("config/app/Proton/drop_old_versions.py", build_path(str(folder / "drop_old_versions.py")))
+    command = _PROTON_SETUP
+    try:
+        newest = github_release(tomllib.loads(read_project_file("config/app/Proton/upstream.toml"))).sources["proton"]
+        if not newest.sha256:
+            raise LookupError("no checksum published")
+        command = shlex.join([_PROTON_SETUP, newest.url, newest.sha256])
+    except (OSError, LookupError, ValueError) as error:
+        logging.warning("GE-Proton's newest release: %s; Proton stays as it is", error)
+    chroot_user(command, username)
 
 
 def _remove_codex_installer_path(username: str) -> None:

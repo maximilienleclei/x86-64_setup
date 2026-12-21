@@ -9,37 +9,13 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from paths import GAME_STORAGE, PROTON_DIRS, PROTON_PREFIXES
+from paths import GAME_STORAGE, PROTON_PREFIXES
+from play import proton
 from play.config import (
-    LaunchConfig, LaunchType, default_proton_version, get_config, set_config, remove_config,
+    LaunchConfig, LaunchType, get_config, set_config, remove_config,
     get_install_locations,
 )
 from ...theme import BACKGROUND, BACKGROUND_HOVER, BACKGROUND_LIGHT, TEXT, BORDER
-
-
-def find_available_proton_versions() -> list[str]:
-    """Scan system for available Proton versions."""
-    versions = []
-    seen = set()
-    for base_path in PROTON_DIRS:
-        if not base_path.exists():
-            continue
-        for item in base_path.iterdir():
-            if item.is_dir():
-                proton_exe = item / "proton"
-                if proton_exe.exists() and item.name not in seen:
-                    versions.append(item.name)
-                    seen.add(item.name)
-
-    def sort_key(name):
-        name_lower = name.lower()
-        if 'ge-proton' in name_lower:
-            return (1, name_lower)
-        elif name_lower.startswith('proton'):
-            return (2, name_lower)
-        return (3, name_lower)
-
-    return sorted(versions, key=sort_key)
 
 
 PREFIXES_DIR = PROTON_PREFIXES
@@ -162,13 +138,10 @@ class SetupDialog(QDialog):
 
         self.proton_combo = QComboBox()
         self.proton_combo.addItem("None (Native Linux)", "")
-        available_versions = find_available_proton_versions()
-        newest = default_proton_version()
-        default_index = 0
-        for i, version in enumerate(available_versions):
-            self.proton_combo.addItem(version, version)
-            if version == newest:
-                default_index = i + 1
+        newest = proton.newest()
+        if newest:  # Which build, then: the Proton button under Play (play/proton.py)
+            self.proton_combo.addItem("Proton", newest)
+        default_index = self.proton_combo.count() - 1
         self.proton_combo.setCurrentIndex(default_index)
         exe_layout.addRow("Proton:", self.proton_combo)
 
@@ -284,11 +257,8 @@ class SetupDialog(QDialog):
             self.exe_steam_app_id.setText(str(config.steam_app_id))
         if config.executable_path:
             self.exe_path.setText(config.executable_path)
-        if config.proton_version:
-            for i in range(self.proton_combo.count()):
-                if self.proton_combo.itemData(i) == config.proton_version:
-                    self.proton_combo.setCurrentIndex(i)
-                    break
+        if config.executable_path:
+            self.proton_combo.setCurrentIndex(self.proton_combo.count() - 1 if config.proton_version else 0)
         if config.custom_command:
             self.custom_command.setText(config.custom_command)
 

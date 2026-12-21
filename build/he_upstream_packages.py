@@ -95,7 +95,7 @@ def _pkgver(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9.]+", ".", text.removeprefix("v")).strip(".")
 
 
-def _github_release(spec: dict) -> Release:
+def github_release(spec: dict) -> Release:
     repository = spec["github"]
     return _forge_release(spec, repository, f"https://api.github.com/repos/{repository}/releases",
                           f"https://raw.githubusercontent.com/{repository}/{{tag}}/{{path}}")
@@ -162,7 +162,7 @@ def _url_release(spec: dict) -> Release:
 
 def _release(spec: dict) -> Release:
     if "github" in spec:
-        return _github_release(spec)
+        return github_release(spec)
     if "forgejo" in spec:
         return _forgejo_release(spec)
     return _url_release(spec)

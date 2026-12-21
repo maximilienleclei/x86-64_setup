@@ -74,6 +74,9 @@ INSTALL_BUTTON_BLUE_HOVER = "#5cb2ff"  # Hovered or d-padded onto: clearly light
 # The wifi button under Play (play/online.py): online / offline
 ONLINE_GREEN = "#4caf50"
 OFFLINE_RED = "#e53935"
+# The Proton button beside it (play/proton.py): the game put back on an earlier build / it closed right after starting
+PROTON_PUT_BACK = "#ff9800"
+PROTON_FAILED = "#ffeb3b"
 SETUP_BUTTON_GREY = "#4a4a4a"
 SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
 

@@ -21,12 +21,15 @@ from PyQt6.QtWidgets import (
 import paths
 from art.util import get_logo_position, set_logo_position
 from library import Game
+from play import proton
+from play.config import proton_choice
 from play.online import can_go_online, plays_online
 from play.storage import format_size
 from save.proton_drive import SyncStatus
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
+    PROTON_FAILED, PROTON_PUT_BACK, TEXT_SECONDARY,
     INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, DELETE_BTN_STYLE, DELETE_BTN_STYLE_FOCUSED,
     DELETE_BTN_STYLE_CONFIRM, PLAY_BTN_STYLE_DISABLED, get_play_button_style, set_style,
 )
@@ -36,7 +39,8 @@ from .hero import (
 )
 from .download_label import DownloadLabel, download_width
 from .icon import (
-    SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF,
+    SVG_PROTON, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -105,6 +109,7 @@ class GameDetail(QScrollArea):
     download_cancel = pyqtSignal(Game)  # Download's Cancel pressed (the job running for this game)
     delete_requested = pyqtSignal(Game)  # Play reading Delete / Confirm pressed (the storage panel's selected row)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
+    proton_requested = pyqtSignal(Game)  # The Proton button beside it: its list (play/proton.py)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -192,6 +197,10 @@ class GameDetail(QScrollArea):
         self._show_online(False)
         self._online_applies = False
         series_row.addWidget(self.online_btn)
+        # Which Proton build the game plays with: as square, beside it; greyed out when there's no other to choose
+        self.proton_btn = self._make_button("", SVG_PROTON, self._on_proton_clicked)
+        self.proton_btn.setEnabled(False)
+        series_row.addWidget(self.proton_btn)
         # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it; a red one's: greyed
         # out, off); does nothing yet; its
         # logo (data/brand_logos/D-BOX.svg), else its name
@@ -205,7 +214,7 @@ class GameDetail(QScrollArea):
         self.dbox_btn.toggled.connect(self._on_dbox_toggled)
         self._show_dbox(False)
         series_row.addWidget(self.dbox_btn)
-        self.prev_title_btn = self._make_button("Previous", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
+        self.prev_title_btn = self._make_button("Prev", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
         self.next_title_btn = self._make_button("Next", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
         series_row.addWidget(self.prev_title_btn)
@@ -217,13 +226,13 @@ class GameDetail(QScrollArea):
         # the D-BOX button, Previous Title and Next Title; the storage panel (its longest location name)
         main_row = (self.play_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
-        for btn in main_row + series + (self.online_btn, self.dbox_btn):
+        for btn in main_row + series + (self.online_btn, self.proton_btn, self.dbox_btn):
             btn.ensurePolished()
         online_size = self.prev_title_btn.sizeHint().height()
         # D-BOX: its logo and DBOX_PADDING each side (no logo: its name's width)
         logo = self._dbox_icons[True]
         dbox_width = max(logo[1].width() + 2 * DBOX_PADDING if logo else self.dbox_btn.sizeHint().width(), online_size)
-        before_series = online_size + dbox_width + 2 * BUTTON_SPACING  # The wifi and D-BOX buttons, their gaps
+        before_series = 2 * online_size + dbox_width + 3 * BUTTON_SPACING  # The wifi, Proton and D-BOX buttons, their gaps
         play_width = max(self.play_btn.sizeHint().width(), download_width(self.play_btn))
         span = max(play_width + BUTTON_SPACING + self.change_cover_btn.sizeHint().width(),
                    before_series + 2 * max(btn.sizeHint().width() for btn in series) + BUTTON_SPACING,
@@ -237,6 +246,7 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.setFixedWidth(art_width)
         # The wifi button square, Previous/Next Title sharing the rest of the row equally
         self.online_btn.setFixedSize(online_size, online_size)
+        self.proton_btn.setFixedSize(online_size, online_size)
         self.dbox_btn.setFixedSize(dbox_width, online_size)
         self._span = span
         series_width = (span - before_series - BUTTON_SPACING) // 2
@@ -392,6 +402,7 @@ class GameDetail(QScrollArea):
             self.play_btn.hide()
             self._online_applies = False
             self.online_btn.hide()
+            self.proton_btn.hide()
             self.dbox_btn.hide()
             self.storage_panel.hide()
             self.change_cover_btn.hide()
@@ -408,6 +419,8 @@ class GameDetail(QScrollArea):
         self.online_btn.setChecked(plays_online(game))
         self._show_online(self.online_btn.isChecked())
         self.online_btn.show()
+        self.refresh_proton()
+        self.proton_btn.show()
         # D-BOX: greyed out and off for a game that doesn't run here (red in the list), else the state of all
         red = game.normalized_title in self._incompatible
         self.dbox_btn.setEnabled(not red)
@@ -453,7 +466,9 @@ class GameDetail(QScrollArea):
         and "Download" on the left, its size on the right once known (size_loading:
         being asked, a ring spins there): download_label.DownloadLabel, painted over it."""
         self._game_playable = playable and not running
-        self._game_running = running
+        if running != self._game_running:
+            self._game_running = running
+            self.refresh_proton()  # (Not changed while the game runs)
         self._install = install
         self._delete = None
         if install:
@@ -591,6 +606,25 @@ class GameDetail(QScrollArea):
         if self.current_game:
             self.online_changed.emit(self.current_game, online)
 
+    def refresh_proton(self):
+        """The Proton button's look: grey (the newest build), orange (put back on an earlier one), yellow (it closed
+        right after starting: another may do better); greyed out with no other build to choose, or while it runs."""
+        choice = proton_choice(self.current_game) if self.current_game else proton.Choice()
+        other = choice.previous if not choice.put_back else choice.newest
+        self.proton_btn.setEnabled(other is not None and not self._game_running)
+        color = PROTON_FAILED if choice.failed and other else PROTON_PUT_BACK if choice.put_back else TEXT_SECONDARY
+        self.proton_btn.setIcon(svg_icon(SVG_PROTON, color))
+        if choice.used is None:
+            self.proton_btn.setToolTip("")
+        else:
+            failed = " (it closed right after starting)" if choice.failed else ""
+            self.proton_btn.setToolTip(f"Proton: {proton.label(choice.used)}{failed}"
+                                       + (f", press for {proton.label(other)}" if other else ""))
+
+    def _on_proton_clicked(self):
+        if self.current_game:
+            self.proton_requested.emit(self.current_game)
+
     def _on_change_cover_clicked(self):
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
@@ -609,8 +643,8 @@ class GameDetail(QScrollArea):
     # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Change Art
-    #   series:  [wifi] [D-BOX]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows
-    #            games; D-BOX: on / off, does nothing yet)
+    #   series:  [wifi] [Proton] [D-BOX]  Previous Title  Next Title   (wifi: online / offline; greyed out but for
+    #            Windows games; Proton: which build, greyed out with one to choose from; D-BOX: on / off, does nothing yet)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
     # Left / Right: along the row; Right from the end of the main or series row, or from the storage panel ->
     #   Minimize (past the tables); Left from the leftmost button of any row -> back
@@ -647,7 +681,7 @@ class GameDetail(QScrollArea):
         return window, main, series
 
     def _series_buttons(self) -> tuple[QPushButton, ...]:
-        return (self.online_btn, self.dbox_btn, self.prev_title_btn, self.next_title_btn)
+        return (self.online_btn, self.proton_btn, self.dbox_btn, self.prev_title_btn, self.next_title_btn)
 
     def _main_buttons(self) -> tuple[QPushButton, ...]:
         return (self.play_btn, self.change_cover_btn)
@@ -767,9 +801,9 @@ class GameDetail(QScrollArea):
             if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
         elif btn in self._series_buttons() and not (btn.isVisible() and btn.isEnabled()):
-            # The other title first, then the D-BOX button, then the wifi one
+            # The other title first, then the D-BOX button, then the Proton and wifi ones
             _, _, series = self._rows()
-            series.sort(key=lambda b: (b is self.online_btn, b is self.dbox_btn))
+            series.sort(key=lambda b: (b is self.online_btn, b is self.proton_btn, b is self.dbox_btn))
             self._set_focus_button(series[0] if series else self._last_or_first_main_button())
         elif btn is self.play_btn and not self._focusable(btn):
             self._set_focus_button(self._first_main_button())
@@ -883,7 +917,7 @@ class GameDetail(QScrollArea):
                 # Top row: up to the series row (else the main row), the row no longer selected
                 self.storage_panel.unselect()
                 self._set_focus_button(series[0] if series else self._last_or_first_main_button())
-        elif btn in (self.online_btn, self.dbox_btn, self.prev_title_btn):
+        elif btn in (self.online_btn, self.proton_btn, self.dbox_btn, self.prev_title_btn):
             self._set_focus_button(self._first_main_button())
         elif btn is self.next_title_btn:
             self._set_focus_button(self.change_cover_btn)

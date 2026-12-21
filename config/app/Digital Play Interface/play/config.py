@@ -1,14 +1,14 @@
 """Per-game launch configuration storage."""
 
 import json
-import re
 import shlex
 import sys
 from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS
+from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
+from play import proton
 
 
 def _expand(path: str | None) -> str | None:
@@ -50,6 +50,7 @@ def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
 
 INSTALL_SCRIPTS = Path(__file__).with_name("install_scripts.py")
 STEAM_SESSION = Path(__file__).with_name("steam_session.py")
+PROTON_PREFIX = Path(__file__).with_name("proton_prefix.py")
 
 
 class LaunchType(Enum):
@@ -116,12 +117,14 @@ class LaunchConfig:
                 env = (f'export PROTONPATH={_q(str(Path(proton_path).parent))} '
                        f'WINEPREFIX={_q(self.proton_prefix)} '
                        f'GAMEID=umu-{self.steam_app_id or 0} && ')
-                # First what Steam would do before a first launch: the game's install
+                # First the prefix, for this Proton build if it had another (play/proton_prefix.py)
+                prepare = f'{_q(sys.executable)} {_q(str(PROTON_PREFIX))}; '
+                # Then what Steam would do before a first launch: the game's install
                 # scripts (redistributables...), once each, in the same sandbox
                 install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
                 if online and steam:
-                    return f'{cd}{env}{install}{self._through_steam(folder, proton_path, exe)}'
-                return f'{cd}{env}{install}{_q(wrapper)} {_q(folder)} {exe}'
+                    return f'{cd}{env}{prepare}{install}{self._through_steam(folder, proton_path, exe)}'
+                return f'{cd}{env}{prepare}{install}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
 
         elif self.launch_type == LaunchType.CUSTOM:
@@ -159,17 +162,7 @@ class LaunchConfig:
         return command
 
     def _find_proton_path(self) -> str | None:
-        if not self.proton_version:
-            return None
-        for base_path in PROTON_DIRS:
-            if not base_path.exists():
-                continue
-            for proton_dir in base_path.iterdir():
-                if self.proton_version.lower() in proton_dir.name.lower():
-                    proton_exe = proton_dir / "proton"
-                    if proton_exe.exists():
-                        return str(proton_exe)
-        return None
+        return proton.executable(self.proton_version)
 
 
 def _load_file(path: Path) -> dict[str, LaunchConfig]:
@@ -245,20 +238,6 @@ def remove_config(normalized_title: str):
 # --- Configs made without Setup (Play on a Windows game without a usable one) ---
 
 
-def _version_key(name: str) -> list:
-    """"GE-Proton11-12" -> [..., 11, ..., 12]: numbers compared as numbers."""
-    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", name)]
-
-
-def default_proton_version(versions_dir: Path = PROTON_VERSIONS) -> str | None:
-    """The newest Proton build in ~/app/Proton/version (None if there's none)."""
-    try:
-        builds = [d.name for d in versions_dir.iterdir() if (d / "proton").is_file()]
-    except OSError:
-        return None
-    return max(builds, key=_version_key, default=None)
-
-
 def is_usable(config: LaunchConfig | None) -> bool:
     """A config Play can start the game with: not one whose exe is gone. Looks at
     the disk: not on the UI thread."""
@@ -297,7 +276,7 @@ def guessed_config(title: str, names: list[str], steam_id: int | None, folders: 
     (named after Game.title). None if no exe or no Proton build."""
     from play.exe_guess import guess_exe
     exe = guess_exe(folders, names, steam_id, index)
-    version = default_proton_version()
+    version = proton.newest()
     if exe is None or version is None:
         return None
     return LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=steam_id, executable_path=exe,
@@ -350,6 +329,16 @@ def install_storages(normalized_title: str) -> list[str]:
             paths.append(config.executable_path)
     found = {storage_of(p) for p in paths}
     return [label for label in STORAGES if label in found]
+
+
+def proton_choice(game) -> proton.Choice:
+    """The Proton builds the game (library.registry.Game) can play with; none (Choice()) if it doesn't use Proton."""
+    from play.emulator import uses_setup
+    config = get_config(game.normalized_title)
+    if not uses_setup(game.system) or game.windows_only or (config and not config.proton_version):
+        return proton.Choice()
+    prefix = Path(config.proton_prefix) if config and config.proton_prefix else PROTON_PREFIXES / game.title
+    return proton.choice(game.normalized_title, prefix)
 
 
 # --- Linux incompatibility ---

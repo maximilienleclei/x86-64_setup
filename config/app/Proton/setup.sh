@@ -1,43 +1,55 @@
 #!/bin/bash
 # Fills ~/app/Proton, the home of the Proton sandbox (config/app/Proton/Proton.sh), with what
 # the Digital Play Interface needs to play Windows games without Steam:
-#   version/<build>/                 the Proton build (GE-Proton), pinned below
+#   version/<build>/                 the Proton builds (GE-Proton): the newest, and those games go back to
 #   .local/share/umu/                umu's Steam Linux Runtime (umu fetches and updates it)
 #   prefix/                          one Wine prefix per game (the games make them)
+#   games.json                       which build each game plays with (the interface's play/proton.py)
+#
+#   setup.sh <archive URL> <its SHA-256>     the newest build, as its project publishes it
+#   setup.sh                                 it couldn't be asked: with the builds already here
+#
 # Run as the user during the build (build/ne_setup_app_data.py, setup_proton).
-# What's already there is kept: only a missing build is downloaded, and checked
-# against the checksum pinned here. To update it, change its version and
-# checksum; the interface uses the newest build present.
+# What's already there is kept: only a missing build is downloaded. A download that
+# fails stops the build only when there is no Proton build at all.
 
 set -euo pipefail
 
 proton_home="/home/max/app/Proton"
-
-# GE-Proton: https://github.com/GloriousEggroll/proton-ge-custom/releases
-ge_version="GE-Proton11-12"
-ge_archive="$ge_version-x86_64.tar.gz"
-ge_folder="$ge_version-x86_64"  # The folder the archive holds
-ge_sha512="2e37447902529c9fc39138dc0b3f24aed3513b59a190b825e6b4a668e49e2033bdf6b8a7998e8686e067bbb3f61f3a6633e2408f0cc96f6dad983bd18e2db31e"
-ge_url="https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$ge_version/$ge_archive"
+url="${1:-}"
+sha256="${2:-}"
 
 mkdir -p "$proton_home/version" "$proton_home/prefix"
 work="$(mktemp -d "$proton_home/.setup.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-# download <url> <file> <sha512> <checksum>
-download() {
-  curl -fsSL --retry 3 -o "$2" "$1"
-  echo "$4  $2" | "${3}sum" --check --quiet
+# install_build <folder> (the one the archive holds, named after it)
+install_build() {
+  echo "Installing $1"
+  curl -fsSL --retry 3 -o "$work/proton.tar.gz" "$url" || return 1
+  echo "$sha256  $work/proton.tar.gz" | sha256sum --check --quiet || return 1
+  mkdir "$work/ge" || return 1
+  tar -xzf "$work/proton.tar.gz" -C "$work/ge" || return 1
+  [ -x "$work/ge/$1/proton" ] || return 1
+  rm -rf "${proton_home:?}/version/$1"
+  mv "$work/ge/$1" "$proton_home/version/$1"
 }
 
-if [ ! -x "$proton_home/version/$ge_folder/proton" ]; then
-  echo "Installing $ge_version"
-  download "$ge_url" "$work/$ge_archive" sha512 "$ge_sha512"
-  mkdir "$work/ge"
-  tar -xzf "$work/$ge_archive" -C "$work/ge"
-  rm -rf "${proton_home:?}/version/$ge_folder"
-  mv "$work/ge/$ge_folder" "$proton_home/version/$ge_folder"
+if [ -n "$url" ]; then
+  build="$(basename "$url" .tar.gz)"
+  if [ ! -x "$proton_home/version/$build/proton" ]; then
+    install_build "$build" || echo "Could not install $build: Proton stays as it is" >&2
+  fi
 fi
+
+newest="$(find "$proton_home/version" -mindepth 2 -maxdepth 2 -name proton -printf '%h\n' | sort -V | tail -n 1)"
+if [ -z "$newest" ]; then
+  echo "No Proton build in $proton_home/version" >&2
+  exit 1
+fi
+
+# The builds no game needs any more
+python3 -I "$(dirname "$0")/drop_old_versions.py" "$proton_home"
 
 # umu's runtime, fetched (or updated) the way the sandbox would, with the same
 # HOME and XDG folders: umu sets it up for the Proton build, then runs `true`
@@ -50,7 +62,7 @@ echo "Setting up umu's runtime"
     XDG_CONFIG_HOME="$proton_home/.config" \
     XDG_CACHE_HOME="$proton_home/.cache" \
     XDG_STATE_HOME="$proton_home/.local/state" \
-    UMU_NO_PROTON=1 GAMEID=0 PROTONPATH="$proton_home/version/$ge_folder" \
+    UMU_NO_PROTON=1 GAMEID=0 PROTONPATH="$newest" \
     umu-run /usr/bin/true
 ) || echo "umu-run did not finish (the runtime may still be in place)" >&2
 if [ ! -d "$proton_home/.local/share/umu/steamrt4" ]; then
