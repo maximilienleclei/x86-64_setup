@@ -77,6 +77,8 @@ OFFLINE_RED = "#e53935"
 # The Proton button beside it (play/proton.py): the game put back on an earlier build / it closed right after starting
 PROTON_PUT_BACK = "#ff9800"
 PROTON_FAILED = "#ffeb3b"
+PROTON_OFF = "#505050"  # Nothing to choose
+PROTON_TIPS = "#5cb2ff"  # Its dot: players suggest something
 SETUP_BUTTON_GREY = "#4a4a4a"
 SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
 

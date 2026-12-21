@@ -8,6 +8,8 @@ Each SVG_* is a template: "{c}" is replaced by the colour.
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 
+from ..theme import BACKGROUND_LIGHT, PROTON_TIPS
+
 ICON_COLOR = "#e0e0e0"
 _RENDER_PX = 64  # Rendered large; Qt scales it down to the icon size at any screen scale
 
@@ -138,6 +140,10 @@ SVG_PROTON = (
     '<path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 '
     '2.03 2.04 7.36.02 11.9-4.5Z"/></svg>'
 )
+# The same with a dot in its corner, clear of the drawing under it
+SVG_PROTON_TIPS = SVG_PROTON.replace("</svg>", (
+    f'<circle cx="19.5" cy="4.5" r="5.5" fill="{BACKGROUND_LIGHT}" stroke="none"/>'
+    f'<circle cx="19.5" cy="4.5" r="4" fill="{PROTON_TIPS}" stroke="none"/></svg>'))
 
 # Corners pointing out = enter fullscreen, in = exit
 SVG_ENTER_FULLSCREEN = (

@@ -23,6 +23,8 @@ VARIABLES = {
     "VKD3D_DISABLE_EXTENSIONS": (r"VK_\w+(,VK_\w+)*", "without some graphics extensions"),
     "VKD3D_CONFIG": (r"[a-z0-9_]+(,[a-z0-9_]+)*", "DirectX 12 translation settings"),
 }
+# Suggested for many games that run well without it: rather a taste than a repair
+TASTE = "PROTON_ENABLE_WAYLAND=1"
 # The game's own arguments (any letter case)
 ARGUMENTS = {
     **dict.fromkeys(("-dx9", "-d3d9"), "DirectX 9"),

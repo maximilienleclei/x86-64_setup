@@ -118,6 +118,11 @@ class Choice:
         return self.used != self.newest or bool(self.options) or self.missing is not None
 
     @property
+    def tips(self) -> bool:
+        """Players suggest something that may repair the game, and nothing was chosen for it."""
+        return not self.changed and any(s.options != (proton_options.TASTE,) for s in self.suggested)
+
+    @property
     def others(self) -> bool:
         """There is something to choose."""
         return self.changed or self.previous is not None or bool(self.suggested)

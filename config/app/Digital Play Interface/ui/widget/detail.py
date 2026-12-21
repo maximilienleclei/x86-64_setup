@@ -29,7 +29,7 @@ from save.proton_drive import SyncStatus
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
-    PROTON_FAILED, PROTON_PUT_BACK, TEXT_SECONDARY,
+    PROTON_FAILED, PROTON_OFF, PROTON_PUT_BACK, TEXT_SECONDARY,
     INSTALL_BTN_STYLE_FOCUSED, DOWNLOAD_HOST_STYLE, DELETE_BTN_STYLE, DELETE_BTN_STYLE_FOCUSED,
     DELETE_BTN_STYLE_CONFIRM, PLAY_BTN_STYLE_DISABLED, get_play_button_style, set_style,
 )
@@ -40,7 +40,7 @@ from .hero import (
 from .download_label import DownloadLabel, download_width
 from .icon import (
     SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF,
-    SVG_PROTON, svg_icon,
+    SVG_PROTON, SVG_PROTON_TIPS, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -609,11 +609,14 @@ class GameDetail(QScrollArea):
     def refresh_proton(self):
         """The Proton button's look: grey (the newest build), orange (put back on an earlier one, or with players'
         launch options), yellow (it closed right after starting: another choice may do better); greyed out with
-        nothing else to choose, or while the game runs."""
+        nothing else to choose, or while the game runs. A dot: players suggest something, nothing is chosen."""
         choice = proton_choice(self.current_game) if self.current_game else proton.Choice()
         self.proton_btn.setEnabled(choice.others and not self._game_running)
         color = PROTON_FAILED if choice.failed and choice.others else PROTON_PUT_BACK if choice.changed else TEXT_SECONDARY
-        self.proton_btn.setIcon(svg_icon(SVG_PROTON, color))
+        icon = svg_icon(SVG_PROTON_TIPS if choice.tips else SVG_PROTON, color)
+        off = svg_icon(SVG_PROTON, PROTON_OFF)  # Clearly darker: Qt's own grey is as light as the newest build's
+        icon.addPixmap(off.pixmap(ICON_SIZE * 4), QIcon.Mode.Disabled)
+        self.proton_btn.setIcon(icon)
         if choice.used is None:
             self.proton_btn.setToolTip("")
             return
@@ -622,6 +625,8 @@ class GameDetail(QScrollArea):
             says.append(f"{proton.label(choice.missing)} isn't here yet")
         if choice.failed:
             says.append("it closed right after starting")
+        if choice.tips:
+            says.append("players suggest something")
         self.proton_btn.setToolTip(", ".join(says))
 
     def _on_proton_clicked(self):

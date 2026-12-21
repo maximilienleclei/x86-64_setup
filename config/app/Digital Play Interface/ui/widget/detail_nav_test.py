@@ -492,8 +492,9 @@ def test_play_reads_delete_for_a_row_with_the_game(detail):
 
 
 def test_proton_button_says_which_build_and_opens_its_list(detail, monkeypatch, tmp_path):
-    """Between the wifi and D-BOX buttons: greyed out with one build to choose from, orange once put back."""
+    """Between the wifi and D-BOX buttons: greyed out with one build to choose from, orange once put back, a dot with suggestions."""
     from play import proton
+    from play.player_suggestions import Suggestion
     for name in ("GE-Proton11-12-x86_64", "GE-Proton11-19-x86_64"):
         (tmp_path / "builds" / name).mkdir(parents=True)
         (tmp_path / "builds" / name / "proton").touch()
@@ -514,6 +515,16 @@ def test_proton_button_says_which_build_and_opens_its_list(detail, monkeypatch, 
     d.refresh_proton()
     assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-12"
     assert d.proton_btn.icon().pixmap(24).toImage() != grey
+    proton.choose(middle.normalized_title, None)
+    for option, dot in (("PROTON_ENABLE_WAYLAND=1", False), ("-dx11", True)):  # A taste, a repair
+        monkeypatch.setattr("play.player_suggestions.suggestions", lambda app: [Suggestion(9, 50, None, (option,))])
+        d.refresh_proton()
+        assert (d.proton_btn.icon().pixmap(24).toImage() != grey) == dot
+        assert ("players suggest something" in d.proton_btn.toolTip()) == dot
+    proton.choose(middle.normalized_title, None, ("-dx11",))  # Taken: no dot
+    d.refresh_proton()
+    assert d.proton_btn.toolTip() == "Proton: GE-Proton 11-19 -dx11"
+    monkeypatch.setattr("play.player_suggestions.suggestions", lambda app: [])
     asked = []
     d.proton_requested.connect(asked.append)
     d._set_focus_button(d.online_btn)
