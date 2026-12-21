@@ -16074,6 +16074,26 @@
       }
     ]
   },
+  "sonic and the black knight": {
+    "display_title": "Sonic and the Black Knight",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic and the secret rings": {
+    "display_title": "Sonic and the Secret Rings",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic blast": {
     "display_title": "Sonic Blast",
     "collections": [
