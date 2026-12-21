@@ -16094,6 +16094,16 @@
       }
     ]
   },
+  "sonic battle": {
+    "display_title": "Sonic Battle",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic blast": {
     "display_title": "Sonic Blast",
     "collections": [
@@ -16166,6 +16176,16 @@
   },
   "sonic heroes": {
     "display_title": "Sonic Heroes",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic lost world": {
+    "display_title": "Sonic Lost World",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
