@@ -27,7 +27,7 @@ sandbox_usr_binds \
   EpicGamesLauncher
 sandbox_share_binds /usr/share/icons /usr/share/glycin-loaders /usr/share/fonts \
   /usr/share/mime /usr/share/glib-2.0 /usr/share/themes /usr/share/X11 /usr/share/xkeyboard-config-2 /usr/share/vulkan \
-  /usr/share/zoneinfo /usr/share/ca-certificates /usr/share/locale /usr/share/fontconfig
+  /usr/share/zoneinfo /usr/share/ca-certificates /usr/share/p11-kit /usr/share/locale /usr/share/fontconfig
 
 # What Easy Anti-Cheat's requirements are read from (Fortnite only starts where they are met):
 # read-only, and of the firmware's variables only these two
