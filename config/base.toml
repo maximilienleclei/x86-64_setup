@@ -178,9 +178,15 @@ extra = [
     "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
-# Linux-managed external volumes. The 1.8 TB SanDisk USB SSD is intentionally
-# absent because it will be used as a Windows boot disk.
+# Linux-managed external volumes.
 [[volume_storage]]
 path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
 mount_name = "USB_HDD_2000GB"
+
+# The SanDisk USB SSD's Linux half: its partitions 1-3 are a Windows boot disk
+# (its games with an anti-cheat Linux can't run), this one the same games' Linux library.
+[[volume_storage]]
+path = "/dev/disk/by-id/usb-SanDisk_Portable_SSD_323431324337343032373832-0:0-part4"
+filesystem = "ext4"
+mount_name = "USB_SSD_1000GB"

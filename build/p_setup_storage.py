@@ -17,7 +17,7 @@ def p_setup_storage(
 ) -> None:
     """Mount configured volumes using their configured storage names."""
     storage_mount_points: list[str] = []
-    removable_devices: list[tuple[str, str, str, str]] = []
+    removable_devices: list[tuple[str, str, str]] = []
 
     # Mount the @storage subvolume using the raw main-disk identifier.
     mount_point = storage_mount_path(username, main_disk_name)
@@ -56,25 +56,33 @@ def p_setup_storage(
 
         if is_removable:
             if storage.path.startswith("UUID="):
-                match_property = "ID_FS_UUID"
-                match_value = storage.path.removeprefix("UUID=")
+                match = f'ENV{{ID_FS_UUID}}=="{storage.path.removeprefix("UUID=")}"'
                 service_name = storage.directory_name
             elif is_usb:
-                match_property = "ID_SERIAL"
-                match_value = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
+                match = _usb_partition_match(storage.path)
                 service_name = storage.raw_name
             else:
                 raise ValueError(
                     f"Removable storage path must use UUID= or a USB by-id path: {storage.path}"
                 )
-            removable_devices.append(
-                (match_property, match_value, service_name, mount_point)
-            )
+            removable_devices.append((match, service_name, mount_point))
 
     _create_ownership_service(storage_mount_points, username)
     _create_usb_udev_rules(removable_devices, username)
     _create_usb_boot_mount_service(removable_devices, username)
     _configure_udisks2()
+
+
+def _usb_partition_match(path: str) -> str:
+    """Return the udev match of a USB by-id path: the disk's serial and the partition's number.
+
+    The number keeps the disk's other partitions (Windows beside Linux) from mounting this one.
+    """
+    device = path.removeprefix("/dev/disk/by-id/usb-")
+    serial, _, number = device.rpartition("-part")
+    if not serial or not number.isdigit():
+        return f'ENV{{ID_SERIAL}}=="{device}"'
+    return f'ENV{{ID_SERIAL}}=="{serial}", ENV{{ID_PART_ENTRY_NUMBER}}=="{number}"'
 
 
 def _expand_mount_point(mount_point: str, username: str) -> str:
@@ -121,7 +129,7 @@ WantedBy=multi-user.target
 
 
 def _create_usb_udev_rules(
-    removable_devices: list[tuple[str, str, str, str]],
+    removable_devices: list[tuple[str, str, str]],
     username: str,
 ) -> None:
     """Create udev rules and mount services for removable volumes."""
@@ -129,11 +137,11 @@ def _create_usb_udev_rules(
         return
 
     rules = "# Auto-mount configured removable storage devices on insertion\n"
-    for match_property, match_value, service_name, mount_point in removable_devices:
+    for match, service_name, mount_point in removable_devices:
         service = f"mount-usb-{service_name}.service"
         rules += (
             'ACTION=="add", SUBSYSTEM=="block", '
-            f'ENV{{{match_property}}}=="{match_value}", ENV{{DEVTYPE}}=="partition", '
+            f'{match}, ENV{{DEVTYPE}}=="partition", '
             f'TAG+="systemd", ENV{{SYSTEMD_WANTS}}="{service}"\n'
         )
 
@@ -151,7 +159,7 @@ ExecStartPost=/bin/chown {username}:{username} {mount_point}
 
 
 def _create_usb_boot_mount_service(
-    removable_devices: list[tuple[str, str, str, str]],
+    removable_devices: list[tuple[str, str, str]],
     username: str,
 ) -> None:
     """Mount configured removable volumes that are already connected at boot."""
@@ -161,7 +169,7 @@ def _create_usb_boot_mount_service(
     mount_cmds = " ".join(
         f"mount {mount_point} 2>/dev/null || true; "
         f"chown {username}:{username} {mount_point} 2>/dev/null;"
-        for _, _, _, mount_point in removable_devices
+        for _, _, mount_point in removable_devices
     )
 
     service_content = f"""[Unit]
