@@ -16114,6 +16114,16 @@
       }
     ]
   },
+  "sonic forces": {
+    "display_title": "Sonic Forces",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic frontiers": {
     "display_title": "Sonic Frontiers",
     "collections": [
@@ -16171,6 +16181,16 @@
   },
   "sonic rush adventure": {
     "display_title": "Sonic Rush Adventure",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic superstars": {
+    "display_title": "Sonic Superstars",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",

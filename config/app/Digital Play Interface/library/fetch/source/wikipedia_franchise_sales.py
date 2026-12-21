@@ -373,7 +373,9 @@ FRANCHISE_GAMES = {
         "Sonic Colors",
         "Sonic Generations",
         "Sonic & All-Stars Racing Transformed",
+        "Sonic Forces",
         "Sonic Frontiers",
+        "Sonic Superstars",
         "Sonic X Shadow Generations",
     ],
     "Need for Speed": [
