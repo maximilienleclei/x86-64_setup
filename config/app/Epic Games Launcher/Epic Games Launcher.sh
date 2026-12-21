@@ -25,7 +25,7 @@ sandbox_usr_binds \
   gzip head id ldconfig ldd ln ls lspci md5sum mkdir mktemp mv python3 readlink realpath rm rmdir \
   sed sleep sort stat tail tar tee touch tr true uname wc which xauth xdg-user-dir xz zstd \
   EpicGamesLauncher
-sandbox_share_binds /usr/share/epic-games-launcher /usr/share/icons /usr/share/fonts \
+sandbox_share_binds /usr/share/icons /usr/share/glycin-loaders /usr/share/fonts \
   /usr/share/mime /usr/share/glib-2.0 /usr/share/themes /usr/share/X11 /usr/share/xkeyboard-config-2 /usr/share/vulkan \
   /usr/share/zoneinfo /usr/share/ca-certificates /usr/share/locale /usr/share/fontconfig
 
