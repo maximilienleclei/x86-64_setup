@@ -16244,6 +16244,16 @@
       }
     ]
   },
+  "sonic the hedgehog 2006": {
+    "display_title": "Sonic the Hedgehog (2006)",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic the hedgehog 3": {
     "display_title": "Sonic the Hedgehog 3",
     "collections": [
@@ -16266,6 +16276,16 @@
   },
   "sonic triple trouble": {
     "display_title": "Sonic Triple Trouble",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic unleashed": {
+    "display_title": "Sonic Unleashed",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
