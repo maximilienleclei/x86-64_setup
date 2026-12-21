@@ -210,7 +210,7 @@ class DownloadSource:
 # of it and the network between the two machines, play.devices.link_speed())
 SERVICE_MBPS = {"steam": 40.0, "proton": 30.0, "torrent": 15.0}
 READ_MBPS = {"nvme": 2000.0, "proton": 1500.0, "main": 1500.0, "ssd480": 500.0, "ssd240": 500.0, "hdd": 180.0,
-             "ehdd": 100.0}
+             "ehdd": 100.0, "essd": 800.0}
 
 
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled

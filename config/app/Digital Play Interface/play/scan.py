@@ -33,6 +33,7 @@ ROOTS = [
     MNT / "SATA_SSD_480GB",                           # Desktop
     MNT / "SATA_HDD_8000GB" / "play#digital#content",  # Desktop: Windows and console platform folders
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
+    MNT / "USB_SSD_1000GB",                           # Whichever host has it plugged in
     CLOUD_CONTENT,                                  # All hosts
 ]
 
@@ -45,10 +46,11 @@ STORAGES = {
     "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only
     "hdd": [MNT / "SATA_HDD_8000GB"],         # Desktop only
     "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
+    "essd": [MNT / "USB_SSD_1000GB"],         # All hosts (external: the Windows boot SSD's Linux half)
 }
 
 # Which copy of a game plays, when this machine has several: the first of these that has it
-PLAY_ORDER = ["proton", "main", "nvme", "ssd480", "ssd240", "hdd", "ehdd"]
+PLAY_ORDER = ["proton", "main", "nvme", "ssd480", "ssd240", "essd", "hdd", "ehdd"]
 
 CACHE_FILE = CACHE_DIR / "installed.json"
 MAME_NAMES_FILE = Path(__file__).parent / "mame_names.json"
