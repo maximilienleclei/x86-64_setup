@@ -683,7 +683,9 @@ class StoragePanel(QWidget):
 
     def install_size_loading(self) -> bool:
         """Its size isn't known yet, and the sweep that finds it is running (play.size_sweep)."""
-        return self.install_source() is not None and self.install_size() is None and size_sweep.SWEEPING.is_set()
+        source = self.install_source()
+        # (A launcher's game has no size to wait for: the launcher fetches it)
+        return source not in (None, "launcher") and self.install_size() is None and size_sweep.SWEEPING.is_set()
 
     def _measure(self, paths: list[Path]):
         """Size of each copy, measured off the main thread (HDDs are slow)."""

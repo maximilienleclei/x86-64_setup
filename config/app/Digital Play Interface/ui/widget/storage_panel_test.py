@@ -610,6 +610,9 @@ def test_a_game_of_a_publishers_launcher_gets_the_launcher_here_only(app, other_
     config._scanned = {}
     panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="Ankama Launcher"))
     assert panel.needs_install() and panel.install_source() == "launcher"
+    from play import size_sweep
+    monkeypatch.setattr(size_sweep.SWEEPING, "is_set", lambda: True)
+    assert not panel.install_size_loading()  # No size to wait for: no ring spinning
     panel._select(1)
     assert [s.kind for s in panel.download_sources()] == ["launcher"]
     panel.install()

@@ -76,3 +76,17 @@ def test_a_setup_that_installs_nothing_leaves_no_folder(tmp_path, monkeypatch, p
 def test_windows_sees_the_folder_on_z():
     assert launchers.windows_path(Path("/home/max/mnt/USB_SSD_1000GB/Dofus 3.0")) == \
         "Z:\\home\\max\\mnt\\USB_SSD_1000GB\\Dofus 3.0"
+
+
+def test_a_launchers_icon_is_taken_from_its_setup_once(tmp_path, monkeypatch):
+    fetched = []
+    monkeypatch.setattr(launchers, "ICONS", tmp_path)
+    monkeypatch.setattr(launchers.urllib.request, "urlopen", lambda *a, **k: fetched.append(1) or _Setup())
+    monkeypatch.setattr(launchers, "largest_icon", lambda exe: b"\x89PNG icon of " + exe)
+    assert launchers.fetch_icon(ANKAMA).read_bytes() == b"\x89PNG icon of MZ setup"
+    assert launchers.fetch_icon(ANKAMA) == tmp_path / "Ankama Launcher.png" and fetched == [1]
+
+
+def test_no_icon_from_what_isnt_a_windows_program():
+    assert launchers.largest_icon(b"") is None
+    assert launchers.largest_icon(b"MZ" + bytes(100)) is None

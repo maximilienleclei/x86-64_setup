@@ -31,7 +31,7 @@ from play.emulator import (
     uses_setup, saves_folders as emulator_saves_folders,
 )
 import log_files
-from play import crash_log, devices, proton, scan as install_scan
+from play import crash_log, devices, launchers, proton, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -44,6 +44,7 @@ from .interface.retroarch import RetroarchSavesService
 from .interface.save import NOT_ALL_HERE
 from .interface.save_watch import SaveWatcher
 from .interface.auto_config import AutoConfigJob, IndexWarmup
+from .interface.launcher_icons import LauncherIcons
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .interface.proton import ProtonService
 from .interface.size_sweep import SizeSweeper
@@ -105,6 +106,7 @@ class MainWindow(QMainWindow):
         # Play on a Windows game without a usable launch config: one guessed first
         self._auto_config_job: AutoConfigJob | None = None
         self._index_warmup: IndexWarmup | None = None
+        self._launcher_icons: LauncherIcons | None = None
         self._start_index_warmup()
 
         # State
@@ -208,6 +210,7 @@ class MainWindow(QMainWindow):
         self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
         self.sidebar.set_games(self.games)
         devices.set_games(self.games)  # (The other machines' entries matched to them)
+        self._start_launcher_icons()
 
         # Mark incompatible games (instant):
         # incompatible.json, and sources.tsv "Windows Steam" and "Battle.net" games (don't run here)
@@ -677,6 +680,19 @@ class MainWindow(QMainWindow):
             return
         self._start_game(game, command)
 
+    def _start_launcher_icons(self):
+        """The icons of the publishers' launchers the games come with (Download's button), off the UI thread."""
+        names = sorted({launcher.name for g in self.games if (launcher := launchers.of(g.source))})
+        if not names or self._launcher_icons is not None:
+            return
+        self._launcher_icons = LauncherIcons(names)
+        self._launcher_icons.loaded.connect(self._on_launcher_icon)
+        self._launcher_icons.start()
+
+    def _on_launcher_icon(self, name: str, image):
+        self.game_detail.set_launcher_icon(name, image)
+        self._refresh_play_button()
+
     def _start_index_warmup(self):
         self._index_warmup = IndexWarmup()
         self._index_warmup.start()
@@ -873,7 +889,7 @@ class MainWindow(QMainWindow):
             self.proton_service.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
-        for job in (self._auto_config_job, self._index_warmup):
+        for job in (self._auto_config_job, self._index_warmup, self._launcher_icons):
             if job is not None:
                 job.abandon()
         self.saves_service.cancel_all()

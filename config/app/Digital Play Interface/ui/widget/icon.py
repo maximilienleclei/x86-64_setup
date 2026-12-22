@@ -5,7 +5,7 @@
 Each SVG_* is a template: "{c}" is replaced by the colour.
 """
 
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 
 from ..theme import BACKGROUND_LIGHT, PROTON_TIPS
@@ -158,6 +158,22 @@ SVG_EXIT_FULLSCREEN = (
     '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/>'
     '<path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'
 )
+
+
+def emblem(image: QImage, color: str = ICON_COLOR) -> QImage:
+    """A light emblem on a dark tile (a launcher's own icon: play/launchers.py) as one of the logos above:
+    the emblem alone, in the given colour (its lightness its opacity). Any thread: no QPixmap."""
+    image = image.convertToFormat(QImage.Format.Format_ARGB32)
+    out = QImage(image.size(), QImage.Format.Format_ARGB32)
+    tint = QColor(color)
+    for y in range(image.height()):
+        for x in range(image.width()):
+            pixel = image.pixelColor(x, y)
+            # The tile's dark blue drops out, the emblem's white stays
+            light = max(0.0, min(1.0, (pixel.lightnessF() - 0.35) / 0.5))
+            tint.setAlphaF(light * pixel.alphaF())
+            out.setPixelColor(x, y, tint)
+    return out
 
 
 def svg_icon(svg_template: str, color: str = ICON_COLOR) -> QIcon:

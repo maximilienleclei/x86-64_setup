@@ -124,6 +124,7 @@ class GameDetail(QScrollArea):
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
         self._delete: tuple[str, bool] | None = None  # Play reads Delete (its label, confirming): set_game_delete
         self._source_icons: dict[str | None, QIcon] = {}  # Download's logos (Proton Drive, Steam, qBittorrent), made once
+        self._launcher_icons: dict[str, QIcon] = {}  # A publisher's launcher's own (set_launcher_icon())
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -557,7 +558,14 @@ class GameDetail(QScrollArea):
         launcher = launchers.of(self.current_game.source) if self.current_game else None
         return launcher.name if launcher else None
 
+    def set_launcher_icon(self, name: str, image):
+        """A publisher's launcher's own icon (ui/interface/launcher_icons.py), for Download's button."""
+        self._launcher_icons[name] = QIcon(QPixmap.fromImage(image))
+
     def _source_icon(self, kind: str) -> QIcon:
+        name = self._launcher_name() if kind == "launcher" else None
+        if name in self._launcher_icons:
+            return self._launcher_icons[name]
         svg = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT,
                "launcher": SVG_DOWNLOAD}.get(kind)
         if svg not in self._source_icons:

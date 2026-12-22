@@ -50,6 +50,8 @@ def _stub_side_effects():
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     storage.fetch_proton_space = lambda: None  # No network
+    from play import launchers
+    launchers.fetch_icon = lambda launcher: None  # No network, and no launcher's icon (the pictures stay the same)
     from play import devices
     devices.publish = lambda: None  # Nothing written into Proton Drive
     devices.refresh_online = lambda: False  # No ssh
