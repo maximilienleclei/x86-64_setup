@@ -228,6 +228,23 @@ def test_the_opened_place_is_marked_whatever_the_page(app, setup):
     assert panel.table.open_row == -1
 
 
+def test_the_opened_row_is_lit_more_while_selected(app, setup):
+    panel, service, a, b = setup
+    t = panel.table
+
+    def shade(row):
+        app.processEvents()
+        return t.viewport().grab().toImage().pixelColor(t.width() - 8, t.rowViewportPosition(row) + 3).lightness()
+    plain = shade(1)
+    panel._select(1)
+    selected = shade(1)
+    panel.set_open_place("hdd")
+    both = shade(1)
+    panel.unselect()
+    opened = shade(1)
+    assert plain < selected < opened < both and shade(0) == plain
+
+
 def test_a_rows_place_is_named_as_the_sidebars_ovals(app, setup, monkeypatch):
     from play import devices
     panel, service, a, b = setup

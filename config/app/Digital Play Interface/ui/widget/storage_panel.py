@@ -69,11 +69,11 @@ from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
     HOME_LABELS, TEXT, TEXT_SECONDARY, STORAGE_COLORS, home_slot, host_color,
 )
-from .info_table import FONT_PX, InfoTable
+from .filter_bar import CHOSEN_BACKGROUND, CHOSEN_CURSOR_BACKGROUND
+from .info_table import CORNER_RADIUS, FONT_PX, InfoTable
 
 ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
 BAR_HEIGHT = 6
-OPEN_BAR_WIDTH = 3  # The opened row's mark
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -127,12 +127,25 @@ class SpaceBar(QWidget):
                 p.drawRoundedRect(rect, 3, 3)
 
 
-class _HoverDelegate(QStyledItemDelegate):
-    """Paints the storage table's hovered row (unless it's the selected one) under its cells."""
+class _RowDelegate(QStyledItemDelegate):
+    """Paints the storage table's opened row, lit as the filter's chosen cells (more while selected or hovered), and
+    its hovered row (unless it's the selected one) under their cells."""
 
     def paint(self, painter, option, index):
         table = self.parent()
-        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected and not focus_shown():
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = index.row() == table._hover_row and not focus_shown()
+        if index.row() == table.open_row:
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setClipRect(option.rect)  # This cell's part of the whole row
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(CHOSEN_CURSOR_BACKGROUND if selected or hovered else CHOSEN_BACKGROUND)
+            painter.drawRoundedRect(QRectF(0, option.rect.y(), table.viewport().width(), option.rect.height()),
+                                    CORNER_RADIUS, CORNER_RADIUS)
+            painter.restore()
+            option.state &= ~QStyle.StateFlag.State_Selected  # (Its own colour would cover this)
+        elif hovered and not selected:
             painter.fillRect(option.rect, _HOVER)
         super().paint(painter, option, index)
 
@@ -152,9 +165,9 @@ class StorageTable(InfoTable):
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
         self._hover_row = -1
-        self.open_row = -1  # Its games are the ones in the game list: a bar at its left edge; -1: none
+        self.open_row = -1  # Its games are the ones in the game list: lit (_RowDelegate); -1: none
         self.separator_row = -1  # A line over this row (the first drive, under the machines' Homes); -1: none
-        self.setItemDelegate(_HoverDelegate(self))
+        self.setItemDelegate(_RowDelegate(self))
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -170,7 +183,7 @@ class StorageTable(InfoTable):
                 + f"QTableWidget::item:selected {{ background-color: {selected}; }}")
 
     # The hovered row lights up as a whole (the style sheet's :hover is per cell).
-    # Painted by _HoverDelegate: an item's own background colour is ignored once
+    # Painted by _RowDelegate: an item's own background colour is ignored once
     # a style sheet styles the items (the theme's QTableWidget::item).
 
     def _set_hover_row(self, row: int):
@@ -193,10 +206,6 @@ class StorageTable(InfoTable):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if 0 <= self.open_row < self.rowCount():
-            with QPainter(self.viewport()) as p:
-                p.fillRect(0, self.rowViewportPosition(self.open_row), OPEN_BAR_WIDTH, self.rowHeight(self.open_row),
-                           QColor(TEXT))
         if 0 < self.separator_row < self.rowCount():
             with QPainter(self.viewport()) as p:
                 p.setPen(_SEPARATOR)
