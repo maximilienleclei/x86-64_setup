@@ -128,10 +128,15 @@ def _set_locale() -> None:
 
 
 def _set_timezone() -> None:
-    """Set timezone to America/Toronto and sync hardware clock."""
+    """Set timezone to America/Toronto and sync hardware clock.
+
+    The hardware clock keeps local time, as Windows writes it (it boots on any of the machines from
+    the USB SSD): one kept in UTC started Linux hours off after each Windows session, until the
+    network's time came. --localtime also records it in /etc/adjtime (LOCAL), which systemd reads at boot.
+    """
     localtime = build_path("/etc/localtime")
     run_cmd(f"ln -sf /usr/share/zoneinfo/America/Toronto {localtime}")
-    chroot("hwclock --systohc")
+    chroot("hwclock --systohc --localtime")
 
 
 def _install_failed_boot_command() -> None:
