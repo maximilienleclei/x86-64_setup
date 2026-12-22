@@ -74,11 +74,19 @@ for i in "${!games[@]}"; do
     ln -sfn "$target" "$link"
   fi
 done
-# Plasma's scale for X11 apps (Xft.dpi: the largest screen's, which it scales down on the others):
-# the launcher (Electron) draws at it. Under Proton it would draw at 100%, a third as large on a 300% screen.
-scale_args=()
+# Plasma's scale for X11 apps (Xft.dpi: the largest screen's, which it scales down on the others).
+# On Windows the launcher draws at 100% whatever it is told, zoomed by its own interface size
+# (INTERFACE_RATIO in its settings): that one is set to Plasma's scale, when the scale changed
+# since the last start (a size chosen in the launcher stays until then). Not while it runs: it
+# writes its settings itself.
+settings="$prefix/pfx/drive_c/users/steamuser/AppData/Roaming/zaap/Settings"
+applied="$prefix/x86-64-setup-scale"
 dpi=$(xrdb -query 2>/dev/null | sed -n 's/^Xft\.dpi:[[:space:]]*\([0-9]*\).*/\1/p')
-if [ -n "$dpi" ] && [ "$dpi" -gt 96 ]; then
-  scale_args=("--force-device-scale-factor=$(awk -v dpi="$dpi" 'BEGIN { printf "%g", dpi / 96 }')")
+if [ -z "${PROTON_VERB:-}" ] && [ -n "$dpi" ] && [ -f "$settings" ]; then
+  scale=$(awk -v dpi="$dpi" 'BEGIN { printf "%g", dpi / 96 }')
+  if [ "$(cat "$applied" 2>/dev/null)" != "$scale" ] && grep -q '"INTERFACE_RATIO":' "$settings"; then
+    sed -i -E "s/\"INTERFACE_RATIO\":[0-9.]+/\"INTERFACE_RATIO\":$scale/" "$settings"
+    echo "$scale" > "$applied"
+  fi
 fi
-exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "${scale_args[@]}" "$@"
+exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"
