@@ -137,12 +137,6 @@ Read these two files before changing anything non-trivial:
 Check these whenever you run `build.py update`, then delete an item once it
 is done.
 
-- **The USB SSD's old name.** Its Linux partition was `USB_SSD_1000GB` until 2026-12-22, now
-  `USB_SSD_900GB` (mounted under that name from each machine's next build). Once all four machines
-  are rebuilt, delete `MNT / "USB_SSD_1000GB"` from the Digital Play Interface's `play/scan.py`
-  (`ROOTS` and `STORAGES`). On desktop, after its rebuild, point the Epic Games Launcher's Fortnite at
-  `/home/max/mnt/USB_SSD_900GB/Fortnite` (its install record still names the old path).
-
 - **legion: the kernel's own MT7927 driver.** Run `pacman -Si linux-cachyos`.
   If its version is 7.4 or newer, run `git revert a86bdf3` and delete
   `config/host/legion/package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back

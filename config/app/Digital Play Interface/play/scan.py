@@ -34,7 +34,6 @@ ROOTS = [
     MNT / "SATA_HDD_8000GB" / "play#digital#content",  # Desktop: Windows and console platform folders
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
     MNT / "USB_SSD_900GB",                            # Whichever host has it plugged in
-    MNT / "USB_SSD_1000GB",                           # Its name until 2026-12-22, on a host not rebuilt since
     CLOUD_CONTENT,                                  # All hosts
 ]
 
@@ -47,7 +46,7 @@ STORAGES = {
     "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only
     "hdd": [MNT / "SATA_HDD_8000GB"],         # Desktop only
     "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
-    "essd": [MNT / "USB_SSD_900GB", MNT / "USB_SSD_1000GB"],  # All hosts (external: the Windows boot SSD's Linux half; its old name)
+    "essd": [MNT / "USB_SSD_900GB"],         # All hosts (external: the Windows boot SSD's Linux half)
 }
 
 # Which copy of a game plays, when this machine has several: the first of these that has it
