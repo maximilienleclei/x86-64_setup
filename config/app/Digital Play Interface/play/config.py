@@ -316,6 +316,17 @@ def games_at(path: str | Path) -> list[str]:
     return [title for title, locations in _scanned.items() if any(p == path for _, p in locations)]
 
 
+def games_under(root: str | Path) -> dict[Path, list[str]]:
+    """Every game folder/file found under root (a play.scan root), with the games (normalized titles) it holds."""
+    inside = f"{root}/"
+    found: dict[Path, list[str]] = {}
+    for title, locations in _scanned.items():
+        for _, path in locations:
+            if path.startswith(inside):
+                found.setdefault(Path(path), []).append(title)
+    return found
+
+
 def is_installed(normalized_title: str) -> bool:
     """Found in a game content folder (play.scan), or installed per its launch config."""
     if normalized_title in _scanned:

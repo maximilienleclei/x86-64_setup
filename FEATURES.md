@@ -69,6 +69,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   offline, and through the real client when they need it online.
 - **Rankings** merged from many sources, to sort and filter by.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
+- **What fills a drive**: pick a machine or a drive to list its games, the largest first, and delete any of them.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
 - **Ankama Launcher**, its Windows build through Proton, seeing only its games' folders: Download in the library makes a Dofus game's folder and opens it, Play opens it.
 - **Battle.net**, Blizzard's Windows app through Proton, seeing only its games' folders: Download in the library makes a game's folder and opens it, Play opens it.

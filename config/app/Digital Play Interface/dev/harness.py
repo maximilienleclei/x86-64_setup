@@ -54,6 +54,7 @@ def _stub_side_effects():
     launchers.start = lambda launcher: None  # No launcher's app opened
     from play import devices
     devices.refresh_online = lambda: False  # No ssh
+    devices.SIZES_FILE = TMP / "game_sizes.json"  # This machine's sizes stay as they are
     devices.others = lambda: []  # No other machine's row (theirs would make the pictures differ)
     from save import proton_drive
 
