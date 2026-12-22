@@ -48,6 +48,7 @@ class Sidebar(QFrame):
 
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)
+    place_changed = pyqtSignal(object)  # The place whose games are shown (None: every place's)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -58,6 +59,7 @@ class Sidebar(QFrame):
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
         self._home = home_slot(this_host())  # This machine's Home's oval
+        self.place: str | None = None  # Only the games there (toggle_place()), named as their ovals (_places())
         self._incompatible_games: set[str] = set()
         self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
         self._current_game: Game | None = None  # On the detail page (show_current)
@@ -221,13 +223,15 @@ class Sidebar(QFrame):
         self.setFixedWidth(width)
 
     def _filter_games(self) -> list[Game]:
-        """The games the filter lets through, in its order: of its platform (any if none); its choice
+        """The games the filter lets through, in its order: of its platform and place (any if none); its choice
         orders them, or keeps a range of ranks (the best of each game's)."""
         f = self.filter_bar
         games = self.games
         platform = self.platform_bar.platform
         if platform is not None:
             games = [g for g in games if platform in self._platforms(g)]
+        if self.place is not None:
+            games = [g for g in games if self._is_there(g)]
         if f.order in RANK_RANGES:
             lo, hi = RANK_RANGES[f.order]
             return sorted((g for g in games if lo <= g.best_rank <= hi), key=lambda g: (g.best_rank, g.name.lower()))
@@ -244,18 +248,42 @@ class Sidebar(QFrame):
         self._game_platforms.clear()  # A copy's platform folder tells a game's platform
         self.show_current(self._current_game)  # (Its platforms may have changed)
         self._set_filter_choices()
-        self._refresh_item_roles()
+        self._refresh_places()
 
     def set_remote_places(self, places: dict[str, set[str]]):
         """Games -> where they are on the other machines (their ovals: play.devices.places())."""
         if places != self._remote_places:
             self._remote_places = places
-            self._refresh_item_roles()
+            self._refresh_places()
 
     def _places(self, title: str) -> frozenset[str] | None:
         """The ovals of a game: this machine's storages (its Home's for the library), the other machines'."""
         local = {self._home if label in HOME_LABELS else label for label in self._game_storages.get(title, ())}
         return frozenset(local | self._remote_places.get(title, set())) or None
+
+    # --- the place whose games are shown (a storage row opened) ---
+
+    def _is_there(self, game: Game) -> bool:
+        return self.place in (self._places(game.normalized_title) or ())
+
+    def toggle_place(self, place: str):
+        """Only the games of a machine's Home or a drive, with the search, platform and order as they are;
+        the place shown already: every place's again."""
+        self._set_place(None if place == self.place else place)
+        self._rebuild_list()
+
+    def _set_place(self, place: str | None):
+        if place != self.place:
+            self.place = place
+            self.place_changed.emit(place)
+
+    def _refresh_places(self):
+        """Where the games are changed: the ovals, and the list if it shows one place's and they aren't the same."""
+        if self.place is not None and {g.id for g in self._shown_games()} != self.listed_ids():
+            at = self.game_list.verticalScrollBar().value()
+            self._rebuild_list()
+            self.game_list.verticalScrollBar().setValue(at)
+        self._refresh_item_roles()
 
     def set_incompatible_games(self, incompatible: set[str]):
         self._incompatible_games = incompatible
@@ -311,6 +339,7 @@ class Sidebar(QFrame):
             self.search_box.blockSignals(True)
             self.search_box.clear()
             self.search_box.blockSignals(False)
+            self._set_place(None)
             self.platform_bar.blockSignals(True)
             self.platform_bar.reset()
             self.platform_bar.blockSignals(False)
@@ -336,18 +365,17 @@ class Sidebar(QFrame):
         else:
             self.game_list.clearSelection()
 
+    def _shown_games(self) -> list[Game]:
+        """The filter's games that the search finds."""
+        query = self.search_box.text().lower().strip()
+        return [g for g in self._filter_games() if query in g.normalized_title or query in g.name.lower()]
+
     def _rebuild_list(self):
         """Rebuild the game list applying current search and filter."""
         self._game_items.clear()
         self.game_list.clear()
 
-        query = self.search_box.text().lower().strip()
-        games = self._filter_games()
-
-        for game in games:
-            if query and query not in game.normalized_title and query not in game.name.lower():
-                continue
-
+        for game in self._shown_games():
             item = QListWidgetItem(game.name)
             item.setData(Qt.ItemDataRole.UserRole, game)
             self._set_item_roles(item, game)
@@ -403,7 +431,7 @@ class Sidebar(QFrame):
     # --- filter ---
 
     def clear_filters(self) -> bool:
-        """B / Escape: every platform, nothing searched (the order stays), the detail
+        """B / Escape: every platform and place, nothing searched (the order stays), the detail
         page's game selected again (True: something was cleared)."""
         widgets = (self.platform_bar, self.search_box)
         for w in widgets:
@@ -416,6 +444,9 @@ class Sidebar(QFrame):
         finally:
             for w in widgets:
                 w.blockSignals(False)
+        if self.place is not None:
+            self._set_place(None)
+            changed = True
         if changed:
             self._rebuild_list()
             self.select_game(self._current_game)

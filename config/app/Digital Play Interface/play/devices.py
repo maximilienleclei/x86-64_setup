@@ -291,48 +291,39 @@ def refresh_online() -> bool:
 
 # The library's games, to tell which game each of the other machines' entries is (set_games())
 _games: list = []
-_matched: tuple[tuple, dict, dict, dict] = ((), {}, {}, {})  # (The statuses read, matched_names(), places(), entries_in()'s)
+_matched: tuple[tuple, dict, dict] = ((), {}, {})  # (The statuses read, matched_names(), places())
 
 
 def set_games(games: list):
     global _games, _matched
-    _games, _matched = list(games), ((), {}, {}, {})
+    _games, _matched = list(games), ((), {}, {})
 
 
-def games_by_title() -> dict:
-    """The library's games by normalized title (set_games())."""
-    return {g.normalized_title: g for g in _games}
-
-
-def _match() -> tuple[dict[str, set[str]], dict[str, set[str]], dict[tuple[str, str], dict[str, list[str]]]]:
+def _match() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     """The other machines' entries (ROM files, MAME romsets, folders) by the game they are, matched the
     way this machine's scan does (play.scan.Matcher: by platform folder and name), as they last said:
-    (a game's normalized title -> its entries' names, -> its places; (host, drive's name or "": its Home) ->
-    its entries that are games -> their normalized titles)."""
+    (a game's normalized title -> its entries' names, -> its places)."""
     global _matched
     found = others()
     key = tuple((d.host, d.updated) for d in found)
     if key == _matched[0] and _matched[1]:
-        return _matched[1:]
+        return _matched[1], _matched[2]
     matcher = scan.Matcher(_games)
     names: dict[str, set[str]] = {}
     where: dict[str, set[str]] = {}
-    held: dict[tuple[str, str], dict[str, list[str]]] = {}
     for device in found:
-        entries = [(k, f"home:{device.host}", "") for k in device.games]
-        entries += [(k, drive.storage if drive.mounted else None, drive.name) for drive in device.drives for k in drive.games]
-        for entry, place, drive_name_ in entries:
+        entries = [(k, f"home:{device.host}") for k in device.games]
+        entries += [(k, drive.storage if drive.mounted else None) for drive in device.drives for k in drive.games]
+        for entry, place in entries:
             platform, _, name = entry.partition("/")
             stem = os.path.splitext(name)[0]  # A ROM file, a romset ("sf2.zip"), else a folder
             titles = matcher.match_many(platform, name) or (stem != name and matcher.match_many(platform, stem))
-            if titles:
-                held.setdefault((device.host, drive_name_), {})[entry] = titles
             for title in titles or ():
                 names.setdefault(title, set()).add(name)
                 if place is not None:
                     where.setdefault(title, set()).add(place)
-    _matched = (key, names, where, held)
-    return names, where, held
+    _matched = (key, names, where)
+    return names, where
 
 
 def matched_names() -> dict[str, set[str]]:
@@ -344,40 +335,6 @@ def places() -> dict[str, set[str]]:
     """Where games are on the other machines (_match()): a game's normalized title -> its places there:
     "home:<host>" (a Home), or a plugged-in drive's storage label (the sidebar's ovals, ui/theme.py)."""
     return _match()[1]
-
-
-def _part_of(name: str, beside: set[str]) -> str | None:
-    """The entry of the same folder this one belongs with (play.storage.companions()): an update file its
-    game's, a romset's disc images the romset's; None: a game of its own."""
-    game = scan.update_of(name)
-    if game is not None:
-        return next((n for n in sorted(beside) if n != name and os.path.splitext(n)[0] == game), None)
-    return f"{name}.zip" if f"{name}.zip" in beside else None
-
-
-def entries_in(loc: "RemoteLocation") -> list[tuple[list[str], Path, int]]:
-    """The library's games another machine's Home or drive has, on every platform, as it last said: their
-    normalized titles (several: a bundle), their path there, their size (with what goes with them)."""
-    if loc.device is None:
-        return []
-    games = loc.drive.games if loc.drive is not None else loc.device.games
-    titles = _match()[2].get((loc.device.host, loc.drive.name if loc.drive is not None else ""), {})
-    folders: dict[str, set[str]] = {}
-    for entry in games:
-        platform, _, name = entry.partition("/")
-        folders.setdefault(platform, set()).add(name)
-    sizes: dict[str, int] = {}
-    for entry, size in games.items():
-        platform, _, name = entry.partition("/")
-        whole = f"{platform}/{_part_of(name, folders[platform]) or name}"
-        sizes[whole] = sizes.get(whole, 0) + size
-    found = []
-    for entry, size in sizes.items():
-        platform, _, name = entry.partition("/")
-        folder = loc.drive.folder(platform) if loc.drive is not None else loc.device.library(platform)
-        if entry in titles and folder is not None:
-            found.append((titles[entry], folder / name, size))
-    return found
 
 
 @dataclass(frozen=True)
@@ -511,20 +468,6 @@ def _keep_sizes(sizes: dict[str, int]):
         os.replace(tmp, SIZES_FILE)
     except OSError as e:
         log.warning(f"Couldn't keep this machine's game sizes: {e}")
-
-
-def sizes_here(root: Path, games: list[Path], again: set[Path] = frozenset()) -> dict[Path, int]:
-    """The sizes of games of this machine under root: those known, a new one's measured and kept (_size();
-    blocking, off the UI thread), and those of again; the ones gone from root are forgotten."""
-    with _measuring:
-        known = _known_sizes()
-        measured: dict[str, int] = {}
-        for path in games:
-            _size(str(path), {} if path in again else known, measured)
-        sizes = {k: v for k, v in known.items() if not k.startswith(f"{root}/") or os.path.lexists(k)} | measured
-        if sizes != known:
-            _keep_sizes(sizes)
-        return {path: measured[str(path)] for path in games}
 
 
 def status() -> Device | None:

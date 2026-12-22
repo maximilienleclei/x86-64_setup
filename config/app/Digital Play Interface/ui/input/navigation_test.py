@@ -542,6 +542,38 @@ def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui
     assert time.monotonic() - start < TO_END_MAX_S + 0.3
 
 
+def test_enter_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
+    import paths
+    from play import storage
+    from play.storage import Location
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # (This machine's rows only)
+    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", tmp_path, tmp_path)])
+    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
+    panel = detail.storage_panel
+    panel.open_requested.connect(sidebar.toggle_place)
+    sidebar.place_changed.connect(panel.set_open_place)
+    sidebar.set_installed_games({"c": ["nvme"]})
+    panel.reload_locations()
+    sidebar.show_current(sidebar.games[1])
+    nav.set_focus(FocusPanel.DETAIL)
+    detail.focus_target(panel)
+    _key(win, Qt.Key.Key_Return)
+    assert nav.current_focus == FocusPanel.SIDEBAR and panel.table.open_row == 0 and panel.selected_row() == -1
+    assert [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())] == ["C"]
+    assert sidebar.game_list.currentRow() == 0
+    nav.set_focus(FocusPanel.DETAIL)
+    detail.focus_target(panel)
+    _key(win, Qt.Key.Key_Return)  # Again: closed, still on the row
+    assert nav.current_focus == FocusPanel.DETAIL and panel.table.open_row == -1 and sidebar.game_list.count() == 3
+    _key(win, Qt.Key.Key_Return)
+    nav.set_focus(FocusPanel.SIDEBAR)
+    _key(win, Qt.Key.Key_Escape)  # Every place's, as with the other filters
+    assert sidebar.place is None and sidebar.game_list.count() == 3
+
+
 def test_escape_from_the_storage_table_goes_to_the_game_list_at_once(ui, tmp_path, monkeypatch):
     """(The game not playable here; else to Play first: detail_nav_test.)"""
     import paths

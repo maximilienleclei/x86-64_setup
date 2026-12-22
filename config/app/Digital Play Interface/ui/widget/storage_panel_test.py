@@ -138,9 +138,12 @@ def test_controller(app, setup):
     panel, service, a, b = setup
     panel.set_focused(True)
     assert panel.selected_row() == 0   # Navigated in: the first row
-    assert panel.activate()             # A on a row: on to Play
+    opened = []
+    panel.open_requested.connect(opened.append)
+    panel.activate()
+    assert opened == ["nvme"]           # A on a row: its place opened
     assert panel.nav_down() and panel.selected_row() == 1
-    assert not panel.nav_left() and not panel.nav_right()
+    assert not panel.nav_left()
     panel._select(0)
     assert not panel.nav_up()           # Top row: leave upwards
 
@@ -187,6 +190,53 @@ def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
     assert panel.selected_row() == 0   # The first usable row
     panel.nav_down()
     assert panel.selected_row() == 0
+
+
+def test_the_second_click_on_a_row_opens_it(app, setup):
+    from PyQt6.QtCore import QPoint
+    from PyQt6.QtTest import QTest
+    panel, service, a, b = setup
+    opened = []
+    panel.open_requested.connect(opened.append)
+    view = panel.table.viewport()
+
+    def at(row):
+        return QPoint(10, panel.table.rowViewportPosition(row) + 3)
+
+    def click(row):
+        QTest.qWait(QApplication.doubleClickInterval() + 20)  # (Not the second of a double click)
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=at(row))
+    click(1)
+    assert panel.selected_row() == 1 and opened == []
+    click(1)
+    assert opened == ["hdd"]
+    click(0)
+    assert panel.selected_row() == 0 and opened == ["hdd"]
+    QTest.qWait(QApplication.doubleClickInterval() + 20)
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=at(1))  # As a double click comes: a click, then it
+    QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=at(1))
+    assert panel.selected_row() == 1 and opened == ["hdd", "hdd"]
+
+
+def test_the_opened_place_is_marked_whatever_the_page(app, setup):
+    panel, service, a, b = setup
+    panel.set_open_place("hdd")
+    assert panel.table.open_row == 1
+    panel.set_game(Game(id=2, title="Other", normalized_title="other", system="Windows"))
+    assert panel.table.open_row == 1 and panel.selected_row() == -1
+    panel.set_open_place(None)
+    assert panel.table.open_row == -1
+
+
+def test_a_rows_place_is_named_as_the_sidebars_ovals(app, setup, monkeypatch):
+    from play import devices
+    panel, service, a, b = setup
+    monkeypatch.setattr(storage, "this_host", lambda: "legion")
+    drive = devices.Drive("NVMe_SSD_1000GB", "nvme")
+    panel._locations = [Location("Legion", "proton", a, a, True, "legion"),
+                        devices.RemoteLocation("Deck", "remote", a, a, True, "deck"),
+                        devices.RemoteLocation("NVMe_SSD_1000GB", "nvme", a, a, True, "desktop", None, drive)]
+    assert [panel._place(r) for r in range(3)] == ["home:legion", "home:deck", "nvme"]
 
 
 def test_hover_lights_the_whole_row(app, setup):

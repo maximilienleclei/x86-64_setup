@@ -13,10 +13,9 @@ Subclasses fill the rows (setRowCount, setItem...), then call rows_changed().
 """
 
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QColor, QFont
-from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QStyle, QStyledItemDelegate, QTableWidget
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
 
-from ..input.input_mode import focus_shown
 from ..theme import set_style
 
 _STYLE = """
@@ -42,50 +41,6 @@ MIN_FONT_PX = 7
 FONT_MARGIN = 3     # Row height - font size below which the text gets smaller
 
 _QWIDGETSIZE_MAX = 16777215
-
-HOVER = QColor(62, 62, 62)  # A hovered row (RowHover)
-
-
-class _HoverDelegate(QStyledItemDelegate):
-    """Paints a RowHover table's hovered row (unless it's the selected one) under its cells."""
-
-    def paint(self, painter, option, index):
-        table = self.parent()
-        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected and not focus_shown():
-            painter.fillRect(option.rect, HOVER)
-        super().paint(painter, option, index)
-
-
-class RowHover:
-    """For a table whose rows are picked (before QTableWidget in its bases; setup_hover() in __init__)."""
-
-    def setup_hover(self):
-        self._hover_row = -1
-        self.setItemDelegate(_HoverDelegate(self))
-        self.setMouseTracking(True)
-        self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
-
-    # The hovered row lights up as a whole (the style sheet's :hover is per cell).
-    # Painted by _HoverDelegate: an item's own background colour is ignored once
-    # a style sheet styles the items (the theme's QTableWidget::item).
-
-    def _set_hover_row(self, row: int):
-        if row == self._hover_row:
-            return
-        for r in (self._hover_row, row):
-            if r >= 0:
-                self.viewport().update(0, self.rowViewportPosition(r), self.viewport().width(), self.rowHeight(r))
-        self._hover_row = row
-
-    def mouseMoveEvent(self, event):
-        index = self.indexAt(event.position().toPoint())
-        item = self.item(index.row(), 0) if index.isValid() else None
-        self._set_hover_row(index.row() if item is not None and item.flags() & Qt.ItemFlag.ItemIsEnabled else -1)
-        super().mouseMoveEvent(event)
-
-    def leaveEvent(self, event):
-        self._set_hover_row(-1)
-        super().leaveEvent(event)
 
 
 class InfoTable(QTableWidget):

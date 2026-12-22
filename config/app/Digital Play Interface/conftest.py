@@ -47,7 +47,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.devices._live", {})  # What the others said: none from another test
     monkeypatch.setattr("play.devices.ONLINE", set())
     monkeypatch.setattr("play.devices._games", [])  # No library: set_games() of another test
-    monkeypatch.setattr("play.devices._matched", ((), {}, {}, {}))
+    monkeypatch.setattr("play.devices._matched", ((), {}, {}))
     monkeypatch.setattr("play.devices._drives", lambda known, measured: ())  # The real drives aren't walked (HDDs)
 
 

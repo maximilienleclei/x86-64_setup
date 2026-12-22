@@ -192,11 +192,11 @@ def test_main_row_is_play_and_change_art(detail):
 
 
 def test_tables_are_never_focused(detail):
-    """Backup and rank tables are information only: Right from a row's end, or from the storage panel, goes past
-    them to Minimize; from Close, nowhere."""
+    """Backup and rank tables are information only: Right from a row's end, or from the storage panel (Play
+    greyed out), goes past them to Minimize; from Close, nowhere."""
     d = detail
     _with_tables(d)
-    _start(d, _games()[1])
+    _start(d, _games()[1], playable=False)
     for btn in (d.change_cover_btn, d.next_title_btn, d.storage_panel):
         d._set_focus_button(btn)
         assert d.focus_next_button() is True and d._focused_btn is d.window_btns[0]
@@ -590,7 +590,7 @@ def test_download_with_only_greyed_out_sources_is_skipped(detail):
 
 
 def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, monkeypatch):
-    """A on a storage row goes to Play (its Download / Delete there); B from Play: back to that row."""
+    """Right from a storage row goes to Play (its Download / Delete there); B from Play: back to that row."""
     import paths
     from play import storage
     from play.storage import Location
@@ -604,8 +604,7 @@ def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, 
     d._set_focus_button(d.storage_panel)  # (Entering it: its first usable row)
     row = d.storage_panel.selected_row()
     assert row >= 0
-    d.activate_focused()
-    assert d._focused_btn is d.play_btn
+    assert d.focus_next_button() is True and d._focused_btn is d.play_btn
     assert d.handle_back() is True
     assert d._focused_btn is d.storage_panel and d.storage_panel.selected_row() == row
     d.storage_panel.unselect()  # No row: B from Play goes back to the game list as before
@@ -614,7 +613,7 @@ def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, 
 
 
 def test_leaving_the_storage_panel_with_the_d_pad_unselects_its_row(detail, tmp_path, monkeypatch):
-    """Up, Left or Right out of it: no row selected (Play plays again); A on a row keeps it (Play acts on it)."""
+    """Up or Left out of it, or Right with Play greyed out: no row selected; Right to Play keeps it (Play acts on it)."""
     import paths
     from play import storage
     from play.storage import Location
@@ -623,7 +622,7 @@ def test_leaving_the_storage_panel_with_the_d_pad_unselects_its_row(detail, tmp_
     monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
     d = detail
     d.storage_panel.reload_locations()
-    _start(d, _games()[1])
+    _start(d, _games()[1], playable=False)
     for leave, leaves_to in ((d.focus_up, "series"), (d.focus_next_button, "minimize"),
                              (d.focus_prev_button, "game list")):
         d._buttons_active = True

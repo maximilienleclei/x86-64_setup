@@ -279,7 +279,9 @@ class MainWindow(QMainWindow):
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.proton_requested.connect(self._on_proton)
         self.game_detail.storage_panel.set_service(self.storage_service)
-        self.game_detail.place_games.set_service(self.storage_service)
+        # A storage row opened: its place's games in the list
+        self.game_detail.storage_panel.open_requested.connect(self.sidebar.toggle_place)
+        self.sidebar.place_changed.connect(self.game_detail.storage_panel.set_open_place)
         # Play reads Download for a Steam game that is nowhere: to the selected row
         self.game_detail.storage_panel.actions_changed.connect(self._refresh_play_button)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
@@ -603,7 +605,6 @@ class MainWindow(QMainWindow):
         job = self.storage_service.job
         this_job = job is not None and job.game.normalized_title == game.normalized_title
         running = self.game_runner.running_title
-        self.game_detail.place_games.set_running(running)
         if panel.game is game and panel.deletes() and not this_job:
             # Its storage row with the game selected: Delete (Confirm once pressed), not while a job runs or
             # it is being played

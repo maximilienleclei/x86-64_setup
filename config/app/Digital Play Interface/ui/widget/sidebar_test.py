@@ -34,6 +34,45 @@ def _check(sidebar):
     assert sidebar._places("hades") is None
 
 
+def test_a_places_games_with_the_platform_and_order_as_they_are(app):
+    from library.registry import Game
+    from ui.widget import sidebar as sidebar_module
+    games = [Game(id=i, title=t, normalized_title=t.lower(), system="Dolphin", platform=p, release_date=d)
+             for i, (t, p, d) in enumerate([
+                 ("Pikmin", "Nintendo GameCube", "2001"), ("Wii Play", "Nintendo Wii", "2006"),
+                 ("F-Zero GX", "Nintendo GameCube", "2003"), ("Luigi", "Nintendo GameCube", "2002")])]
+    sidebar = sidebar_module.Sidebar()
+    changes = []
+    sidebar.place_changed.connect(changes.append)
+
+    def shown():
+        return [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
+    try:
+        sidebar.set_games(games)
+        sidebar.filter_bar.choose("order", sidebar_module.FILTER_DATE)
+        sidebar.set_installed_games({"pikmin": ["hdd"]})
+        sidebar.set_remote_places({"f-zero gx": {"nvme"}, "wii play": {"nvme"}, "pikmin": {"nvme"}})
+        sidebar.toggle_place("nvme")
+        assert shown() == ["Pikmin", "F-Zero GX", "Wii Play"]  # By date still
+        sidebar.platform_bar.choose("platform", "Nintendo GameCube")
+        assert shown() == ["Pikmin", "F-Zero GX"] and sidebar.place == "nvme"
+        sidebar.set_remote_places({"f-zero gx": {"nvme"}, "luigi": {"nvme"}})  # Deleted there, another added
+        assert shown() == ["Luigi", "F-Zero GX"]
+        sidebar.toggle_place("hdd")  # Another place instead
+        assert shown() == ["Pikmin"]
+        sidebar.toggle_place("hdd")  # Again: every place's, the platform kept
+        assert shown() == ["Pikmin", "Luigi", "F-Zero GX"]
+        sidebar.toggle_place("hdd")
+        assert sidebar.clear_filters() and len(shown()) == 4
+        sidebar.toggle_place("hdd")
+        sidebar.reveal_game(games[1])  # Hidden by it: shown
+        assert sidebar.place is None and len(shown()) == 4
+        assert changes == ["nvme", "hdd", None, "hdd", None, "hdd", None]
+    finally:
+        sidebar.deleteLater()
+        app.processEvents()
+
+
 def test_the_platform_filter_follows_games_tsvs_platform_then_the_copies_then_the_system(app, monkeypatch):
     from library.registry import Game
     from play import config, scan

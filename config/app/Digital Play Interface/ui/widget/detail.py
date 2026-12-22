@@ -43,7 +43,6 @@ from .icon import (
     SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
-from .place_games_list import PlaceGamesList
 from .play_glow import PlayButtonGlow
 from .rank_table import RankingsTable
 from .storage_panel import StoragePanel
@@ -265,7 +264,7 @@ class GameDetail(QScrollArea):
         # Buttons living outside this panel: btn -> (style, focused_style)
         self._extra_button_styles: dict[QPushButton, tuple[str, str]] = {}
         # What has the controller focus: a button, or the storage panel
-        self._focused_btn: QPushButton | StoragePanel | PlaceGamesList | None = self.play_btn
+        self._focused_btn: QPushButton | StoragePanel | None = self.play_btn
         self._last_main_btn: QPushButton = self.play_btn
         self._buttons_active = False  # Detail panel has controller focus
 
@@ -316,28 +315,6 @@ class GameDetail(QScrollArea):
 
         content_layout.addStretch()
 
-        # The games of the storage panel's picked place, over the backup and rank tables (_place_games_list())
-        self.place_games = PlaceGamesList(self.content_overlay)
-        self.place_games.close_requested.connect(self.storage_panel.unselect)
-        self.storage_panel.listed.connect(self._on_place_listed)
-
-    def _on_place_listed(self, loc):
-        self._place_games_list()
-        self.place_games.show_place(loc)
-        self._ensure_focus_valid()
-
-    def _place_games_list(self):
-        """Over all the room right of the buttons, from Play's top down to the storage panel's bottom."""
-        overlay = self.content_overlay
-        play, panel = self.play_btn, self.storage_panel
-        top_left = play.parentWidget().mapTo(overlay, play.geometry().topLeft())
-        backup = self.backup_section  # (Its border may start a pixel higher)
-        top = min(top_left.y(), backup.parentWidget().mapTo(overlay, backup.geometry().topLeft()).y())
-        bottom = panel.parentWidget().mapTo(overlay, panel.geometry().bottomLeft()).y() + 1
-        left = top_left.x() + self._span + BLOCK_SPACING
-        self.place_games.setGeometry(left, top, max(0, overlay.width() - SIDE_MARGIN - left),
-                                     max(0, bottom - top))
-
     def _make_button(self, text: str, svg: str, on_click) -> QPushButton:
         """A (hidden) secondary button with an icon."""
         btn = QPushButton(text)
@@ -370,7 +347,6 @@ class GameDetail(QScrollArea):
         if lead != self._backup_lead.sizeHint().width():
             self._backup_lead.changeSize(lead, 0, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
             self._backup_cell.invalidate()
-        self._place_games_list()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -686,16 +662,14 @@ class GameDetail(QScrollArea):
 
     # --- controller button focus ---
     #
-    # Three rows of buttons, then the storage panel, and the list its picked row opens beside it:
+    # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Change Art
     #   series:  [wifi] [Proton] [D-BOX]  Previous Title  Next Title   (wifi: online / offline; greyed out but for
     #            Windows games; Proton: which build, greyed out with one to choose from; D-BOX: on / off, does nothing yet)
-    #   place_games, the games of the storage panel's picked place: Right from the panel goes in (Right again: on to
-    #     Minimize), Left and B back; A deletes (twice)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
-    # Left / Right: along the row; Right from the end of the main or series row, or from the storage panel ->
-    #   Minimize (past the tables); Left from the leftmost button of any row -> back
+    # Left / Right: along the row; Right from a storage row -> Play, what it does there (greyed out: Minimize);
+    #   from the end of the main or series row -> Minimize (past the tables); Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search
     #   box / filter comes back to Minimize).
     # Down: window row -> Change Art; Play -> wifi (else Previous Title, else Next
@@ -707,7 +681,7 @@ class GameDetail(QScrollArea):
     #   with Play greyed out, Change Art takes its place.
     # The backup and rank tables are never focused (information only).
     #
-    # self._focused_btn is the focused button, self.storage_panel or self.place_games.
+    # self._focused_btn is the focused button, or self.storage_panel.
 
     def set_nav_button_styles(self, btn: QPushButton, style: str, focused_style: str):
         """A window button's styles changed (the fullscreen one: green to enter, yellow to leave)."""
@@ -749,9 +723,6 @@ class GameDetail(QScrollArea):
     def _in_storage_panel(self) -> bool:
         return self._focused_btn is self.storage_panel
 
-    def _in_place_games(self) -> bool:
-        return self._focused_btn is self.place_games
-
     def window_row_focused(self) -> bool:
         return self._focused_btn in self._window_buttons
 
@@ -763,9 +734,9 @@ class GameDetail(QScrollArea):
         self._set_focus_button(window[0])
         return True
 
-    def nav_target(self, widget: QWidget) -> QPushButton | StoragePanel | PlaceGamesList | None:
+    def nav_target(self, widget: QWidget) -> QPushButton | StoragePanel | None:
         """What a click on widget gives the controller's focus to: the button it's in (one that can take
-        the focus), the storage panel or the list of a place's games; None: nothing of this panel's."""
+        the focus), or the storage panel; None: nothing of this panel's."""
         window, main, series = self._rows()
         for btn in (*window, *main, *series):
             if btn is widget or btn.isAncestorOf(widget):
@@ -773,19 +744,15 @@ class GameDetail(QScrollArea):
         panel = self.storage_panel
         if panel.is_active() and (panel is widget or panel.isAncestorOf(widget)):
             return panel
-        games = self.place_games
-        if games.is_active() and games.isAncestorOf(widget) and not games.close_btn.isAncestorOf(widget) \
-                and widget is not games.close_btn:
-            return games
         return None
 
-    def focus_target(self, target: QPushButton | StoragePanel | PlaceGamesList):
+    def focus_target(self, target: QPushButton | StoragePanel):
         """The controller's focus on target (nav_target's)."""
         self._buttons_active = True
         self._set_focus_button(target)
 
     def _set_focus_button(self, btn):
-        """Focus a button, the storage panel or the list of a place's games."""
+        """Focus a button or the storage panel."""
         if btn is not self.play_btn:
             self.storage_panel.reset_confirm()  # Delete asks again
         self._focused_btn = btn
@@ -795,7 +762,6 @@ class GameDetail(QScrollArea):
 
     def _update_button_highlight(self):
         self.storage_panel.set_focused(self._in_storage_panel() and self._buttons_active)
-        self.place_games.set_focused(self._in_place_games() and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active and focus_shown()
             if btn in self._extra_button_styles:
@@ -853,9 +819,7 @@ class GameDetail(QScrollArea):
     def _ensure_focus_valid(self):
         """Don't sit on a button that got greyed out (new game, install state changed)."""
         btn = self._focused_btn
-        if self._in_place_games() and not self.place_games.is_active():  # Closed, or its last game deleted
-            self._set_focus_button(self.storage_panel if self.storage_panel.selected_row() >= 0 else self._first_main_button())
-        elif self._in_storage_panel():
+        if self._in_storage_panel():
             if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
         elif btn in self._series_buttons() and not (btn.isVisible() and btn.isEnabled()):
@@ -868,17 +832,11 @@ class GameDetail(QScrollArea):
 
 
     def focus_next_button(self) -> bool:
-        """Move focus right; from the end of the main or series row, or from the storage panel, to Minimize (the
+        """Move focus right; from a storage row to Play; from the end of the main or series row to Minimize (the
         tables right of them are never focused). Returns False if already at the end (Close)."""
-        if self._in_storage_panel() and self.place_games.is_active():
-            self._set_focus_button(self.place_games)  # Its games, listed beside it
-            return True
-        if self._in_place_games():
-            self._set_focus_button(self.storage_panel)
-            self.storage_panel.unselect()
-            return self.focus_window_row()
         if self._in_storage_panel():
-            if self.storage_panel.nav_right():
+            if self.storage_panel.selected_row() >= 0 and self._focusable(self.play_btn):
+                self._set_focus_button(self.play_btn)  # On to what Play does on that row
                 return True
             self.storage_panel.unselect()  # Left by the d-pad: no row (Play plays again)
             return self.focus_window_row()
@@ -896,9 +854,6 @@ class GameDetail(QScrollArea):
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge
         of a row."""
-        if self._in_place_games():
-            self._set_focus_button(self.storage_panel)
-            return True
         if self._in_storage_panel():
             if self.storage_panel.nav_left():
                 return True
@@ -915,11 +870,8 @@ class GameDetail(QScrollArea):
 
     def activate_focused(self):
         """A / Enter: press the focused button."""
-        if self._in_place_games():
-            self.place_games.activate()
-        elif self._in_storage_panel():
-            if self.storage_panel.activate() and self._focusable(self.play_btn):
-                self._set_focus_button(self.play_btn)  # On to what Play does on that row
+        if self._in_storage_panel():
+            self.storage_panel.activate()
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
 
@@ -941,10 +893,6 @@ class GameDetail(QScrollArea):
         panel's selected row (its Download / Delete): back to that row. False: not handled, back to the game list."""
         if not self._buttons_active or self._focused_btn in self._window_buttons:
             return False
-        if self._in_place_games():
-            if not self.place_games.handle_back():
-                self._set_focus_button(self.storage_panel)
-            return True
         if self._focused_btn is self.play_btn:
             if self.storage_panel.is_active() and self.storage_panel.selected_row() >= 0:
                 self._set_focus_button(self.storage_panel)
@@ -962,9 +910,6 @@ class GameDetail(QScrollArea):
 
     def focus_down(self) -> bool:
         """Window row -> main row -> series row -> storage panel."""
-        if self._in_place_games():
-            self.place_games.move(1)
-            return True
         if self._in_storage_panel():
             return self.storage_panel.nav_down()
         window, main, series = self._rows()
@@ -989,9 +934,7 @@ class GameDetail(QScrollArea):
         """Storage panel -> series row -> main row -> window row."""
         window, main, series = self._rows()
         btn = self._focused_btn
-        if self._in_place_games():
-            self.place_games.move(-1)
-        elif self._in_storage_panel():
+        if self._in_storage_panel():
             if not self.storage_panel.nav_up():
                 # Top row: up to the series row (else the main row), the row no longer selected
                 self.storage_panel.unselect()

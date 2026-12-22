@@ -474,7 +474,12 @@ class NavigationManager(QObject):
             elif self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)  # On to the game's page (as Right)
         elif self._panel == FocusPanel.DETAIL and self._detail:
+            place = self._sidebar.place if self._sidebar else None
             self._detail.activate_focused()
+            if self._sidebar and self._sidebar.place not in (None, place) and self._sidebar.listed_ids():
+                self._detail.storage_panel.unselect()
+                self.set_focus(FocusPanel.SIDEBAR)  # A storage row opened: on to its games
+                self._into_list()
 
     def _enter_list(self):
         """Down into the game list from the filter (or Enter from the search box): on its first game, shown."""
@@ -669,7 +674,7 @@ class NavigationManager(QObject):
         elif self._search_has_focus():
             self._sidebar_list.setFocus()
         if self._sidebar:
-            self._sidebar.clear_filters()  # Every platform and source, nothing searched
+            self._sidebar.clear_filters()  # Every platform and place, nothing searched
 
     def _search_has_focus(self) -> bool:
         if self._sidebar is None:  # (Not "not self._sidebar_list": an empty list widget is falsy)

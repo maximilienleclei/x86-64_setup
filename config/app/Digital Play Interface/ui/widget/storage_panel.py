@@ -36,14 +36,14 @@ Play button acts on the selected row (none is selected when a page opens):
     A game already on this machine: another machine's Home from its own Proton Drive (the game in it), Steam's
     or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
-A row picked also lists the games its place has, beside the panel (listed; place_games_list.py), a greyed-out one
-that is only no place for this game's platform too, if clicked; clicked again: let go of, the list closed.
+A selected row pressed (a second click, A / Enter) is opened (open_requested): the game list shows its place's games
+only (Sidebar.toggle_place()), its row marked (set_open_place()) until it's pressed again or the filters are cleared.
 A finished Download unselects the row (it holds the game now: Play, not Delete).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
 panel's. A job keeps running when another game is shown.
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
-A on a row goes to Play (activate() True); B leaves, no row selected (to Play if it plays, else the game list).
+A on a row opens it (activate()); Right goes to Play (what it does there); B leaves, no row selected (to Play if it plays, else the game list).
 """
 
 import threading
@@ -55,7 +55,8 @@ from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import (
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QPushButton, QStyle, QStyledItemDelegate,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import paths
@@ -66,16 +67,18 @@ from save import proton_drive
 from ..interface.storage import StorageService, Job
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import (
-    TEXT, TEXT_SECONDARY, STORAGE_COLORS, host_color,
+    HOME_LABELS, TEXT, TEXT_SECONDARY, STORAGE_COLORS, home_slot, host_color,
 )
-from .info_table import FONT_PX, InfoTable, RowHover
+from .info_table import FONT_PX, InfoTable
 
 ROW_HEIGHT = 20  # Natural row height (the rows share whatever height the panel has)
 BAR_HEIGHT = 6
+OPEN_BAR_WIDTH = 3  # The opened row's mark
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
 _SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
+_HOVER = QColor(62, 62, 62)  # A hovered row: the same shade
 _SEPARATOR = QColor(85, 85, 85)  # The line between the machines' Homes and the drives
 
 class _SizeBridge(QObject):
@@ -124,7 +127,17 @@ class SpaceBar(QWidget):
                 p.drawRoundedRect(rect, 3, 3)
 
 
-class StorageTable(RowHover, InfoTable):
+class _HoverDelegate(QStyledItemDelegate):
+    """Paints the storage table's hovered row (unless it's the selected one) under its cells."""
+
+    def paint(self, painter, option, index):
+        table = self.parent()
+        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected and not focus_shown():
+            painter.fillRect(option.rect, _HOVER)
+        super().paint(painter, option, index)
+
+
+class StorageTable(InfoTable):
     """The locations. Selection follows the panel's selected row."""
 
     HIGHLIGHT = False  # The table itself never lights up, only its rows
@@ -138,8 +151,12 @@ class StorageTable(RowHover, InfoTable):
         widths = [0] + self.FIXED_WIDTHS
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
+        self._hover_row = -1
+        self.open_row = -1  # Its games are the ones in the game list: a bar at its left edge; -1: none
         self.separator_row = -1  # A line over this row (the first drive, under the machines' Homes); -1: none
-        self.setup_hover()
+        self.setItemDelegate(_HoverDelegate(self))
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._row_height = ROW_HEIGHT
@@ -152,8 +169,34 @@ class StorageTable(RowHover, InfoTable):
         return (super()._style()
                 + f"QTableWidget::item:selected {{ background-color: {selected}; }}")
 
+    # The hovered row lights up as a whole (the style sheet's :hover is per cell).
+    # Painted by _HoverDelegate: an item's own background colour is ignored once
+    # a style sheet styles the items (the theme's QTableWidget::item).
+
+    def _set_hover_row(self, row: int):
+        if row == self._hover_row:
+            return
+        for r in (self._hover_row, row):
+            if r >= 0:
+                self.viewport().update(0, self.rowViewportPosition(r), self.viewport().width(), self.rowHeight(r))
+        self._hover_row = row
+
+    def mouseMoveEvent(self, event):
+        index = self.indexAt(event.position().toPoint())
+        item = self.item(index.row(), 0) if index.isValid() else None
+        self._set_hover_row(index.row() if item is not None and item.flags() & Qt.ItemFlag.ItemIsSelectable else -1)
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._set_hover_row(-1)
+        super().leaveEvent(event)
+
     def paintEvent(self, event):
         super().paintEvent(event)
+        if 0 <= self.open_row < self.rowCount():
+            with QPainter(self.viewport()) as p:
+                p.fillRect(0, self.rowViewportPosition(self.open_row), OPEN_BAR_WIDTH, self.rowHeight(self.open_row),
+                           QColor(TEXT))
         if 0 < self.separator_row < self.rowCount():
             with QPainter(self.viewport()) as p:
                 p.setPen(_SEPARATOR)
@@ -186,7 +229,7 @@ class StoragePanel(QWidget):
     """See the module docstring. set_service() before use; set_game() per page."""
 
     actions_changed = pyqtSignal()  # Selected row / where the game is / job: what Play does may differ
-    listed = pyqtSignal(object)  # The place whose games are to be listed (place_games_list.py; None: none), again on changes
+    open_requested = pyqtSignal(str)  # A row pressed: its place, as the sidebar's ovals name it (_place())
 
     @staticmethod
     def needed_width() -> int:
@@ -213,8 +256,9 @@ class StoragePanel(QWidget):
         self._confirming = False  # Delete pressed once: Play reads Confirm
         self._downloading: str | None = None  # The game a Download of this panel's runs for (its normalized title)
         self._proton_copy_known: tuple[bool, Path | None] = (False, None)  # _proton_copy(), asked once a refresh
-        self._listed = -1  # The row whose games are listed: the selected one, or one clicked that can't be (_can_list())
-        self._just_picked = False  # It was by this very click
+        self._open_place: str | None = None  # The place whose games the game list shows
+        self._just_selected = False  # A row was selected since the last click
+        self._click_selected = False  # The last click only selected its row
         self._focused = False
         self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok; not shown)
         self._sizes: dict[Path, int] = {}
@@ -227,6 +271,7 @@ class StoragePanel(QWidget):
         self.table = StorageTable(width)
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
         self.table.cellClicked.connect(self._on_cell_clicked)
+        self.table.cellDoubleClicked.connect(self._on_cell_double_clicked)
         layout.addWidget(self.table, 1)
 
         _bridge().ready.connect(self._update_sizes)
@@ -265,6 +310,7 @@ class StoragePanel(QWidget):
                 item = QTableWidgetItem()
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, col, item)
+        self._mark_open()
         self.table.rows_changed()
 
     def _platform_locations(self, platform: str) -> list:
@@ -318,7 +364,7 @@ class StoragePanel(QWidget):
             self._locations = self._platform_locations(platform)
             self._build_rows()
         self.game = game
-        self.unselect()  # No default row: nothing is picked until the user does
+        self.table.clearSelection()  # No default row: nothing is picked until the user does
         self._confirming = False
         self._message = None
         self.refresh()
@@ -576,19 +622,12 @@ class StoragePanel(QWidget):
             for col in range(self.table.columnCount()):
                 item = self.table.item(row, col)
                 if item is not None:
-                    flags = item.flags() & ~_SELECTABLE
-                    if self._can_use(row):
-                        flags |= _SELECTABLE
-                    elif self._can_list(row):
-                        flags |= Qt.ItemFlag.ItemIsEnabled  # A click lists its games
-                    item.setFlags(flags)
+                    item.setFlags(item.flags() | _SELECTABLE if self._can_use(row) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._row_size_text(row, copy) if copy is not None else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for r, c in self._copies.items() if c not in self._sizes and not self._remote(r)])
         self._changed()
-        if self._listed >= 0:
-            self._list(self._listed if self._can_list(self._listed) else -1)
 
     def _show_space(self, row: int, loc: "storage.Location", space: "storage.Space | None"):
         """The bar and free-space text of a row."""
@@ -702,6 +741,13 @@ class StoragePanel(QWidget):
     def confirming(self) -> bool:
         return self._confirming
 
+    def _unsyncs(self, row: int) -> bool:
+        """Proton Drive has this copy: taken off that machine only (deleting it would delete it everywhere). A
+        game a machine added to its Home (today's layout: never uploaded) is deleted as on any drive; another
+        machine's Home is judged by where the game is in Proton Drive (its drives: deleted)."""
+        loc = self._locations[row]
+        return loc.storage in ("proton", "remote") and self._in_cloud(self._cloud_twin(row, self._copies[row]))
+
     def delete(self):
         """Play reading Delete pressed: the first time it asks again (Confirm), the second it deletes."""
         row = self.selected_row()
@@ -713,7 +759,13 @@ class StoragePanel(QWidget):
             return
         self._confirming = False
         loc, copy = self._locations[row], self._copies[row]
-        self.service.remove(self.game, loc, copy)
+        unsync = self._unsyncs(row)
+        if self._remote(row):
+            self.service.remote_remove(self.game, loc, copy, unsync=unsync)
+        elif unsync:
+            self.service.unsync(self.game, copy)
+        else:
+            self.service.delete(self.game, copy)
 
     def reset_confirm(self):
         """Delete asks again (Play lost the focus, another row...)."""
@@ -721,40 +773,60 @@ class StoragePanel(QWidget):
             self._confirming = False
             self._changed()
 
+    def _cloud_twin(self, row: int, copy: Path) -> Path:
+        """Where a copy would be in this machine's Proton Drive folder (another machine's Home: the same
+        path in the library here)."""
+        return paths.CLOUD_CONTENT / copy.parent.name / copy.name if self._remote(row) else copy
+
+    @staticmethod
+    def _in_cloud(copy: Path) -> bool:
+        """Whether Proton Drive has this copy (else it is this machine's own); unknown: taken as in it (only
+        unsynced then, never deleted)."""
+        try:
+            return proton_drive.in_cloud(proton_drive.rel(copy))
+        except proton_drive.ProtonDriveError:
+            return True
+
     def _on_selection_changed(self):
         self._confirming = False
+        self._just_selected = True
         self._changed()
-        self._just_picked = True
-        self._list(self.selected_row())
 
     def _on_cell_clicked(self, row: int, _col: int):
-        """Its row picked, its games listed; again: let go of, the list closed. A row that can't be picked for this
-        game (its platform has no place there) lists its games too."""
-        picked, self._just_picked = self._just_picked, False
-        if row == self._listed and not (picked and self.selected_row() == row):
-            self.unselect()
-        elif self._selectable(row):
-            self._select(row)
-        elif self._can_list(row):
-            self.unselect()
-            self._list(row)
-        self._just_picked = False
+        """The first click on a row selects it (its press did), the second opens it."""
+        if self._just_selected:
+            self._just_selected = False
+            self._click_selected = True
+        elif row == self.selected_row():
+            self._click_selected = False
+            self.activate()
 
-    # --- the place whose games are listed (place_games_list.py) ---
+    def _on_cell_double_clicked(self, row: int, _col: int):
+        """A quick second click (Qt says no click for it): opened, unless the first one did."""
+        if self._click_selected and row == self.selected_row():
+            self._click_selected = False
+            self.activate()
 
-    def _can_list(self, row: int) -> bool:
-        """It can be reached: what it has is known."""
-        return 0 <= row < len(self._locations) and self._locations[row].available
+    # --- the opened place ---
 
-    def _list(self, row: int):
-        if row < 0 and self._listed < 0:
-            return
-        self._listed = row
-        self.listed.emit(self._locations[row] if row >= 0 else None)
+    def _place(self, row: int) -> str:
+        """A row's place, as the sidebar's ovals name it (ui/theme.py HOME_SLOTS, DRIVE_SLOTS)."""
+        loc = self._locations[row]
+        if loc.storage in HOME_LABELS:
+            return home_slot(storage.this_host())
+        return home_slot(loc.host) if self._remote(row) and loc.drive is None else loc.storage
+
+    def set_open_place(self, place: str | None):
+        """The place whose games the game list shows (None: every place's)."""
+        self._open_place = place
+        self._mark_open()
+
+    def _mark_open(self):
+        self.table.open_row = next((r for r in range(len(self._locations)) if self._place(r) == self._open_place), -1)
+        self.table.viewport().update()
 
     def unselect(self) -> bool:
-        """No row selected, no games listed: Play plays again (True: one was selected)."""
-        self._list(-1)
+        """No row selected: Play plays again (True: one was)."""
         if self.selected_row() < 0:
             return False
         self.table.clearSelection()
@@ -811,10 +883,7 @@ class StoragePanel(QWidget):
         """False: leave the panel (to the game list)."""
         return False
 
-    def nav_right(self) -> bool:
-        """False: leave the panel (to the tables)."""
-        return False
-
-    def activate(self) -> bool:
-        """A / Enter. True: on a row: on to Play (what it does there)."""
-        return self.selected_row() >= 0
+    def activate(self):
+        """A / Enter, a second click: the selected row opened (open already: closed)."""
+        if self.selected_row() >= 0:
+            self.open_requested.emit(self._place(self.selected_row()))

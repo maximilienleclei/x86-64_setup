@@ -14,7 +14,6 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-import paths
 from library import Game
 from play import devices, launchers, proton_sync, qbittorrent, storage
 from play.config import get_install_locations
@@ -166,18 +165,6 @@ class StorageService(QObject):
         where = loc.name if loc else str(path.parent)
         return self._start(game, f"Deleting from {where}", run, done=f"Deleted from {where}")
 
-    def remove(self, game: Game, loc: storage.Location, copy: Path) -> bool:
-        """Delete pressed on a game's copy, wherever it is: one Proton Drive has is only taken off that machine
-        (deleting it would delete it everywhere); a game a machine added to its Home (today's layout: never
-        uploaded) is deleted as on any drive. Another machine's Home is judged by where the game is in Proton
-        Drive: the same path in the library here."""
-        remote = isinstance(loc, devices.RemoteLocation)
-        twin = paths.CLOUD_CONTENT / copy.parent.name / copy.name if remote else copy
-        unsync = loc.storage in ("proton", "remote") and _in_cloud(twin)
-        if remote:
-            return self.remote_remove(game, loc, copy, unsync=unsync)
-        return self.unsync(game, copy) if unsync else self.delete(game, copy)
-
     # --- jobs on another machine (its Home or a drive) ---
 
     def remote_download(self, game: Game, loc: "devices.RemoteLocation", cloud: Path) -> bool:
@@ -321,15 +308,6 @@ class StorageService(QObject):
             self.finished.emit(job, ok, message)
         except RuntimeError:  # Service deleted (quitting)
             pass
-
-
-def _in_cloud(copy: Path) -> bool:
-    """Whether Proton Drive has this copy (else it is this machine's own); unknown: taken as in it (only
-    unsynced then, never deleted)."""
-    try:
-        return proton_drive.in_cloud(proton_drive.rel(copy))
-    except proton_drive.ProtonDriveError:
-        return True
 
 
 def _folder_name(game: Game) -> str:
