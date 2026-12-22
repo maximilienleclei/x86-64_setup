@@ -28,10 +28,13 @@ def test_download_makes_the_games_folder_and_opens_the_launcher(tmp_path, monkey
 
 
 def test_each_games_drive_is_the_one_the_launchers_app_gives_it():
-    script = (Path(__file__).parents[2] / "Ankama Launcher" / "Ankama Launcher.sh").read_text()
-    games = re.findall(r'"([^"]+)"', re.search(r"^games=\((.*)\)$", script, re.M).group(1))
-    letters = re.search(r"^letters=\((.*)\)$", script, re.M).group(1).split()
-    assert {game: f"{letter.upper()}:" for game, letter in zip(games, letters, strict=True)} == ANKAMA.drives
+    for name, script_path in (("Ankama Launcher", "Ankama Launcher/Ankama Launcher.sh"),
+                              ("Battle.net", "Battle.net/Battle.net.sh")):
+        script = (Path(__file__).parents[2] / script_path).read_text()
+        games = re.findall(r'"([^"]+)"', re.search(r"^games=\((.*)\)$", script, re.M).group(1))
+        letters = re.search(r"^letters=\((.*)\)$", script, re.M).group(1).split()
+        assert {game: f"{letter.upper()}:" for game, letter in zip(games, letters, strict=True)} == \
+            launchers.LAUNCHERS[name].drives, name
 
 
 def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
@@ -42,3 +45,4 @@ def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
     assert launchers.of("Epic Games Launcher") is epic
     assert launchers.install_folder(battle_net, "Diablo IV", Path("/home/max/mnt/A/Diablo IV")) == \
         "Z:\\home\\max\\mnt\\A\\Diablo IV"
+    assert launchers.install_folder(battle_net, "StarCraft II", Path("/home/max/mnt/A/StarCraft II")) == "E:\\"

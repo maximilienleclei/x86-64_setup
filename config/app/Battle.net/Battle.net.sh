@@ -56,6 +56,32 @@ if [ "$running" = 0 ] && [ -n "$dpi" ]; then
   fi
 fi
 
+# Each game's folder is a drive of its own: the app asks a drive's free space (of Z:, the sandbox's
+# root, it says a few GB), and a drive letter's is its folder's drive's. The same letters on every
+# machine (a record of the app names its game's letter); the Digital Play Interface's
+# play/launchers.py gives them too (Download says where to install). Where the drive with the folder
+# is plugged in, else none (only when it changes: a start for a link mustn't pull one from under a
+# download).
+games=("StarCraft" "StarCraft II" "World of Warcraft" "World of Warcraft Classic" "Hearthstone" "Heroes of the Storm" "Diablo Immortal" "Call of Duty: Black Ops 4" "Call of Duty: Black Ops 7")
+letters=(d e f g h i j k l)
+if [ -d "$prefix/pfx/dosdevices" ]; then
+  for i in "${!games[@]}"; do
+    link="$prefix/pfx/dosdevices/${letters[$i]}:"
+    target=""
+    for folder in /home/max/mnt/*/"${games[$i]}"; do
+      if [ -d "$folder" ]; then
+        target="$folder"
+        break
+      fi
+    done
+    if [ -z "$target" ]; then
+      rm -f "$link"
+    elif [ "$(readlink "$link" || true)" != "$target" ]; then
+      ln -sfn "$target" "$link"
+    fi
+  done
+fi
+
 if [ ! -f "$app" ]; then
   # Its setup installs the app and starts it. It downloads the app next to itself: run from a
   # writable folder, under its own name.
