@@ -62,15 +62,16 @@ LUDUSAVI_MANIFEST = HOME / ".config/ludusavi/manifest.yaml"
 # --- This interface's own files outside the repo ---
 CACHE_DIR = HOME / ".cache/digital_play_interface"
 STEAM_ACCOUNT_NOTICES = CACHE_DIR / "steam_account_notices.json"  # play/online.py: a game's own-account notice on Steam's store
-# What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
-STATE_DIR = HOME / ".local/state/digital_play_interface"
+# What has to outlive a reboot (/tmp doesn't, nor ~/.local/state: x86-64_setup rebuilds the home at each boot,
+# ~/app is kept): the game being played, the last one shown, the logs. Beside its venv (run.sh)
+STATE_DIR = HOME / "app/Digital Play Interface/state"
 # This machine's selection in Proton Drive, one path a line (x86-64_setup's config/app/Proton Drive/
 # proton_drive_ready.py, its CHOSEN): the games kept here are added and removed in it, as Proton Drive's
 # Choose files does with what it ticks. Each machine has its own (not synced).
 PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
 # The sizes of this machine's games as last measured (play/devices.py), its own only: beside its venv
 # (run.sh), as ~/app outlives a reboot; never synced nor read by another machine
-GAME_SIZES = HOME / "app/Digital Play Interface/game_sizes.json"
+GAME_SIZES = STATE_DIR.parent / "game_sizes.json"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # The process ID of the game running now (play/launch.py start()), for the
