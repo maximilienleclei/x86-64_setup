@@ -6,7 +6,7 @@ name where the game is (GameItemDelegate paints it).
 
 Painted from the row's item: its game (UserRole), icon (DecorationRole), and
 the *_ROLE data below (set by Sidebar._set_item_roles). The text colour tells
-the game's state: incompatible (red) / installed here (white) / not here (grey).
+the game's state: installed here (white) / not here, or this machine can't play it (grey).
 paint() runs for every row on screen at every repaint: keep it cheap.
 """
 
@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 from ..input.input_mode import focus_shown
 from ..theme import (
     SOURCES, get_source_color,
-    TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE,
+    TEXT, TEXT_SECONDARY,
     BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, OUTLINE, slot_color,
 )
@@ -103,12 +103,10 @@ class GameItemDelegate(QStyledItemDelegate):
 
         dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
 
-        # Text color (date and name): red can't run here, white installed here, grey not here
+        # Text color (date and name): white installed here, grey not here or can't be played here
         is_incompatible = index.data(INCOMPATIBLE_ROLE)
         is_installed = index.data(INSTALLED_ROLE)
-        if is_incompatible:
-            text_color = TEXT_INCOMPATIBLE
-        elif is_installed:
+        if is_installed and not is_incompatible:
             text_color = TEXT
         else:
             text_color = TEXT_SECONDARY

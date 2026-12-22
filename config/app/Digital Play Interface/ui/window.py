@@ -600,16 +600,16 @@ class MainWindow(QMainWindow):
     # --- Another system's games (play/other_system.py) ---
 
     def _show_incompatible(self):
-        """Red: the games this machine never plays (none on one that restarts into another system); white: those
-        installed in the plugged-in Windows; the others grey."""
-        red = set() if other_system.here() else self._linux_incompatible | other_system.EAC_GAMES
+        """Grey even when installed: the games this machine never plays (none on one that restarts into another
+        system); white: those installed in the plugged-in Windows."""
+        never = set() if other_system.here() else self._linux_incompatible | other_system.EAC_GAMES
         in_windows = set()
         if self._windows_games is not None:
             in_windows = {g.normalized_title for g in self.games if g.normalized_title in self._linux_incompatible
                           and other_system.installed_in_windows(g, self._windows_games)}
-        self.sidebar.set_incompatible_games(red, in_windows)
+        self.sidebar.set_incompatible_games(never, in_windows)
         # (Their D-BOX button greyed out: they don't play here)
-        self.game_detail.set_incompatible_games(self._linux_incompatible | red)
+        self.game_detail.set_incompatible_games(self._linux_incompatible | never)
 
     def _look_for_windows(self):
         """The USB SSD plugged in or out: whether it has Windows, and with which games."""

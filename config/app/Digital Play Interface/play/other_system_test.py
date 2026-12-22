@@ -45,7 +45,7 @@ def _window(monkeypatch, host="legion", kernel="7.3.10-1-cachyos", windows=froze
     window = SimpleNamespace(
         _linux_incompatible={"rust"}, _windows_games=windows, _installed_games={"fortnite", "rust"}, games=[RUST, FORTNITE],
         colours=[], game_detail=SimpleNamespace(set_incompatible_games=lambda titles: None))
-    window.sidebar = SimpleNamespace(set_incompatible_games=lambda red, white: window.colours.append((red, white)))
+    window.sidebar = SimpleNamespace(set_incompatible_games=lambda never, white: window.colours.append((never, white)))
     return window
 
 
@@ -63,12 +63,12 @@ def test_when_play_restarts(monkeypatch):
     assert into(window, FORTNITE) is None and not playable(window, FORTNITE)
 
 
-def test_red_or_white(monkeypatch):
+def test_grey_or_white(monkeypatch):
     from ui.window import MainWindow
     for windows, host, shown in (({"steam 252490"}, "legion", (set(), {"rust"})),  # White
                                  (set(), "legion", (set(), set())),                # Grey: not installed there
                                  (None, "legion", (set(), set())),                 # Grey: the USB SSD unplugged
-                                 (None, "deck", ({"rust", "fortnite"}, set()))):   # Red: never played there
+                                 (None, "deck", ({"rust", "fortnite"}, set()))):   # Grey, even Fortnite on the USB SSD
         window = _window(monkeypatch, host, windows=windows)
         MainWindow._show_incompatible(window)
         assert window.colours == [shown]
@@ -107,3 +107,17 @@ def test_the_restart_says_what_happened(tmp_path):
     assert module.restart("windows") is None
     script.write_text('echo "No $1" >&2; echo here; exit 1\n')
     assert module.restart("windows") == "No windows\nhere"
+
+
+def test_a_game_never_played_here_is_drawn_as_one_that_is_not_here(app):
+    from ui.widget.sidebar import Sidebar
+    pictures = []
+    for installed, never in ((False, False), (True, False), (True, True)):
+        sidebar = Sidebar()
+        sidebar.set_games([FORTNITE])
+        sidebar.set_installed_games({"fortnite": []} if installed else {})
+        sidebar.set_incompatible_games({"fortnite"} if never else set())
+        sidebar.resize(400, 300)
+        pictures.append(sidebar.game_list.grab().toImage())
+        sidebar.deleteLater()
+    assert pictures[0] == pictures[2] != pictures[1]

@@ -203,7 +203,7 @@ class GameDetail(QScrollArea):
         self.proton_btn = self._make_button("", SVG_PROTON, self._on_proton_clicked)
         self.proton_btn.setEnabled(False)
         series_row.addWidget(self.proton_btn)
-        # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it; a red one's: greyed
+        # D-BOX (the motion seats), on or off: one state for every game (set_game leaves it; one that doesn't run here: greyed
         # out, off); does nothing yet; its
         # logo (data/brand_logos/D-BOX.svg), else its name
         self.dbox_btn = QPushButton()
@@ -211,8 +211,8 @@ class GameDetail(QScrollArea):
         self.dbox_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.dbox_btn.hide()
         self._dbox_icons = {on: brand_icon("D-BOX", DBOX_LOGO_HEIGHT, None if on else DBOX_OFF) for on in (True, False)}
-        self._dbox_on = False  # Its state, every game's but the red ones' (greyed out and off there)
-        self._incompatible: set[str] = set()  # The red games' (set_incompatible_games)
+        self._dbox_on = False  # Its state, every game's but those that don't run here (greyed out and off there)
+        self._incompatible: set[str] = set()  # Those games (set_incompatible_games)
         self.dbox_btn.toggled.connect(self._on_dbox_toggled)
         self._show_dbox(False)
         series_row.addWidget(self.dbox_btn)
@@ -423,11 +423,11 @@ class GameDetail(QScrollArea):
         self.online_btn.show()
         self.refresh_proton()
         self.proton_btn.show()
-        # D-BOX: greyed out and off for a game that doesn't run here (red in the list), else the state of all
-        red = game.normalized_title in self._incompatible
-        self.dbox_btn.setEnabled(not red)
-        self.dbox_btn.blockSignals(True)  # (Its state stays as it is: shown again on the next game that isn't red)
-        self.dbox_btn.setChecked(self._dbox_on and not red)
+        # D-BOX: greyed out and off for a game that doesn't run here, else the state of all
+        runs_elsewhere = game.normalized_title in self._incompatible
+        self.dbox_btn.setEnabled(not runs_elsewhere)
+        self.dbox_btn.blockSignals(True)  # (Its state stays as it is: shown again on the next game that runs here)
+        self.dbox_btn.setChecked(self._dbox_on and not runs_elsewhere)
         self.dbox_btn.blockSignals(False)
         self._show_dbox(self.dbox_btn.isChecked())
         self.dbox_btn.show()
@@ -592,7 +592,7 @@ class GameDetail(QScrollArea):
             self.play_requested.emit(self.current_game)
 
     def set_incompatible_games(self, titles: set[str]):
-        """The games that don't run here (red in the list; normalized titles): their D-BOX button greyed out."""
+        """The games that don't run here (normalized titles): their D-BOX button greyed out."""
         self._incompatible = set(titles)
 
     def _on_dbox_toggled(self, on: bool):

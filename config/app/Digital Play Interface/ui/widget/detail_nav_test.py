@@ -559,7 +559,7 @@ def test_dbox_button_is_one_switch_for_every_game(detail):
     for game in (web, _games()[2]):  # Still on on another game's page, a browser's game too
         _start(d, game)
         assert d.dbox_btn.isEnabled() and d.dbox_btn.isChecked()
-    d.set_incompatible_games({"r"})  # A red game: greyed out and off, the state kept for the others
+    d.set_incompatible_games({"r"})  # It doesn't run here: greyed out and off, the state kept for the others
     _start(d, Game(id=14, title="R", normalized_title="r", system="Windows"))
     assert not d.dbox_btn.isEnabled() and not d.dbox_btn.isChecked() and d.dbox_btn.toolTip() == "D-BOX: off"
     assert d.dbox_btn not in d._rows()[2]  # Never focused

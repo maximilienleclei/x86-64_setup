@@ -287,7 +287,7 @@ class Sidebar(QFrame):
         self._refresh_item_roles()
 
     def set_incompatible_games(self, incompatible: set[str], in_windows: set[str] = frozenset()):
-        """The games this machine can't play (red); in_windows: those installed in its Windows (white)."""
+        """The games this machine can't play (grey, installed or not); in_windows: those installed in its Windows (white)."""
         self._incompatible_games = incompatible
         self._windows_games = set(in_windows)
         self._refresh_item_roles()
