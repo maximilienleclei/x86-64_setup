@@ -74,4 +74,11 @@ for i in "${!games[@]}"; do
     ln -sfn "$target" "$link"
   fi
 done
-exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"
+# Plasma's scale for X11 apps (Xft.dpi: the largest screen's, which it scales down on the others):
+# the launcher (Electron) draws at it. Under Proton it would draw at 100%, a third as large on a 300% screen.
+scale_args=()
+dpi=$(xrdb -query 2>/dev/null | sed -n 's/^Xft\.dpi:[[:space:]]*\([0-9]*\).*/\1/p')
+if [ -n "$dpi" ] && [ "$dpi" -gt 96 ]; then
+  scale_args=("--force-device-scale-factor=$(awk -v dpi="$dpi" 'BEGIN { printf "%g", dpi / 96 }')")
+fi
+exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "${scale_args[@]}" "$@"
