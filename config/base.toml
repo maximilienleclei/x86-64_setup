@@ -54,6 +54,7 @@ persisting_dirs = [
     "/var/lib/NetworkManager",
     "/var/lib/x86-64-setup-ssh", # SSH host key: the same one at every boot
     "/var/lib/x86-64-setup-backup", # Backup state: what was sent (config/setup/backup/)
+    "/var/lib/x86-64-setup-timezone", # The time zone where the machine last was (config/system/timezone/)
     "/var/lib/tailscale", # Tailscale node identity and Tailnet Lock state
     # When each timer last ran: without it Persistent=true never catches up a missed run
     # (the backup of a machine off or asleep at 02:30 never happened)
@@ -107,6 +108,7 @@ extra = [
     "bluez", # Bluetooth
     "brave-bin",
     "bubblewrap", # Required by the isolated third-party app launchers
+    "geoclue", # Where the machine is, from the Wi-Fi networks it hears: its time zone (config/system/timezone/)
     #"cachyos-gaming-meta", # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",

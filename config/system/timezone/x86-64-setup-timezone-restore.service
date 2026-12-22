@@ -1,0 +1,16 @@
+[Unit]
+Description=Time zone: the one kept, set again at boot
+DefaultDependencies=no
+# Its saved zone is in a persisted folder; the clock read again before anything takes the time
+After=mount-persisting-dirs.service
+Requires=mount-persisting-dirs.service
+Before=time-set.target sysinit.target systemd-timesyncd.service
+Wants=time-set.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-timezone restore
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

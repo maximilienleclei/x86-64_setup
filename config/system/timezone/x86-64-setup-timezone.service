@@ -1,0 +1,8 @@
+[Unit]
+Description=Time zone: the one where the machine is (GeoClue)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-timezone follow

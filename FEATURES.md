@@ -13,6 +13,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 - **Easy Anti-Cheat boot entry**: CachyOS's signed kernel beside the usual one, for Secure Boot **(desktop, legion)**.
 - **Restart into Windows**: in the menu while a disk with Windows is plugged in; it starts once, then the usual boot menu is back.
 - **The right time after Windows**: the hardware clock keeps local time, as Windows sets it.
+- **The time zone follows you**: where the machine is, from the Wi-Fi networks it hears, every hour.
 - **Disk encryption**: LUKS2, with Btrfs on it.
 - **One password everywhere**: one command changes the login and disk password, and the other machines follow at
   their next build.

@@ -24,6 +24,7 @@ def j_configure_system(
     _set_hostname(hostname)
     _set_locale()
     _set_timezone()
+    _install_timezone_follower()
     _configure_persistent_journal()
     _install_failed_boot_command()
     _install_windows_restart()
@@ -128,15 +129,31 @@ def _set_locale() -> None:
 
 
 def _set_timezone() -> None:
-    """Set timezone to America/Toronto and sync hardware clock.
+    """The image's time zone, America/Toronto, until the machine says where it is
+    (_install_timezone_follower()), and the hardware clock in local time.
 
     The hardware clock keeps local time, as Windows writes it (it boots on any of the machines from
     the USB SSD): one kept in UTC started Linux hours off after each Windows session, until the
-    network's time came. --localtime also records it in /etc/adjtime (LOCAL), which systemd reads at boot.
+    network's time came. /etc/adjtime says so (LOCAL), which systemd reads at boot. The build never
+    writes the clock itself: in the image's zone, it would be wrong wherever the machine is in another.
     """
     localtime = build_path("/etc/localtime")
     run_cmd(f"ln -sf /usr/share/zoneinfo/America/Toronto {localtime}")
-    chroot("hwclock --systohc --localtime")
+    write_file(build_path("/etc/adjtime"), "0.0 0 0.0\n0\nLOCAL\n")
+
+
+def _install_timezone_follower() -> None:
+    """The time zone follows the machine: where it is from the Wi-Fi networks it hears (GeoClue), at boot
+    and every hour, kept across reboots and set again early at boot (config/system/timezone/)."""
+    source = "config/system/timezone"
+    copy_project_file(f"{source}/x86-64-setup-timezone", build_path("/usr/local/bin/x86-64-setup-timezone"),
+                      mode=0o755)
+    copy_project_file(f"{source}/x86-64-setup-timezone.conf",
+                      build_path("/etc/geoclue/conf.d/90-x86-64-setup-timezone.conf"))
+    for unit in ("x86-64-setup-timezone.service", "x86-64-setup-timezone.timer",
+                 "x86-64-setup-timezone-restore.service"):
+        copy_project_file(f"{source}/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    chroot("systemctl enable x86-64-setup-timezone.timer x86-64-setup-timezone-restore.service")
 
 
 def _install_failed_boot_command() -> None:
