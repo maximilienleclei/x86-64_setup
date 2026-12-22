@@ -5,7 +5,7 @@ files (a game-runner test starts fake games); Proton Drive is never asked
 anything (its list of what is kept here is the real one); steamcmd's home is a temporary one, and steamcmd never runs;
 a started game holds no inhibition of the desktop's idle and sleep, and is not
 recorded as the running game (the TV's display profile reads that); this machine's
-status is never published into Proton Drive, nor are the real drives walked for it, no other
+game sizes are a temporary file, the real drives are never walked for its status, no other
 machine is asked anything (ssh) nor listed (only those a test gives); this machine's
 qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes."""
 
@@ -41,12 +41,13 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)
     monkeypatch.setattr("play.launch.INHIBIT", ("no-inhibit-in-tests",))  # Not found: games start bare
     monkeypatch.setattr("paths.RUNNING_GAME", tmp_path / "running-game.pid")  # Not the TV's
-    monkeypatch.setattr("play.devices.STATUS_DIR", tmp_path / "devices")  # Not Proton Drive's
-    monkeypatch.setattr("play.devices.reachable", lambda host: False)  # No ssh
-    monkeypatch.setattr("play.devices._fresh", {})  # What jobs there said: none from another test
+    monkeypatch.setattr("play.devices.SIZES_FILE", tmp_path / "game_sizes.json")  # Not this machine's
+    monkeypatch.setattr("play.devices.ask", lambda host: None)  # No ssh
+    monkeypatch.setattr("play.devices._live", {})  # What the others said: none from another test
+    monkeypatch.setattr("play.devices.ONLINE", set())
     monkeypatch.setattr("play.devices._games", [])  # No library: set_games() of another test
     monkeypatch.setattr("play.devices._matched", ((), {}, {}))
-    monkeypatch.setattr("play.devices._drives", lambda previous: ())  # The real drives aren't walked (HDDs)
+    monkeypatch.setattr("play.devices._drives", lambda known, measured: ())  # The real drives aren't walked (HDDs)
 
 
 @pytest.fixture(autouse=True)

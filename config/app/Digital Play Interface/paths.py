@@ -68,6 +68,9 @@ STATE_DIR = HOME / ".local/state/digital_play_interface"
 # proton_drive_ready.py, its CHOSEN): the games kept here are added and removed in it, as Proton Drive's
 # Choose files does with what it ticks. Each machine has its own (not synced).
 PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
+# The sizes of this machine's games as last measured (play/devices.py), its own only: beside its venv
+# (run.sh), as ~/app outlives a reboot; never synced nor read by another machine
+GAME_SIZES = HOME / "app/Digital Play Interface/game_sizes.json"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # The process ID of the game running now (play/launch.py start()), for the

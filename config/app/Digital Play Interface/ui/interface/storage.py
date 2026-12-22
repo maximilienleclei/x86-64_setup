@@ -30,7 +30,7 @@ class Job:
     text: str = ""
 
 
-ONLINE_CHECK_S = 60  # How often the other machines are asked whether they answer
+ONLINE_CHECK_S = 60  # How often the other machines are asked what they have
 
 
 class StorageService(QObject):
@@ -52,13 +52,11 @@ class StorageService(QObject):
     # --- the other machines ---
 
     def watch_devices(self):
-        """Publish this machine's status, and ask the others whether they answer now and every
-        ONLINE_CHECK_S (a daemon thread)."""
+        """Ask the other machines what they have now and every ONLINE_CHECK_S (a daemon thread)."""
         if self._watcher is not None:
             return
 
         def watch():
-            devices.publish()
             while True:
                 if devices.refresh_online():
                     self._emit_devices_changed()
@@ -66,10 +64,6 @@ class StorageService(QObject):
                     return
         self._watcher = threading.Thread(target=watch, name="Devices", daemon=True)
         self._watcher.start()
-
-    def publish_soon(self):
-        """What this machine has changed (a rescan): its status, published off the UI thread."""
-        threading.Thread(target=devices.publish, name="Publish", daemon=True).start()
 
     def _emit_devices_changed(self):
         try:
@@ -290,8 +284,7 @@ class StorageService(QObject):
                 ok, message = False, f"{type(e).__name__}: {e}"
             log.info(f"{game.name}: {description}: {message}")
             self._rescan()
-            devices.publish()  # What this machine has now, for the others
-            if remote:
+            if remote:  # (What it has now came with the job's end: play.devices.remote())
                 self._emit_devices_changed()
             self._finish(job, ok, message)
 

@@ -7,15 +7,12 @@ The storage panel shows every machine's places (locations()), in the same order 
 every machine's Home (named after it) by machine name, then the drives, each once, by its own name
 (play.scan.STORAGES order), whichever machine it is in.
 
-Each machine publishes what it has (publish()): data/devices/<host>.json, with
-the interface's other personal data (gitignored; every machine keeps the checkout, which Proton Drive syncs): its layout, its home's space,
-the games in its Home and their sizes, and the same for each of its drives. Another machine's rows
-show what it had when it last published, even while it is off; publish() runs when this interface
-starts, after each job and after each rescan of the drives, and on a machine where a job runs
-(play/remote.py).
-
-One answering SSH is online (reachable(); x86-64_setup's machines reach each other on the tailnet,
-each knowing the others' keys). A job there runs this interface's play/remote.py on it (remote()),
+Each other machine is asked what it has when this interface starts, and every minute after
+(refresh_online(): play/remote.py status over SSH, every machine of x86-64_setup's config/hosts.py at
+once): its layout, its home's space, the games in its Home and their sizes, and the same for each of
+its drives. Nothing of it is kept: a machine that doesn't answer has no rows. One that answers is
+online (x86-64_setup's machines reach each other on the tailnet, each knowing the others' keys).
+A job there runs this interface's play/remote.py on it (remote()),
 or rsync for a copy to or from it (copy_to(), copy_from()). A machine on the layout before (Proton
 Drive's folder in ~/cloud) is shown but never used: a game copied into its library would be
 uploaded.
@@ -23,6 +20,7 @@ uploaded.
 Standard library only (no Qt); the blocking calls are for worker threads.
 """
 
+import importlib.util
 import json
 import logging
 import os
@@ -32,6 +30,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -43,7 +42,8 @@ from play.storage import Cancelled, JobError, Progress, format_size
 log = logging.getLogger("play.devices")
 
 LAYOUT = 2  # Today's layout: the library in the home (1: in ~/cloud/Proton Drive)
-STATUS_DIR = paths.INTERFACE_DATA / "devices"
+SIZES_FILE = paths.GAME_SIZES  # The sizes of this machine's games as last measured (_size())
+STATUS_TIMEOUT_S = 300  # How long a machine may take to say what it has (the first time, it measures its games)
 # Where another machine (today's layout, the same user) has the library and this interface
 LIBRARY_IN_HOME = paths.CLOUD_CONTENT.relative_to(paths.CLOUD_ROOT)
 REMOTE_HOME = Path("/home") / paths.HOME.name
@@ -55,6 +55,14 @@ GIB = 1 << 30
 
 def this_host() -> str:
     return storage.this_host()
+
+
+def hosts() -> tuple[str, ...]:
+    """Every machine: x86-64_setup's one list of them (config/hosts.py, import-free)."""
+    spec = importlib.util.spec_from_file_location("x86_64_setup_hosts", Path(__file__).resolve().parents[3] / "hosts.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return tuple(module.HOSTS)
 
 
 @dataclass(frozen=True)
@@ -81,7 +89,7 @@ class Drive:
 class Device:
     host: str
     layout: int
-    updated: str  # ISO time of its last publish()
+    updated: str  # ISO time it said it
     total: int  # Its home's disk
     free: int
     games: dict[str, int] = field(default_factory=dict)  # "<platform>/<name>" -> bytes
@@ -102,15 +110,17 @@ class Device:
 
 # --- What this machine has ---
 
-def _size(path: str, known: int | None) -> int:
+def _size(path: str, known: dict[str, int], measured: dict[str, int]) -> int:
     """A game's size: a file's, always read (a ROM patched in place keeps its name); a folder's, the
-    one known from the last publish if any (walking it again would wake a sleeping HDD)."""
-    if known is None or os.path.isfile(path):
-        return storage.folder_size(path)
-    return known
+    one known (SIZES_FILE) if any: walking it again would wake a sleeping HDD. Kept in measured."""
+    size = known.get(path)
+    if size is None or os.path.isfile(path):
+        size = storage.folder_size(path)
+    measured[path] = size
+    return size
 
 
-def _home_games(previous: dict[str, int]) -> dict[str, int]:
+def _home_games(known: dict[str, int], measured: dict[str, int]) -> dict[str, int]:
     """The games in this machine's library ("<platform>/<name>" -> bytes): what is here of it, a
     game not being written (no hidden .partial), with its size (_size())."""
     games = {}
@@ -125,14 +135,13 @@ def _home_games(previous: dict[str, int]) -> dict[str, int]:
             continue
         for entry in entries:
             key = f"{platform.name}/{entry.name}"
-            games[key] = _size(entry.path, previous.get(key))
+            games[key] = _size(entry.path, known, measured)
     return games
 
 
-def _drives(previous: tuple[Drive, ...]) -> tuple[Drive, ...]:
+def _drives(known: dict[str, int], measured: dict[str, int]) -> tuple[Drive, ...]:
     """This machine's drives (those it has a mount point for), in play.scan.STORAGES order: each one's
     space and games, with their sizes (_size())."""
-    known = {d.name: d.games for d in previous}
     drives = []
     platforms = None
     for root in scan.ROOTS:
@@ -155,20 +164,15 @@ def _drives(previous: tuple[Drive, ...]) -> tuple[Drive, ...]:
             folder = storage._platform_folder(root, platform)
             if folder is not None and folder.is_dir():
                 folders[platform] = str(folder)
-        before = known.get(name, {})
         games = {}
         for platform, _, path in scan.scan_root(root):
             key = f"{platform}/{Path(path).name}"
-            games[key] = _size(path, before.get(key))
+            games[key] = _size(str(path), known, measured)
         drives.append(Drive(name, label, True, usage.total, usage.free, str(root), folders,
                             storage.can_make_platform_folders(root), games))
     order = list(scan.STORAGES)
     drives.sort(key=lambda d: order.index(d.storage) if d.storage in order else len(order))
     return tuple(drives)
-
-
-def _status_file(host: str) -> Path:
-    return STATUS_DIR / f"{host}.json"
 
 
 def _drive(data: dict) -> Drive:
@@ -196,35 +200,18 @@ def _as_dict(device: Device) -> dict:
             "drives": [_drive_dict(d) for d in device.drives]}
 
 
-def read(host: str) -> Device | None:
-    try:
-        return _device(json.loads(_status_file(host).read_text()))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-# What a job there said it has now (remote() reads its status, published there), until Proton
-# Drive brings the same here: the newer of the two counts
-_fresh: dict[str, Device] = {}
+# What each other machine answering said it has (refresh_online(), and after a job there: remote())
+_live: dict[str, Device] = {}
 
 
 def others() -> list[Device]:
-    """The other machines that published, by name."""
-    try:
-        hosts = {f.stem for f in STATUS_DIR.glob("*.json")} | set(_fresh)
-    except OSError:
-        hosts = set(_fresh)
-    found = []
-    for host in sorted(hosts - {this_host()}):
-        candidates = [d for d in (read(host), _fresh.get(host)) if d is not None]
-        if candidates:
-            found.append(max(candidates, key=lambda d: d.updated))
-    return found
+    """The other machines answering, by name, with what they said they have."""
+    me = this_host()
+    return [_live[host] for host in sorted(_live) if host != me]
 
 
 # The other machines answering SSH now (refresh_online(), in a worker thread)
 ONLINE: set[str] = set()
-_seen: set[tuple[str, str]] = set()  # The other machines' statuses refresh_online() last saw (host, updated)
 
 
 # How fast each other machine sends to this one (MB/s), measured once a session when it first answers
@@ -257,22 +244,48 @@ def link_speed(a: str, b: str) -> float | None:
     return min(LINK_MBPS.get(a, DEFAULT_LINK_MBPS), LINK_MBPS.get(b, DEFAULT_LINK_MBPS))
 
 
+def ask(host: str) -> Device | None:
+    """What that machine says it has (play/remote.py status there; blocking). None: it didn't answer."""
+    try:
+        r = subprocess.run([*SSH, host, remote_command("status")], stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, timeout=STATUS_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in r.stdout.splitlines():
+        device = _status_of(host, line)
+        if device is not None:
+            return device
+    return None
+
+
+def _status_of(host: str, line: str) -> Device | None:
+    """The status in one of play/remote.py's lines, if it is that machine's (never another's, under its name)."""
+    try:
+        device = _device(json.loads(line)["status"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    return device if device.host == host else None
+
+
 def refresh_online() -> bool:
-    """Ask each other machine (blocking: a few seconds each, at most); measure the link to one answering for
-    the first time. Whether ONLINE changed, or what one of them says it has (Proton Drive brought its new status)."""
-    found = others()
-    now = {d.host for d in found if reachable(d.host)}
-    for host in now - set(LINK_MBPS):
+    """Ask every other machine at once what it has (blocking: as long as the slowest, STATUS_TIMEOUT_S at
+    most); measure the link to one answering for the first time. Whether one came or went, or what one has
+    changed."""
+    me = this_host()
+    others_ = [h for h in hosts() if h != me]
+    with ThreadPoolExecutor(max_workers=max(1, len(others_))) as pool:
+        answers = dict(zip(others_, pool.map(ask, others_)))
+    now = {h: d for h, d in answers.items() if d is not None}
+    for host in set(now) - set(LINK_MBPS):
         speed = measure_link(host)
         if speed is not None:
             LINK_MBPS[host] = speed
             log.info(f"{host} sends at {speed:.0f} MB/s")
-    seen = {(d.host, d.updated) for d in found}
-    changed = now != ONLINE or seen != _seen
+    changed = set(now) != ONLINE or any(host not in _live or not _same(_live[host], d) for host, d in now.items())
+    _live.clear()
+    _live.update(now)
     ONLINE.clear()
     ONLINE.update(now)
-    _seen.clear()
-    _seen.update(seen)
     return changed
 
 
@@ -411,11 +424,11 @@ def locations(platform: str, here: list[storage.Location]) -> list[storage.Locat
     return homes + drives
 
 
-_publishing = threading.Lock()
+_measuring = threading.Lock()
 
 
 def _same(a: Device, b: Device) -> bool:
-    """The same but for when it was said (spaces by the GiB: Proton Drive uploads each write)."""
+    """The same but for when it was said (spaces by the GiB)."""
     def key(d: Device):
         return (d.layout, d.games, d.total // GIB, d.free // GIB,
                 [(x.name, x.storage, x.mounted, x.total // GIB, x.free // GIB, x.root, x.folders, x.makes, x.games)
@@ -423,45 +436,47 @@ def _same(a: Device, b: Device) -> bool:
     return key(a) == key(b)
 
 
-def publish() -> Device | None:
-    """Write this machine's status if it changed. Blocking (measures new games): off the UI thread.
-    None: couldn't."""
-    with _publishing:
-        host = this_host()
-        before = read(host)
+def _known_sizes() -> dict[str, int]:
+    try:
+        return {str(k): int(v) for k, v in json.loads(SIZES_FILE.read_text()).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _keep_sizes(sizes: dict[str, int]):
+    try:
+        SIZES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=SIZES_FILE.parent, prefix=f".{SIZES_FILE.name}.", suffix=".tmp")
+        with os.fdopen(fd, "w") as f:
+            json.dump(dict(sorted(sizes.items())), f, indent=1, ensure_ascii=False)
+        os.replace(tmp, SIZES_FILE)
+    except OSError as e:
+        log.warning(f"Couldn't keep this machine's game sizes: {e}")
+
+
+def status() -> Device | None:
+    """What this machine has now (its sizes known from SIZES_FILE, a new game's measured: blocking, off the
+    UI thread). None: its home can't be read."""
+    with _measuring:
         layout = LAYOUT if paths.HOME_IS_PROTON_DRIVE else 1
         try:
             usage = shutil.disk_usage(paths.HOME)
         except OSError:
-            return before
-        games = _home_games(before.games if before else {}) if layout >= LAYOUT else {}
-        drives = _drives(before.drives if before else ())
-        device = Device(host, layout, datetime.now().isoformat(timespec="seconds"), usage.total, usage.free, games,
-                        drives)
-        if before and _same(before, device):
-            return before
-        try:
-            STATUS_DIR.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=STATUS_DIR, prefix=f".{host}.", suffix=".tmp")
-            with os.fdopen(fd, "w") as f:
-                json.dump(_as_dict(device), f, indent=1, ensure_ascii=False)
-            os.replace(tmp, _status_file(host))
-        except OSError as e:
-            log.warning(f"Couldn't publish this machine's games: {e}")
-            return before
-        return device
+            return None
+        known = _known_sizes()
+        measured: dict[str, int] = {}
+        games = _home_games(known, measured) if layout >= LAYOUT else {}
+        drives = _drives(known, measured)
+        # A game gone from what was looked at is forgotten; an unplugged drive's are kept for when it comes back
+        looked_at = ([str(paths.CLOUD_CONTENT)] if layout >= LAYOUT else []) + [d.root for d in drives if d.mounted]
+        sizes = {k: v for k, v in known.items() if not any(k.startswith(f"{r}/") for r in looked_at)} | measured
+        if sizes != known:
+            _keep_sizes(sizes)
+        return Device(this_host(), layout, datetime.now().isoformat(timespec="seconds"), usage.total, usage.free,
+                      games, drives)
 
 
 # --- The others ---
-
-def reachable(host: str) -> bool:
-    """It answers SSH (a few seconds at most): blocking."""
-    try:
-        return subprocess.run([*SSH, host, "true"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=8).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
 
 class NotLoggedIn(storage.NotLoggedIn):
     """steamcmd on that machine has no login of the account."""
@@ -492,12 +507,9 @@ def remote(host: str, args: list[str], on_progress: Progress, cancel: threading.
             result["error"] = str(message["error"])
             result["login"] = bool(message.get("login"))
         elif "status" in message:
-            try:
-                device = _device(message["status"])
-            except (KeyError, TypeError, ValueError):
-                return
-            if device.host == host:  # (Never another machine's, under its name)
-                _fresh[host] = device
+            device = _status_of(host, line)
+            if device is not None:
+                _live[host] = device
 
     code = storage._run([*SSH, host, remote_command(*args)], on_line, cancel)
     if cancel.is_set():

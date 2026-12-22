@@ -4,8 +4,7 @@
 
 Each line it prints is JSON: {"progress": fraction or null, "text": ...} while it works, then
 {"done": ...} or {"error": ..., "login": true when steamcmd has no login of the account}. Then
-this machine's status is published again (play.devices.publish()), so every machine's rows of it
-say what it has now. Only games in this machine's platform folders are touched (its library,
+{"status": ...}: what this machine has now (play.devices.status()), for the machine that asked. Only games in this machine's platform folders are touched (its library,
 paths.CLOUD_CONTENT, and its drives' that are plugged in), and only on today's layout (on the one
 before, a game put in the library would be uploaded).
 
@@ -21,7 +20,7 @@ Actions:
   pending <path>                 Refused if something of it still waits to reach Proton Drive
   adopt <platform folder> <hash>...   This machine's qBittorrent takes a copied torrent game, checks and seeds it
   forget-login <account>         Drop steamcmd's saved login of an account (the login terminal then asks the password)
-  publish                        Publish this machine's status
+  status                         Nothing but the status: what this machine has (play.devices.refresh_online())
 """
 
 import json
@@ -140,7 +139,7 @@ def run(args: list[str]) -> str:
     if action == "forget-login":
         storage.forget_login(rest[0])
         return ""
-    if action == "publish":
+    if action == "status":
         return ""
     raise storage.JobError(f"No such action: {action}")
 
@@ -166,7 +165,7 @@ def main(args: list[str]) -> int:
     except (storage.JobError, proton_drive.ProtonDriveError, IndexError, ValueError) as e:
         say(error=str(e) or type(e).__name__)
         code = 1
-    device = devices.publish()
+    device = devices.status()
     if device is not None:
         say(status=devices._as_dict(device))  # What it has now, for the machine that asked
     return code

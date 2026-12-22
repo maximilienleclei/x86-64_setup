@@ -53,7 +53,6 @@ def _stub_side_effects():
     from play import launchers
     launchers.start = lambda launcher: None  # No launcher's app opened
     from play import devices
-    devices.publish = lambda: None  # Nothing written into Proton Drive
     devices.refresh_online = lambda: False  # No ssh
     devices.others = lambda: []  # No other machine's row (theirs would make the pictures differ)
     from save import proton_drive

@@ -19,14 +19,13 @@ WINDOWS = "19851120 Windows"
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """Today's layout in tmp_path: the library in it, the devices folder in Proton Drive's."""
+    """Today's layout in tmp_path: the library in it."""
     library = tmp_path / "consume/play/digital/content"
     (library / "19851120 Windows").mkdir(parents=True)
     monkeypatch.setattr(paths, "HOME", tmp_path)
     monkeypatch.setattr(paths, "CLOUD_ROOT", tmp_path)
     monkeypatch.setattr(paths, "CLOUD_CONTENT", library)
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
-    monkeypatch.setattr(devices, "STATUS_DIR", tmp_path / "data/devices")
     monkeypatch.setattr(storage, "this_host", lambda: "legion")
     return tmp_path
 
@@ -36,36 +35,37 @@ def _put(path: Path, text="x"):
     path.write_text(text)
 
 
-def test_this_machine_publishes_its_home_games_once_and_again_when_they_change(home):
+def test_this_machine_says_its_home_games_and_keeps_their_sizes_for_itself(home):
     windows = paths.CLOUD_CONTENT / "19851120 Windows"
     _put(windows / "Overcooked/oc.exe", "12345")
     _put(windows / ".Half-Life.partial/hl.exe", "being copied")  # Not a game yet
-    device = devices.publish()
+    device = devices.status()
     assert device.games == {"19851120 Windows/Overcooked": 5} and device.layout == devices.LAYOUT
-    written = (devices.STATUS_DIR / "legion.json").stat().st_mtime_ns
-    assert devices.publish() == device  # Nothing changed: nothing written (Proton Drive uploads each write)
-    assert (devices.STATUS_DIR / "legion.json").stat().st_mtime_ns == written
+    assert json.loads(devices.SIZES_FILE.read_text()) == {str(windows / "Overcooked"): 5}
     _put(windows / "Celeste/c.exe", "12")
-    assert set(devices.publish().games) == {"19851120 Windows/Overcooked", "19851120 Windows/Celeste"}
+    assert set(devices.status().games) == {"19851120 Windows/Overcooked", "19851120 Windows/Celeste"}
     assert devices.others() == []  # Its own isn't another's
+    (windows / "Celeste/c.exe").unlink()
+    (windows / "Celeste").rmdir()
+    devices.status()
+    assert json.loads(devices.SIZES_FILE.read_text()) == {str(windows / "Overcooked"): 5}  # A game gone: forgotten
 
 
-def test_a_rom_patched_in_place_is_published_with_its_new_size(home):
+def test_a_rom_patched_in_place_is_said_with_its_new_size(home):
     famicom = paths.CLOUD_CONTENT / "19830715 Family Computer"
     _put(famicom / "Dragon Quest.nes", "12345")
     _put(famicom / "Celeste/c.exe", "12")
-    devices.publish()
+    devices.status()
     _put(famicom / "Dragon Quest.nes", "1234567")
     _put(famicom / "Celeste/c.exe", "1234")  # A folder's size stays the one known (not walked again)
-    assert devices.publish().games == {"19830715 Family Computer/Dragon Quest.nes": 7,
-                                       "19830715 Family Computer/Celeste": 2}
+    assert devices.status().games == {"19830715 Family Computer/Dragon Quest.nes": 7,
+                                      "19830715 Family Computer/Celeste": 2}
 
 
 def test_a_machine_on_the_layout_before_says_so_and_is_never_used(home, monkeypatch):
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)
     monkeypatch.setattr(storage, "this_host", lambda: "deck")
-    devices.publish()
-    deck = devices.read("deck")
+    deck = devices.status()
     assert deck.layout == 1 and not deck.usable
     with pytest.raises(storage.JobError):
         devices.copy_to(home, _home_of(deck), lambda f, t: None, threading.Event())
@@ -101,13 +101,13 @@ def _fake_ssh(tmp_path: Path, monkeypatch) -> list[list[str]]:
 
 def _other_machine(home: Path, tmp_path: Path, monkeypatch):
     """remote.py there runs with the other machine's paths: this test's, which a script gives it (and
-    publishes nothing)."""
+    says no status)."""
     other = tmp_path / "other_machine.py"
     other.write_text(
         "import sys\nfrom pathlib import Path\nimport paths\n"
         f"paths.CLOUD_ROOT = paths.HOME = Path({str(home)!r})\n"
         f"paths.CLOUD_CONTENT = Path({str(paths.CLOUD_CONTENT)!r})\npaths.HOME_IS_PROTON_DRIVE = True\n"
-        "from play import devices, remote\ndevices.publish = lambda: None\nsys.exit(remote.main(sys.argv[1:]))\n")
+        "from play import devices, remote\ndevices.status = lambda: None\nsys.exit(remote.main(sys.argv[1:]))\n")
     monkeypatch.setattr(devices, "remote_command", lambda *args: " ".join(shlex.quote(a) for a in (
         "env", f"PYTHONPATH={devices.REMOTE_INTERFACE}", sys.executable, str(other), *args)))
 
@@ -120,7 +120,7 @@ def test_a_job_there_reports_its_progress_and_its_error(home, tmp_path, monkeypa
 
 
 def test_remote_refuses_what_is_not_a_game_of_its_library_and_its_cloud_games(home, monkeypatch, capsys):
-    monkeypatch.setattr(remote.devices, "publish", lambda: None)
+    monkeypatch.setattr(remote.devices, "status", lambda: None)
     for args in (["delete", str(home / ".ssh")], ["delete", str(paths.CLOUD_CONTENT)],
                  ["delete", str(paths.CLOUD_CONTENT / "19851120 Windows/x/y")], ["prepare", str(home / "app/x")]):
         assert remote.main(args) == 1, args
@@ -135,8 +135,8 @@ def test_remote_refuses_what_is_not_a_game_of_its_library_and_its_cloud_games(ho
 
 def test_remote_refuses_everything_on_the_layout_before(home, monkeypatch, capsys):
     monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)
-    monkeypatch.setattr(remote.devices, "publish", lambda: None)
-    assert remote.main(["publish"]) == 1
+    monkeypatch.setattr(remote.devices, "status", lambda: None)
+    assert remote.main(["status"]) == 1
     assert "layout before" in capsys.readouterr().out
 
 
@@ -179,10 +179,9 @@ def drives(home, tmp_path, monkeypatch):
     return nvme, usb
 
 
-def test_this_machine_publishes_its_drives_and_their_games(drives):
+def test_this_machine_says_its_drives_and_their_games(drives):
     nvme, usb = drives
-    devices.publish()
-    published = devices.read("legion").drives
+    published = devices.status().drives
     assert [(d.name, d.storage, d.mounted) for d in published] == [
         ("NVMe_SSD_1000GB", "nvme", True), ("USB_HDD_2000GB", "ehdd", False)]
     assert published[0].games == {f"{WINDOWS}/Celeste": 3} and published[0].total > 0
@@ -228,7 +227,7 @@ def test_every_machines_homes_first_then_each_drive_once_whichever_machine_it_is
 
 def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
     nvme, usb = drives
-    monkeypatch.setattr(remote.devices, "publish", lambda: None)
+    monkeypatch.setattr(remote.devices, "status", lambda: None)
     assert remote.main(["delete", str(nvme / "Celeste")]) == 0
     assert not (nvme / "Celeste").exists()
     assert remote.main(["prepare", str(nvme / ".Hades.partial")]) == 0  # (The drive root is its Windows folder)
@@ -272,11 +271,43 @@ def test_the_other_machines_roms_and_romsets_are_matched_to_their_games(home, mo
     assert devices.places()["metroid"] == {"home:desktop"}
 
 
-def test_a_new_status_from_another_machine_is_a_change(home, monkeypatch):
-    status = {"updated": "1"}
-    monkeypatch.setattr(devices, "others", lambda: [devices.Device("desktop", devices.LAYOUT, status["updated"], 1, 1)])
-    monkeypatch.setattr(devices, "_seen", set())
+def test_every_other_machine_is_asked_and_one_not_answering_has_no_rows(home, monkeypatch):
+    answers = {"desktop": devices.Device("desktop", devices.LAYOUT, "1", 1, 1), "deck": None}
+    asked = []
+
+    def ask(host):
+        asked.append(host)
+        return answers[host]
+    monkeypatch.setattr(devices, "hosts", lambda: ("deck", "desktop", "legion"))
+    monkeypatch.setattr(devices, "ask", ask)
+    monkeypatch.setattr(devices, "measure_link", lambda host: None)
     assert devices.refresh_online()  # (Seen for the first time)
-    assert not devices.refresh_online()
-    status["updated"] = "2"  # Proton Drive brought what it says now
-    assert devices.refresh_online()
+    assert sorted(asked) == ["deck", "desktop"]  # Never itself
+    assert [d.host for d in devices.others()] == ["desktop"] and devices.ONLINE == {"desktop"}
+    answers["desktop"] = devices.Device("desktop", devices.LAYOUT, "2", 1, 1)
+    assert not devices.refresh_online()  # The same but for when it was said
+    answers["desktop"] = devices.Device("desktop", devices.LAYOUT, "3", 1, 1, {f"{WINDOWS}/Hades": 5})
+    assert devices.refresh_online()  # What it has changed
+    answers["desktop"] = None
+    assert devices.refresh_online() and devices.others() == [] and devices.ONLINE == set()  # Gone
+
+
+def test_a_status_is_only_ever_its_own_machines():
+    line = json.dumps({"status": devices._as_dict(devices.Device("deck", devices.LAYOUT, "1", 1, 1))})
+    assert devices._status_of("deck", line).host == "deck"
+    assert devices._status_of("desktop", line) is None
+    assert devices._status_of("deck", "not json") is None
+
+
+def test_the_machines_are_x86_64_setups():
+    assert {"desktop", "legion"} <= set(devices.hosts())
+
+
+def test_an_unplugged_drives_sizes_are_kept_for_when_it_comes_back(drives, monkeypatch):
+    nvme, usb = drives
+    devices.status()
+    known = json.loads(devices.SIZES_FILE.read_text())
+    assert known == {str(nvme / "Celeste"): 3}
+    monkeypatch.setattr(storage, "_mounted", lambda root: False)
+    devices.status()
+    assert json.loads(devices.SIZES_FILE.read_text()) == known
