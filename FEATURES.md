@@ -31,7 +31,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 - **Backup size warning**: a notification names the largest folders when a backup is larger than usual.
 - **Machine identity kept**: SSH key, network node and the like survive a reinstall.
 - **Git checkouts restored**: a synced project gets its `.git` back on each machine.
-- **Extra drives** mounted by name, USB ones when plugged in.
+- **Extra drives** mounted by name, USB ones when plugged in, and unmounted from Dolphin without a password.
 
 ## Proton Drive client
 

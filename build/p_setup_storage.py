@@ -2,7 +2,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from config.config import storage_mount_path
-from util.shell import chroot, write_file, build_path
+from util.shell import build_path, chroot, copy_project_file, write_file
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -195,3 +195,9 @@ def _configure_udisks2() -> None:
     rule = "# Disable power-off on eject for USB drives\n"
     rule += 'SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_CAN_POWER_OFF}="0"\n'
     write_file(build_path("/etc/udev/rules.d/99-usb-no-poweroff.rules"), rule)
+    # The drives mounted here are root's: without this, unmounting one from Dolphin asks
+    # for an administrator's password (config/system/UDisks/).
+    copy_project_file(
+        "config/system/UDisks/50-x86-64-setup-drives.rules",
+        build_path("/etc/polkit-1/rules.d/50-x86-64-setup-drives.rules"),
+    )
