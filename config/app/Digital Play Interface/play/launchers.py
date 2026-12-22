@@ -1,6 +1,6 @@
 """Games that come with their publisher's launcher, which is an app of its own (x86-64_setup's
 config/app/<launcher>/, in the menu like Steam's): sources.tsv Source says which ("Ankama Launcher",
-"Battle.net").
+"Battle.net", "Epic Games Launcher").
 The launcher installs, updates and starts the game; the game's folder on a drive, named after it,
 is the one the launcher sees and installs it into, so the game is found and sized like any other.
 Download makes that folder on the place picked and opens the launcher; Play opens the launcher."""
@@ -24,6 +24,7 @@ class Launcher:
     # Each game's folder, the drive the launcher sees it as (its app's script says so too); the
     # others it sees on Z:, at their own path
     drives: dict[str, str] = field(default_factory=dict)
+    windows: bool = True  # A Windows app (through Proton); else a Linux one, seeing the folders at their path
 
 
 LAUNCHERS = {launcher.name: launcher for launcher in (
@@ -33,6 +34,9 @@ LAUNCHERS = {launcher.name: launcher for launcher in (
     # "Battle.net ($)": a game bought there too
     Launcher("Battle.net", ("Battle.net", "Battle.net ($)"), "x86-64-setup-battle-net",
              Path("/usr/share/icons/hicolor/256x256/apps/battle-net.png")),
+    # Linux's, running its Windows games through the Proton it downloads
+    Launcher("Epic Games Launcher", ("Epic Games Launcher",), "x86-64-setup-epic-games-launcher",
+             Path("/usr/share/icons/hicolor/256x256/apps/EpicGamesLauncher.png"), windows=False),
 )}
 
 
@@ -43,7 +47,9 @@ def of(source: str) -> Launcher | None:
 
 def install_folder(launcher: Launcher, game: str, dest: Path) -> str:
     """Where to install the game, as the launcher (Windows, through Proton) sees its folder: its own
-    drive, else on Z:, the whole system."""
+    drive, else on Z:, the whole system; a Linux one, the folder's own path."""
+    if not launcher.windows:
+        return str(dest)
     return launcher.drives[game] + "\\" if game in launcher.drives else "Z:" + str(dest).replace("/", "\\")
 
 

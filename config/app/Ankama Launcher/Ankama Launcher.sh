@@ -94,4 +94,13 @@ if [ -z "${PROTON_VERB:-}" ] && [ -n "$dpi" ] && [ -f "$zaap/Settings" ]; then
     echo "$scale" > "$applied"
   fi
 fi
+# What it installed, shared with the other machines through the drive the games are on (the USB SSD
+# goes from one to another): config/app/lib/launcher_records.py
+plugged=()
+for i in "${!games[@]}"; do
+  for folder in /home/max/mnt/*/"${games[$i]}"; do
+    [ -d "$folder" ] && plugged+=("$folder=${letters[$i]}")
+  done
+done
+/usr/local/lib/x86-64-setup/launcher-records ankama "$zaap/repositories" "${plugged[@]}" || true
 exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"

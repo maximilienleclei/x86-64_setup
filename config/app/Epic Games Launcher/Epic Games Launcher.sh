@@ -1,7 +1,7 @@
 #!/bin/bash
 # Epic's launcher and the games it starts (Windows ones through the Proton it downloads
 # itself), in one sandbox: its home is ~/app/Epic Games Launcher, games in its Games/. Of a
-# drive (~/mnt) it sees the folders of game_folders alone, where the drive is plugged in.
+# drive (~/mnt) it sees its games' folders alone (game_folders), where the drive is plugged in.
 
 # Shared sandbox building blocks (config/app/lib/sandbox.sh in the repository).
 # shellcheck source=config/app/lib/sandbox.sh
@@ -41,14 +41,27 @@ for path in \
   [ -e "$path" ] && eac_binds+=(--ro-bind "$path" "$path")
 done
 
-# Its games on the drives, beside the others' (made by hand, empty, before the install)
-game_folders=(
-  /home/max/mnt/USB_SSD_900GB/Fortnite
-)
+# Its games' folders on the drives, beside the others': the Digital Play Interface's games that come from
+# it (its sources.tsv), as games.tsv names them, on any drive plugged in (its Download makes the folder)
+sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
+game_folders=()
+if [ -f "$sources" ]; then
+  while IFS=$'\t' read -r game _ source; do
+    if [ "$source" = "Epic Games Launcher" ]; then
+      for folder in /home/max/mnt/*/"$game"; do
+        [ -d "$folder" ] && game_folders+=("$folder")
+      done
+    fi
+  done < "$sources"
+fi
 drive_binds=()
 for dir in "${game_folders[@]}"; do
-  [ -d "$dir" ] && drive_binds+=(--bind "$dir" "$dir")
+  drive_binds+=(--bind "$dir" "$dir")
 done
+# What it installed there, shared with the other machines through the drive (the USB SSD goes from one
+# to another): config/app/lib/launcher_records.py
+/usr/local/lib/x86-64-setup/launcher-records epic \
+  "$app_home/.local/share/com.epicgames.eglv2/installations.jsonl" "${game_folders[@]}" || true
 
 # Easy Anti-Cheat's service runs outside (package/easyanticheat-eos/), reached by its abstract socket: the game only
 # looks whether it and the user's authorization are there. Without them it would install its own.

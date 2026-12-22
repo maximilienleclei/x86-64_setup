@@ -37,5 +37,8 @@ def test_each_games_drive_is_the_one_the_launchers_app_gives_it():
 def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
     battle_net = launchers.of("Battle.net")
     assert launchers.install_folder(ANKAMA, "Dofus Retro", Path("/home/max/mnt/A/Dofus Retro")) == "E:\\"
+    epic = launchers.LAUNCHERS["Epic Games Launcher"]
+    assert launchers.install_folder(epic, "Control", Path("/home/max/mnt/A/Control")) == "/home/max/mnt/A/Control"
+    assert launchers.of("Epic Games Launcher") is epic
     assert launchers.install_folder(battle_net, "Diablo IV", Path("/home/max/mnt/A/Diablo IV")) == \
         "Z:\\home\\max\\mnt\\A\\Diablo IV"

@@ -72,7 +72,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Downloads** from Steam, Proton Drive or qBittorrent.
 - **Ankama Launcher**, its Windows build through Proton, seeing only its games' folders: Download in the library makes a Dofus game's folder and opens it, Play opens it.
 - **Battle.net**, Blizzard's Windows app through Proton, seeing only its games' folders: Download in the library makes a game's folder and opens it, Play opens it.
-- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too (its anti-cheat: **desktop, legion**).
+- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too (its anti-cheat: **desktop, legion**): Download in the library makes a game's folder and opens it, Play opens it.
+- **A launcher's games on the USB SSD are ready on every machine**: what Epic or the Ankama Launcher installed there on one is known to the others' too.
 - **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
 
 ## Emulation

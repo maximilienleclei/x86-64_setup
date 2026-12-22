@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 # copy with `source /usr/local/lib/x86-64-setup/sandbox.sh`.
 _SANDBOX_LIBRARY_SOURCE = "config/app/lib/sandbox.sh"
 _SANDBOX_LIBRARY_TARGET = "/usr/local/lib/x86-64-setup/sandbox.sh"
+_LAUNCHER_RECORDS_SOURCE = "config/app/lib/launcher_records.py"
+_LAUNCHER_RECORDS_TARGET = "/usr/local/lib/x86-64-setup/launcher-records"
 
 
 def make_app_scripts_executable() -> None:
@@ -46,6 +48,12 @@ def install_app_wrappers() -> None:
         build_path(_SANDBOX_LIBRARY_TARGET),
         (PROJECT_ROOT / _SANDBOX_LIBRARY_SOURCE).read_text(),
         mode=0o644,
+    )
+    # What the publishers' launchers installed, shared through the drive their games are on
+    write_file(
+        build_path(_LAUNCHER_RECORDS_TARGET),
+        (PROJECT_ROOT / _LAUNCHER_RECORDS_SOURCE).read_text(),
+        mode=0o755,
     )
     for command, relative_source in app_wrappers().items():
         write_file(
