@@ -1,0 +1,18 @@
+# Built by build/he_upstream_packages.py from Blizzard's own setup.
+pkgname=battle-net-setup
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Battle.net's Windows setup and its icon (config/app/Battle.net: installs it through Proton)"
+arch=('any')
+url="https://www.blizzard.com/apps/battle.net/desktop"
+license=('LicenseRef-proprietary')
+makedepends=('python')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  install -Dm644 setup.exe "$pkgdir/usr/share/battle-net/Battle.net-Setup.exe"
+  python3 -I extract_icon.py setup.exe icon.png
+  install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/battle-net.png"
+}

@@ -142,7 +142,8 @@ def test_steam_source():
     windows = Game(id=2, title="Rust", normalized_title="rust", source="Windows Steam (252490)")
     assert steam.steam_app_id == 2280 and steam.steam_account == "account_b" and not steam.windows_only
     assert windows.steam_app_id is None and windows.steam_account is None and windows.windows_only
-    assert Game(id=3, title="StarCraft", normalized_title="starcraft", source="Battle.net").windows_only
+    # Battle.net's run here, through OpenBattlenet (play/launchers.py)
+    assert not Game(id=3, title="StarCraft", normalized_title="starcraft", source="Battle.net").windows_only
 
 
 # --- sources.tsv -> each game's Source ---

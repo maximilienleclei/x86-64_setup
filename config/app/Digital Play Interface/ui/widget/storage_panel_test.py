@@ -227,7 +227,7 @@ def test_real_mouse_hover_and_entering(app, setup):
 
 def test_red_game_has_every_row_greyed_out(app, setup):
     panel, service, a, b = setup
-    panel.game = Game(id=2, title="StarCraft", normalized_title="starcraft", system="Windows", source="Battle.net")
+    panel.game = Game(id=2, title="Rust", normalized_title="rust", system="Windows", source="Windows Steam (252490)")
     assert [panel._can_use(r) for r in range(2)] == [False, False]
     panel.game = Game(id=3, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
     assert [panel._can_use(r) for r in range(2)] == [True, True]

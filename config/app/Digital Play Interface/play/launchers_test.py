@@ -9,6 +9,7 @@ ANKAMA = launchers.LAUNCHERS["Ankama Launcher"]
 
 def test_a_game_comes_with_the_launcher_its_source_names():
     assert launchers.of("Ankama Launcher ") is ANKAMA
+    assert launchers.of("Battle.net").name == launchers.of("Battle.net ($)").name == "Battle.net"
     assert launchers.of("Proton Drive") is None and launchers.of("") is None
 
 
@@ -31,3 +32,10 @@ def test_each_games_drive_is_the_one_the_launchers_app_gives_it():
     games = re.findall(r'"([^"]+)"', re.search(r"^games=\((.*)\)$", script, re.M).group(1))
     letters = re.search(r"^letters=\((.*)\)$", script, re.M).group(1).split()
     assert {game: f"{letter.upper()}:" for game, letter in zip(games, letters, strict=True)} == ANKAMA.drives
+
+
+def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
+    battle_net = launchers.of("Battle.net")
+    assert launchers.install_folder(ANKAMA, "Dofus Retro", Path("/home/max/mnt/A/Dofus Retro")) == "E:\\"
+    assert launchers.install_folder(battle_net, "Diablo IV", Path("/home/max/mnt/A/Diablo IV")) == \
+        "Z:\\home\\max\\mnt\\A\\Diablo IV"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Battle.net
+Comment=Install, update and play Blizzard's games
+Exec=/usr/local/bin/x86-64-setup-battle-net %u
+Icon=battle-net
+Categories=Game;
+MimeType=x-scheme-handler/battlenet;
+StartupWMClass=battle.net.exe

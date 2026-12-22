@@ -213,7 +213,7 @@ class MainWindow(QMainWindow):
         self._start_launcher_icons()
 
         # Mark incompatible games (instant):
-        # incompatible.json, and sources.tsv "Windows Steam" and "Battle.net" games (don't run here)
+        # incompatible.json, and sources.tsv "Windows Steam" games (don't run here)
         incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
         self.sidebar.set_incompatible_games(incompatible)
         self.game_detail.set_incompatible_games(incompatible)  # (Their D-BOX button greyed out)

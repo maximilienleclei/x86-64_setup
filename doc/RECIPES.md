@@ -323,7 +323,7 @@ Example kept in Proton Drive	2020-01-31	Proton Drive
 Example I don't have	2020-01-31	N/A
 ```
 
-A Source says where Download gets the game (and that a `Windows Steam` or `Battle.net` one doesn't run
+A Source says where Download gets the game (and that a `Windows Steam` one doesn't run
 here). A game that is already in a platform folder, named as in `games.tsv`, plays without one: a GOG offline installer's result, an itch.io download or
 freeware, for instance. The folders' layout:
 [`library-layout.md`](../.claude/skills/clean-torrents/library-layout.md#games).

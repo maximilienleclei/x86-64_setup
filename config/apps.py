@@ -72,6 +72,15 @@ APPS: tuple[App, ...] = (
         launcher="AnkamaLauncher",
         app_home=False,
     ),
+    # Blizzard's Battle.net app, its Windows build through Proton (x86-64-setup-umu-apps): its home
+    # is its prefix, ~/app/Proton/prefix/Battle.net.
+    App(
+        "Battle.net",
+        package="battle-net-setup",
+        wrappers={"x86-64-setup-battle-net": "config/app/Battle.net/Battle.net.sh"},
+        launcher="Battle.net",
+        app_home=False,
+    ),
     App(
         "Brave",
         package="brave-bin",

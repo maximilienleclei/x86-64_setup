@@ -161,7 +161,7 @@ SVG_EXIT_FULLSCREEN = (
 
 
 def emblem(image: QImage, color: str = ICON_COLOR) -> QImage:
-    """A light emblem on a dark tile (a launcher's own icon: play/launchers.py) as one of the logos above:
+    """A light emblem on a coloured tile (a launcher's own icon: play/launchers.py) as one of the logos above:
     the emblem alone, in the given colour (its lightness its opacity). Any thread: no QPixmap."""
     image = image.convertToFormat(QImage.Format.Format_ARGB32)
     out = QImage(image.size(), QImage.Format.Format_ARGB32)
@@ -169,8 +169,8 @@ def emblem(image: QImage, color: str = ICON_COLOR) -> QImage:
     for y in range(image.height()):
         for x in range(image.width()):
             pixel = image.pixelColor(x, y)
-            # The tile's dark blue drops out, the emblem's white stays
-            light = max(0.0, min(1.0, (pixel.lightnessF() - 0.35) / 0.5))
+            # The tile's colour (Ankama's dark blue, Blizzard's blue) drops out, the emblem's white stays
+            light = max(0.0, min(1.0, (pixel.lightnessF() - 0.6) / 0.3))
             tint.setAlphaF(light * pixel.alphaF())
             out.setPixelColor(x, y, tint)
     return out

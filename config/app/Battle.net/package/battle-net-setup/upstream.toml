@@ -1,0 +1,4 @@
+# Blizzard's Battle.net app for Windows (build/he_upstream_packages.py), from its fixed download
+# URL, which always serves the newest setup.
+[files]
+"setup.exe" = { url = "https://downloader.battle.net/download/getInstallerForGame?os=win&gameProgram=BATTLENET_APP&version=Live" }
