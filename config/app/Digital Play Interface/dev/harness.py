@@ -52,6 +52,9 @@ def _stub_side_effects():
     storage.fetch_proton_space = lambda: None  # No network
     from play import launchers
     launchers.start = lambda launcher: None  # No launcher's app opened
+    from play import other_system
+    other_system.drive_plugged_in = lambda: False  # Its Windows isn't looked at (the pictures would differ with it)
+    other_system.restart = lambda target: None
     from play import devices
     devices.refresh_online = lambda: False  # No ssh
     devices.others = lambda: []  # No other machine's row (theirs would make the pictures differ)

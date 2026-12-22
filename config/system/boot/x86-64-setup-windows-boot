@@ -5,6 +5,7 @@
 #   x86-64-setup-windows-boot menu    # show or hide the menu entry (x86-64-setup-windows-menu.service)
 #   x86-64-setup-windows-boot next    # the next start is that disk's Windows Boot Manager, once
 #   x86-64-setup-windows-boot cancel  # it isn't, after all
+#   x86-64-setup-windows-boot games   # the games installed in it: "steam <app id>", "riot <folder>" lines
 #
 # A disk "has Windows" when an EFI system partition of it, other than this
 # machine's own, holds Windows Boot Manager. systemd-boot finds Windows only on
@@ -69,6 +70,24 @@ boot_entry() {
         }'
 }
 
+# The games installed on the Windows partition mounted at $1: Steam's (their manifest says
+# they are complete: StateFlags' bit 4) and the Riot Client's (a folder each).
+list_games() {
+    local manifest flags folder
+    for manifest in "$1/Program Files (x86)/Steam/steamapps"/appmanifest_*.acf \
+        "$1"/SteamLibrary/steamapps/appmanifest_*.acf; do
+        flags=$(awk -F'"' '$2 == "StateFlags" { print $4; exit }' "$manifest")
+        if [[ "$flags" =~ ^[0-9]+$ ]] && (( flags & 4 )); then
+            manifest=${manifest##*/appmanifest_}
+            echo "steam ${manifest%.acf}"
+        fi
+    done
+    for folder in "$1/Riot Games"/*/; do
+        folder=${folder%/}
+        echo "riot ${folder##*/}"
+    done
+}
+
 case "${1:-}" in
     menu)
         if windows_esp >/dev/null; then
@@ -103,8 +122,27 @@ case "${1:-}" in
     cancel)
         efibootmgr --delete-bootnext >/dev/null 2>&1 || true
         ;;
+    games)
+        # The mounts stay in a namespace of their own: nothing else sees them come and go
+        if [ "${2:-}" != --private ]; then
+            exec unshare --mount bash "$0" games --private
+        fi
+        if ! esp=$(windows_esp); then
+            echo "No disk with Windows is plugged in." >&2
+            exit 1
+        fi
+        shopt -s nullglob
+        dir=$(mktemp -d /run/x86-64-setup-windows.XXXXXX)
+        trap 'umount "$dir" 2>/dev/null || true; rmdir "$dir"' EXIT
+        while read -r path type; do
+            [ "${type:-}" = ntfs ] || continue
+            mount -t ntfs3 -o ro,nosuid,nodev,noexec "$path" "$dir" || continue
+            list_games "$dir"
+            umount "$dir"
+        done < <(lsblk -lnpo PATH,FSTYPE "/dev/$(lsblk -no PKNAME "$esp")")
+        ;;
     *)
-        echo "Usage: x86-64-setup-windows-boot menu|next|cancel" >&2
+        echo "Usage: x86-64-setup-windows-boot menu|next|cancel|games" >&2
         exit 2
         ;;
 esac

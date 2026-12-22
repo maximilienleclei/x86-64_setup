@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 import paths
 from art.util import get_logo_position, set_logo_position
 from library import Game
-from play import launchers, proton
+from play import launchers, other_system, proton
 from play.config import proton_choice
 from play.online import can_go_online, plays_online
 from play.storage import format_size
@@ -40,7 +40,7 @@ from .hero import (
 from .download_label import DownloadLabel, download_width
 from .icon import (
     SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF,
-    SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, svg_icon,
+    SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, SVG_SHIELD, SVG_WINDOWS, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -121,6 +121,7 @@ class GameDetail(QScrollArea):
         self._backdrop: HeroBackdrop | None = None
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
+        self._play_svg = SVG_PLAY  # Play's icon: another system's when it restarts into it
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
         self._delete: tuple[str, bool] | None = None  # Play reads Delete (its label, confirming): set_game_delete
         self._source_icons: dict[str | None, QIcon] = {}  # Download's logos (Proton Drive, Steam, qBittorrent), made once
@@ -459,13 +460,15 @@ class GameDetail(QScrollArea):
 
     def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
                           source: str | None = None, size: int | None = None, size_loading: bool = False,
-                          sources: list[tuple[str, str]] | None = None, job: float | None | bool = False):
+                          sources: list[tuple[str, str]] | None = None, job: float | None | bool = False,
+                          restart: str | None = None):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "proton" / "steam" / "torrent": its logo)
         and "Download" on the left, its size on the right once known (size_loading:
-        being asked, a ring spins there): download_label.DownloadLabel, painted over it."""
+        being asked, a ring spins there): download_label.DownloadLabel, painted over it.
+        restart: the system Play restarts into for this game (play/other_system.py): its icon."""
         self._game_playable = playable and not running
         if running != self._game_running:
             self._game_running = running
@@ -487,10 +490,12 @@ class GameDetail(QScrollArea):
                                      if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
             self.download_label.hide()
-            if self.play_btn.icon().isNull():
-                self.play_btn.setIcon(svg_icon(SVG_PLAY))
+            svg = {other_system.WINDOWS: SVG_WINDOWS, other_system.EAC: SVG_SHIELD}.get(restart, SVG_PLAY)
+            if self.play_btn.icon().isNull() or svg != self._play_svg:
+                self._play_svg = svg
+                self.play_btn.setIcon(svg_icon(svg))
             self.play_btn.setText("Playing" if running else "Play")
-            self.play_btn.setToolTip("")
+            self.play_btn.setToolTip(f"Restarts into {other_system.NAMES[restart]} to play it" if restart else "")
         # Download: enabled while it has buttons (they grey themselves out), so they get the mouse
         self.play_btn.setEnabled(self._game_playable or (install and (bool(sources) or job is not False)))
         if not self._play_glow.active:

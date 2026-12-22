@@ -1,0 +1,77 @@
+#!/bin/bash
+# Closes the session, as Restart does, and starts another system, once; the restart after it
+# comes back to the usual boot menu.
+#
+#   x86-64-setup-restart-into [--ask] windows  # the plugged-in disk's Windows
+#   x86-64-setup-restart-into [--ask] eac      # the Easy Anti-Cheat boot entry (doc/BOOT_SAFETY.md)
+#
+# --ask: a window asks first, and shows what went wrong ("Restart into Windows" in the menu).
+# Without it (the Digital Play Interface, which asks by itself, and runs this file from the
+# checkout): "restarting" is printed once the session is closing, else an error, and it fails.
+# Installed by build/j_configure_system.py, beside x86-64-setup-windows-boot, which does the root part.
+
+set -euo pipefail
+
+here=$(dirname "$(readlink -f "$0")")
+eac_entry=arch-eac.conf
+
+ask=
+if [ "${1:-}" = --ask ]; then
+    ask=1
+    shift
+fi
+
+case "${1:-}" in
+    windows)
+        name="Windows"
+        next() { sudo -n bash "$here/x86-64-setup-windows-boot" next; }
+        cancel() { sudo -n bash "$here/x86-64-setup-windows-boot" cancel; }
+        ;;
+    eac)
+        name="the Easy Anti-Cheat system"
+        next() {
+            if ! sudo -n test -f "/boot/loader/entries/$eac_entry"; then
+                echo "This machine has no Easy Anti-Cheat boot entry." >&2
+                return 1
+            fi
+            sudo -n bootctl set-oneshot "$eac_entry"
+        }
+        cancel() { sudo -n bootctl set-oneshot ""; }
+        ;;
+    *)
+        echo "Usage: x86-64-setup-restart-into [--ask] windows|eac" >&2
+        exit 2
+        ;;
+esac
+title="Restart into $name"
+
+fail() {
+    if [ -n "$ask" ]; then
+        zenity --error --title "$title" --text "$1"
+    else
+        echo "$1" >&2
+    fi
+    exit 1
+}
+
+if [ -n "$ask" ]; then
+    zenity --question --title "$title" --ok-label "Restart" --cancel-label "Cancel" \
+        --text "Close everything and restart into $name?"$'\n\n'"The restart after it comes back here." \
+        || exit 0
+fi
+
+if ! error=$(next 2>&1); then
+    fail "$name can't be started: $error"
+fi
+if ! error=$(qdbus6 org.kde.Shutdown /Shutdown logoutAndReboot 2>&1); then
+    cancel >/dev/null 2>&1 || true
+    fail "The session can't be closed: $error"
+fi
+echo restarting
+exec >/dev/null 2>&1
+
+# The session closes this script with it. Still here after two minutes, the
+# restart was cancelled (an application refused to close): the other system must not
+# start some other time instead.
+sleep 120
+cancel

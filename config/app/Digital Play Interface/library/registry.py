@@ -96,9 +96,15 @@ class Game:
 
     @property
     def windows_only(self) -> bool:
-        """sources.tsv Source "Windows Steam (APPID)": doesn't run here
-        (shown red, Play and Setup greyed out)."""
+        """sources.tsv Source "Windows Steam (APPID)": doesn't run on Linux
+        (played in Windows where there is one: play/other_system.py)."""
         return self.source.startswith("Windows Steam")
+
+    @property
+    def windows_steam_id(self) -> int | None:
+        """The app id of a "Windows Steam (APPID)" Source."""
+        m = _WINDOWS_STEAM_SOURCE.fullmatch(self.source.strip())
+        return int(m.group(1)) if m else None
 
     @property
     def live_rankings(self) -> list[Ranking]:
@@ -250,6 +256,7 @@ def _names_year(entry: dict, key: str, row: dict) -> bool:
 
 # sources.tsv Source of a Steam game: "Steam (2280, account_b)" (app id, account)
 _STEAM_SOURCE = re.compile(r"Steam \((\d+)(?:,\s*([^)\s]+))?\)")
+_WINDOWS_STEAM_SOURCE = re.compile(r"Windows Steam \((\d+)\)")
 _TORRENT_SOURCE = re.compile(r"[0-9a-f]{40}")
 
 

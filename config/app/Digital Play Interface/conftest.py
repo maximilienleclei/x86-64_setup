@@ -7,7 +7,8 @@ a started game holds no inhibition of the desktop's idle and sleep, and is not
 recorded as the running game (the TV's display profile reads that); this machine's
 game sizes are a temporary file, the real drives are never walked for its status, no other
 machine is asked anything (ssh) nor listed (only those a test gives); this machine's
-qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes."""
+qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes;
+the USB SSD's Windows is never looked at, nor the machine restarted."""
 
 import pytest
 
@@ -41,6 +42,8 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)
     monkeypatch.setattr("play.launch.INHIBIT", ("no-inhibit-in-tests",))  # Not found: games start bare
     monkeypatch.setattr("paths.RUNNING_GAME", tmp_path / "running-game.pid")  # Not the TV's
+    monkeypatch.setattr("play.other_system.windows_games", lambda: None)  # The real Windows isn't mounted
+    monkeypatch.setattr("play.other_system.restart", lambda target: "Not in test")
     monkeypatch.setattr("play.devices.SIZES_FILE", tmp_path / "game_sizes.json")  # Not this machine's
     monkeypatch.setattr("play.devices.ask", lambda host: None)  # No ssh
     monkeypatch.setattr("play.devices.hosts", lambda: ())  # No other machine's row unless a test gives it

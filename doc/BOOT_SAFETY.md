@@ -117,7 +117,8 @@ To turn it on, once, from an image built with this:
 3. `sudo x86-64-setup-secure-boot enroll`: this machine's key, Microsoft's (Windows,
    the graphics card's firmware) and CachyOS's go into the firmware.
 4. `systemctl reboot --firmware-setup`: Secure Boot on.
-5. `sudo x86-64-setup-secure-boot eac` reboots into the entry once; there,
+5. `sudo x86-64-setup-secure-boot eac` reboots into the entry once (Play does, for
+   Fortnite in the Digital Play Interface); there,
    `sudo eac-status` says whether Easy Anti-Cheat's conditions are met.
 
 **If the machine refuses to boot, turn Secure Boot off in the firmware settings:**

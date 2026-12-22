@@ -31,7 +31,7 @@ from play.emulator import (
     uses_setup, saves_folders as emulator_saves_folders,
 )
 import log_files
-from play import crash_log, devices, launchers, proton, scan as install_scan
+from play import crash_log, devices, launchers, other_system, proton, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -46,6 +46,7 @@ from .interface.save_watch import SaveWatcher
 from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.launcher_icons import LauncherIcons
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
+from .interface.other_system import Restart, WindowsLook
 from .interface.proton import ProtonService
 from .interface.size_sweep import SizeSweeper
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
@@ -53,7 +54,7 @@ from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
-from .widget.dialog import ArtPickerDialog, ProtonPickerDialog, SetupDialog
+from .widget.dialog import ArtPickerDialog, ProtonPickerDialog, RestartDialog, SetupDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -107,6 +108,12 @@ class MainWindow(QMainWindow):
         self._auto_config_job: AutoConfigJob | None = None
         self._index_warmup: IndexWarmup | None = None
         self._launcher_icons: LauncherIcons | None = None
+        # Games played in another system (play/other_system.py)
+        self._linux_incompatible: set[str] = set()  # They don't run on Linux
+        self._drive_seen = False      # The USB SSD was plugged in, last time it was looked at
+        self._windows_look: WindowsLook | None = None
+        self._windows_games: set[str] | None = None  # What its Windows has (None: no Windows, or not known yet)
+        self._restart: Restart | None = None  # Restarting
         self._start_index_warmup()
 
         # State
@@ -213,10 +220,9 @@ class MainWindow(QMainWindow):
         self._start_launcher_icons()
 
         # Mark incompatible games (instant):
-        # incompatible.json, and sources.tsv "Windows Steam" games (don't run here)
-        incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
-        self.sidebar.set_incompatible_games(incompatible)
-        self.game_detail.set_incompatible_games(incompatible)  # (Their D-BOX button greyed out)
+        # incompatible.json, and sources.tsv "Windows Steam" games (don't run on Linux)
+        self._linux_incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
+        self._show_incompatible()
 
         # Show last scan's installed games instantly, then rescan drives in the background
         # (HDDs may need to spin up)
@@ -583,6 +589,7 @@ class MainWindow(QMainWindow):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
         self._refresh_remote_places()  # (A copy here gives the game's folder name)
+        self._look_for_windows()  # (A drive plugged in or out comes through here)
         self._refresh_play_button()
         if self._selected_game:
             self.game_detail.refresh_storage()  # Where it is now (or in Proton Drive)
@@ -591,9 +598,74 @@ class MainWindow(QMainWindow):
         """Where each game is on the other machines (the sidebar's ovals): their entries matched to it."""
         self.sidebar.set_remote_places(devices.places())
 
+    # --- Another system's games (play/other_system.py) ---
+
+    def _show_incompatible(self):
+        """Red: the games this machine can't play now, neither here nor in the plugged-in Windows; white: those
+        installed in that Windows."""
+        in_windows = set()
+        red = set(self._linux_incompatible)
+        if self._windows_games is not None:
+            red = set()
+            in_windows = {g.normalized_title for g in self.games if g.normalized_title in self._linux_incompatible
+                          and other_system.installed_in_windows(g, self._windows_games)}
+        if not other_system.here():
+            red |= other_system.EAC_GAMES
+        self.sidebar.set_incompatible_games(red, in_windows)
+        # (Their D-BOX button greyed out: they don't play here)
+        self.game_detail.set_incompatible_games(self._linux_incompatible | red)
+
+    def _look_for_windows(self):
+        """The USB SSD plugged in or out: whether it has Windows, and with which games."""
+        plugged_in = other_system.here() and other_system.drive_plugged_in()
+        if plugged_in == self._drive_seen:
+            return
+        self._drive_seen = plugged_in
+        if self._windows_look is not None:
+            self._windows_look.abandon()
+            self._windows_look = None
+        if plugged_in:
+            self._windows_look = WindowsLook()
+            self._windows_look.found.connect(self._on_windows_found)
+            self._windows_look.start()
+        else:
+            self._on_windows_found(None)
+
+    def _on_windows_found(self, games: set[str] | None):
+        self._windows_games = games
+        self._show_incompatible()
+        self._refresh_play_button()
+
+    def _restarts_into(self, game: Game) -> str | None:
+        """The system Play restarts into for this game; None: it plays here, or can't be played."""
+        title = game.normalized_title
+        if title in self._linux_incompatible:
+            return other_system.WINDOWS if self._windows_games is not None else None
+        if title in other_system.EAC_GAMES and other_system.here() and not other_system.in_eac_system():
+            return other_system.EAC
+        return None
+
+    def _restart_to_play(self, game: Game, target: str):
+        """Asks, then restarts into the other system."""
+        note = ""
+        if target == other_system.WINDOWS and not other_system.installed_in_windows(game, self._windows_games or set()):
+            note = f"{game.name} isn't installed there yet."
+        dialog = RestartDialog(other_system.NAMES[target], note, self)
+        self._exec_blurred(dialog)
+        if dialog.result() != RestartDialog.DialogCode.Accepted:
+            return
+        self._restart = Restart(target)
+        self._restart.failed.connect(self._on_restart_failed)
+        self._restart.start()
+
+    def _on_restart_failed(self, why: str):
+        self._restart = None
+        QMessageBox.warning(self, "Restart Error", f"The restart failed:\n\n{why}")
+
     def _playable(self, game: Game) -> bool:
-        return (game.normalized_title in self._installed_games and _launchable(game)
-                and not game.windows_only)
+        title = game.normalized_title
+        return (title in self._installed_games and _launchable(game) and title not in self._linux_incompatible
+                and (title not in other_system.EAC_GAMES or other_system.here()))
 
     def _refresh_play_button(self):
         """Play: enabled for an installed, launchable game while no game runs;
@@ -611,6 +683,10 @@ class MainWindow(QMainWindow):
             self.game_detail.set_game_delete(panel.delete_text(), job is None and running != game.normalized_title,
                                              panel.confirming())
             return
+        restart = self._restarts_into(game)
+        if restart == other_system.WINDOWS and not this_job and (panel.game is not game or panel.selected_row() < 0):
+            self.game_detail.set_game_playable(running is None and job is None, restart=restart)
+            return
         if panel.game is game and (panel.downloads() or this_job):
             # Download: a button per source (Proton Drive / Steam / qBittorrent, then the places that have it), to
             # the storage panel's selected row (one job at a time), the size; its job running: Cancel
@@ -627,8 +703,9 @@ class MainWindow(QMainWindow):
         storage_busy = self.storage_service.busy_title == game.normalized_title
         saves_busy = self.saves_service.busy_job(game.save_name) is not None or self._saves_syncing(game)
         self.game_detail.set_game_playable(
-            self._playable(game) and running is None and not storage_busy and not saves_busy,
-            running=running == game.normalized_title,
+            self._playable(game) and running is None and not storage_busy and not saves_busy
+            and not (restart and job is not None),  # (A restart would stop any job)
+            running=running == game.normalized_title, restart=restart,
         )
 
     def _on_download_chosen(self, game: Game, index: int):
@@ -660,6 +737,10 @@ class MainWindow(QMainWindow):
 
     def _on_play(self, game: Game):
         """Launch game, writing markers for post-game backup."""
+        target = self._restarts_into(game)
+        if target is not None:
+            self._restart_to_play(game, target)
+            return
         if is_web_game(game):
             self._open_in_browser(game)
             return
@@ -890,7 +971,7 @@ class MainWindow(QMainWindow):
             self.proton_service.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
-        for job in (self._auto_config_job, self._index_warmup, self._launcher_icons):
+        for job in (self._auto_config_job, self._index_warmup, self._launcher_icons, self._windows_look, self._restart):
             if job is not None:
                 job.abandon()
         self.saves_service.cancel_all()

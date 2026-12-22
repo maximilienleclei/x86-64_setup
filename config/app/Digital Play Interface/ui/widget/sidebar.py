@@ -61,6 +61,7 @@ class Sidebar(QFrame):
         self._home = home_slot(this_host())  # This machine's Home's oval
         self.place: str | None = None  # Only the games there (toggle_place()), named as their ovals (_places())
         self._incompatible_games: set[str] = set()
+        self._windows_games: set[str] = set()  # Installed in the plugged-in Windows (white too)
         self._game_platforms: dict[int, set[str]] = {}  # Game id -> its platforms (_platforms())
         self._current_game: Game | None = None  # On the detail page (show_current)
         # Icons of the rows on screen are asked for once scrolling has stopped this long
@@ -285,8 +286,10 @@ class Sidebar(QFrame):
             self.game_list.verticalScrollBar().setValue(at)
         self._refresh_item_roles()
 
-    def set_incompatible_games(self, incompatible: set[str]):
+    def set_incompatible_games(self, incompatible: set[str], in_windows: set[str] = frozenset()):
+        """The games this machine can't play (red); in_windows: those installed in its Windows (white)."""
         self._incompatible_games = incompatible
+        self._windows_games = set(in_windows)
         self._refresh_item_roles()
 
     def set_game_installed(self, normalized_title: str, storages: list[str] | None):
@@ -302,7 +305,7 @@ class Sidebar(QFrame):
     def _set_item_roles(self, item: QListWidgetItem, game: Game):
         """What the row's colour and storage ovals are drawn from (GameItemDelegate)."""
         title = game.normalized_title
-        item.setData(INSTALLED_ROLE, title in self._installed_games)
+        item.setData(INSTALLED_ROLE, title in self._installed_games or title in self._windows_games)
         item.setData(STORAGES_ROLE, self._places(title))
         item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
 

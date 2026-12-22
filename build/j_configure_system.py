@@ -184,7 +184,7 @@ def _install_windows_restart() -> None:
     disk's Windows is started by the firmware, once (config/system/boot/x86-64-setup-windows-boot).
     """
     source = "config/system/boot"
-    for command in ("x86-64-setup-windows-boot", "x86-64-setup-restart-into-windows"):
+    for command in ("x86-64-setup-windows-boot", "x86-64-setup-restart-into"):
         copy_project_file(f"{source}/{command}", build_path(f"/usr/local/bin/{command}"), mode=0o755)
     copy_project_file(
         f"{source}/restart-into-windows.desktop",
