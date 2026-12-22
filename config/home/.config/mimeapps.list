@@ -4,4 +4,4 @@ text/html=Brave.desktop
 text/xml=Brave.desktop
 x-scheme-handler/http=Brave.desktop
 x-scheme-handler/https=Brave.desktop
-x-scheme-handler/zaap=Ankama Launcher.desktop
+x-scheme-handler/zaap=AnkamaLauncher.desktop

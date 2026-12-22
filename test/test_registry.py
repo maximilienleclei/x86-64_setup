@@ -88,6 +88,16 @@ class AppRegistryTests(unittest.TestCase):
                 )
 
 
+class DesktopFileNameTests(unittest.TestCase):
+    def test_no_menu_entry_has_a_space_in_its_file_name(self) -> None:
+        """Plasma's taskbar finds an app's entry from the name its launch ran under
+        (app-<entry>@...service), where a space is escaped: such an entry's window had no icon."""
+        entries = [*PROJECT_ROOT.glob("config/home/.local/share/applications/*.desktop"),
+                   *PROJECT_ROOT.glob("config/host/*/home/.local/share/applications/*.desktop")]
+        self.assertTrue(entries)
+        self.assertEqual([str(e.relative_to(PROJECT_ROOT)) for e in entries if " " in e.name], [])
+
+
 class HardCodedUserTests(unittest.TestCase):
     def test_configured_user_matches_the_hard_coded_home(self) -> None:
         """app/*.sh and several config/home/ entries contain /home/max."""

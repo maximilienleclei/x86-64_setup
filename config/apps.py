@@ -69,7 +69,7 @@ APPS: tuple[App, ...] = (
         "Ankama Launcher",
         package="ankama-launcher-setup",
         wrappers={"x86-64-setup-ankama-launcher": "config/app/Ankama Launcher/Ankama Launcher.sh"},
-        launcher="Ankama Launcher",
+        launcher="AnkamaLauncher",
         app_home=False,
     ),
     App(
@@ -117,7 +117,7 @@ APPS: tuple[App, ...] = (
         wrappers={
             "x86-64-setup-epic-games-launcher": "config/app/Epic Games Launcher/Epic Games Launcher.sh",
         },
-        launcher="Epic Games Launcher",
+        launcher="EpicGamesLauncher",
         vendor_desktop_files=("epic-games-launcher.desktop",),
     ),
     App(
@@ -145,7 +145,7 @@ APPS: tuple[App, ...] = (
         "Jellyfin Desktop",
         package="jellyfin-desktop",
         wrappers={"x86-64-setup-jellyfin-desktop": "config/app/Jellyfin Desktop/Jellyfin Desktop.sh"},
-        launcher="Jellyfin Desktop",
+        launcher="JellyfinDesktop",
     ),
     App(
         "Lichii",
