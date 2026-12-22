@@ -19,11 +19,13 @@ class Launcher:
     name: str      # As sources.tsv names it
     command: str   # Its app (x86-64_setup: config/apps.py)
     icon: Path     # Its own icon, installed with it (Download's button for its games)
+    drives: dict[str, str]  # Each game's folder, the drive the launcher sees it as (its app's script says so too)
 
 
 LAUNCHERS = {launcher.name: launcher for launcher in (
     Launcher("Ankama Launcher", "x86-64-setup-ankama-launcher",
-             Path("/usr/share/icons/hicolor/256x256/apps/ankama-launcher.png")),
+             Path("/usr/share/icons/hicolor/256x256/apps/ankama-launcher.png"),
+             {"Dofus 3.0": "D:", "Dofus Retro": "E:"}),
 )}
 
 

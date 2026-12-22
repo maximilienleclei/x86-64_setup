@@ -12,8 +12,10 @@ prefix="/home/max/app/Proton/prefix/Ankama Launcher"
 launcher="$prefix/pfx/drive_c/Ankama Launcher/Ankama Launcher.exe"
 setup=/usr/share/ankama-launcher/setup.exe
 
-# Its games' folders, as the Digital Play Interface names them (games.tsv)
+# Its games' folders, as the Digital Play Interface names them (games.tsv), each the drive of
+# its letter, in this order (the Digital Play Interface's play/launchers.py names them too)
 games=("Dofus 3.0" "Dofus Retro")
+letters=(d e)
 folders=()
 for game in "${games[@]}"; do
   for folder in /home/max/mnt/*/"$game"; do
@@ -47,4 +49,29 @@ fi
 if pgrep -f 'Ankama Launcher\.exe' >/dev/null; then
   export PROTON_VERB=run
 fi
+
+# It measures a drive's free space with PowerShell from Windows 8 on, which Proton lacks (an
+# install folder is then "Invalid path"), with wmic on Windows 7: Windows 7, for it alone
+if ! grep -qiF 'AppDefaults\\Ankama Launcher.exe]' "$prefix/pfx/user.reg"; then
+  x86-64-setup-umu-apps -- 'C:\windows\system32\reg.exe' add \
+    'HKCU\Software\Wine\AppDefaults\Ankama Launcher.exe' /v Version /d win7 /f || true
+fi
+# Each game's folder its own drive (on Z:, the whole system, the free space would be the system's):
+# where the drive with it is plugged in, else none
+# (only when it changes: a start for a link mustn't pull a drive from under a download)
+for i in "${!games[@]}"; do
+  link="$prefix/pfx/dosdevices/${letters[$i]}:"
+  target=""
+  for folder in /home/max/mnt/*/"${games[$i]}"; do
+    if [ -d "$folder" ]; then
+      target="$folder"
+      break
+    fi
+  done
+  if [ -z "$target" ]; then
+    rm -f "$link"
+  elif [ "$(readlink "$link" || true)" != "$target" ]; then
+    ln -sfn "$target" "$link"
+  fi
+done
 exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"

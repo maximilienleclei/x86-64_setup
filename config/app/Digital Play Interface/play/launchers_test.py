@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from play import launchers
 from play.config import LaunchType
 
@@ -21,3 +24,10 @@ def test_download_makes_the_games_folder_and_opens_the_launcher(tmp_path, monkey
     dest = tmp_path / "USB_SSD_1000GB" / "Dofus 3.0"
     assert launchers.install(ANKAMA, dest, lambda *_: None, None) == dest
     assert dest.is_dir() and started == [ANKAMA]
+
+
+def test_each_games_drive_is_the_one_the_launchers_app_gives_it():
+    script = (Path(__file__).parents[2] / "Ankama Launcher" / "Ankama Launcher.sh").read_text()
+    games = re.findall(r'"([^"]+)"', re.search(r"^games=\((.*)\)$", script, re.M).group(1))
+    letters = re.search(r"^letters=\((.*)\)$", script, re.M).group(1).split()
+    assert {game: f"{letter.upper()}:" for game, letter in zip(games, letters, strict=True)} == ANKAMA.drives
