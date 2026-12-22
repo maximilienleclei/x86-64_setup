@@ -10,8 +10,9 @@ destination): every machine's Home first (a line under them), named after it, it
 colour (theme.HOST_COLORS), then the drives, each once by its own name, whichever machine it is in,
 their bar in the storage's colour (theme.STORAGE_COLORS; the sidebar's ovals use the
 same colours), the space left, and the size of this game's copy there.
-The table fills the height under the series row, whatever the number of
-locations (more drives: thinner rows), like the rank table. No buttons of its own: the detail page's
+Every machine and every drive always has its row, in its place (one not heard from yet greyed out:
+play.devices.locations()), so the rows never move nor change height while the machines answer.
+The table fills the height under the series row, like the rank table. No buttons of its own: the detail page's
 Play button acts on the selected row (none is selected when a page opens):
   none:                Play for a game on this machine, else Download (as below: to Proton Drive, else to
                        this machine's Home, else greyed out)

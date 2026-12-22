@@ -14,6 +14,7 @@ import paths
 from play import devices, remote, scan, storage
 
 REAL_DRIVES = devices._drives  # (conftest.py replaces it for every test)
+REAL_HOSTS = devices.hosts  # (Likewise)
 WINDOWS = "19851120 Windows"
 
 
@@ -198,6 +199,9 @@ def test_every_machines_homes_first_then_each_drive_once_whichever_machine_it_is
     mnt = tmp_path / "mnt"
     (mnt / "USB_HDD_2000GB").mkdir(parents=True)  # Its mount point here, unplugged
     monkeypatch.setattr(scan, "MNT", mnt)
+    monkeypatch.setattr(scan, "STORAGES", {"nvme": [mnt / "NVMe_SSD_1000GB"], "hdd": [mnt / "SATA_HDD_8000GB"],
+                                           "ehdd": [mnt / "USB_HDD_2000GB"]})
+    monkeypatch.setattr(devices, "hosts", lambda: ("deck", "desktop", "legion", "macbook"))
     here = [storage.Location("Legion", "proton", paths.CLOUD_CONTENT / WINDOWS, paths.CLOUD_CONTENT, True, "legion"),
             storage.Location("USB_HDD_2000GB", "ehdd", mnt / "USB_HDD_2000GB", mnt / "USB_HDD_2000GB", True, "legion")]
     desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (
@@ -221,8 +225,28 @@ def test_every_machines_homes_first_then_each_drive_once_whichever_machine_it_is
     desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (_drive("USB_HDD_2000GB", "ehdd", False),))
     monkeypatch.setattr(devices, "others", lambda: [desktop, macbook])
     places = devices.locations(WINDOWS, here)
-    assert [p.name for p in places] == ["Desktop", "Legion", "Macbook", "USB_HDD_2000GB"]
     assert places[-1] is here[1]
+
+    # Not heard from (the deck, the desktop's drives): each still in its place, greyed out
+    assert [p.name for p in places] == ["Deck", "Desktop", "Legion", "Macbook",
+                                        "NVMe_SSD_1000GB", "SATA_HDD_8000GB", "USB_HDD_2000GB"]
+    deck, nvme = places[0], places[4]
+    assert deck.host == "deck" and not deck.usable and deck.space() is None and deck.size("Celeste") is None
+    assert devices.drive_name(nvme) == "NVMe_SSD_1000GB" and nvme.storage == "nvme" and not nvme.usable
+    assert nvme.space() is None and nvme.size("Celeste") is None
+
+
+def test_the_rows_are_the_same_before_any_machine_answers(home, tmp_path, monkeypatch):
+    mnt = tmp_path / "mnt"
+    monkeypatch.setattr(scan, "MNT", mnt)
+    monkeypatch.setattr(scan, "STORAGES", {"nvme": [mnt / "NVMe_SSD_1000GB"], "ehdd": [mnt / "USB_HDD_2000GB"]})
+    monkeypatch.setattr(devices, "hosts", lambda: ("deck", "desktop", "legion"))
+    here = [storage.Location("Legion", "proton", paths.CLOUD_CONTENT / WINDOWS, paths.CLOUD_CONTENT, True, "legion")]
+    before = [p.name for p in devices.locations(WINDOWS, here)]
+    desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (_drive("NVMe_SSD_1000GB", "nvme"),))
+    monkeypatch.setattr(devices, "others", lambda: [desktop])
+    assert [p.name for p in devices.locations(WINDOWS, here)] == before == [
+        "Deck", "Desktop", "Legion", "NVMe_SSD_1000GB", "USB_HDD_2000GB"]
 
 
 def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
@@ -300,7 +324,7 @@ def test_a_status_is_only_ever_its_own_machines():
 
 
 def test_the_machines_are_x86_64_setups():
-    assert {"desktop", "legion"} <= set(devices.hosts())
+    assert {"desktop", "legion"} <= set(REAL_HOSTS())
 
 
 def test_an_unplugged_drives_sizes_are_kept_for_when_it_comes_back(drives, monkeypatch):

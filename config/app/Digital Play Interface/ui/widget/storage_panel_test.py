@@ -382,6 +382,7 @@ def other_machine(app, setup, monkeypatch):
     monkeypatch.setattr(devices, "others", lambda: [desktop])
     monkeypatch.setattr(devices, "ONLINE", {"desktop"})
     monkeypatch.setattr(storage, "this_host", lambda: "deck")  # This machine's rows first (by name)
+    monkeypatch.setattr("play.scan.STORAGES", {})  # No drive of its own (play.devices.locations() lists every one)
     calls = []
     for name in ("copy_to_device", "copy_from_device", "remote_remove", "remote_download", "remote_install"):
         monkeypatch.setattr(service, name, lambda *args, n=name, **kw: calls.append((n, *args, *kw.values())))
@@ -464,6 +465,11 @@ def test_a_line_between_the_machines_homes_and_the_drives(app, other_machine):
     from play import devices
     panel, service, desktop, calls, monkeypatch = other_machine
     assert panel.table.separator_row == -1  # No drive: no line
+    from play import scan
+    monkeypatch.setattr(scan, "STORAGES", {"nvme": [scan.MNT / "NVMe_SSD_1000GB"]})
+    panel.reload_locations()
+    assert [loc.name for loc in panel._locations] == ["A", "B", "Desktop", "NVMe_SSD_1000GB"]  # Not heard from
+    assert panel.table.separator_row == 3 and not panel._selectable(3)
     nvme = devices.Drive("NVMe_SSD_1000GB", "nvme", True, 10**12, 10**11, "/home/max/mnt/NVMe_SSD_1000GB",
                          {"19851120 Windows": "/home/max/mnt/NVMe_SSD_1000GB/19851120 Windows"}, True)
     with_drive = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (nvme,))

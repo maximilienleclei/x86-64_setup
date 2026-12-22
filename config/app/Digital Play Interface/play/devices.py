@@ -358,6 +358,8 @@ class RemoteLocation(storage.Location):
 
     def size(self, name: str) -> int | None:
         """The size of its copy of a game (None: it has none), as it last said."""
+        if self.device is None:
+            return None  # A place not heard from (locations())
         games = self.drive.games if self.drive is not None else self.device.games
         return games.get(f"{self.platform}/{name}")
 
@@ -388,18 +390,27 @@ def locations(platform: str, here: list[storage.Location]) -> list[storage.Locat
     Home by machine name (this one's from here: play.storage.locations()), then the drives in
     play.scan.STORAGES order, each once whichever machine it is in: where it is plugged in (the USB
     HDD), or if plugged in nowhere, here if this machine has a mount point for it, else in the first
-    machine that has one."""
+    machine that has one.
+
+    Every machine's Home and every drive (play.scan.STORAGES) has its row whether it is heard from or not: a
+    machine not answering (or not yet: the first answers take a while), a drive no machine has a mount point
+    for, is a row greyed out in its place (no device: never available), so the rows never move nor change size."""
     me = this_host()
     rows: dict[str, list[tuple[storage.Location, bool]]] = {
         me: [(loc, not loc.root.is_relative_to(scan.MNT) or storage._mounted(loc.root)) for loc in here]}
     for device in others():
         rows[device.host] = _remote_locations(device, platform)
+    for host in hosts():
+        if host not in rows:
+            home = REMOTE_HOME / LIBRARY_IN_HOME / platform
+            rows[host] = [(RemoteLocation(storage.host_title(host), "remote", home, home, True, host, None, None,
+                                          platform), True)]
     drive_of = drive_name
 
-    hosts = sorted(rows)
+    machines = sorted(rows)
     plugged: dict[str, set[str]] = {}
     has_point: dict[str, list[str]] = {}
-    for host in hosts:
+    for host in machines:
         for loc, mounted in rows[host]:
             name = drive_of(loc)
             if name is not None:
@@ -416,10 +427,15 @@ def locations(platform: str, here: list[storage.Location]) -> list[storage.Locat
         holders = has_point[name]
         return host == (me if me in holders else holders[0])
 
-    homes = [loc for host in hosts for loc, _ in rows[host] if drive_of(loc) is None]
+    homes = [loc for host in machines for loc, _ in rows[host] if drive_of(loc) is None]
     order = list(scan.STORAGES)
-    drives = [loc for host in hosts for loc, mounted in rows[host]
+    drives = [loc for host in machines for loc, mounted in rows[host]
               if drive_of(loc) is not None and shown(host, loc, mounted)]
+    for label, roots in scan.STORAGES.items():
+        for root in roots:
+            if root.parent == scan.MNT and root.name not in has_point:
+                drives.append(RemoteLocation(root.name, label, root, root, False, "", None, Drive(root.name, label),
+                                             platform))
     drives.sort(key=lambda loc: order.index(loc.storage) if loc.storage in order else len(order))  # (Stable)
     return homes + drives
 

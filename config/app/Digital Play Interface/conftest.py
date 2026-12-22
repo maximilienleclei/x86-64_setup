@@ -43,6 +43,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("paths.RUNNING_GAME", tmp_path / "running-game.pid")  # Not the TV's
     monkeypatch.setattr("play.devices.SIZES_FILE", tmp_path / "game_sizes.json")  # Not this machine's
     monkeypatch.setattr("play.devices.ask", lambda host: None)  # No ssh
+    monkeypatch.setattr("play.devices.hosts", lambda: ())  # No other machine's row unless a test gives it
     monkeypatch.setattr("play.devices._live", {})  # What the others said: none from another test
     monkeypatch.setattr("play.devices.ONLINE", set())
     monkeypatch.setattr("play.devices._games", [])  # No library: set_games() of another test
