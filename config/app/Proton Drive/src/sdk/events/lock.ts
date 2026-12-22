@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -5,13 +6,19 @@ import type { Logger } from '@protontech/drive-sdk';
 
 export const EVENTS_LOCK_FILE = 'events.lock';
 
+// Which process holds it: its number, and which boot and when in it the process started, so that a lock its holder
+// left behind (a daemon that didn't stop cleanly) never stays held by whatever process gets that number next. A
+// number alone said "held" for as long as any process had it: after a restart, another program usually does, as the
+// same services start in the same order, and no daemon followed the changes in Proton Drive from then on.
 type EventsLockPayload = {
     pid: number;
+    bootId?: string;
+    startTicks?: number;
 };
 
 /**
  * Try to acquire the events lock. If another process holds the lock, return false.
- * If there is a lock file, but the process is not alive, remove it and try again.
+ * If there is a lock file, but its holder is gone (see holderAlive), remove it and try again.
  *
  * Call `releaseEventsLock` to release the lock at the end of the process.
  */
@@ -21,15 +28,7 @@ export async function tryAcquireEventsLock(cacheDir: string): Promise<boolean> {
 
     try {
         const raw = await fs.readFile(lockPath, 'utf8');
-        const parsed = JSON.parse(raw) as unknown;
-        const holderPid =
-            typeof parsed === 'object' &&
-            parsed !== null &&
-            typeof (parsed as { pid?: unknown }).pid === 'number'
-                ? (parsed as { pid: number }).pid
-                : NaN;
-
-        if (Number.isInteger(holderPid) && holderPid > 0 && isProcessAlive(holderPid)) {
+        if (holderAlive(parseLock(raw))) {
             return false;
         }
         await fs.unlink(lockPath).catch(() => {});
@@ -42,6 +41,12 @@ export async function tryAcquireEventsLock(cacheDir: string): Promise<boolean> {
     }
 
     const payload: EventsLockPayload = { pid: process.pid };
+    const boot = bootId();
+    const ticks = startTicks(process.pid);
+    if (boot !== null && ticks !== null) {
+        payload.bootId = boot;
+        payload.startTicks = ticks;
+    }
     try {
         await fs.writeFile(lockPath, JSON.stringify(payload), {
             flag: 'wx', // Fail if file already exists.
@@ -65,6 +70,69 @@ export async function eventsLockHolder(cacheDir: string): Promise<string> {
         return typeof parsed?.pid === 'number' ? String(parsed.pid) : 'unknown';
     } catch {
         return 'unknown';
+    }
+}
+
+function parseLock(raw: string): EventsLockPayload | null {
+    try {
+        const parsed = JSON.parse(raw) as { pid?: unknown; bootId?: unknown; startTicks?: unknown } | null;
+        if (typeof parsed?.pid !== 'number' || !Number.isInteger(parsed.pid) || parsed.pid <= 0) {
+            return null;
+        }
+        return {
+            pid: parsed.pid,
+            bootId: typeof parsed.bootId === 'string' ? parsed.bootId : undefined,
+            startTicks: typeof parsed.startTicks === 'number' ? parsed.startTicks : undefined,
+        };
+    } catch {
+        return null;
+    }
+}
+
+// Whether the process that wrote the lock still runs: its number alive, in the same boot, started when it said. A lock
+// from before boot and start were recorded is its holder's only if that process is a Proton Drive daemon.
+function holderAlive(lock: EventsLockPayload | null): boolean {
+    if (lock === null || !isProcessAlive(lock.pid)) {
+        return false;
+    }
+    const boot = bootId();
+    const ticks = startTicks(lock.pid);
+    if (lock.bootId !== undefined && lock.startTicks !== undefined) {
+        if (boot === null || ticks === null) {
+            return true; // Nothing to tell them apart by: held, as before
+        }
+        return lock.bootId === boot && lock.startTicks === ticks;
+    }
+    const argv = commandLine(lock.pid);
+    return argv === null || (argv.some((a) => path.basename(a) === 'proton_drive') && argv.includes('daemon'));
+}
+
+// This boot's id (Linux): another after a restart
+function bootId(): string | null {
+    try {
+        return readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() || null;
+    } catch {
+        return null;
+    }
+}
+
+// Clock ticks since boot when the process started (Linux): /proc/<pid>/stat's 22nd field, counted after the name in
+// parentheses (which may hold spaces)
+function startTicks(pid: number): number | null {
+    try {
+        const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+        const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+        return Number.isFinite(ticks) ? ticks : null;
+    } catch {
+        return null;
+    }
+}
+
+function commandLine(pid: number): string[] | null {
+    try {
+        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter((a) => a !== '');
+    } catch {
+        return null;
     }
 }
 
