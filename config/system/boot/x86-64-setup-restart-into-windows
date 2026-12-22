@@ -1,0 +1,26 @@
+#!/bin/bash
+# "Restart into Windows" in the menu: after a confirmation, the firmware starts
+# the plugged-in disk's Windows once and the session closes as for Restart.
+# The restart after Windows comes back to the usual boot menu.
+# Installed by build/j_configure_system.py; x86-64-setup-windows-boot does the root part.
+
+set -euo pipefail
+
+title="Restart into Windows"
+
+zenity --question --title "$title" --ok-label "Restart" --cancel-label "Cancel" \
+    --text $'Close everything and restart into Windows?\n\nThe restart after Windows comes back here.' \
+    || exit 0
+
+if ! error=$(sudo -n /usr/local/bin/x86-64-setup-windows-boot next 2>&1); then
+    zenity --error --title "$title" --text "Windows can't be started: $error"
+    exit 1
+fi
+
+qdbus6 org.kde.Shutdown /Shutdown logoutAndReboot
+
+# The session closes this script with it. Still here after two minutes, the
+# restart was cancelled (an application refused to close): Windows must not
+# start some other time instead.
+sleep 120
+sudo -n /usr/local/bin/x86-64-setup-windows-boot cancel

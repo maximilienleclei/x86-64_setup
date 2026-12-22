@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Restart into Windows
+Comment=Starts the plugged-in disk's Windows once; the restart after it comes back here
+Exec=/usr/local/bin/x86-64-setup-restart-into-windows
+Icon=system-reboot
+Terminal=false
+Categories=System;
+Keywords=windows;reboot;restart;boot;

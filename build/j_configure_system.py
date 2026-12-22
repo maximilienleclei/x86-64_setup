@@ -26,6 +26,7 @@ def j_configure_system(
     _set_timezone()
     _configure_persistent_journal()
     _install_failed_boot_command()
+    _install_windows_restart()
     _install_persist_snapshots()
     _install_machine_state(hostname, username, machine_state)
     _install_llm_direct_link(hostname, llm_direct_link)
@@ -143,6 +144,28 @@ def _install_failed_boot_command() -> None:
         build_path("/usr/local/bin/x86-64-setup-failed-boot"),
         mode=0o755,
     )
+
+
+def _install_windows_restart() -> None:
+    """"Restart into Windows" in the menu while a disk with Windows is plugged in.
+
+    systemd-boot lists Windows only from its own EFI system partition; a plugged-in
+    disk's Windows is started by the firmware, once (config/system/boot/x86-64-setup-windows-boot).
+    """
+    source = "config/system/boot"
+    for command in ("x86-64-setup-windows-boot", "x86-64-setup-restart-into-windows"):
+        copy_project_file(f"{source}/{command}", build_path(f"/usr/local/bin/{command}"), mode=0o755)
+    copy_project_file(
+        f"{source}/restart-into-windows.desktop",
+        build_path("/usr/local/share/x86-64-setup/restart-into-windows.desktop"),
+    )
+    copy_project_file(
+        f"{source}/70-x86-64-setup-windows-disk.rules",
+        build_path("/etc/udev/rules.d/70-x86-64-setup-windows-disk.rules"),
+    )
+    unit = "x86-64-setup-windows-menu.service"
+    copy_project_file(f"{source}/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    chroot(f"systemctl enable {unit}")
 
 
 def _configure_persistent_journal() -> None:

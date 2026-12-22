@@ -1,0 +1,110 @@
+#!/bin/bash
+# The Windows of a plugged-in disk: "Restart into Windows" in the menu while
+# one is plugged in, and the firmware told to start it once.
+#
+#   x86-64-setup-windows-boot menu    # show or hide the menu entry (x86-64-setup-windows-menu.service)
+#   x86-64-setup-windows-boot next    # the next start is that disk's Windows Boot Manager, once
+#   x86-64-setup-windows-boot cancel  # it isn't, after all
+#
+# A disk "has Windows" when an EFI system partition of it, other than this
+# machine's own, holds Windows Boot Manager. systemd-boot finds Windows only on
+# its own partition, so it never lists that one; the firmware can start it.
+# Installed by build/j_configure_system.py; run as root.
+
+set -euo pipefail
+
+esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+loader='\EFI\Microsoft\Boot\bootmgfw.efi'
+entry=/usr/local/share/applications/x86-64-setup-restart-into-windows.desktop
+entry_source=/usr/local/share/x86-64-setup/restart-into-windows.desktop
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Run this command with sudo." >&2
+    exit 1
+fi
+
+# Whether the partition $1 holds Windows Boot Manager: where it is mounted
+# already, or mounted read-only for the look.
+holds_windows() {
+    local mounted dir found=1
+    mounted=$(findmnt -rn -S "$1" -o TARGET | head -n 1)
+    if [ -n "$mounted" ]; then
+        [ -f "$mounted/EFI/Microsoft/Boot/bootmgfw.efi" ]
+        return
+    fi
+    dir=$(mktemp -d /run/x86-64-setup-windows-esp.XXXXXX)
+    if mount -t vfat -o ro,nosuid,nodev,noexec "$1" "$dir" 2>/dev/null; then
+        [ -f "$dir/EFI/Microsoft/Boot/bootmgfw.efi" ] && found=0
+        umount "$dir"
+    fi
+    rmdir "$dir"
+    return "$found"
+}
+
+# The first EFI system partition, other than this machine's, that holds
+# Windows Boot Manager.
+windows_esp() {
+    local own path type
+    own=$(findmnt -rn -o SOURCE /boot 2>/dev/null || true)
+    [ -n "$own" ] && own=$(readlink -f "$own")
+    while read -r path type; do
+        [ "${type:-}" = "$esp_type" ] || continue
+        [ "$path" = "$own" ] && continue
+        if holds_windows "$path"; then
+            echo "$path"
+            return 0
+        fi
+    done < <(lsblk -lnpo PATH,PARTTYPE)
+    return 1
+}
+
+# The firmware's boot entry that starts Windows Boot Manager from partition $1.
+boot_entry() {
+    local partuuid
+    partuuid=$(lsblk -no PARTUUID "$1")
+    [ -n "$partuuid" ] || return 1
+    efibootmgr | awk -v uuid="${partuuid,,}" '
+        /^Boot[0-9A-Fa-f]{4}/ && index(tolower($0), uuid) && index(tolower($0), "bootmgfw.efi") {
+            print substr($1, 5, 4); exit
+        }'
+}
+
+case "${1:-}" in
+    menu)
+        if windows_esp >/dev/null; then
+            mkdir -p "$(dirname "$entry")"
+            install -m 644 "$entry_source" "$entry"
+        else
+            rm -f "$entry"
+        fi
+        ;;
+    next)
+        if ! esp=$(windows_esp); then
+            echo "No disk with Windows is plugged in." >&2
+            exit 1
+        fi
+        number=$(boot_entry "$esp")
+        if [ -z "$number" ]; then
+            # The firmware doesn't know that disk yet: an entry of its own,
+            # outside the boot order (Windows puts itself there once started).
+            disk=/dev/$(lsblk -no PKNAME "$esp")
+            partition=$(cat "/sys/class/block/$(basename "$esp")/partition")
+            efibootmgr --create-only --disk "$disk" --part "$partition" \
+                --label "Windows Boot Manager" --loader "$loader" >/dev/null
+            number=$(boot_entry "$esp")
+        fi
+        if [ -z "$number" ]; then
+            echo "The firmware did not keep a boot entry for $esp." >&2
+            exit 1
+        fi
+        efibootmgr --bootnext "$number" >/dev/null
+        echo "The next start is Windows ($esp, boot entry $number), once."
+        ;;
+    cancel)
+        efibootmgr --delete-bootnext >/dev/null 2>&1 || true
+        ;;
+    *)
+        echo "Usage: x86-64-setup-windows-boot menu|next|cancel" >&2
+        exit 2
+        ;;
+esac

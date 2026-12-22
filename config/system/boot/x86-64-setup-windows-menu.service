@@ -1,0 +1,11 @@
+[Unit]
+Description=Show "Restart into Windows" in the menu while a disk with Windows is plugged in
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-windows-boot menu
+# The look inside a disk's EFI system partition stays in the service.
+PrivateMounts=yes
+
+[Install]
+WantedBy=multi-user.target
