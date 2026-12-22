@@ -109,6 +109,8 @@ extra = [
     "brave-bin",
     "bubblewrap", # Required by the isolated third-party app launchers
     "geoclue", # Where the machine is, from the Wi-Fi networks it hears: its time zone (config/system/timezone/)
+    "iw", # The country the Wi-Fi access points around say they are in: the time zone (config/system/timezone/)
+    "libnotify", # notify-send: the time zone asked when a country has several (config/system/timezone/)
     #"cachyos-gaming-meta", # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",

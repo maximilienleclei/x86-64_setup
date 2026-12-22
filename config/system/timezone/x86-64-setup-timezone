@@ -1,13 +1,16 @@
 #!/usr/bin/python3 -I
 """The time zone follows the machine (x86-64_setup's config/system/timezone/).
 
-    x86-64-setup-timezone follow    Where the machine is (GeoClue: the Wi-Fi networks it hears, BeaconDB),
-                                    the zone of the nearest zone's city (tzdata's zone.tab), set and kept
+    x86-64-setup-timezone follow    The country the Wi-Fi access points around say they are in (their
+                                    beacons: only listened to), its zone (tzdata's zone.tab); set and kept
     x86-64-setup-timezone restore   At boot: the zone kept, set again (the system is rebuilt each boot),
                                     the hardware clock read again in it (it keeps local time)
 
-A position coarser than MAX_ACCURACY_M is never used: without a Wi-Fi network BeaconDB knows, it is the IP
-address's, and through the VPN that is the VPN server's country. Nothing found: the zone stays.
+A country of several zones (Canada, the US, ...): the zone stays if it is one of them; else the nearest of
+them to where GeoClue places the machine (the Wi-Fi networks it hears, sent to BeaconDB: only then), if
+that position is finer than MAX_ACCURACY_M (without a Wi-Fi network BeaconDB knows it is the IP address's,
+through the VPN the VPN server's); else the user is asked, once for that country. No country heard: the
+zone stays.
 """
 
 import math
@@ -20,6 +23,9 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 SAVED = Path("/var/lib/x86-64-setup-timezone/zone")  # Persisted (config/base.toml persisting_dirs)
+ASKED = SAVED.with_name("asked")  # The country the user was last asked a zone for (asked once per country)
+USER = "max"  # Who is asked (a notification in their session)
+MIN_ACCESS_POINTS = 2  # A country said by fewer is no country
 ZONE_TAB = Path("/usr/share/zoneinfo/zone.tab")
 ZONEINFO = Path("/usr/share/zoneinfo")
 DESKTOP_ID = "x86-64-setup-timezone"  # Its section in /etc/geoclue/conf.d/ (allowed, a system component)
@@ -46,13 +52,15 @@ def _coordinate(text: str, degree_digits: int) -> float:
     return sign * (degrees + minutes / 60 + seconds / 3600)
 
 
-def zones(tab: Path = ZONE_TAB) -> list[tuple[float, float, str]]:
-    """Each zone's main city: (latitude, longitude, zone)."""
+def zones(tab: Path = ZONE_TAB, country: str | None = None) -> list[tuple[float, float, str]]:
+    """Each zone's main city: (latitude, longitude, zone); a country's only if country is given."""
     found = []
     for line in tab.read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
+        if country is not None and fields[0] != country:
+            continue
         coordinates, zone = fields[1], fields[2]
         split = max(coordinates.rfind("+"), coordinates.rfind("-"))
         lat, lon = coordinates[:split], coordinates[split:]
@@ -60,13 +68,48 @@ def zones(tab: Path = ZONE_TAB) -> list[tuple[float, float, str]]:
     return found
 
 
-def nearest_zone(latitude: float, longitude: float, tab: Path = ZONE_TAB) -> str:
-    """The zone whose main city is nearest (great-circle distance)."""
+def country_zones(country: str, tab: Path = ZONE_TAB) -> list[str]:
+    """A country's zones, in zone.tab's order."""
+    return [zone for _, _, zone in zones(tab, country)]
+
+
+def nearest_zone(latitude: float, longitude: float, tab: Path = ZONE_TAB, country: str | None = None) -> str:
+    """The zone whose main city is nearest (great-circle distance); among a country's only if given."""
     def distance(entry):
         lat1, lon1, lat2, lon2 = map(math.radians, (latitude, longitude, entry[0], entry[1]))
         h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
         return math.asin(min(1.0, math.sqrt(h)))
-    return min(zones(tab), key=distance)[2]
+    return min(zones(tab, country), key=distance)[2]
+
+
+def _scans(fresh: bool) -> list[str]:
+    """What each Wi-Fi device heard: its last scan's results (dump), or a scan now (connected, the
+    device rarely scans by itself: its results are then just the network it is on)."""
+    found = []
+    for device in sorted(Path("/sys/class/net").glob("*/wireless")):
+        command = ["iw", "dev", device.parent.name, "scan"] + ([] if fresh else ["dump"])
+        found.append(subprocess.run(command, capture_output=True, text=True, timeout=60).stdout)
+    return found
+
+
+def wifi_country(scans: list[str] | None = None) -> str | None:
+    """The country most access points heard say they are in (their beacons' Country element, as iw lists
+    the last scan's results; a scan now if those say none), if MIN_ACCESS_POINTS and more than half of
+    those saying one agree."""
+    if scans is None:
+        return wifi_country(_scans(fresh=False)) or wifi_country(_scans(fresh=True))
+    votes: dict[str, int] = {}
+    for scan in scans:
+        for line in scan.splitlines():
+            line = line.strip()
+            if line.startswith("Country:"):
+                code = line.split()[1]
+                if len(code) == 2 and code.isalpha() and code.isupper() and code != "XX":
+                    votes[code] = votes.get(code, 0) + 1
+    if not votes:
+        return None
+    country, count = max(votes.items(), key=lambda item: item[1])
+    return country if count >= MIN_ACCESS_POINTS and count * 2 > sum(votes.values()) else None
 
 
 def _be_the_agent(bus) -> int:
@@ -151,25 +194,84 @@ def save(zone: str):
     os.replace(tmp, SAVED)
 
 
-def follow() -> int:
-    try:
-        position = locate()
-    except GLib.Error as e:
-        print(f"GeoClue: {e.message}", file=sys.stderr)
-        return 0
-    if position is None:
-        print("No position from GeoClue: the time zone stays")
-        return 0
-    latitude, longitude, accuracy = position
-    if accuracy > MAX_ACCURACY_M:
-        print(f"Position too coarse ({accuracy / 1000:.0f} km, no Wi-Fi network known?): the time zone stays")
-        return 0
-    zone = nearest_zone(latitude, longitude)
+def set_zone(zone: str):
+    ASKED.unlink(missing_ok=True)  # Settled: a later country of several zones is asked again
     if zone != current_zone():
         # The hardware clock keeps local time: timedated writes it again in the new zone
         subprocess.run(["timedatectl", "set-timezone", zone], check=True)
         print(f"Time zone: {zone}")
     save(zone)
+
+
+def located_zone(country: str) -> str | None:
+    """The zone of the country GeoClue places the machine in, if it does finely enough."""
+    try:
+        position = locate()
+    except GLib.Error as e:
+        print(f"GeoClue: {e.message}", file=sys.stderr)
+        return None
+    if position is None:
+        return None
+    latitude, longitude, accuracy = position
+    if accuracy > MAX_ACCURACY_M:
+        print(f"Position too coarse ({accuracy / 1000:.0f} km, no Wi-Fi network known?)")
+        return None
+    return nearest_zone(latitude, longitude, country=country)
+
+
+ASK_TIMEOUT_S = 1800  # A question not answered by then is dropped (its unit stopped too)
+
+
+def _in_session(*command: str) -> str:
+    """A command in the user's session (their notifications, their screen), waited for: its output."""
+    try:
+        return subprocess.run(["systemd-run", f"--machine={USER}@.host", "--user", "--pipe", "--wait", "--quiet",
+                               f"--property=RuntimeMaxSec={ASK_TIMEOUT_S}", "--", *command],
+                              capture_output=True, text=True, timeout=ASK_TIMEOUT_S + 30).stdout.strip()
+    except subprocess.TimeoutExpired:
+        return ""
+
+
+def ask_zone(country: str, choices: list[str]) -> str | None:
+    """The user's zone of the country, if they pick one (a notification, then the list)."""
+    answer = _in_session("notify-send", "--app-name=Time zone", "--icon=preferences-system-time", "--wait",
+                         "--action=pick=Choose", f"Which time zone? ({country})",
+                         "This country has several: the Wi-Fi around doesn't say which one you're in.")
+    if answer != "pick":
+        return None
+    picked = _in_session("zenity", "--list", "--title=Time zone", f"--text=Your time zone in {country}",
+                         "--column=Zone", "--height=500", *choices)
+    return picked if picked in choices else None
+
+
+def follow() -> int:
+    country = wifi_country()
+    if country is None:
+        print("No country heard from the Wi-Fi access points: the time zone stays")
+        return 0
+    choices = country_zones(country)
+    if not choices:
+        print(f"{country}: no time zone of it in tzdata: the time zone stays")
+        return 0
+    if len(choices) == 1:
+        set_zone(choices[0])
+        return 0
+    if current_zone() in choices:
+        set_zone(current_zone())  # One of the country's: it stays
+        return 0
+    zone = located_zone(country)
+    if zone is None:
+        try:
+            asked = ASKED.read_text().strip()
+        except OSError:
+            asked = ""
+        if asked == country:
+            return 0  # Asked already in this country: not again every hour
+        ASKED.parent.mkdir(parents=True, exist_ok=True)
+        ASKED.write_text(country + "\n")
+        zone = ask_zone(country, choices)
+    if zone is not None:
+        set_zone(zone)
     return 0
 
 

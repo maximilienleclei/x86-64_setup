@@ -143,8 +143,9 @@ def _set_timezone() -> None:
 
 
 def _install_timezone_follower() -> None:
-    """The time zone follows the machine: where it is from the Wi-Fi networks it hears (GeoClue), at boot
-    and every hour, kept across reboots and set again early at boot (config/system/timezone/)."""
+    """The time zone follows the machine: the country its Wi-Fi access points say (their beacons), in a
+    country of several zones where GeoClue places it, else the user's pick; at boot and every hour, kept
+    across reboots and set again early at boot (config/system/timezone/)."""
     source = "config/system/timezone"
     copy_project_file(f"{source}/x86-64-setup-timezone", build_path("/usr/local/bin/x86-64-setup-timezone"),
                       mode=0o755)

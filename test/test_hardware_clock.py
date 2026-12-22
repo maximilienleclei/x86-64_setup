@@ -53,6 +53,27 @@ class TimezoneFollowerTests(unittest.TestCase):
                                  (45.5, -73.57): "America/Toronto"}.items():
             self.assertEqual(script.nearest_zone(lat, lon), zone, (lat, lon))
 
+    def test_the_country_is_the_one_most_access_points_say(self) -> None:
+        script = _timezone_script()
+        heard = ("BSS 0c:ac:8a:7f:3c:de(on wlo1)\n\tCountry: CA\tEnvironment: bogus\n"
+                 "BSS e8:d2:ff:af:a6:ae(on wlo1)\n\tCountry: CA\tEnvironment: Indoor/Outdoor\n"
+                 "BSS 34:60:f9:3c:79:b2(on wlo1)\n\tCountry: US\tEnvironment: Indoor/Outdoor\n"
+                 "BSS 11:22:33:44:55:66(on wlo1)\n\tSSID: no country\n")
+        self.assertEqual(script.wifi_country([heard]), "CA")
+        self.assertIsNone(script.wifi_country(["BSS a\n\tCountry: FR\tEnvironment: Indoor\n"]))  # One alone
+        self.assertIsNone(script.wifi_country(["\tCountry: FR\n\tCountry: FR\n\tCountry: DE\n\tCountry: DE\n"]))
+        self.assertIsNone(script.wifi_country(["\tCountry: XX\n\tCountry: XX\n\tCountry: 00\n"]))  # No country
+        self.assertIsNone(script.wifi_country([""]))
+
+    def test_a_countrys_zones(self) -> None:
+        script = _timezone_script()
+        self.assertEqual(script.country_zones("FR"), ["Europe/Paris"])
+        canada = script.country_zones("CA")
+        self.assertIn("America/Toronto", canada)
+        self.assertIn("America/Vancouver", canada)
+        # Detroit is nearer to Windsor than Toronto is, but Canada's zones only
+        self.assertEqual(script.nearest_zone(42.30, -83.03, country="CA"), "America/Toronto")
+
     def test_zone_tab_coordinates_in_both_spellings(self) -> None:
         script = _timezone_script()
         self.assertAlmostEqual(script._coordinate("+4339", 2), 43.65)
