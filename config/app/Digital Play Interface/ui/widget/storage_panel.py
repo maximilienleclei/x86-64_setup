@@ -521,6 +521,10 @@ class StoragePanel(QWidget):
         if self.game is not None and self.game.windows_only:
             return False
         loc = self._locations[row]
+        # A publisher's launcher's game: on the USB SSD only (a copy elsewhere can still be deleted)
+        if (self.game is not None and row not in self._copies
+                and not launchers.may_hold(self.game.source, devices.drive_name(loc))):
+            return False
         # Proton Drive (the layout before) is only ever copied/moved from: greyed out unless the game got
         # there by other means, or is there but not synced here (selected: Download syncs it here again).
         # Today's Home row is this disk: a game copied there stays on this machine.

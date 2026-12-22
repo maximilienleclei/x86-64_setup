@@ -612,6 +612,9 @@ def test_a_game_of_a_publishers_launcher_gets_the_launcher_here_only(app, other_
     from play import config
     panel, service, desktop, calls, monkeypatch = other_machine
     monkeypatch.setattr(service, "launcher_install", lambda *args: calls.append(("launcher_install", *args)))
+    from play import devices, launchers
+    usb_ssd = panel._locations[1]
+    monkeypatch.setattr(devices, "drive_name", lambda loc: launchers.DRIVE if loc is usb_ssd else None)
     shutil.rmtree(panel._locations[0].path / "Game")
     config._scanned = {}
     panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="Ankama Launcher"))
@@ -623,5 +626,6 @@ def test_a_game_of_a_publishers_launcher_gets_the_launcher_here_only(app, other_
     assert [s.kind for s in panel.download_sources()] == ["launcher"]
     panel.install()
     assert calls == [("launcher_install", panel.game, panel._locations[1])]
-    panel._select(2)  # Another machine: nothing to get it from there
-    assert [s.kind for s in panel.download_sources()] == []
+    assert [panel._selectable(row) for row in range(3)] == [False, True, False]  # On the USB SSD only
+    panel.set_game(Game(id=10, title="Other", normalized_title="other", system="Windows", source="Proton Drive"))
+    assert panel._selectable(0) and panel._selectable(1)

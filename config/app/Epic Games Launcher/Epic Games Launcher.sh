@@ -1,7 +1,7 @@
 #!/bin/bash
 # Epic's launcher and the games it starts (Windows ones through the Proton it downloads
-# itself), in one sandbox: its home is ~/app/Epic Games Launcher, games in its Games/. Of a
-# drive (~/mnt) it sees its games' folders alone (game_folders), where the drive is plugged in.
+# itself), in one sandbox: its home is ~/app/Epic Games Launcher, its games on
+# the USB SSD only, of which it sees their folders alone (game_folders), where it is plugged in.
 
 # Shared sandbox building blocks (config/app/lib/sandbox.sh in the repository).
 # shellcheck source=config/app/lib/sandbox.sh
@@ -42,15 +42,14 @@ for path in \
 done
 
 # Its games' folders on the drives, beside the others': the Digital Play Interface's games that come from
-# it (its sources.tsv), as games.tsv names them, on any drive plugged in (its Download makes the folder)
+# it (its sources.tsv), as games.tsv names them, on the USB SSD (its Download makes the folder)
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
 game_folders=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
     if [ "$source" = "Epic Games Launcher" ]; then
-      for folder in /home/max/mnt/*/"$game"; do
-        [ -d "$folder" ] && game_folders+=("$folder")
-      done
+      folder=/home/max/mnt/USB_SSD_900GB/"$game"
+      [ -d "$folder" ] && game_folders+=("$folder")
     fi
   done < "$sources"
 fi
@@ -96,6 +95,7 @@ sandbox_session_bus "$app_name" \
   '--own=com.epicgames.*' \
   '--own=org.com_epicgames_eglv2.*'
 
+# Games: where it would install by default, on this machine's disk: empty and read-only
 # EGL_DISABLE_SELF_UPDATE: each build of the system installs the newest version
 exec bwrap \
   "${environment_args[@]}" \
@@ -115,6 +115,7 @@ exec bwrap \
   --ro-bind /etc/ld.so.conf /etc/ld.so.conf \
   --ro-bind /etc/ld.so.conf.d /etc/ld.so.conf.d \
   --bind "$app_home" /home/max \
+  --tmpfs /home/max/Games --remount-ro /home/max/Games \
   "${drive_binds[@]}" \
   --tmpfs /tmp \
   --proc /proc \

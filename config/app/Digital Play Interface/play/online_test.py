@@ -26,12 +26,6 @@ def test_a_game_played_through_its_publishers_launcher_is_always_online(monkeypa
     assert not online.plays_online(Game(id=2, title="G", normalized_title="g", system="Windows", source="Proton Drive"))
 
 
-def test_an_app_of_its_own_is_always_online(monkeypatch):
-    monkeypatch.setattr(online, "is_online", lambda title: False)
-    roblox = Game(id=1, title="Roblox", normalized_title="roblox", system="Sober")
-    assert online.plays_online(roblox) and not online.can_go_online(roblox)
-
-
 def test_which_games_can_go_online(monkeypatch):
     monkeypatch.setattr(online, "is_online", lambda title: True)  # All set online
     def game(system, source=""):

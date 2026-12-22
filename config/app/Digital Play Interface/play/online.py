@@ -17,7 +17,7 @@ from pathlib import Path
 
 from library.registry import Game
 from paths import ONLINE_GAMES, STEAM_ACCOUNT_NOTICES, STEAMWORKS_FILES
-from play.emulator import NATIVE_APPS, uses_setup
+from play.emulator import uses_setup
 
 _ID_SOURCE = re.compile(r"[0-9a-f]{40}")
 
@@ -64,10 +64,8 @@ def can_go_online(game: Game) -> bool:
 
 def plays_online(game: Game) -> bool:
     """Whether the game starts online: it can, and it's set to; a game played through its publisher's
-    launcher (play/launchers.py) or an app of its own (NATIVE_APPS) always is."""
+    launcher (play/launchers.py) always is."""
     from play import launchers
-    if game.system in NATIVE_APPS:
-        return True
     return can_go_online(game) and (is_online(game.normalized_title) or launchers.of(game.source) is not None)
 
 

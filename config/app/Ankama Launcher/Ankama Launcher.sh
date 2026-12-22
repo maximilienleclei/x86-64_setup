@@ -13,14 +13,14 @@ launcher="$prefix/pfx/drive_c/Ankama Launcher/Ankama Launcher.exe"
 setup=/usr/share/ankama-launcher/setup.exe
 
 # Its games' folders, as the Digital Play Interface names them (games.tsv), each the drive of
-# its letter, in this order (the Digital Play Interface's play/launchers.py names them too)
+# its letter, on the USB SSD (the only drive they may be on), in this order (the Digital Play
+# Interface's play/launchers.py names them too)
 games=("Dofus 3.0" "Dofus Retro")
 letters=(d e)
 folders=()
 for game in "${games[@]}"; do
-  for folder in /home/max/mnt/*/"$game"; do
-    [ -d "$folder" ] && folders+=("$folder")
-  done
+  folder=/home/max/mnt/USB_SSD_900GB/"$game"
+  [ -d "$folder" ] && folders+=("$folder")
 done
 
 # The newest Proton build (config/app/Proton/setup.sh puts them there)
@@ -61,14 +61,8 @@ fi
 # (only when it changes: a start for a link mustn't pull a drive from under a download)
 for i in "${!games[@]}"; do
   link="$prefix/pfx/dosdevices/${letters[$i]}:"
-  target=""
-  for folder in /home/max/mnt/*/"${games[$i]}"; do
-    if [ -d "$folder" ]; then
-      target="$folder"
-      break
-    fi
-  done
-  if [ -z "$target" ]; then
+  target=/home/max/mnt/USB_SSD_900GB/"${games[$i]}"
+  if [ ! -d "$target" ]; then
     rm -f "$link"
   elif [ "$(readlink "$link" || true)" != "$target" ]; then
     ln -sfn "$target" "$link"
@@ -98,9 +92,8 @@ fi
 # goes from one to another): config/app/lib/launcher_records.py
 plugged=()
 for i in "${!games[@]}"; do
-  for folder in /home/max/mnt/*/"${games[$i]}"; do
-    [ -d "$folder" ] && plugged+=("$folder=${letters[$i]}")
-  done
+  folder=/home/max/mnt/USB_SSD_900GB/"${games[$i]}"
+  [ -d "$folder" ] && plugged+=("$folder=${letters[$i]}")
 done
 /usr/local/lib/x86-64-setup/launcher-records ankama "$zaap/repositories" "${plugged[@]}" || true
 exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"

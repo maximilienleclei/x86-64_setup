@@ -48,3 +48,18 @@ def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
         "Z:\\home\\max\\mnt\\A\\Diablo IV"
     # Battle.net is given the drive, and adds the game's name
     assert launchers.install_folder(battle_net, "StarCraft II", Path("/home/max/mnt/USB_SSD_900GB/StarCraft II")) == "D:\\"
+
+
+def test_their_games_go_on_the_usb_ssd_only():
+    for source in ("Ankama Launcher", "Battle.net", "Battle.net ($)", "Epic Games Launcher", "Sober"):
+        assert launchers.may_hold(source, "USB_SSD_900GB")
+        assert not launchers.may_hold(source, "NVMe_SSD_1000GB") and not launchers.may_hold(source, None)
+    assert launchers.may_hold("Proton Drive", None) and launchers.may_hold("Steam (10, someone)", "NVMe_SSD_1000GB")
+
+
+def test_the_launchers_scripts_show_them_that_drive_alone():
+    for name in launchers.LAUNCHERS:
+        script = (Path(__file__).parents[2] / name / f"{name}.sh").read_text()
+        code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+        assert set(re.findall(r"/home/max/mnt/([^/\"]+)", code)) <= {launchers.DRIVE, "${drives[$i]}"}, name
+        assert launchers.DRIVE in code, name

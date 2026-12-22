@@ -18,11 +18,6 @@ from paths import DIGITAL
 LIBRETRO_DIR = Path("/usr/lib/libretro")
 NOT_EMULATED = {"Windows"}
 WEB_BROWSER = "Web Browser"
-# games.tsv System -> x86-64_setup's sandboxed app that is the game: it downloads and updates it itself,
-# so the game has no folder in the library, and is there wherever the app is
-NATIVE_APPS = {
-    "Sober": "x86-64-setup-sober",  # Roblox
-}
 
 # games.tsv System -> libretro core (x86-64_setup: config/emulator.toml)
 RETROARCH_CORES = {
@@ -89,13 +84,8 @@ _DISC_RE = re.compile(r"\(Disc (\d+)\)", re.IGNORECASE)
 
 
 def is_emulated(system: str) -> bool:
-    """Every system but Windows (Web Browser games and NATIVE_APPS aren't emulated, but have no Setup either)."""
-    return system not in NOT_EMULATED and system != WEB_BROWSER and system not in NATIVE_APPS
-
-
-def native_app(system: str) -> str | None:
-    """The app that is the game (NATIVE_APPS), None: not such a game, or its app isn't installed here."""
-    return which_wrapper(NATIVE_APPS[system]) if system in NATIVE_APPS else None
+    """Every system but Windows (Web Browser games aren't emulated, but have no Setup either)."""
+    return system not in NOT_EMULATED and system != WEB_BROWSER
 
 
 def uses_setup(system: str) -> bool:

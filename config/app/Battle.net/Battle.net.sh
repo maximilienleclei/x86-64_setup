@@ -12,16 +12,15 @@ app="$prefix/pfx/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 setup=/usr/share/battle-net/Battle.net-Setup.exe
 
 # Its games' folders: the Digital Play Interface's games that come from Battle.net (its sources.tsv),
-# as games.tsv names them, on any drive
+# as games.tsv names them, on the USB SSD: the only drive they may be on
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
 folders=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
     case "$source" in
       Battle.net*)
-        for folder in /home/max/mnt/*/"$game"; do
-          [ -d "$folder" ] && folders+=("$folder")
-        done
+        folder=/home/max/mnt/USB_SSD_900GB/"$game"
+        [ -d "$folder" ] && folders+=("$folder")
         ;;
     esac
   done < "$sources"
@@ -63,8 +62,9 @@ fi
 # every machine (a record of the app names its game's); the Digital Play Interface's play/launchers.py
 # gives them too (Download says where to install). Only when one changes: a start for a link mustn't
 # pull a drive from under a download.
-drives=("USB_SSD_900GB" "USB_HDD_2000GB" "NVMe_SSD_1000GB" "SATA_SSD_480GB" "SATA_SSD_240GB")
-letters=(d e f g h)
+drives=("USB_SSD_900GB")
+letters=(d)
+rm -f "$prefix"/pfx/dosdevices/[e-h]:  # The other drives', from when they could hold games
 drive_args=()
 for i in "${!drives[@]}"; do
   root="/home/max/mnt/${drives[$i]}"

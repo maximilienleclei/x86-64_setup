@@ -121,7 +121,8 @@ class StorageService(QObject):
         dest = loc.path / _folder_name(game)
         return self._start(game, f"Opening the {launcher.name}",
                            lambda p, c: launchers.install(launcher, dest, p, c),
-                           done=f"In {launcher.name}, install {game.name} into "
+                           done=f"{launcher.name} downloads {game.name} into {dest}" if launcher.downloads_itself else
+                                f"In {launcher.name}, install {game.name} into "
                                 f"{launchers.install_folder(launcher, game.name, dest)} (open already: close it first)")
 
     def proton_download(self, game: Game, path: Path) -> bool:

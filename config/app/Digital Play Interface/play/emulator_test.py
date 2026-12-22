@@ -10,15 +10,6 @@ def test_systems():
     assert uses_setup("Windows") and not is_emulated("Windows")
     assert is_emulated("Mesen") and not uses_setup("Mesen")
     assert not uses_setup("Web Browser") and not is_emulated("Web Browser")
-    assert not uses_setup("Sober") and not is_emulated("Sober")
-
-
-def test_a_game_that_is_an_app_of_its_own(monkeypatch):
-    monkeypatch.setattr(emulator.shutil, "which", lambda name: f"/usr/local/bin/{name}")
-    assert emulator.native_app("Sober") == "/usr/local/bin/x86-64-setup-sober"
-    assert emulator.native_app("Windows") is None
-    monkeypatch.setattr(emulator.shutil, "which", lambda name: None)
-    assert emulator.native_app("Sober") is None
 
 
 def test_single_file_is_the_content(tmp_path):

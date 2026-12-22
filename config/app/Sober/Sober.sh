@@ -1,7 +1,8 @@
 #!/bin/bash
 # Sober: Roblox (its Android build), from Flathub, the only place it is published. Everything of it is in
 # ~/app/Sober: Flatpak's installation (flatpak/: the app, its runtime, the graphics drivers) and its own
-# data (.var/app/org.vinegarhq.Sober: the game, the login), the only folder of this machine it sees.
+# data (.var/app/org.vinegarhq.Sober: the login, the settings, what it unpacks). The game it downloads is on
+# the USB SSD, in Roblox/, as the other launchers' games are. It sees these two folders of the machine only.
 #
 # The sandbox is Flatpak's (bubblewrap, and a filter on the session bus), not config/app/lib/sandbox.sh's:
 # Sober is built against the runtime Flatpak puts in it. What it may use is said in full below, whatever a
@@ -58,6 +59,18 @@ if ! installed; then
 fi
 [ "${1:-}" = "--update" ] && exit 0
 
+# The game's folder: Sober's packages/ is a link to it (what it had there before is only the download)
+drive="/home/max/mnt/USB_SSD_900GB"
+game="$drive/Roblox"
+if ! mountpoint -q "$drive"; then
+  say "Roblox is on the USB SSD: plug it in."
+  exit 1
+fi
+packages="$app_home/.var/app/$app_id/data/sober/packages"
+mkdir -p "$game/packages" "$(dirname "$packages")"
+[ -L "$packages" ] || rm -rf "$packages"
+ln -sfn "$game/packages" "$packages"
+
 # On the NVIDIA GPU where there is one (legion's), as sandbox_nvidia_binds does
 gpu_args=()
 if [ -e /dev/nvidia0 ]; then
@@ -73,7 +86,7 @@ fi
 # is refused by name, should a later version ask for it. (Not --sandbox: it hides the app's own data as
 # well, so the login would be lost each time.)
 exec flatpak run --user --die-with-parent --no-documents-portal \
-  --nofilesystem=host:reset \
+  --nofilesystem=host:reset --filesystem="$game" \
   --nosocket=session-bus --nosocket=system-bus --nosocket=ssh-auth --nosocket=gpg-agent \
   --nosocket=pcsc --nosocket=cups \
   --nodevice=all \

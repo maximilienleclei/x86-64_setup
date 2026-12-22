@@ -22,11 +22,13 @@ class SoberTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.fake = Path(folder.name)
-        for name, text in (("flatpak", FLATPAK), ("notify-send", "#!/bin/bash\n")):
+        for name, text in (("flatpak", FLATPAK), ("notify-send", "#!/bin/bash\n"),
+                           ("mountpoint", '#!/bin/bash\n[ ! -e "$FAKE/unplugged" ]\n')):
             (self.fake / name).write_text(text)
             (self.fake / name).chmod(0o755)
         self.script = self.fake / "Sober.sh"
-        self.script.write_text(SCRIPT.read_text().replace("/home/max/app/Sober", f"{self.fake}/home"))
+        self.script.write_text(SCRIPT.read_text().replace("/home/max/app/Sober", f"{self.fake}/home")
+                               .replace("/home/max/mnt", f"{self.fake}/mnt"))
 
     def _run(self, *args: str) -> tuple[int, list[str]]:
         (self.fake / "calls").unlink(missing_ok=True)
@@ -60,5 +62,18 @@ class SoberTests(unittest.TestCase):
         self.assertEqual(run[-2:], ["org.vinegarhq.Sober", "roblox://example"])
         for refused in ("--nofilesystem=host:reset", "--nosocket=session-bus", "--nosocket=system-bus"):
             self.assertIn(refused, run)
-        self.assertFalse([arg for arg in run if arg.startswith("--filesystem")])
+        self.assertEqual([arg for arg in run if arg.startswith("--filesystem")],
+                         [f"--filesystem={self.fake}/mnt/USB_SSD_900GB/Roblox"])
         self.assertNotIn("--sandbox", run)  # It would hide the app's own data: the login lost each time
+
+    def test_the_game_is_on_the_usb_ssd_only(self) -> None:
+        packages = self.fake / "home/.var/app/org.vinegarhq.Sober/data/sober/packages"
+        packages.mkdir(parents=True)
+        (packages / "old.apk").touch()
+        self.assertEqual(self._run()[0], 0)
+        self.assertEqual(packages.readlink(), self.fake / "mnt/USB_SSD_900GB/Roblox/packages")
+        self.assertTrue(packages.is_dir())
+        (self.fake / "unplugged").touch()
+        code, calls = self._run()
+        self.assertEqual(code, 1)
+        self.assertFalse(any(call.startswith("run ") for call in calls))
