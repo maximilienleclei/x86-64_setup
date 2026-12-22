@@ -187,13 +187,26 @@ def _render(template: Path, target: Path, version: str, checksums: dict[str, str
 
 
 def _download(source: Source, path: Path) -> str:
-    """Download ``source`` to ``path``; return its SHA-256, checked when published."""
-    digest = hashlib.sha256()
+    """Download ``source`` to ``path``; return its SHA-256, checked when published.
+
+    A transfer the server cuts short is tried again: Python's HTTP client ends it
+    without an error, and a file with no published checksum would then pass whole.
+    """
     partial = path.with_name(path.name + ".part")
-    with _open(source.url) as response, partial.open("wb") as stream:
-        while chunk := response.read(1 << 20):
-            digest.update(chunk)
-            stream.write(chunk)
+    for attempt in range(1, _ATTEMPTS + 1):
+        digest, size = hashlib.sha256(), 0
+        with _open(source.url) as response, partial.open("wb") as stream:
+            expected = response.headers.get("Content-Length")
+            while chunk := response.read(1 << 20):
+                digest.update(chunk)
+                stream.write(chunk)
+                size += len(chunk)
+        if expected is None or size == int(expected):
+            break
+        partial.unlink()
+        if attempt == _ATTEMPTS:
+            raise OSError(f"{source.url}: {size} of {expected} bytes arrived, {_ATTEMPTS} times")
+        time.sleep(5 * attempt)
     sha256 = digest.hexdigest()
     if source.sha256 and sha256 != source.sha256:
         partial.unlink()

@@ -33,6 +33,24 @@ def _release(tag: str = "v0.30.0") -> dict:
     }
 
 
+class _Response:
+    """What ``_open`` returns: ``body`` read in chunks, a ``Content-Length`` of ``length``."""
+
+    def __init__(self, body: bytes, length: int) -> None:
+        self.headers = {"Content-Length": str(length)}
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_) -> None:
+        pass
+
+    def read(self, size: int) -> bytes:
+        chunk, self._body = self._body[:size], self._body[size:]
+        return chunk
+
+
 class RecipeTests(unittest.TestCase):
     def test_every_release_recipe_is_complete_and_installed_somewhere(self) -> None:
         listed = set()
@@ -144,6 +162,29 @@ class InstallTests(unittest.TestCase):
         ):
             upstream.install_upstream_package("ludusavi", "max")
         return installs
+
+    def test_a_download_cut_short_is_tried_again(self) -> None:
+        body = b"x" * 3000
+        responses = iter([_Response(body[:1000], len(body)), _Response(body, len(body))])
+        with fake_build() as build, patch.object(upstream, "_open", side_effect=lambda _: next(responses)), \
+                patch.object(upstream.time, "sleep"):
+            path = build.path("/var/tmp/epic.deb")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            sha256 = upstream._download(upstream.Source("https://example.org/epic.deb", None), path)
+
+            self.assertEqual(path.read_bytes(), body)
+            self.assertEqual(sha256, hashlib.sha256(body).hexdigest())
+
+    def test_a_download_always_cut_short_stops_the_build(self) -> None:
+        with fake_build() as build, \
+                patch.object(upstream, "_open", side_effect=lambda _: _Response(b"x" * 10, 3000)), \
+                patch.object(upstream.time, "sleep"):
+            path = build.path("/var/tmp/epic.deb")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with self.assertRaisesRegex(OSError, "10 of 3000 bytes"):
+                upstream._download(upstream.Source("https://example.org/epic.deb", None), path)
+            self.assertFalse(path.exists())
+            self.assertFalse(path.with_name("epic.deb.part").exists())
 
     def test_built_once_per_release_and_reused_offline(self) -> None:
         def release(version):
