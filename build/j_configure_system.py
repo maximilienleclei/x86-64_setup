@@ -159,6 +159,7 @@ def _install_windows_restart() -> None:
         f"{source}/restart-into-windows.desktop",
         build_path("/usr/local/share/x86-64-setup/restart-into-windows.desktop"),
     )
+    copy_project_file(f"{source}/windows.svg", build_path("/usr/local/share/x86-64-setup/windows.svg"))
     copy_project_file(
         f"{source}/70-x86-64-setup-windows-disk.rules",
         build_path("/etc/udev/rules.d/70-x86-64-setup-windows-disk.rules"),

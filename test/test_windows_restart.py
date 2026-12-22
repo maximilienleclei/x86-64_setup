@@ -20,6 +20,8 @@ class WindowsRestartTests(unittest.TestCase):
             self.assertEqual(build.chroot_commands, ["systemctl enable x86-64-setup-windows-menu.service"])
             entry = build.read("/usr/local/share/x86-64-setup/restart-into-windows.desktop")
             self.assertIn("Exec=/usr/local/bin/x86-64-setup-restart-into-windows", entry)
+            icon = entry.split("Icon=", 1)[1].splitlines()[0]
+            self.assertIn("<svg", build.read(icon))
 
     def test_both_commands_are_executable(self) -> None:
         with fake_build() as build:

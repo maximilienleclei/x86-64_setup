@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">
+  <!-- Windows' four panes, the icon of the "Restart into Windows" menu entry -->
+  <g fill="#0078d4">
+    <rect x="0" y="0" width="42" height="42"/>
+    <rect x="46" y="0" width="42" height="42"/>
+    <rect x="0" y="46" width="42" height="42"/>
+    <rect x="46" y="46" width="42" height="42"/>
+  </g>
+</svg>
