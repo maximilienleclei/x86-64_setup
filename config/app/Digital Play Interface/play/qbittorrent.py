@@ -84,6 +84,12 @@ EXTRAS = "zZzZz"
 # States a torrent is still busy in (finished or not)
 _BUSY = ("moving", "checkingUP", "checkingDL", "checkingResumeData", "metaDL", "forcedMetaDL", "allocating")
 _FAILED = ("error", "missingFiles")
+_DOWNLOADING = ("downloading", "stalledDL", "forcedDL")
+# A torrent that gets nothing is announced again after this long, then after twice as long each time (trackers
+# ban who asks too often): qBittorrent just started may look for peers before it has joined the DHT, and only
+# looks again minutes later
+REANNOUNCE_S = 20
+REANNOUNCE_MAX_S = 900
 
 
 class Client:
@@ -563,8 +569,31 @@ def adopt(hashes: list[str], platform_folder: Path, on_progress: Progress, cance
     _follow(client, hashes, saves, on_progress, cancel)
 
 
+class _Reannounce:
+    """Asks for peers again (trackers and DHT) for the torrents that have received nothing yet."""
+
+    def __init__(self, client: Client):
+        self.client = client
+        self.waiting: dict[str, tuple[float, float, float]] = {}  # Hash -> (since, next announce, the wait after it)
+
+    def look(self, torrents: dict[str, dict], now: float):
+        for h, t in torrents.items():
+            if t["state"] in _DOWNLOADING and t["progress"] < 1 and not t.get("downloaded_session", 0):
+                since, due, wait = self.waiting.setdefault(h, (now, now + REANNOUNCE_S, REANNOUNCE_S * 2))
+                if now >= due:
+                    log.info(f"qBittorrent: {t['name']}: nothing received in {now - since:.0f} s "
+                             f"({t.get('num_seeds', 0)} seeds connected): announcing again")
+                    self.client.call("torrents/reannounce", hashes=h)
+                    self.waiting[h] = (since, now + wait, min(wait * 2, REANNOUNCE_MAX_S))
+            elif h in self.waiting:
+                since, _, _ = self.waiting.pop(h)
+                if t.get("downloaded_session", 0):
+                    log.info(f"qBittorrent: {t['name']}: first data after {now - since:.0f} s")
+
+
 def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progress: Progress, cancel: threading.Event):
     """qBittorrent's progress until every torrent is complete and its files moved into place."""
+    reannounce = _Reannounce(client)
     while True:
         torrents = client.torrents(hashes)
         if len(torrents) < len(hashes):
@@ -572,6 +601,7 @@ def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progre
         failed = [t for t in torrents.values() if t["state"] in _FAILED]
         if failed:
             raise JobError(f"qBittorrent: {failed[0]['name']}: {failed[0]['state']}")
+        reannounce.look(torrents, time.monotonic())
         done = sum(t.get("completed", 0) for t in torrents.values())
         total = sum(t.get("size", 0) for t in torrents.values())
         moved = all(not Path(t["content_path"]).is_relative_to(hidden_folder(saves[h], h))

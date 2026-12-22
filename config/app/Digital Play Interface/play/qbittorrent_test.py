@@ -160,6 +160,23 @@ def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tm
     assert closed == [client]  # Started for it: closed again, cancelled too
 
 
+def test_a_torrent_that_receives_nothing_is_announced_again_less_and_less_often():
+    client = FakeClient({})
+    reannounce = qbittorrent._Reannounce(client)
+    torrent = {"name": "Game", "state": "stalledDL", "progress": 0.0, "downloaded_session": 0}
+    announced = []
+    for now in range(0, 200, 2):
+        before = len(client.calls)
+        reannounce.look({H1: torrent}, now)
+        announced += [now] * (len(client.calls) - before)
+    assert announced == [20, 60, 140]
+    assert set(map(str, client.calls)) == {str(("torrents/reannounce", {"hashes": H1}))}
+    reannounce.look({H1: torrent | {"state": "downloading", "downloaded_session": 5}}, 1000)  # Data: no more
+    reannounce.look({H2: torrent | {"state": "queuedDL"}}, 1000)  # Not its turn yet: not announced
+    reannounce.look({H2: torrent | {"state": "queuedDL"}}, 2000)
+    assert len(client.calls) == 3
+
+
 def test_a_torrents_size_is_every_file_but_the_extras_and_is_found_from_a_machine_that_has_it(tmp_path, monkeypatch):
     resume = _resume(["Game/game.exe", "zZzZz/Game/extra.exe"], "/x")
     resume[b"file_priority"] = [0, 0]
