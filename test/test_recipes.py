@@ -19,6 +19,17 @@ class RecipeTests(unittest.TestCase):
                 self.assertEqual(folder.parent.name, "package")
                 self.assertTrue((folder / "PKGBUILD").is_file() or (folder / "PKGBUILD.in").is_file())
 
+    def test_every_recipe_builds_an_x86_64_package(self) -> None:
+        """util/local_package.py installs <name>-<version>-x86_64.pkg.tar.zst: an "any" package was
+        built and then not found (the Ankama Launcher's setup, 2026-12-22)."""
+        import re
+        for name, folder in RECIPES.items():
+            script = folder / "PKGBUILD" if (folder / "PKGBUILD").is_file() else folder / "PKGBUILD.in"
+            with self.subTest(package=name):
+                arch = re.search(r"^arch=\((.*?)\)", script.read_text(), re.M)
+                self.assertIsNotNone(arch)
+                self.assertIn("x86_64", arch.group(1))
+
     def test_no_recipe_outside_a_package_folder(self) -> None:
         tracked = subprocess.run(["git", "ls-files", "config"], cwd=ROOT, capture_output=True, text=True,
                                  check=True).stdout.splitlines()
