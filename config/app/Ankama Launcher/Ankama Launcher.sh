@@ -76,16 +76,21 @@ for i in "${!games[@]}"; do
 done
 # Plasma's scale for X11 apps (Xft.dpi: the largest screen's, which it scales down on the others).
 # On Windows the launcher draws at 100% whatever it is told, zoomed by its own interface size
-# (INTERFACE_RATIO in its settings): that one is set to Plasma's scale, when the scale changed
-# since the last start (a size chosen in the launcher stays until then). Not while it runs: it
-# writes its settings itself.
-settings="$prefix/pfx/drive_c/users/steamuser/AppData/Roaming/zaap/Settings"
+# (INTERFACE_RATIO in its settings; small, medium and large in it: 0.75, 1, 1.51), which Chromium
+# keeps for each of its pages too (per_host_zoom_levels in Preferences, as levels: factor 1.2 to the
+# level). Both are set to Plasma's scale when the scale changed since the last start (a size chosen
+# in the launcher stays until then). Not while it runs: it writes them itself.
+zaap="$prefix/pfx/drive_c/users/steamuser/AppData/Roaming/zaap"
 applied="$prefix/x86-64-setup-scale"
 dpi=$(xrdb -query 2>/dev/null | sed -n 's/^Xft\.dpi:[[:space:]]*\([0-9]*\).*/\1/p')
-if [ -z "${PROTON_VERB:-}" ] && [ -n "$dpi" ] && [ -f "$settings" ]; then
+if [ -z "${PROTON_VERB:-}" ] && [ -n "$dpi" ] && [ -f "$zaap/Settings" ]; then
   scale=$(awk -v dpi="$dpi" 'BEGIN { printf "%g", dpi / 96 }')
-  if [ "$(cat "$applied" 2>/dev/null)" != "$scale" ] && grep -q '"INTERFACE_RATIO":' "$settings"; then
-    sed -i -E "s/\"INTERFACE_RATIO\":[0-9.]+/\"INTERFACE_RATIO\":$scale/" "$settings"
+  if [ "$(cat "$applied" 2>/dev/null)" != "$scale" ] && grep -q '"INTERFACE_RATIO":' "$zaap/Settings"; then
+    level=$(awk -v scale="$scale" 'BEGIN { printf "%.6f", log(scale) / log(1.2) }')
+    sed -i -E "s/\"INTERFACE_RATIO\":[0-9.]+/\"INTERFACE_RATIO\":$scale/" "$zaap/Settings"
+    if [ -f "$zaap/Preferences" ]; then
+      sed -i -E "s|(\"file:///C:/Ankama%20Launcher/[^\"]*\": *)-?[0-9.]+(e-?[0-9]+)?|\\1$level|g" "$zaap/Preferences"
+    fi
     echo "$scale" > "$applied"
   fi
 fi
