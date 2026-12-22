@@ -12,7 +12,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   x86-64-setup-umu          <game folder> <program> [args...]   no network
 #   x86-64-setup-umu-online   <game folder> <program> [args...]   with network
 #   x86-64-setup-proton-steam <game folder> <proton> waitforexitandrun <exe>
-#   x86-64-setup-umu-apps     [<game folder>...] -- <program> [args...]  with network
+#   x86-64-setup-umu-apps     [<game folder>|drive:<drive>...] -- <program> [args...]  with network
 #
 # The third, with network, is for a game that plays online through the running
 # (sandboxed) Steam client, which never learns of the game otherwise: it runs
@@ -32,7 +32,9 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   /home/max/app/Proton/.local/share/umu  the runtime (umu's own)
 # The Digital Play Interface starts games this way (play/config.py). The fourth is
 # for a Windows game launcher (config/app/Ankama Launcher/): installed in its prefix,
-# it sees the folders of its games, none or several.
+# it sees the folders of its games, none or several. drive:<a ~/mnt drive>: that drive's top too,
+# read-only, all of it but those folders hidden (a launcher that installs a game into a folder named
+# after it, in the one it is given: Battle.net), and its free space is the drive's.
 steam=0
 several=0
 case "$(basename "$0")" in
@@ -47,10 +49,14 @@ case "$(basename "$0")" in
     ;;
 esac
 
+drives=()
 if [ "$several" = 1 ]; then
   folders=()
   while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
-    folders+=("$1")
+    case "$1" in
+      drive:*) drives+=("${1#drive:}") ;;
+      *) folders+=("$1") ;;
+    esac
     shift
   done
   if [ "$#" -lt 2 ]; then
@@ -80,6 +86,34 @@ for folder in "${folders[@]}"; do
   esac
   game_binds+=(--bind "$game_dir" "$game_dir")
 done
+# A drive's top: read-only, each entry of it hidden (an empty one in its place) but the game folders,
+# which are bound over it afterwards
+drive_binds=()
+for drive in "${drives[@]}"; do
+  root="$(realpath -e -- "$drive")"
+  case "$root" in
+    /home/max/mnt/*/* | /home/max/mnt/) echo "Not a drive: $root" >&2; exit 1 ;;
+    /home/max/mnt/*) ;;
+    *) echo "Not a drive: $root" >&2; exit 1 ;;
+  esac
+  drive_binds+=(--ro-bind "$root" "$root")
+  for entry in "$root"/* "$root"/.[!.]* "$root"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    shown=0
+    for game in "${game_binds[@]}"; do
+      [ "$game" = "$entry" ] && shown=1
+    done
+    [ "$shown" = 1 ] && continue
+    if [ -L "$entry" ]; then
+      continue  # (Its target, if on the drive, is hidden itself)
+    elif [ -d "$entry" ]; then
+      drive_binds+=(--tmpfs "$entry")
+    else
+      drive_binds+=(--ro-bind /dev/null "$entry")
+    fi
+  done
+done
+game_binds=("${drive_binds[@]}" "${game_binds[@]}")
 
 app_home="/home/max/app/Proton"
 mkdir -p "$app_home"

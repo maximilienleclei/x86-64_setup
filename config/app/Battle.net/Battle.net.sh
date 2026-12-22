@@ -56,38 +56,38 @@ if [ "$running" = 0 ] && [ -n "$dpi" ]; then
   fi
 fi
 
-# Each game's folder is a drive of its own: the app asks a drive's free space (of Z:, the sandbox's
-# root, it says a few GB), and a drive letter's is its folder's drive's. The same letters on every
-# machine (a record of the app names its game's letter); the Digital Play Interface's
-# play/launchers.py gives them too (Download says where to install). Where the drive with the folder
-# is plugged in, else none (only when it changes: a start for a link mustn't pull one from under a
-# download).
-# (World of Warcraft's folder holds its Classic versions too: Battle.net installs them all in one)
-games=("Diablo Immortal" "Hearthstone" "Heroes of the Storm" "StarCraft" "StarCraft II" "World of Warcraft")
-letters=(d e f g h i)
-if [ -d "$prefix/pfx/dosdevices" ]; then
-  for i in "${!games[@]}"; do
-    link="$prefix/pfx/dosdevices/${letters[$i]}:"
-    target=""
-    for folder in /home/max/mnt/*/"${games[$i]}"; do
-      if [ -d "$folder" ]; then
-        target="$folder"
-        break
-      fi
-    done
-    if [ -z "$target" ]; then
-      rm -f "$link"
-    elif [ "$(readlink "$link" || true)" != "$target" ]; then
-      ln -sfn "$target" "$link"
-    fi
+# Each drive with its games' folders is a drive letter of its own, and the app sees its top (read-only,
+# all of it but those folders hidden: config/app/Proton/Proton.sh drive:): a game installed in a drive
+# goes in the folder named after it there, the one the Digital Play Interface's Download makes, and
+# the drive's free space is the real one (Z:'s is the sandbox's root, a few GB). The same letters on
+# every machine (a record of the app names its game's); the Digital Play Interface's play/launchers.py
+# gives them too (Download says where to install). Only when one changes: a start for a link mustn't
+# pull a drive from under a download.
+drives=("USB_SSD_900GB" "USB_HDD_2000GB" "NVMe_SSD_1000GB" "SATA_SSD_480GB" "SATA_SSD_240GB")
+letters=(d e f g h)
+drive_args=()
+for i in "${!drives[@]}"; do
+  root="/home/max/mnt/${drives[$i]}"
+  link="$prefix/pfx/dosdevices/${letters[$i]}:"
+  holds=0
+  for folder in "${folders[@]}"; do
+    [ "$(dirname "$folder")" = "$root" ] && holds=1
   done
-fi
+  if [ "$holds" = 1 ]; then
+    drive_args+=("drive:$root")
+    if [ -d "$prefix/pfx/dosdevices" ] && [ "$(readlink "$link" || true)" != "$root" ]; then
+      ln -sfn "$root" "$link"
+    fi
+  else
+    rm -f "$link"
+  fi
+done
 
 if [ ! -f "$app" ]; then
   # Its setup installs the app and starts it. It downloads the app next to itself: run from a
   # writable folder, under its own name.
   copy="$prefix/Battle.net-Setup.exe"
   cp "$setup" "$copy"
-  exec x86-64-setup-umu-apps "${folders[@]}" -- "$copy" --lang=enUS '--installpath=C:\Program Files (x86)\Battle.net'
+  exec x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$copy" --lang=enUS '--installpath=C:\Program Files (x86)\Battle.net'
 fi
-exec x86-64-setup-umu-apps "${folders[@]}" -- "$app" "$@"
+exec x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$app" "$@"

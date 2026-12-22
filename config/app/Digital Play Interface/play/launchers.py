@@ -25,6 +25,9 @@ class Launcher:
     # others it sees on Z:, at their own path
     drives: dict[str, str] = field(default_factory=dict)
     windows: bool = True  # A Windows app (through Proton); else a Linux one, seeing the folders at their path
+    # Each drive (its ~/mnt name) it sees as a drive letter of its own, its games' folders in it (its app's
+    # script says so too): it is given the drive, and installs a game in the folder named after it there
+    drive_letters: dict[str, str] = field(default_factory=dict)
 
 
 LAUNCHERS = {launcher.name: launcher for launcher in (
@@ -34,8 +37,8 @@ LAUNCHERS = {launcher.name: launcher for launcher in (
     # "Battle.net ($)": a game bought there too
     Launcher("Battle.net", ("Battle.net", "Battle.net ($)"), "x86-64-setup-battle-net",
              Path("/usr/share/icons/hicolor/256x256/apps/battle-net.png"),
-             {"Diablo Immortal": "D:", "Hearthstone": "E:", "Heroes of the Storm": "F:", "StarCraft": "G:",
-              "StarCraft II": "H:", "World of Warcraft": "I:"}),
+             drive_letters={"USB_SSD_900GB": "D:", "USB_HDD_2000GB": "E:", "NVMe_SSD_1000GB": "F:",
+                            "SATA_SSD_480GB": "G:", "SATA_SSD_240GB": "H:"}),
     # Linux's, running its Windows games through the Proton it downloads
     Launcher("Epic Games Launcher", ("Epic Games Launcher",), "x86-64-setup-epic-games-launcher",
              Path("/usr/share/icons/hicolor/256x256/apps/EpicGamesLauncher.png"), windows=False),
@@ -49,9 +52,12 @@ def of(source: str) -> Launcher | None:
 
 def install_folder(launcher: Launcher, game: str, dest: Path) -> str:
     """Where to install the game, as the launcher (Windows, through Proton) sees its folder: its own
-    drive, else on Z:, the whole system; a Linux one, the folder's own path."""
+    drive, or the drive it is in (the launcher adds the game's name), else on Z:, the whole system; a
+    Linux one, the folder's own path."""
     if not launcher.windows:
         return str(dest)
+    if dest.parent.name in launcher.drive_letters:
+        return launcher.drive_letters[dest.parent.name] + "\\"
     return launcher.drives[game] + "\\" if game in launcher.drives else "Z:" + str(dest).replace("/", "\\")
 
 
