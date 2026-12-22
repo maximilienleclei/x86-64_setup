@@ -123,6 +123,8 @@ extra = [
     "curl", # Native Claude Code and Codex installers
     "discord", # Discord (config/app/Discord/Discord.sh); the package is its launcher, which downloads Discord into its sandbox
     "dolphin",
+    "epic-games-launcher", # Epic's store and its games (config/app/Epic Games Launcher)
+    "ankama-launcher-setup", # Ankama's launcher, through Proton (config/app/Ankama Launcher)
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider

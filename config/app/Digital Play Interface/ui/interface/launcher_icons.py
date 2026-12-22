@@ -1,5 +1,5 @@
-"""Each publisher's launcher's icon (play/launchers.py) for Download's button of its games: taken from
-its setup once (play.launchers.fetch_icon(), cached), drawn as the other services' logos, off the UI thread."""
+"""Each publisher's launcher's icon (play/launchers.py: installed with its app) for Download's button of its
+games, drawn as the other services' logos, off the UI thread."""
 
 import logging
 
@@ -27,11 +27,10 @@ class LauncherIcons(BackgroundWorker):
 
     def run(self):
         for name in self._names:
-            try:
-                path = launchers.fetch_icon(launchers.LAUNCHERS[name])
-            except OSError as e:  # Offline: the generic icon until the next start
-                log.info(f"No icon for the {name} yet: {e}")
+            path = launchers.LAUNCHERS[name].icon
+            if not path.is_file():  # Its app isn't installed here (yet): the generic icon
+                log.info(f"No icon for the {name}: {path}")
                 continue
-            image = read_image(str(path), max_size=QSize(_PX, _PX)) if path else None
-            if image is not None and not image.isNull():
+            image = read_image(str(path), max_size=QSize(_PX, _PX))
+            if not image.isNull():
                 self.loaded.emit(name, emblem(image))

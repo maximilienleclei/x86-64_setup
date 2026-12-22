@@ -33,15 +33,17 @@ class AutoConfigJob(BackgroundWorker):
 
     def run(self):
         game = self._game
+        launcher = launchers.of(game.source)
+        if launcher:  # Its publisher's launcher's app, whatever was set up before
+            self.done.emit(game, launchers.config(launcher), True, False)
+            return
         config = config_to_play(get_config(game.normalized_title), self._folders)
         if is_usable(config):
             self.done.emit(game, self._with_choice(config), False, self._through_steam(config))
             return
         made: LaunchConfig | None = None
-        launcher = launchers.of(game.source)
         try:
-            made = (launchers.config(launcher, self._folders) if launcher else
-                    guessed_config(game.title, [game.name, game.title], game.steam_app_id, self._folders))
+            made = guessed_config(game.title, [game.name, game.title], game.steam_app_id, self._folders)
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Guessing how to start '{game.name}' failed")
         log.info(f"Guessed launch config for '{game.name}': {made}")

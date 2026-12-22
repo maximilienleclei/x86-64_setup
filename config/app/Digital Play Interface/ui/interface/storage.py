@@ -120,13 +120,14 @@ class StorageService(QObject):
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}")
 
     def launcher_install(self, game: Game, loc: storage.Location) -> bool:
-        """A game that comes with its publisher's launcher (play/launchers.py): the launcher into the game's
-        folder there, which then installs the game itself."""
+        """A game that comes with its publisher's launcher (play/launchers.py): its folder there, and the
+        launcher opened to install it into that folder."""
         launcher = launchers.of(game.source)
         dest = loc.path / _folder_name(game)
-        return self._start(game, f"Installing the {launcher.name}",
+        return self._start(game, f"Opening the {launcher.name}",
                            lambda p, c: launchers.install(launcher, dest, p, c),
-                           done=f"{launcher.name} installed on {loc.name}: Play opens it")
+                           done=f"In the {launcher.name}, install {game.name} into "
+                                f"Z:{str(dest).replace('/', chr(92))} (open already: close it first)")
 
     def proton_download(self, game: Game, path: Path) -> bool:
         """A cloud-only Proton Drive game (play.proton_sync): synced to this machine again."""

@@ -67,8 +67,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Rankings** merged from many sources, to sort and filter by.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
-- **Games with their publisher's Windows launcher**: Download installs the launcher through Proton, Play opens it (the Ankama Launcher, for Dofus).
-- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too **(desktop, legion)**.
+- **Ankama Launcher**, its Windows build through Proton, seeing only its games' folders: Download in the library makes a Dofus game's folder and opens it, Play opens it.
+- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too (its anti-cheat: **desktop, legion**).
 - **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
 
 ## Emulation

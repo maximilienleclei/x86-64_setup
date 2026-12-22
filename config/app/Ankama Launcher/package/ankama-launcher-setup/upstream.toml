@@ -1,0 +1,4 @@
+# Ankama's launcher for Windows (build/he_upstream_packages.py), from its fixed download
+# URL, which always serves the newest setup.
+[files]
+"setup.exe" = { url = "https://launcher.cdn.ankama.com/installers/production/Ankama%20Launcher-Setup.exe" }

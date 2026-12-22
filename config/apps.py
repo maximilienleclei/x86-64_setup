@@ -63,6 +63,15 @@ APPS: tuple[App, ...] = (
     # The adb server's home: the key the Android devices have authorised.
     # The server runs as a sandboxed user service (config/app/Android Debug Bridge/).
     App("Android Debug Bridge", package="android-tools"),
+    # Ankama's launcher, its Windows build through Proton (x86-64-setup-umu-apps): its home is its
+    # prefix, ~/app/Proton/prefix/Ankama Launcher.
+    App(
+        "Ankama Launcher",
+        package="ankama-launcher-setup",
+        wrappers={"x86-64-setup-ankama-launcher": "config/app/Ankama Launcher/Ankama Launcher.sh"},
+        launcher="Ankama Launcher",
+        app_home=False,
+    ),
     App(
         "Brave",
         package="brave-bin",
@@ -187,6 +196,7 @@ APPS: tuple[App, ...] = (
             "x86-64-setup-umu": "config/app/Proton/Proton.sh",
             "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
+            "x86-64-setup-umu-apps": "config/app/Proton/Proton.sh",
         },
     ),
     App(

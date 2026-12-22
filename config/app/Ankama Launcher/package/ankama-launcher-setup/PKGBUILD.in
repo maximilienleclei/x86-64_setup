@@ -1,0 +1,18 @@
+# Built by build/he_upstream_packages.py from Ankama's own setup.
+pkgname=ankama-launcher-setup
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Ankama Launcher's Windows setup and its icon (config/app/Ankama Launcher: installs it through Proton)"
+arch=('any')
+url="https://www.ankama.com/en/launcher"
+license=('LicenseRef-proprietary')
+makedepends=('python')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  install -Dm644 setup.exe "$pkgdir/usr/share/ankama-launcher/setup.exe"
+  python3 -I extract_icon.py setup.exe icon.png
+  install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/ankama-launcher.png"
+}

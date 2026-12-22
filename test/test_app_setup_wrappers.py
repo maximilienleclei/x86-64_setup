@@ -79,11 +79,13 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("x86-64-setup-umu)          network_args=(--unshare-net) ;;", wrapper)
         self.assertIn("x86-64-setup-umu-online)   network_args=() ;;", wrapper)
         self.assertIn("x86-64-setup-proton-steam) network_args=(); steam=1 ;;", wrapper)
+        self.assertIn("x86-64-setup-umu-apps)     network_args=(); several=1 ;;", wrapper)
         self.assertIn('"${network_args[@]}"', wrapper)
         self.assertEqual(
             {c: s for c, s in registered_wrappers().items() if s == "config/app/Proton/Proton.sh"},
             {"x86-64-setup-umu": "config/app/Proton/Proton.sh", "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
-             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh"},
+             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
+             "x86-64-setup-umu-apps": "config/app/Proton/Proton.sh"},
         )
 
     def test_proton_shares_steam_only_when_started_for_it(self) -> None:

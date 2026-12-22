@@ -12,6 +12,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   x86-64-setup-umu          <game folder> <program> [args...]   no network
 #   x86-64-setup-umu-online   <game folder> <program> [args...]   with network
 #   x86-64-setup-proton-steam <game folder> <proton> waitforexitandrun <exe>
+#   x86-64-setup-umu-apps     [<game folder>...] -- <program> [args...]  with network
 #
 # The third, with network, is for a game that plays online through the running
 # (sandboxed) Steam client, which never learns of the game otherwise: it runs
@@ -29,12 +30,16 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   /home/max/app/Proton/version/<build>   Proton builds
 #   /home/max/app/Proton/prefix/<game>     one prefix per game
 #   /home/max/app/Proton/.local/share/umu  the runtime (umu's own)
-# The Digital Play Interface starts games this way (play/config.py).
+# The Digital Play Interface starts games this way (play/config.py). The fourth is
+# for a Windows game launcher (config/app/Ankama Launcher/): installed in its prefix,
+# it sees the folders of its games, none or several.
 steam=0
+several=0
 case "$(basename "$0")" in
   x86-64-setup-umu)          network_args=(--unshare-net) ;;
   x86-64-setup-umu-online)   network_args=() ;;
   x86-64-setup-proton-steam) network_args=(); steam=1 ;;
+  x86-64-setup-umu-apps)     network_args=(); several=1 ;;
   *)
     echo "Proton.sh must be started through one of its installed names," >&2
     echo "for example /usr/local/bin/x86-64-setup-umu." >&2
@@ -42,22 +47,39 @@ case "$(basename "$0")" in
     ;;
 esac
 
-if [ "$#" -lt 2 ]; then
+if [ "$several" = 1 ]; then
+  folders=()
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    folders+=("$1")
+    shift
+  done
+  if [ "$#" -lt 2 ]; then
+    echo "Usage: $(basename "$0") [<game folder>...] -- <program> [args...]" >&2
+    exit 1
+  fi
+  shift
+elif [ "$#" -lt 2 ]; then
   echo "Usage: $(basename "$0") <game folder> <program> [args...]" >&2
   exit 1
+else
+  folders=("$1")
+  shift
 fi
-game_dir="$(realpath -e -- "$1")"
-shift
-if [ ! -d "$game_dir" ]; then
-  echo "Not a folder: $game_dir" >&2
-  exit 1
-fi
-case "$game_dir" in
-  / | /home | /home/max | /home/max/app | /home/max/app/*)
-    echo "Refusing to expose $game_dir as a game folder." >&2
+game_binds=()
+for folder in "${folders[@]}"; do
+  game_dir="$(realpath -e -- "$folder")"
+  if [ ! -d "$game_dir" ]; then
+    echo "Not a folder: $game_dir" >&2
     exit 1
-    ;;
-esac
+  fi
+  case "$game_dir" in
+    / | /home | /home/max | /home/max/app | /home/max/app/*)
+      echo "Refusing to expose $game_dir as a game folder." >&2
+      exit 1
+      ;;
+  esac
+  game_binds+=(--bind "$game_dir" "$game_dir")
+done
 
 app_home="/home/max/app/Proton"
 mkdir -p "$app_home"
@@ -140,7 +162,7 @@ exec bwrap \
   "${device_binds[@]}" \
   "${nvidia_binds[@]}" \
   --tmpfs /tmp \
-  --bind "$game_dir" "$game_dir" \
+  "${game_binds[@]}" \
   --proc /proc \
   "${network_args[@]}" \
   "${isolation_args[@]}" \
