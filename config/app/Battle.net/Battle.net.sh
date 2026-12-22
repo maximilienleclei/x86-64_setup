@@ -62,8 +62,8 @@ fi
 # play/launchers.py gives them too (Download says where to install). Where the drive with the folder
 # is plugged in, else none (only when it changes: a start for a link mustn't pull one from under a
 # download).
-games=("StarCraft" "StarCraft II" "World of Warcraft" "World of Warcraft Classic" "Hearthstone" "Heroes of the Storm" "Diablo Immortal" "Call of Duty: Black Ops 4" "Call of Duty: Black Ops 7")
-letters=(d e f g h i j k l)
+games=("StarCraft" "StarCraft II" "World of Warcraft" "World of Warcraft Classic" "Hearthstone" "Heroes of the Storm" "Diablo Immortal")
+letters=(d e f g h i j)
 if [ -d "$prefix/pfx/dosdevices" ]; then
   for i in "${!games[@]}"; do
     link="$prefix/pfx/dosdevices/${letters[$i]}:"
