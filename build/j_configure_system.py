@@ -25,6 +25,7 @@ def j_configure_system(
     _set_locale()
     _set_timezone()
     _install_timezone_follower()
+    _distrust_emudhra()
     _configure_persistent_journal()
     _install_failed_boot_command()
     _install_windows_restart()
@@ -140,6 +141,13 @@ def _set_timezone() -> None:
     localtime = build_path("/etc/localtime")
     run_cmd(f"ln -sf /usr/share/zoneinfo/America/Toronto {localtime}")
     write_file(build_path("/etc/adjtime"), "0.0 0 0.0\n0\nLOCAL\n")
+
+
+def _distrust_emudhra() -> None:
+    """eMudhra's authorities (emSign) are no longer trusted (config/system/certificates/)."""
+    script = "/usr/local/lib/x86-64-setup/distrust-emudhra"
+    copy_project_file("config/system/certificates/x86-64-setup-distrust-emudhra", build_path(script), mode=0o755)
+    chroot(script)
 
 
 def _install_timezone_follower() -> None:
