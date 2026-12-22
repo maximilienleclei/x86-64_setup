@@ -9,6 +9,7 @@ from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
 from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
+from play import launchers
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -37,8 +38,10 @@ class AutoConfigJob(BackgroundWorker):
             self.done.emit(game, self._with_choice(config), False, self._through_steam(config))
             return
         made: LaunchConfig | None = None
+        launcher = launchers.of(game.source)
         try:
-            made = guessed_config(game.title, [game.name, game.title], game.steam_app_id, self._folders)
+            made = (launchers.config(launcher, self._folders) if launcher else
+                    guessed_config(game.title, [game.name, game.title], game.steam_app_id, self._folders))
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Guessing how to start '{game.name}' failed")
         log.info(f"Guessed launch config for '{game.name}': {made}")

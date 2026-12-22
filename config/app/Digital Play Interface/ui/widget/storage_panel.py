@@ -58,7 +58,7 @@ from PyQt6.QtWidgets import (
 
 import paths
 from library import Game
-from play import devices, proton_sync, qbittorrent, scan, size_sweep, storage
+from play import devices, launchers, proton_sync, qbittorrent, scan, size_sweep, storage
 from play.config import games_at, get_install_locations
 from save import proton_drive
 from ..interface.storage import StorageService, Job
@@ -208,7 +208,7 @@ class DownloadSource:
 
 # What each source gives, roughly (MB/s): the internet's (through the VPN), a disk's reading (a copy: the slower
 # of it and the network between the two machines, play.devices.link_speed())
-SERVICE_MBPS = {"steam": 40.0, "proton": 30.0, "torrent": 15.0}
+SERVICE_MBPS = {"steam": 40.0, "proton": 30.0, "torrent": 15.0, "launcher": 40.0}
 READ_MBPS = {"nvme": 2000.0, "proton": 1500.0, "main": 1500.0, "ssd480": 500.0, "ssd240": 500.0, "hdd": 180.0,
              "ehdd": 100.0, "essd": 800.0}
 
@@ -371,12 +371,15 @@ class StoragePanel(QWidget):
                     and (self._service() or any(self._locations[r].available for r in self._copies)))
 
     def _service(self) -> str | None:
-        """Where the game comes from but the machines: "proton", "steam", "torrent" (None: nowhere)."""
+        """Where the game comes from but the machines: "proton", "steam", "torrent", "launcher" (its
+        publisher's launcher: play/launchers.py; None: nowhere)."""
         if self._cloud_path() is not None:
             return "proton"
         if self._steam():
             return "steam"
-        return "torrent" if self._torrent() else None
+        if self._torrent():
+            return "torrent"
+        return "launcher" if self.game and launchers.of(self.game.source) else None
 
     def _steam(self) -> bool:
         return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
@@ -425,7 +428,7 @@ class StoragePanel(QWidget):
 
     def _remote_installs(self, row: int) -> bool:
         """Download can put the game there: a Steam game or a torrent anywhere (its steamcmd, its qBittorrent),
-        one in Proton Drive in its Home only (its Proton Drive)."""
+        one in Proton Drive in its Home only (its Proton Drive); a launcher's game on this machine only."""
         source = self._service()
         return source in ("steam", "torrent") or (source == "proton" and self._locations[row].drive is None)
 
@@ -534,6 +537,8 @@ class StoragePanel(QWidget):
             self.service.proton_download(self.game, cloud)
         elif cloud is not None:
             self.service.proton_download_to(self.game, cloud, loc)
+        elif self.install_source() == "launcher":
+            self.service.launcher_install(self.game, loc)
         else:
             self.service.install(self.game, loc)
 

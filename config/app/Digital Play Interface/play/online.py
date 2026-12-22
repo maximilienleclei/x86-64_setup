@@ -63,8 +63,10 @@ def can_go_online(game: Game) -> bool:
 
 
 def plays_online(game: Game) -> bool:
-    """Whether the game starts online: it can, and it's set to."""
-    return can_go_online(game) and is_online(game.normalized_title)
+    """Whether the game starts online: it can, and it's set to; a game played through its publisher's
+    launcher (play/launchers.py) always is."""
+    from play import launchers
+    return can_go_online(game) and (is_online(game.normalized_title) or launchers.of(game.source) is not None)
 
 
 # --- Online through Steam, or not ---

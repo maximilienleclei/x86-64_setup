@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 import paths
 from art.util import get_logo_position, set_logo_position
 from library import Game
-from play import proton
+from play import launchers, proton
 from play.config import proton_choice
 from play.online import can_go_online, plays_online
 from play.storage import format_size
@@ -40,7 +40,7 @@ from .hero import (
 from .download_label import DownloadLabel, download_width
 from .icon import (
     SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF,
-    SVG_PROTON, SVG_PROTON_TIPS, svg_icon,
+    SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -480,8 +480,8 @@ class GameDetail(QScrollArea):
             self.download_label.show()
             self.play_btn.setIcon(QIcon())
             self.play_btn.setText("")
-            where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent"}.get(
-                sources[0][0] if len(sources) == 1 else None)
+            where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent",
+                     "launcher": self._launcher_name()}.get(sources[0][0] if len(sources) == 1 else None)
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
@@ -552,8 +552,14 @@ class GameDetail(QScrollArea):
         """What is happening to the game's saves now (None: nothing; the backup table's top row)."""
         self.backup_section.set_live(status, machine)
 
+    def _launcher_name(self) -> str | None:
+        """The publisher's launcher the shown game comes with (play/launchers.py), None: none."""
+        launcher = launchers.of(self.current_game.source) if self.current_game else None
+        return launcher.name if launcher else None
+
     def _source_icon(self, kind: str) -> QIcon:
-        svg = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT}.get(kind)
+        svg = {"proton": SVG_PROTON_DRIVE, "steam": SVG_STEAM, "torrent": SVG_QBITTORRENT,
+               "launcher": SVG_DOWNLOAD}.get(kind)
         if svg not in self._source_icons:
             self._source_icons[svg] = svg_icon(svg) if svg else QIcon()
         return self._source_icons[svg]

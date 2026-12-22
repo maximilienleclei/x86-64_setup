@@ -15,7 +15,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import devices, proton_sync, qbittorrent, storage
+from play import devices, launchers, proton_sync, qbittorrent, storage
 from play.config import get_install_locations
 from save import proton_drive
 
@@ -118,6 +118,15 @@ class StorageService(QObject):
                     raise storage.JobError(f"{e}: Download again to log in")
             return dest
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}")
+
+    def launcher_install(self, game: Game, loc: storage.Location) -> bool:
+        """A game that comes with its publisher's launcher (play/launchers.py): the launcher into the game's
+        folder there, which then installs the game itself."""
+        launcher = launchers.of(game.source)
+        dest = loc.path / _folder_name(game)
+        return self._start(game, f"Installing the {launcher.name}",
+                           lambda p, c: launchers.install(launcher, dest, p, c),
+                           done=f"{launcher.name} installed on {loc.name}: Play opens it")
 
     def proton_download(self, game: Game, path: Path) -> bool:
         """A cloud-only Proton Drive game (play.proton_sync): synced to this machine again."""

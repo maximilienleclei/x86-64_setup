@@ -19,6 +19,13 @@ def test_offline_by_default_and_saved(tmp_path, monkeypatch):
     assert online.is_online("a") and not online.is_online("b")
 
 
+def test_a_game_played_through_its_publishers_launcher_is_always_online(monkeypatch):
+    monkeypatch.setattr(online, "is_online", lambda title: False)  # Not set online
+    dofus = Game(id=1, title="Dofus", normalized_title="dofus", system="Windows", source="Ankama Launcher")
+    assert online.plays_online(dofus)
+    assert not online.plays_online(Game(id=2, title="G", normalized_title="g", system="Windows", source="Proton Drive"))
+
+
 def test_which_games_can_go_online(monkeypatch):
     monkeypatch.setattr(online, "is_online", lambda title: True)  # All set online
     def game(system, source=""):

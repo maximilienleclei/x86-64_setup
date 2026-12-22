@@ -598,3 +598,21 @@ def test_a_proton_drive_game_here_goes_to_another_machines_home_from_its_proton_
     panel.refresh()
     panel._select(2)
     assert [(s.kind, s.row) for s in panel.download_sources()] == [("copy", 0)]
+
+
+def test_a_game_of_a_publishers_launcher_gets_the_launcher_here_only(app, other_machine):
+    """Download: the launcher into its folder on this machine's drives (play/launchers.py), never elsewhere."""
+    import shutil
+    from play import config
+    panel, service, desktop, calls, monkeypatch = other_machine
+    monkeypatch.setattr(service, "launcher_install", lambda *args: calls.append(("launcher_install", *args)))
+    shutil.rmtree(panel._locations[0].path / "Game")
+    config._scanned = {}
+    panel.set_game(Game(id=9, title="Game", normalized_title="game", system="Windows", source="Ankama Launcher"))
+    assert panel.needs_install() and panel.install_source() == "launcher"
+    panel._select(1)
+    assert [s.kind for s in panel.download_sources()] == ["launcher"]
+    panel.install()
+    assert calls == [("launcher_install", panel.game, panel._locations[1])]
+    panel._select(2)  # Another machine: nothing to get it from there
+    assert [s.kind for s in panel.download_sources()] == []
