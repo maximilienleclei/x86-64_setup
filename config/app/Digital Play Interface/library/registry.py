@@ -65,6 +65,7 @@ class Game:
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
     follows: str = ""       # games.tsv Follows column: name of the previous title in the series
     source: str = ""        # sources.tsv Source column (a Web Browser game's URL)
+    incompatible: bool = False  # In incompatible.json: doesn't run on Linux
     # Series links resolved from `follows` (see link_series)
     previous: "Game | None" = field(default=None, repr=False, compare=False)
     next_titles: list["Game"] = field(default_factory=list, repr=False, compare=False)
@@ -96,9 +97,9 @@ class Game:
 
     @property
     def windows_only(self) -> bool:
-        """sources.tsv Source "Windows Steam (APPID)": doesn't run on Linux
+        """sources.tsv Source "Windows Steam (APPID)", or in incompatible.json: doesn't run on Linux
         (played in Windows where there is one: play/other_system.py)."""
-        return self.source.startswith("Windows Steam")
+        return self.incompatible or self.source.startswith("Windows Steam")
 
     @property
     def windows_steam_id(self) -> int | None:
@@ -237,6 +238,15 @@ def _read_steam_ids() -> dict[str, int]:
     except (OSError, json.JSONDecodeError):
         return {}
     return {k: v["steam_app_id"] for k, v in data.items() if isinstance(v, dict) and v.get("steam_app_id")}
+
+
+def _read_incompatible() -> set[str]:
+    """normalized titles of the games that can't run on Linux, but those whose Source says so."""
+    from paths import INCOMPATIBLE_GAMES
+    try:
+        return set(json.loads(INCOMPATIBLE_GAMES.read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError):
+        return set()
 
 
 def _rankings(entry: dict) -> list[Ranking]:
@@ -403,5 +413,8 @@ def get_all_games() -> list[Game]:
             games = build_games(_read_games_tsv(), merged, _read_merges(fix), _read_steam_ids())
             apply_collections(games, merged, _read_collections(fix))
             link_series(games)
+            incompatible = _read_incompatible()
+            for g in games:
+                g.incompatible = g.normalized_title in incompatible
             _games = games
         return list(_games)

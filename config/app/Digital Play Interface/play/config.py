@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
+from paths import HOME, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
 from play import crash_log, player_suggestions, proton, proton_options
 
 
@@ -350,14 +350,3 @@ def proton_choice(game) -> proton.Choice:
     prefix = Path(config.proton_prefix) if config and config.proton_prefix else PROTON_PREFIXES / game.title
     return proton.choice(game.normalized_title, prefix, tuple(player_suggestions.suggestions(app_id)),
                          tuple(player_suggestions.fixes(app_id, proton.newest())))
-
-
-# --- Linux incompatibility ---
-
-_INCOMPATIBLE_FILE = INCOMPATIBLE_GAMES
-
-
-def get_incompatible_games() -> set[str]:
-    if _INCOMPATIBLE_FILE.exists():
-        return set(json.loads(_INCOMPATIBLE_FILE.read_text()))
-    return set()

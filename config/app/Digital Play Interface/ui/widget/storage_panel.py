@@ -390,8 +390,8 @@ class StoragePanel(QWidget):
     def needs_install(self) -> bool:
         """Nowhere here, but in Proton Drive (not synced to this machine), a games.tsv
         "Steam (APPID, account)" Windows game, a torrent (Source its infohash), or on a place that can be
-        reached (another machine's, a drive): Play reads Download."""
-        return bool(self.game and not self._here()
+        reached (another machine's, a drive): Play reads Download. Never one that only runs in Windows."""
+        return bool(self.game and not self.game.windows_only and not self._here()
                     and (self._service() or any(self._locations[r].available for r in self._copies)))
 
     def _service(self) -> str | None:
@@ -571,8 +571,8 @@ class StoragePanel(QWidget):
         return rows[0].row() if rows else -1  # -1: none (nothing is selected until the user picks a row)
 
     def _can_use(self, row: int) -> bool:
-        """Usable for this game: none of the rows for games that don't run here (red in
-        the sidebar): all greyed out, unhoverable and unselectable."""
+        """Usable for this game: none of the rows for games that only run in Windows
+        (play/other_system.py): all greyed out, unhoverable and unselectable."""
         if self.game is not None and self.game.windows_only:
             return False
         loc = self._locations[row]

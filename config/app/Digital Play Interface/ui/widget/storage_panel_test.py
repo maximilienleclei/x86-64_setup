@@ -696,3 +696,17 @@ def test_a_game_of_a_publishers_launcher_gets_the_launcher_here_only(app, other_
     assert [panel._selectable(row) for row in range(3)] == [False, True, False]  # On the USB SSD only
     panel.set_game(Game(id=10, title="Other", normalized_title="other", system="Windows", source="Proton Drive"))
     assert panel._selectable(0) and panel._selectable(1)
+
+
+def test_a_game_of_windows_uses_no_row(app, setup):
+    """One that doesn't run on Linux, wherever it comes from (its Steam account's or its own launcher), even with a
+    copy here: every row greyed out and unselectable, never Download."""
+    panel, *_ = setup
+    for source in ("Steam (10, user)", "Riot Client", "Windows Steam (10)"):
+        for title in ("game", "elsewhere"):
+            panel.set_game(Game(id=3, title=title, normalized_title=title, system="Windows", source=source, incompatible=True))
+            for row in range(2):
+                panel._select(row)
+                assert panel.selected_row() == -1
+                assert not panel.table.item(row, 0).flags() & Qt.ItemFlag.ItemIsSelectable
+            assert _what(panel) == "play"

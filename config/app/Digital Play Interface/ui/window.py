@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 from library import Game, get_all_games
 from paths import CLOUD_ROOT, RETROARCH_SAVES, SAVE_BACKUPS, STATE_DIR
 from play.config import (
-    is_installed, install_storages, get_incompatible_games, set_scanned,
+    is_installed, install_storages, set_scanned,
     get_install_locations, set_config, proton_choice,
 )
 from play.emulator import (
@@ -220,8 +220,7 @@ class MainWindow(QMainWindow):
         self._start_launcher_icons()
 
         # Mark incompatible games (instant):
-        # incompatible.json, and sources.tsv "Windows Steam" games (don't run on Linux)
-        self._linux_incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
+        self._linux_incompatible = {g.normalized_title for g in self.games if g.windows_only}
         self._show_incompatible()
 
         # Show last scan's installed games instantly, then rescan drives in the background
@@ -601,16 +600,13 @@ class MainWindow(QMainWindow):
     # --- Another system's games (play/other_system.py) ---
 
     def _show_incompatible(self):
-        """Red: the games this machine can't play now, neither here nor in the plugged-in Windows; white: those
-        installed in that Windows."""
+        """Red: the games this machine never plays (none on one that restarts into another system); white: those
+        installed in the plugged-in Windows; the others grey."""
+        red = set() if other_system.here() else self._linux_incompatible | other_system.EAC_GAMES
         in_windows = set()
-        red = set(self._linux_incompatible)
         if self._windows_games is not None:
-            red = set()
             in_windows = {g.normalized_title for g in self.games if g.normalized_title in self._linux_incompatible
                           and other_system.installed_in_windows(g, self._windows_games)}
-        if not other_system.here():
-            red |= other_system.EAC_GAMES
         self.sidebar.set_incompatible_games(red, in_windows)
         # (Their D-BOX button greyed out: they don't play here)
         self.game_detail.set_incompatible_games(self._linux_incompatible | red)

@@ -67,8 +67,8 @@ def test_red_or_white(monkeypatch):
     from ui.window import MainWindow
     for windows, host, shown in (({"steam 252490"}, "legion", (set(), {"rust"})),  # White
                                  (set(), "legion", (set(), set())),                # Grey: not installed there
-                                 (None, "legion", ({"rust"}, set())),              # Red
-                                 (None, "deck", ({"rust", "fortnite"}, set()))):
+                                 (None, "legion", (set(), set())),                 # Grey: the USB SSD unplugged
+                                 (None, "deck", ({"rust", "fortnite"}, set()))):   # Red: never played there
         window = _window(monkeypatch, host, windows=windows)
         MainWindow._show_incompatible(window)
         assert window.colours == [shown]
