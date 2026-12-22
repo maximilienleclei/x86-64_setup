@@ -27,7 +27,7 @@ STORAGE_COLORS = {
     "ssd240": "#e03c3c",  # Red
     "hdd": "#1e6b28",   # Dark green (SATA_HDD_8000GB)
     "ehdd": "#5a5a5a",  # Dark grey (USB_HDD_2000GB)
-    "essd": "#e0892c",  # Orange (USB_SSD_1000GB)
+    "essd": "#e0892c",  # Orange (USB_SSD_900GB)
 }
 
 # Each machine's Home in the storage panel (play.devices: every machine's places): its name and space bar.

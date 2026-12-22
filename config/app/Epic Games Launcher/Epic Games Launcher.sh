@@ -43,7 +43,7 @@ done
 
 # Its games on the drives, beside the others' (made by hand, empty, before the install)
 game_folders=(
-  /home/max/mnt/USB_SSD_1000GB/Fortnite
+  /home/max/mnt/USB_SSD_900GB/Fortnite
 )
 drive_binds=()
 for dir in "${game_folders[@]}"; do

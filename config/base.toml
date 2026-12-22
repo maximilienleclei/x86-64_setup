@@ -191,4 +191,4 @@ mount_name = "USB_HDD_2000GB"
 [[volume_storage]]
 path = "/dev/disk/by-id/usb-SanDisk_Portable_SSD_323431324337343032373832-0:0-part4"
 filesystem = "ext4"
-mount_name = "USB_SSD_1000GB"
+mount_name = "USB_SSD_900GB"
