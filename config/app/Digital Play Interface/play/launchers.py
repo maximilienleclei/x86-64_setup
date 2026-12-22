@@ -34,8 +34,8 @@ LAUNCHERS = {launcher.name: launcher for launcher in (
     # "Battle.net ($)": a game bought there too
     Launcher("Battle.net", ("Battle.net", "Battle.net ($)"), "x86-64-setup-battle-net",
              Path("/usr/share/icons/hicolor/256x256/apps/battle-net.png"),
-             {"StarCraft": "D:", "StarCraft II": "E:", "World of Warcraft": "F:",
-              "Hearthstone": "H:", "Heroes of the Storm": "I:", "Diablo Immortal": "J:"}),
+             {"Diablo Immortal": "D:", "Hearthstone": "E:", "Heroes of the Storm": "F:", "StarCraft": "G:",
+              "StarCraft II": "H:", "World of Warcraft": "I:"}),
     # Linux's, running its Windows games through the Proton it downloads
     Launcher("Epic Games Launcher", ("Epic Games Launcher",), "x86-64-setup-epic-games-launcher",
              Path("/usr/share/icons/hicolor/256x256/apps/EpicGamesLauncher.png"), windows=False),

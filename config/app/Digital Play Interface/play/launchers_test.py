@@ -45,4 +45,4 @@ def test_the_folder_to_install_into_is_the_one_the_launcher_sees():
     assert launchers.of("Epic Games Launcher") is epic
     assert launchers.install_folder(battle_net, "Diablo IV", Path("/home/max/mnt/A/Diablo IV")) == \
         "Z:\\home\\max\\mnt\\A\\Diablo IV"
-    assert launchers.install_folder(battle_net, "StarCraft II", Path("/home/max/mnt/A/StarCraft II")) == "E:\\"
+    assert launchers.install_folder(battle_net, "StarCraft II", Path("/home/max/mnt/A/StarCraft II")) == "H:\\"
