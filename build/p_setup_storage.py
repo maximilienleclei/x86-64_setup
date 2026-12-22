@@ -10,6 +10,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# Mounts a removable drive unless it is mounted already (config/system/storage/): its udev service and
+# the at-boot one both run at boot
+MOUNT_ONCE = "x86-64-setup-mount-once"
+
+
 def p_setup_storage(
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
@@ -68,6 +73,9 @@ def p_setup_storage(
             removable_devices.append((match, service_name, mount_point))
 
     _create_ownership_service(storage_mount_points, username)
+    if removable_devices:
+        copy_project_file("config/system/storage/x86-64-setup-mount-once",
+                          build_path(f"/usr/local/bin/{MOUNT_ONCE}"), mode=0o755)
     _create_usb_udev_rules(removable_devices, username)
     _create_usb_boot_mount_service(removable_devices, username)
     _configure_udisks2()
@@ -150,7 +158,7 @@ Description=Mount removable storage {service_name}
 
 [Service]
 Type=oneshot
-ExecStart=/bin/mount {mount_point}
+ExecStart=/usr/local/bin/{MOUNT_ONCE} {mount_point}
 ExecStartPost=/bin/chown {username}:{username} {mount_point}
 """
         write_file(build_path(f"/etc/systemd/system/{service}"), service_content)
@@ -167,7 +175,7 @@ def _create_usb_boot_mount_service(
         return
 
     mount_cmds = " ".join(
-        f"mount {mount_point} 2>/dev/null || true; "
+        f"/usr/local/bin/{MOUNT_ONCE} {mount_point} 2>/dev/null || true; "
         f"chown {username}:{username} {mount_point} 2>/dev/null;"
         for _, _, mount_point in removable_devices
     )

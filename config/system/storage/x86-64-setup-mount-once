@@ -1,0 +1,9 @@
+#!/bin/bash
+# Mount a removable drive's mount point (its /etc/fstab line) unless it is mounted already. Both its
+# udev-started service and the at-boot one mount it (build/p_setup_storage.py): at boot both run, and a
+# second mount stacked on the first. One at a time (the lock), and only the first mounts.
+set -euo pipefail
+mount_point=$1
+exec 9>/run/lock/x86-64-setup-mount-once.lock
+flock 9
+mountpoint -q -- "$mount_point" || mount -- "$mount_point"

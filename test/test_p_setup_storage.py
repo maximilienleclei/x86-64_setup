@@ -37,3 +37,23 @@ class UsbAutomountTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MountOnceTests(unittest.TestCase):
+    """At boot both a removable drive's udev service and the at-boot one ran mount: two mounts stacked."""
+
+    def test_both_mount_it_only_if_it_is_not_mounted_yet(self) -> None:
+        volumes = [VolumeStorageConfig(path="/dev/disk/by-id/usb-Maker_Disk_123-0:0-part1", filesystem="ext4",
+                                       mount_name="USB_HDD_2000GB")]
+        with fake_build() as build:
+            build.path("/etc").mkdir(parents=True)
+            storage_step.p_setup_storage(volumes, "nvme0n1", "max")
+            once = "/usr/local/bin/x86-64-setup-mount-once /home/max/mnt/USB_HDD_2000GB"
+            udev_started = build.read("/etc/systemd/system/mount-usb-usb-Maker_Disk_123-0:0-part1.service")
+            at_boot = build.read("/etc/systemd/system/mount-usb-storage-at-boot.service")
+            self.assertIn(f"ExecStart={once}\n", udev_started)
+            self.assertIn(once, at_boot)
+            self.assertNotIn("mount /home", at_boot.replace("x86-64-setup-mount-once /home", ""))
+            script = build.read("/usr/local/bin/x86-64-setup-mount-once")
+            self.assertIn('mountpoint -q -- "$mount_point" || mount', script)
+            self.assertIn("flock 9", script)
