@@ -212,6 +212,13 @@ def test_a_game_left_out_has_its_size_from_proton_drive(drive, monkeypatch):
     assert drive["hidden"] >= {f"{WINDOWS}/Game"}  # Still left out: nothing was brought back for it
 
 
+def test_a_game_still_being_uploaded_is_measured_again_later(drive, monkeypatch):
+    monkeypatch.setattr(proton_drive, "files", lambda path: [])
+    drive["cloud_sizes"][f"{WINDOWS}/Game"] = 0  # Its folder made, nothing in it yet
+    assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") is None
+    assert not proton_sync.SIZES.known(str(drive["content"] / "19851120 Windows/Game"))
+
+
 def test_without_the_client_there_is_no_size(drive):
     drive["daemon_down"] = True  # (the index's sum would miss what is below a game left out)
     assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") is None

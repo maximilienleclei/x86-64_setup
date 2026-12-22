@@ -86,11 +86,15 @@ def cloud_path(normalized_title: str) -> Path | None:
 def fetch_size(path: Path) -> int | None:
     """A game's size in Proton Drive, left out (hidden) or not: Proton Drive's client lists it
     afresh and adds it up (play.size_sweep asks, once). Kept in SIZES. None: couldn't ask (never
-    the index's sum, which knows nothing below a game left out: a size is kept for good)."""
+    the index's sum, which knows nothing below a game left out: a size is kept for good), or
+    nothing there yet (a game still being uploaded: asked again at the next sweep)."""
     try:
         size = proton_drive.remote_size(proton_drive.rel(path))
     except ProtonDriveError as e:
         log.warning(f"Can't get the size of {path} in Proton Drive: {e}")
+        return None
+    if size == 0:
+        log.info(f"Nothing in Proton Drive for {path} yet: its size is asked again later")
         return None
     SIZES.set(str(path), size)
     return size
