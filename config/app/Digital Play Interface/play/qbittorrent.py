@@ -103,9 +103,10 @@ class Client:
         if not any(c.name.startswith("QBT_SID") or c.name == "SID" for c in cookies):
             raise JobError("qBittorrent refused the login")
 
-    def call(self, route: str, **fields) -> str:
-        """route: the API's ("torrents/info"); fields: its parameters (some named path)."""
-        data = urllib.parse.urlencode(fields).encode() if fields else None
+    def call(self, route: str, post: bool = False, **fields) -> str:
+        """route: the API's ("torrents/info"); fields: its parameters (some named path). post: an action
+        without parameters (one with them is a POST anyway; qBittorrent refuses an action as a GET)."""
+        data = urllib.parse.urlencode(fields).encode() if fields or post else None
         request = urllib.request.Request(f"{WEBUI}/api/v2/{route}", data, {"Referer": WEBUI})
         with self.opener.open(request, timeout=30) as response:
             return response.read().decode()
@@ -158,7 +159,9 @@ def shutdown(client: Client, on_progress: Progress, cancel: threading.Event):
     """Close qBittorrent (it saves every torrent first); back once it's gone."""
     on_progress(None, "Closing qBittorrent...")
     try:
-        client.call("app/shutdown")
+        client.call("app/shutdown", post=True)
+    except urllib.error.HTTPError as e:
+        raise JobError(f"qBittorrent refused to close: {e}")
     except (OSError, urllib.error.URLError):
         pass  # (It may close before it answers)
     end = time.monotonic() + 60

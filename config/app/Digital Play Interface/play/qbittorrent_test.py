@@ -1,4 +1,6 @@
+import io
 import json
+import urllib.error
 from pathlib import Path
 
 from play import qbittorrent
@@ -158,6 +160,26 @@ def test_a_cancelled_download_removes_a_ported_torrent_and_what_it_downloaded(tm
         qbittorrent.download([H1], place, lambda f, t: None, cancel)
     assert ("torrents/delete", {"hashes": H1, "deleteFiles": "true"}) in client.calls
     assert closed == [client]  # Started for it: closed again, cancelled too
+
+
+def test_closing_qbittorrent_is_a_post_and_a_refusal_is_an_error(monkeypatch):
+    methods, answer = [], [io.BytesIO(b"")]
+
+    class Opener:
+        def open(self, request, timeout):
+            methods.append((request.full_url.rsplit("/api/v2/", 1)[1], request.get_method()))
+            if isinstance(answer[0], Exception):
+                raise answer[0]
+            return answer[0]
+
+    client = qbittorrent.Client.__new__(qbittorrent.Client)  # Not logged in: no qBittorrent here
+    client.opener = Opener()
+    monkeypatch.setattr(qbittorrent, "_running", lambda: False)
+    qbittorrent.shutdown(client, lambda f, t: None, threading.Event())
+    assert methods == [("app/shutdown", "POST")]
+    answer[0] = urllib.error.HTTPError("", 405, "Method Not Allowed", None, None)
+    with pytest.raises(storage.JobError, match="refused to close"):
+        qbittorrent.shutdown(client, lambda f, t: None, threading.Event())
 
 
 def test_a_torrent_that_receives_nothing_is_announced_again_less_and_less_often():
