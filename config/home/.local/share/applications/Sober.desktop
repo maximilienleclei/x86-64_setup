@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Roblox
+GenericName=Sober
+Comment=Play Roblox, through Sober
+Exec=/usr/local/bin/x86-64-setup-sober %u
+Icon=/home/max/app/Sober/flatpak/exports/share/icons/hicolor/scalable/apps/org.vinegarhq.Sober.svg
+Categories=Game;
+MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;
+StartupWMClass=org.vinegarhq.Sober

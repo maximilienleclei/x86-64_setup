@@ -130,6 +130,7 @@ extra = [
     "epic-games-launcher", # Epic's store and its games (config/app/Epic Games Launcher)
     "ankama-launcher-setup", # Ankama's launcher, through Proton (config/app/Ankama Launcher)
     "battle-net-setup", # Blizzard's Battle.net app, through Proton (config/app/Battle.net)
+    "flatpak", # Sober, Roblox's player, which is only on Flathub (config/app/Sober)
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider

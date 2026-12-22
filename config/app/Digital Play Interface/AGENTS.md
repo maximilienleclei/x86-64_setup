@@ -45,6 +45,7 @@ Run everything from this folder with the venv's Python: `/home/max/app/Digital P
 - **A new drive:** `play/scan.py`: `ROOTS` and `STORAGES`; its colour in `ui/theme.py` `STORAGE_COLORS`.
 - **A new machine:** its colour in `ui/theme.py` `HOST_COLORS` (its Home row in the storage panel and its square in the sidebar follow; what they show, from what it answers when asked, play/devices.py).
 - **A new emulated system:** `play/emulator.py` (`RETROARCH_CORES` or `STANDALONE`) and `play/scan.py` `SYSTEM_PLATFORMS` (games.tsv System -> platform folder names). A games.tsv game of it: its Platform column too (the sidebar's platform filter).
+- **A game that is an app of its own** (Roblox: Sober), which downloads it itself: `NATIVE_APPS` in `play/emulator.py` (games.tsv System -> x86-64_setup's wrapper). No folder, no storage panel, always online; there wherever the app is installed.
 - **A new sidebar filter:** `ui/widget/filter_bar.py` (`ORDERS`: its first line; a platform's icon and number: `PLATFORM_ICONS`) and `ui/widget/sidebar.py` `_filter_games()` (which games, in what order).
 - **A new kind of art:** `art/util.py` `_ART_CONFIG`, then `ui/interface/art.py`.
 - **Something that takes time** (network, subprocess, big files): a `BackgroundWorker` subclass with a signal; keep a reference to it while it runs; `abandon()` it on quit. `ui/interface/art.py` is the model.

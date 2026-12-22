@@ -5,3 +5,5 @@ text/xml=Brave.desktop
 x-scheme-handler/http=Brave.desktop
 x-scheme-handler/https=Brave.desktop
 x-scheme-handler/zaap=AnkamaLauncher.desktop
+x-scheme-handler/roblox=Sober.desktop
+x-scheme-handler/roblox-player=Sober.desktop

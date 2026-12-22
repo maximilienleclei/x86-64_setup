@@ -275,6 +275,14 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("signal.desktop",),
         qt_dark_theme=True,
     ),
+    # Roblox. The package is Flatpak: Sober itself is only on Flathub, and its launcher installs it into
+    # ~/app/Sober at its first start, then keeps it up to date.
+    App(
+        "Sober",
+        package="flatpak",
+        wrappers={"x86-64-setup-sober": "config/app/Sober/Sober.sh"},
+        launcher="Sober",
+    ),
     App(
         "Steam",
         package="steam",

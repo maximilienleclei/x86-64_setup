@@ -28,7 +28,7 @@ from play.config import (
 )
 from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
-    uses_setup, saves_folders as emulator_saves_folders,
+    NATIVE_APPS, native_app, uses_setup, saves_folders as emulator_saves_folders,
 )
 import log_files
 from play import crash_log, devices, launchers, proton, scan as install_scan
@@ -78,6 +78,8 @@ def _launchable(game) -> bool:
     """The emulator (or browser) to play it is there; Windows games always are."""
     if is_web_game(game):
         return browser_command(game.source) is not None
+    if game.system in NATIVE_APPS:
+        return native_app(game.system) is not None
     if is_emulated(game.system):
         return unavailable_reason(game.system) is None
     return True
@@ -666,6 +668,12 @@ class MainWindow(QMainWindow):
             command, reason = emulator_command(game.system, get_install_locations(game.normalized_title))
             if command is None:
                 QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{reason}")
+                return
+        elif game.system in NATIVE_APPS:
+            command = native_app(game.system)
+            if command is None:
+                QMessageBox.warning(self, "Launch Error",
+                                    f"Failed to launch '{game.name}':\n\n{game.system} is not installed")
                 return
         elif uses_setup(game.system):
             # Windows: its config is checked (its exe may be gone), or one is made

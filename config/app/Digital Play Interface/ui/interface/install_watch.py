@@ -24,7 +24,7 @@ from PyQt6.QtCore import QObject, QFileSystemWatcher, QSocketNotifier, QTimer, p
 from paths import CLOUD_CONTENT
 from play import proton_sync, scan
 from play.config import install_storages, is_installed, set_scanned
-from play.emulator import is_web_game
+from play.emulator import is_web_game, native_app
 
 log = logging.getLogger("ui.interface.install_watch")
 
@@ -34,13 +34,13 @@ MOUNTINFO = "/proc/self/mountinfo"
 
 def installed_storages(games, titles=None) -> dict[str, list[str]]:
     """Installed games -> the storages (play.scan.STORAGES) they're on. Web Browser
-    games are always there (no storage). titles: only check these (else all)."""
+    games are always there, one that is an app of its own where that app is (no storage). titles: only check these (else all)."""
     installed = {
         g.normalized_title: install_storages(g.normalized_title)
         for g in games
         if (titles is None or g.normalized_title in titles) and is_installed(g.normalized_title)
     }
-    installed.update({g.normalized_title: [] for g in games if is_web_game(g)})
+    installed.update({g.normalized_title: [] for g in games if is_web_game(g) or native_app(g.system)})
     return installed
 
 
