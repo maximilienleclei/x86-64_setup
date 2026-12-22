@@ -42,4 +42,9 @@ if [ ! -f "$launcher" ]; then
     exit 1
   fi
 fi
+# Started again for a zaap:// link (the menu entry handles them: the sign-in's answer comes back
+# in one), it hands the link to the one running and ends: Proton mustn't wait for that one
+if pgrep -f 'Ankama Launcher\.exe' >/dev/null; then
+  export PROTON_VERB=run
+fi
 exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"

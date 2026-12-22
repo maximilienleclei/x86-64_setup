@@ -2,7 +2,8 @@
 Type=Application
 Name=Ankama Launcher
 Comment=Install, update and play Ankama's games (Dofus, Dofus Retro, Wakfu)
-Exec=/usr/local/bin/x86-64-setup-ankama-launcher
+Exec=/usr/local/bin/x86-64-setup-ankama-launcher %u
 Icon=ankama-launcher
 Categories=Game;
+MimeType=x-scheme-handler/zaap;
 StartupWMClass=ankama launcher.exe

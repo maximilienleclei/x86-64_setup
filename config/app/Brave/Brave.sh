@@ -33,7 +33,7 @@ fi
 # Resolve all shared library dependencies via ldd
 # Include Qt plugins, Mesa GBM backends, and PulseAudio in the resolution
 mapfile -t libs < <(
-  ldd /opt/brave-bin/brave /opt/brave-bin/*.so \
+  ldd /opt/brave-bin/brave /opt/brave-bin/*.so /usr/bin/gdbus /usr/bin/bash \
       /usr/lib/gbm/*.so \
       /usr/lib/libvulkan_*.so \
       /usr/lib/libpulse.so.0 \
@@ -208,6 +208,8 @@ fi
 # Filtered session bus (config/app/lib/sandbox.sh). Passwords are stored by Brave
 # itself (--password-store=basic), so there is no wallet access.
 sandbox_session_bus "Brave" "${sandbox_bus_desktop_rules[@]}"
+# A link to an app (zaap://, steam://...) opens it outside, through the desktop portal
+sandbox_url_opener_binds
 
 exec bwrap \
   --clearenv \
@@ -233,6 +235,9 @@ exec bwrap \
   --symlink /usr/lib /lib64 \
   --ro-bind /usr/bin/bash /usr/bin/bash \
   --ro-bind /usr/bin/env /usr/bin/env \
+  --symlink bash /usr/bin/sh \
+  --ro-bind /usr/bin/gdbus /usr/bin/gdbus \
+  "${url_opener_binds[@]}" \
   --symlink /usr/bin /bin \
   "${font_binds[@]}" \
   --ro-bind /usr/share/icons/hicolor /usr/share/icons/hicolor \

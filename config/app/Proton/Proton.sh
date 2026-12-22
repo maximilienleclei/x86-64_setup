@@ -124,6 +124,19 @@ if [ "$steam" = 1 ]; then
   runner=()
 fi
 
+# A launcher (x86-64-setup-umu-apps) is started again for a link it handles (its sign-in's
+# answer: config/app/Ankama Launcher/): that start must reach the one running, through the
+# same wineserver. So its starts share /tmp (wineserver's socket), /dev/shm (fsync's shared
+# memory) and the process list, kept in the session's runtime directory.
+tmp_args=(--tmpfs /tmp)
+if [ "$several" = 1 ]; then
+  shared="${XDG_RUNTIME_DIR:?}/x86-64-setup-umu-apps"
+  mkdir -p "$shared/tmp" "$shared/shm"
+  chmod 700 "$shared"
+  tmp_args=(--bind "$shared/tmp" /tmp)
+  isolation_args=(--bind "$shared/shm" /dev/shm)
+fi
+
 # Wine draws through X11 (XWayland under Wayland): both sockets when present.
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -161,7 +174,7 @@ exec bwrap \
   --dev /dev \
   "${device_binds[@]}" \
   "${nvidia_binds[@]}" \
-  --tmpfs /tmp \
+  "${tmp_args[@]}" \
   "${game_binds[@]}" \
   --proc /proc \
   "${network_args[@]}" \
