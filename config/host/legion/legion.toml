@@ -28,6 +28,10 @@ proton_drive_include = [
 # The cable to the desktop, for the local LLM split across both (config/app/LLM Serve)
 llm_direct_link = { interface = "enp6s0", address = "10.42.0.2/24" }
 
+persisting_dirs = [
+    "/var/lib/x86-64-setup-secure-boot", # Its Secure Boot keys: the firmware knows these
+]
+
 [packages]
 core = [
     "amd-ucode",
@@ -48,4 +52,15 @@ extra = [
     "cuda", # Build Basalt, the local model's engine, for the RTX laptop GPU (config/app/LLM Serve)
     "nvidia-settings",
     "vulkan-radeon", # Radeon 610M iGPU Vulkan driver
+    # Easy Anti-Cheat (Fortnite): CachyOS's signed kernel, in a boot entry of its own, and what signs
+    # the others for Secure Boot (build/s_sign_boot_files.py, doc/BOOT_SAFETY.md). That entry loads
+    # no DKMS module: Wi-Fi there is the kernel's own MT7927 driver, without the 6 GHz fix.
+    "linux-cachyos-eac",
+    "linux-cachyos-eac-nvidia-open", # The RTX 5070 Ti's modules for that kernel, signed with it
+    "cachyos-eac-signing-key", # Its certificate, for the firmware
+    "sbctl", # Makes this machine's keys and gives them to the firmware
+    "sbsigntools", # Signs and checks the boot files
+    "tpm2-tools", # eac-status reads how the machine was booted
+    "epic-games-launcher", # Epic's store and its games (config/app/Epic Games Launcher)
+    "easyanticheat-eos", # Fortnite's anti-cheat: a root service, restricted, in its boot entry alone
 ]

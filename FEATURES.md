@@ -10,7 +10,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 - **Clean root at every boot**: only the folders listed in the configuration persist.
 - **Safe publishing**: boot files are checked, then replaced only if the whole build succeeded, with rollback.
 - **Previous build in the boot menu**: one entry back if the new one doesn't work, with the failed boot's logs.
-- **Easy Anti-Cheat boot entry**: CachyOS's signed kernel beside the usual one, for Secure Boot **(desktop)**.
+- **Easy Anti-Cheat boot entry**: CachyOS's signed kernel beside the usual one, for Secure Boot **(desktop, legion)**.
 - **Restart into Windows**: in the menu while a disk with Windows is plugged in; it starts once, then the usual boot menu is back.
 - **Disk encryption**: LUKS2, with Btrfs on it.
 - **One password everywhere**: one command changes the login and disk password, and the other machines follow at
@@ -67,7 +67,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Rankings** merged from many sources, to sort and filter by.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
-- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too **(desktop)**.
+- **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too **(desktop, legion)**.
 - **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
 
 ## Emulation
