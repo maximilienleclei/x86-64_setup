@@ -3,7 +3,9 @@ per source it can come from (Proton Drive / Steam / qBittorrent: its logo; a pla
 game, another machine's or a drive: a dot in its colour, as the storage panel's row), sharing the
 room equally, and on the right, the size of what it gets (not a button), or while it's being asked,
 a spinning ring. Pressing a source starts the download; the buttons then merge into one Cancel
-button filled as the job goes (it cancels: back to the sources).
+button filled as the job goes (it cancels: back to the sources). A download that would leave a hard drive
+nearly full (StoragePanel.leaves_too_little()) asks first: the whole button turns red, Confirm on the left, the
+space it would leave on the right instead of the size; pressed, it starts.
 
 Painted over the Play button (a child covering it) instead of being its own text and icon: every
 position is ours, so nothing moves when the size arrives and the ring's centre is exactly the
@@ -19,7 +21,7 @@ from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation, pyqtSign
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QPushButton, QWidget
 
-from ..theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER, SETUP_BUTTON_GREY
+from ..theme import DELETE_BUTTON_CONFIRM, INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER, SETUP_BUTTON_GREY
 
 SIZE_CHARS = 8          # The longest button_size() ("999.9 GB")
 SPACE_IN_SIZE = 5       # The space's place in it ("999.9| GB")
@@ -62,6 +64,7 @@ class DownloadLabel(QWidget):
         self._sources: list[QIcon | str] = []  # Each source: its logo, or its dot's colour
         self._enabled = True  # The sources can be pressed (a place picked, no other job running)
         self._job: float | None | bool = False  # A job for this game: its fraction (None: not known); False: none
+        self._confirm: tuple[int, int] | None = None  # Asking first: (the source pressed, what it would leave free)
         self._size: int | None = None
         self._loading = False
         self._angle = 0.0
@@ -86,10 +89,12 @@ class DownloadLabel(QWidget):
         self.set_sources([icon], size, loading)
 
     def set_sources(self, sources: list[QIcon | str], size: int | None, loading: bool, enabled: bool = True,
-                    job: float | None | bool = False):
+                    job: float | None | bool = False, confirm: tuple[int, int] | None = None):
         """sources: each one's logo, or its dot's colour; enabled: they can be pressed; job: the download
-        running for this game (its fraction, None: not known; False: none)."""
+        running for this game (its fraction, None: not known; False: none); confirm: a source pressed once
+        that asks first (its index, the bytes it would leave free)."""
         self._sources, self._enabled, self._job = list(sources), enabled, job
+        self._confirm = confirm if job is False and confirm is not None and 0 <= confirm[0] < len(sources) else None
         self._size = size
         self._focus = min(self._focus, max(0, len(self._sources) - 1))
         self._loading = loading and size is None
@@ -111,39 +116,50 @@ class DownloadLabel(QWidget):
             self.update()
 
     def text(self) -> str:
-        """What it reads on the right: the size ("  33.6 MB", 8 characters; blank until known)."""
-        slot = button_size(self._size) if self._size is not None else ""
+        """What it reads on the right: the size ("  33.6 MB", 8 characters; blank until known); asking first: what
+        it would leave free."""
+        shown = self._confirm[1] if self._confirm is not None else self._size
+        slot = button_size(shown) if shown is not None else ""
         return f"{slot:>{SIZE_CHARS}}"
 
     def spinning(self) -> bool:
         return self._spin.state() == QVariantAnimation.State.Running
 
     def usable(self) -> bool:
-        """Something can be pressed: a source (a place picked, no other job running), or Cancel."""
+        """Something can be pressed: a source (a place picked, no other job running), Confirm or Cancel."""
         return self._job is not False or (self._enabled and bool(self._sources))
 
+    def confirming(self) -> bool:
+        return self._confirm is not None
+
+    def _single(self) -> bool:
+        """One button: Cancel, or Confirm."""
+        return self._job is not False or self._confirm is not None
+
     def count(self) -> int:
-        """How many buttons it has now (the Cancel button while a job runs)."""
-        return 1 if self._job is not False else len(self._sources)
+        """How many buttons it has now (one: Cancel while a job runs, Confirm while it asks)."""
+        return 1 if self._single() else len(self._sources)
 
     # --- controller ---
 
     def move(self, step: int) -> bool:
         """Left (-1) / right (+1) from source to source. False: past the first or the last (the focus leaves)."""
         target = self._focus + step
-        if self._job is not False or not 0 <= target < len(self._sources):
+        if self._single() or not 0 <= target < len(self._sources):
             return False
         self._focus = target
         self.update()
         return True
 
     def activate(self):
-        """A on it: the source it is on (or Cancel)."""
-        self._press(0 if self._job is not False else self._focus)
+        """A on it: the source it is on (or Cancel, Confirm)."""
+        self._press(0 if self._single() else self._focus)
 
     def _press(self, index: int):
         if self._job is not False:
             self.cancel_requested.emit()
+        elif self._confirm is not None:
+            self.chosen.emit(self._confirm[0])  # Pressed again: it starts
         elif self._enabled and 0 <= index < len(self._sources):
             self.chosen.emit(index)
 
@@ -228,7 +244,11 @@ class DownloadLabel(QWidget):
             rects = self._rects()
             if self._job is not False:
                 self._paint_cancel(p, rects[0], baseline)
-            for i, rect in enumerate(rects if self._job is False else []):
+            elif self._confirm is not None:  # The whole button red, as Delete's Confirm
+                self._fill(p, QRectF(self.rect()), DELETE_BUTTON_CONFIRM)
+                p.setPen(QColor("white"))
+                p.drawText(QPointF(rects[0].center().x() - fm.horizontalAdvance("Confirm") / 2, baseline), "Confirm")
+            for i, rect in enumerate(rects if not self._single() else []):
                 lit = self._enabled and (i == self._hover or (self._focused and i == self._focus))
                 self._fill(p, rect, INSTALL_BUTTON_BLUE_HOVER if lit else INSTALL_BUTTON_BLUE if self._enabled
                            else SETUP_BUTTON_GREY)

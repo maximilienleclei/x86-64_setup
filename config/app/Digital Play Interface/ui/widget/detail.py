@@ -463,13 +463,14 @@ class GameDetail(QScrollArea):
     def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
                           source: str | None = None, size: int | None = None, size_loading: bool = False,
                           sources: list[tuple[str, str]] | None = None, job: float | None | bool = False,
-                          restart: str | None = None):
+                          restart: str | None = None, confirm: tuple[int, int] | None = None):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "proton" / "steam" / "torrent": its logo)
         and "Download" on the left, its size on the right once known (size_loading:
-        being asked, a ring spins there): download_label.DownloadLabel, painted over it.
+        being asked, a ring spins there): download_label.DownloadLabel, painted over it; confirm: a source
+        pressed once that asks first (its index, what it would leave free on the hard drive).
         restart: the system Play restarts into for this game (play/other_system.py): its icon,
         Windows' in "Play (Reboot into ...)" (restart_label.RestartLabel, painted over it)."""
         self._game_playable = playable and not running
@@ -485,13 +486,15 @@ class GameDetail(QScrollArea):
             if sources is None:
                 sources = [(source, "")] if source else []
             shown = [self._source_icon(kind) if kind != "copy" else color for kind, color in sources]
-            self.download_label.set_sources(shown, size, size_loading, enabled=playable, job=job)
+            self.download_label.set_sources(shown, size, size_loading, enabled=playable, job=job, confirm=confirm)
             self.download_label.show()
             self.play_btn.setIcon(QIcon())
             self.play_btn.setText("")
             where = {"proton": "Proton Drive", "steam": "Steam", "torrent": "qBittorrent",
                      "launcher": self._launcher_name()}.get(sources[0][0] if len(sources) == 1 else None)
-            self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
+            self.play_btn.setToolTip(f"Leaves only {format_size(confirm[1])} free on this hard drive: what's written to it "
+                                     "now comes out in small pieces, slow to read. Pressed again: it starts" if confirm else
+                                     f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
             self.download_label.hide()

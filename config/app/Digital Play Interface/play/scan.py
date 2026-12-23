@@ -49,6 +49,10 @@ STORAGES = {
     "essd": [MNT / "USB_SSD_900GB"],         # All hosts (external: the Windows boot SSD's Linux half)
 }
 
+# The hard drives (spinning, the SATA one SMR): a file written into one nearly full comes out in small pieces,
+# slow to read (play.storage.KEEP_FREE: Download asks first)
+HARD_DRIVES = {"hdd", "ehdd"}
+
 # Which copy of a game plays, when this machine has several: the first of these that has it
 PLAY_ORDER = ["proton", "main", "nvme", "ssd480", "ssd240", "essd", "hdd", "ehdd"]
 

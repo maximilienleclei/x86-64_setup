@@ -452,3 +452,11 @@ def test_rsync_progress_lines_are_read_with_or_without_a_unit():
                  "30,000,000B 100%    882MB/s    0:00:00 (xfr#1, to-chk=0/2)"):
         m = storage._RSYNC_PROGRESS.match(line)
         assert m and m.group(1) == "30,000,000" and m.group(2) == "100"
+
+
+def test_a_drive_left_under_keep_free_says_what_it_would_have_left():
+    tb = storage.Space(10**12, 10**11)  # 100 GB free of 1 TB
+    assert storage.left_too_little(tb, 10**10) is None  # 90 GB left: over 5%
+    assert storage.left_too_little(tb, 6 * 10**10) == 4 * 10**10
+    assert storage.left_too_little(tb, 2 * 10**11) == 0  # (Doesn't fit at all: the copy says so itself)
+    assert storage.left_too_little(storage.Space(10**12, 4 * 10**10), None) == 4 * 10**10  # Its size unknown

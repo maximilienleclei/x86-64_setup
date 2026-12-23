@@ -260,6 +260,17 @@ def space(loc: Location) -> Space | None:
     return Space(usage.total, usage.free)
 
 
+# What a hard drive keeps free (scan.HARD_DRIVES): below it, its free space is small gaps only and what is written
+# comes out in small pieces (the 8 TB one, Dec 2026: below 250-400 GB free, 1-20 MB pieces instead of 170-575 MB)
+KEEP_FREE = 0.05
+
+
+def left_too_little(space: Space, size: int | None) -> int | None:
+    """What a drive would have left once size more is written to it, if that's under KEEP_FREE of it; else None."""
+    left = space.free - (size or 0)
+    return max(0, left) if left < KEEP_FREE * space.total else None
+
+
 def format_size(n: int | float | None) -> str:
     if n is None:
         return "?"

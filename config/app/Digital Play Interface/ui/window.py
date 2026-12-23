@@ -693,7 +693,8 @@ class MainWindow(QMainWindow):
             self.game_detail.set_game_playable(
                 bool(sources), install=True, size=panel.download_size(),
                 size_loading=panel.install_size_loading(),
-                sources=[(s.kind, s.color) for s in shown], job=job.fraction if this_job else False)
+                sources=[(s.kind, s.color) for s in shown], job=job.fraction if this_job else False,
+                confirm=panel.download_confirm())
             return
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
@@ -707,7 +708,7 @@ class MainWindow(QMainWindow):
     def _on_download_chosen(self, game: Game, index: int):
         panel = self.game_detail.storage_panel
         if game is panel.game and 0 <= index < len(self._download_sources) and self.storage_service.job_for(game.normalized_title) is None:
-            panel.start_download(self._download_sources[index])
+            panel.press_download(index)  # (Onto a hard drive left nearly full: asks first)
 
     def _on_storage_progress(self, job):
         if self._selected_game and job.game.normalized_title == self._selected_game.normalized_title:

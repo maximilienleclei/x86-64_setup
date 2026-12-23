@@ -80,6 +80,37 @@ def test_a_row_says_what_play_does(app, setup):
     assert panel.unselect() and _what(panel) == "play" and not panel.unselect()
 
 
+def test_a_copy_that_fills_a_hard_drive_asks_first(app, setup, monkeypatch):
+    """B is a hard drive: a copy that would leave it under storage.KEEP_FREE free asks (Confirm), then starts."""
+    panel, service, a, b = setup
+    monkeypatch.setattr(storage, "space", lambda loc: storage.Space(10**12, 4 * 10**10 + 100))  # 40 GB free of 1 TB
+    panel._select(1)
+    copy = [s.kind for s in panel.download_sources()].index("copy")
+    assert panel.leaves_too_little() == 4 * 10**10  # (The game: 100 B)
+    panel.press_download(copy)
+    assert panel.download_confirm() == (copy, 4 * 10**10) and not service.jobs and not (b / "Game").exists()
+    panel._select(0)  # Another row: asks again
+    panel._select(1)
+    assert panel.download_confirm() is None
+    panel.press_download(copy)
+    panel.reset_confirm()  # Play lost the focus: asks again
+    assert panel.download_confirm() is None
+    panel.press_download(copy)
+    panel.press_download(copy)  # Confirmed
+    _wait(app, service)
+    assert (b / "Game" / "game.exe").exists() and panel.download_confirm() is None
+
+
+def test_only_a_hard_drive_left_nearly_full_asks(app, setup, monkeypatch):
+    panel, service, a, b = setup
+    monkeypatch.setattr(storage, "space", lambda loc: storage.Space(10**12, 6 * 10**10))  # 60 GB free: over 5%
+    panel._select(1)
+    assert panel.leaves_too_little() is None
+    monkeypatch.setattr(storage, "space", lambda loc: storage.Space(10**12, 10**10))
+    panel._locations[1] = Location("B", "nvme", b, b)  # An SSD: never asks
+    assert panel.leaves_too_little() is None
+
+
 def test_delete_needs_confirming(app, setup):
     panel, service, a, b = setup
     panel._select(0)

@@ -264,6 +264,7 @@ class StoragePanel(QWidget):
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._confirming = False  # Delete pressed once: Play reads Confirm
+        self._confirm_download: int | None = None  # Download's source pressed once, onto a hard drive left nearly full
         self._downloading: set[str] = set()  # The games a Download of this panel's runs for (normalized titles)
         self._proton_copy_known: tuple[bool, Path | None] = (False, None)  # _proton_copy(), asked once a refresh
         self._open_place: str | None = None  # The place whose games the game list shows
@@ -376,6 +377,7 @@ class StoragePanel(QWidget):
         self.game = game
         self.table.clearSelection()  # No default row: nothing is picked until the user does
         self._confirming = False
+        self._confirm_download = None
         self._message = None
         self.refresh()
         self.table.verticalScrollBar().setValue(0)
@@ -518,6 +520,35 @@ class StoragePanel(QWidget):
         """The size Download shows: Proton Drive's / Steam's / qBittorrent's, else a copy's."""
         sources = self.download_sources()
         return next((s.size for s in sources if s.size is not None), self.install_size())
+
+    def leaves_too_little(self) -> int | None:
+        """What Download would leave free on the hard drive it puts the game on, if that's under
+        storage.KEEP_FREE of it (what it writes then comes out in small pieces); else None."""
+        loc = self.install_location()
+        if loc is None or loc.storage not in scan.HARD_DRIVES:
+            return None
+        space = loc.space() if isinstance(loc, devices.RemoteLocation) else storage.space(loc)
+        return storage.left_too_little(space, self.download_size()) if space is not None and space.total else None
+
+    def press_download(self, index: int):
+        """One of download_sources() pressed: started, unless it fills a hard drive (leaves_too_little()):
+        then the first press asks (download_confirm()) and the second one starts it."""
+        sources = self.download_sources()
+        if not 0 <= index < len(sources):
+            return
+        if self._confirm_download != index and self.leaves_too_little() is not None:
+            self._confirm_download = index
+            self._changed()
+            return
+        self._confirm_download = None
+        self.start_download(sources[index])
+
+    def download_confirm(self) -> tuple[int, int] | None:
+        """Download asking (its source pressed once): (that source's index, what it would leave free)."""
+        if self._confirm_download is None:
+            return None
+        left = self.leaves_too_little()
+        return (self._confirm_download, left) if left is not None else None
 
     def start_download(self, source: "DownloadSource"):
         """Download from one of download_sources(): a service as install(), a place by copying from it, then
@@ -778,9 +809,10 @@ class StoragePanel(QWidget):
             self.service.delete(self.game, copy)
 
     def reset_confirm(self):
-        """Delete asks again (Play lost the focus, another row...)."""
-        if self._confirming:
+        """Delete and Download ask again (Play lost the focus, another row...)."""
+        if self._confirming or self._confirm_download is not None:
             self._confirming = False
+            self._confirm_download = None
             self._changed()
 
     def _cloud_twin(self, row: int, copy: Path) -> Path:
@@ -799,6 +831,7 @@ class StoragePanel(QWidget):
 
     def _on_selection_changed(self):
         self._confirming = False
+        self._confirm_download = None
         self._just_selected = True
         self._changed()
 
@@ -845,6 +878,7 @@ class StoragePanel(QWidget):
     def _on_job_started(self, job: Job):
         self._message = None
         self._confirming = False
+        self._confirm_download = None
         self.refresh()
 
     def _on_job_finished(self, job: Job, ok: bool, message: str):
