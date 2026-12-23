@@ -385,6 +385,19 @@ def setup_qbittorrent_moves() -> None:
     enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-qbittorrent-moves.path")
 
 
+def setup_qbittorrent_speed() -> None:
+    """qBittorrent's speeds follow the disks: nothing moves while the hard drives' upkeep works or Jellyfin
+    plays, otherwise 8 MB/s up and downloads unlimited (config/app/qBittorrent/transfer_speed.py)."""
+    copy_project_file(
+        "config/app/qBittorrent/transfer_speed.py",
+        build_path("/usr/local/bin/x86-64-setup-qbittorrent-speed"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-qbittorrent-speed.service"
+    copy_project_file(f"config/app/qBittorrent/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
+
+
 def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
     """Sync Proton Drive both ways with the home folder in the desktop session.
 

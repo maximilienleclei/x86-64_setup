@@ -60,6 +60,7 @@ def n_setup_apps(
     services.setup_forwarded_port()
     services.setup_vpn_watchdog()
     services.setup_qbittorrent_moves()
+    services.setup_qbittorrent_speed()
     services.setup_adb_server()
     services.setup_proton_pass_tray()
     services.setup_krdp_server(username, hostname)

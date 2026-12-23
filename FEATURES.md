@@ -146,6 +146,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
+- **qBittorrent gives the hard drives way**: nothing moves while they are repaired at night or Jellyfin plays; otherwise 8 MB/s up.
 - **Torrent search** inside qBittorrent, switched on by the build; the search plugins are yours to choose.
 - **Downloads tidied by a coding agent**: a skill that proposes names and folders, and applies what you approve.
 - **Nicotine+ for music**: a sandboxed Soulseek client, good for rare, live and out-of-print recordings.

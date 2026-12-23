@@ -16,7 +16,8 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    game: play#digital#content/<platform>/<game>; a movie or a series: watch#content/<category>/<title>;
    an album: listen#content/<artist>/<album>), or one level below the top of a drive that is itself a
    platform folder (its marker file "consume#play#digital#content#<platform>"). An item whose files,
-   read in path order, cost over 10 s of jumps between them is rewritten in one go: copied into a hidden
+   read in path order, cost over 10 s of jumps between them, and over 5% of reading it (a huge game's
+   few jumps are left), is rewritten in one go: copied into a hidden
    folder next to it (.<name>.upkeep), checked against the original (bytes and files, and the original
    unchanged meanwhile), swapped by renaming (the original to .<name>.upkeep-old), then the old one
    deleted. Only with room for the copy and KEEP_FREE of the drive left over. A run first finishes or
@@ -24,7 +25,7 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    some of it (seeding or queued) are stopped first, until their files are closed, and started again
    after (those it stopped, noted until then in a STOPPED file of the drive's: a run started again after a
    crash starts them).
-2. Files in pieces: every file of 8 MB or more costing over 1% more to read than in one piece is put
+2. Files in pieces: every file of 8 MB or more costing over 5% more to read than in one piece is put
    back in one piece by e4defrag (the kernel swaps its blocks for new ones at once: the file is never
    at risk, in use or not), worst first; not those of an item just rewritten (in one piece already).
    One e4defrag can't improve (no gap large enough yet) is left for a later night.
@@ -58,8 +59,11 @@ RELEASE_WAIT = 120              # How long a stopped torrent may take to close i
 MIN_FILE = 8 * 2**20            # Smaller files: one piece or not, a read is a jump anyway
 SEEK_S = 0.010                  # A jump of a hard drive's head
 READ_BPS = 150e6                # What it reads once there
-FILE_SLOWER = 0.01              # A file costing more than this over one piece is put back in one
-ITEM_JUMPS_S = 10.0             # An item costing more than this in jumps between its files is rewritten
+# Below 5% slower, nobody tells the difference (a wait is felt from 10-20% longer, and a load is more than
+# reading); lower would rewrite much more for nothing seen
+FILE_SLOWER = 0.05              # A file costing more than this over one piece is put back in one
+ITEM_JUMPS_S = 10.0             # An item whose jumps between its files cost more than this...
+ITEM_JUMPS_SHARE = 0.05         # ...and more than this share of reading it is rewritten
 JUMP_BLOCKS = 2048              # The next file starting more than this many 4 KB blocks (8 MB) away: a jump
 KEEP_FREE = 0.05                # What a rewrite leaves free of the drive (the Digital Play Interface's too)
 BUSY = 0.2                      # Over this share of the time busy, a drive isn't idle
@@ -195,6 +199,11 @@ class Measure:
     @property
     def size(self) -> int:
         return self.signature[1]
+
+
+def scattered_enough(m: "Measure") -> bool:
+    """Worth rewriting: its jumps cost over ITEM_JUMPS_S, and over ITEM_JUMPS_SHARE of reading it."""
+    return m.jumps_s > ITEM_JUMPS_S and m.jumps_s > ITEM_JUMPS_SHARE * m.size / READ_BPS
 
 
 def signature(files: list[Path]) -> list:
@@ -493,7 +502,7 @@ def plan(drive: Path, measured: Measured, until: datetime.datetime | None) -> tu
             log(f"{item}: not measured: {e}")
             continue
         files += [(slower, Path(f), size) for f, (size, slower) in m.files.items()]
-        if m.jumps_s > ITEM_JUMPS_S:
+        if scattered_enough(m):
             scattered.append((m.jumps_s, item, m.size))
     return sorted(files, reverse=True, key=lambda x: x[0]), sorted(scattered, reverse=True, key=lambda x: x[0])
 

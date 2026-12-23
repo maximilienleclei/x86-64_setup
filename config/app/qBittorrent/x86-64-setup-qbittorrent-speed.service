@@ -1,0 +1,12 @@
+# qBittorrent's speeds follow the disks (config/app/qBittorrent/transfer_speed.py): nothing moves while
+# the hard drives' upkeep works or Jellyfin plays; otherwise 8 MB/s up, downloads unlimited.
+[Unit]
+Description=qBittorrent's speeds follow the hard drives' upkeep and Jellyfin
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-qbittorrent-speed
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

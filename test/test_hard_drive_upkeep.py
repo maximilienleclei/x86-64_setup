@@ -100,6 +100,18 @@ class MeasureTests(unittest.TestCase):
                     upkeep.Measured(state).get(item)
 
 
+    def test_an_item_is_worth_rewriting_past_10_s_and_5_percent_of_reading_it(self) -> None:
+        def item(jumps_s, size):
+            return upkeep.Measure([1, size, 0], jumps_s)
+        self.assertTrue(upkeep.scattered_enough(item(264, 34_300_000_000)))       # Wreckfest: 115%
+        self.assertFalse(upkeep.scattered_enough(item(32, 281_000_000_000)))      # Flight Simulator: 1.7%
+        self.assertFalse(upkeep.scattered_enough(item(9, 100_000_000)))           # A few seconds: never
+
+    def test_a_file_is_put_back_in_one_piece_past_5_percent(self) -> None:
+        self.assertLess(upkeep.file_slower(1_500_000_000, 5), upkeep.FILE_SLOWER)    # 4 jumps in 10 s: 0.4%
+        self.assertGreater(upkeep.file_slower(150_000_000, 7), upkeep.FILE_SLOWER)   # 6 jumps in 1 s: 6%
+
+
 class RewriteTests(unittest.TestCase):
     def test_an_item_is_rewritten_in_place_the_same(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
