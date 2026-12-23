@@ -36,7 +36,6 @@ persisting_dirs = [
 core = [
     "amd-ucode",
     "linux-cachyos",
-    "linux-cachyos-headers", # Required to build the MT7927 DKMS module
     "linux-cachyos-nvidia-open", # Kernel-matched open NVIDIA modules for the RTX 5070 Ti
     "linux-firmware", # AMD iGPU, NVIDIA, Wi-Fi, and other device firmware
 ]
@@ -45,7 +44,9 @@ extra = [
     "jellyfin-desktop", # The desktop's Jellyfin with Atmos passthrough to the TV (config/app/Jellyfin Desktop/package/, config/app/Jellyfin Desktop/Jellyfin Desktop.sh)
     "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
     "python-pyqt6-webengine", # FortiGate VPN's SAML login window
-    "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model (package/: the AUR recipe, reviewed)
+    # MT7927 Wi-Fi/Bluetooth: the kernel drives it and linux-firmware has its Wi-Fi firmware;
+    # its Bluetooth firmware is not in linux-firmware yet (package/mediatek-mt7927-bt-firmware)
+    "mediatek-mt7927-bt-firmware",
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU
     "nvidia-prime", # prime-run for explicit dGPU offload
@@ -53,8 +54,8 @@ extra = [
     "nvidia-settings",
     "vulkan-radeon", # Radeon 610M iGPU Vulkan driver
     # Easy Anti-Cheat (Fortnite): CachyOS's signed kernel, in a boot entry of its own, and what signs
-    # the others for Secure Boot (build/s_sign_boot_files.py, doc/BOOT_SAFETY.md). That entry loads
-    # no DKMS module: Wi-Fi there is the kernel's own MT7927 driver, without the 6 GHz fix.
+    # the others for Secure Boot (build/s_sign_boot_files.py, doc/BOOT_SAFETY.md). Wi-Fi
+    # there lacks the 6 GHz fix while that kernel is older than 7.4.
     "linux-cachyos-eac",
     "linux-cachyos-eac-nvidia-open", # The RTX 5070 Ti's modules for that kernel, signed with it
     "cachyos-eac-signing-key", # Its certificate, for the firmware
