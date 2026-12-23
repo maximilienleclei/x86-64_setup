@@ -96,11 +96,6 @@
       "head": "10.42.0.2",
       "port": 50060
     },
-    "second_ssd": {
-      "folder": "/home/max/mnt/NVMe_SSD_1000GB/llm-v41",
-      "speed": 1.04,
-      "keep_free_gib": 40
-    },
     "worker_gpu": "gfx1101",
     "head_gpu": "120-real",
     "python": [

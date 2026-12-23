@@ -144,7 +144,8 @@ class CommandTests(SplitCase):
         self.assertEqual(worker[worker.index('--split-peer') + 1], '10.42.0.2')  # only Legion is let in
         self.assertEqual(split.link(PIN, 'worker')['host'], '10.42.0.1')
         with patch.object(split, 'mirror_of', return_value='/ssd'):
-            self.assertEqual(split.engine_environment(self.root, PIN, self.profile, 'worker', PIN['second_ssd'])['DS4_MIRROR'], '/ssd')
+            disk = {'folder': '/ssd', 'speed': 1.04, 'keep_free_gib': 40}  # A second SSD (the desktop has none now)
+            self.assertEqual(split.engine_environment(self.root, PIN, self.profile, 'worker', disk)['DS4_MIRROR'], '/ssd')
 
     def test_each_quant_has_its_own_look_ahead(self):
         self.assertNotIn('DS4_AHEAD_FIT', split.engine_environment(self.root, PIN, self.profile, 'head'))

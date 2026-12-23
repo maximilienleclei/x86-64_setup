@@ -96,9 +96,10 @@ have about 60 GB of VRAM and RAM for them. So:
   there, the state after layer 19 back (80 KB a token). Layer 20 is where the model starts a new shared
   context cache, so neither half needs anything else from the other.
 - **Experts live in three tiers** on each machine: VRAM (the ones in use now), RAM (the next ones; what VRAM
-  evicts is copied back), and the SSD, read with direct I/O. The desktop reads from its two SSDs at once: a
-  checked copy of most of its layers is on the 1 TB one (`split.second_ssd`, for UD-Q2_K_XL; skipped when that would
-  leave less than 40 GiB free there). While a layer is computed, the experts the next three will probably need are loaded.
+  evicts is copied back), and the SSD, read with direct I/O. The engine can read from two SSDs at once, a
+  checked copy of most of the worker's layers on a second one (`split.second_ssd`, for UD-Q2_K_XL; skipped when that
+  would leave less than `keep_free_gib` there); the desktop has none since December 2026: its 1 TB SSD holds games
+  (the copy gained about 4%). While a layer is computed, the experts the next three will probably need are loaded.
 - **The machine that waits works for the other**: it computes a share of the experts outside VRAM, from its own
   RAM and SSD (a question and its answer take about 0.3 ms of cable). So both have the files of every layer. Prompts of up
   to 2,048 tokens are read the same way, each layer's experts by both machines at once; in longer ones Legion mostly waits.
