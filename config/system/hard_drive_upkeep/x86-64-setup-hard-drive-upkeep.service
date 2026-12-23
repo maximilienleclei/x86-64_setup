@@ -1,0 +1,12 @@
+# Keeps the hard drives fast: files in one piece, each item's files side by side
+# (config/system/hard_drive_upkeep/hard_drive_upkeep.py). Started each night by its timer;
+# stops starting work at 07:00, works only while the drive is otherwise idle.
+[Unit]
+Description=Hard drives: files in one piece, each item's files side by side
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-hard-drive-upkeep --until 07:00
+Nice=19
+IOSchedulingClass=idle

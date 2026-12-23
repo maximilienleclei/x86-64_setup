@@ -165,6 +165,7 @@ extra = [
     "python-pyqt6", # The TV screensaver's window (config/service/tv_screensaver/)
     "python-pip",
     "rsync",
+    "e2fsprogs", # filefrag and e4defrag: the hard drives' nightly upkeep (config/system/hard_drive_upkeep/)
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
     "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)

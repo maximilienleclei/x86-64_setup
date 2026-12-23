@@ -30,6 +30,7 @@ def j_configure_system(
     _install_failed_boot_command()
     _install_windows_restart()
     _install_persist_snapshots()
+    _install_hard_drive_upkeep()
     _install_machine_state(hostname, username, machine_state)
     _install_llm_direct_link(hostname, llm_direct_link)
     _install_firewall(hostname, llm_direct_link)
@@ -242,6 +243,20 @@ Conflicts=umount.target
         ),
         flush_dropin,
     )
+
+
+def _install_hard_drive_upkeep() -> None:
+    """Each night, the hard drives (any ext4 one under ~/mnt on a spinning disk) get their files in pieces
+    back in one and their scattered items rewritten side by side (config/system/hard_drive_upkeep/).
+    Every machine: the USB HDD goes from one to another; with none mounted, it does nothing."""
+    copy_project_file(
+        "config/system/hard_drive_upkeep/hard_drive_upkeep.py",
+        build_path("/usr/local/bin/x86-64-setup-hard-drive-upkeep"),
+        mode=0o755,
+    )
+    for unit in ("x86-64-setup-hard-drive-upkeep.service", "x86-64-setup-hard-drive-upkeep.timer"):
+        copy_project_file(f"config/system/hard_drive_upkeep/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    chroot("systemctl enable x86-64-setup-hard-drive-upkeep.timer")
 
 
 def _install_persist_snapshots() -> None:

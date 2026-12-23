@@ -62,5 +62,22 @@ class SystemConfigurationTests(unittest.TestCase):
             )
 
 
+    def test_the_hard_drives_are_kept_fast_each_night(self) -> None:
+        from util.testing import fake_build
+
+        with fake_build() as build:
+            j_configure_system._install_hard_drive_upkeep()
+            command = build.path("/usr/local/bin/x86-64-setup-hard-drive-upkeep")
+            self.assertTrue(command.stat().st_mode & 0o111)
+            timer = build.read("/etc/systemd/system/x86-64-setup-hard-drive-upkeep.timer")
+            service = build.read("/etc/systemd/system/x86-64-setup-hard-drive-upkeep.service")
+            self.assertIn("OnCalendar=*-*-* 03:30", timer)
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-hard-drive-upkeep --until 07:00", service)
+            self.assertIn("IOSchedulingClass=idle", service)
+            self.assertIn(
+                "systemctl enable x86-64-setup-hard-drive-upkeep.timer", build.chroot_commands
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

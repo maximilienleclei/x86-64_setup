@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep the hard drives fast, each night
+
+[Timer]
+OnCalendar=*-*-* 03:30
+
+[Install]
+WantedBy=timers.target
