@@ -6,6 +6,10 @@
 # Shared sandbox building blocks (config/app/lib/sandbox.sh in the repository).
 # shellcheck source=config/app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
+# Its games' folders on the USB SSD: made at start, those still empty removed once it has closed
+# (config/app/lib/launcher_folders.sh in the repository)
+# shellcheck source=config/app/lib/launcher_folders.sh
+source /usr/local/lib/x86-64-setup/launcher_folders.sh
 
 app_name="Epic Games Launcher"
 app_home="/home/max/app/Epic Games Launcher"
@@ -45,25 +49,18 @@ done
 # it (its sources.tsv), as games.tsv names them, on the USB SSD. Epic
 # installs a game in a folder of its own, named as it names the game, in the one it is given:
 # "Fall Guys/FallGuys".
-# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
-# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
-# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
-ssd=/home/max/mnt/USB_SSD_900GB
-plugged_in=0
-mountpoint -q "$ssd" && plugged_in=1
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
-game_folders=()
+games=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
-    if [ "$source" = "Epic Games Launcher" ]; then
-      folder="$ssd/$game"
-      if [ "$plugged_in" = 1 ]; then
-        mkdir -p "$folder"
-        game_folders+=("$folder")
-      fi
-    fi
+    [ "$source" = "Epic Games Launcher" ] && games+=("$game")
   done < "$sources"
 fi
+game_folders=()
+launcher_folders_make game_folders "${games[@]}"
+# Started again (a link), it hands over to the one running and ends: its folders stay
+running=0
+pgrep -f '/usr/bin/EpicGamesLauncher' >/dev/null && running=1
 drive_binds=()
 for dir in "${game_folders[@]}"; do
   drive_binds+=(--bind "$dir" "$dir")
@@ -108,7 +105,10 @@ sandbox_session_bus "$app_name" \
 
 # Games: where it would install by default, on this machine's disk: empty and read-only
 # EGL_DISABLE_SELF_UPDATE: each build of the system installs the newest version
-exec bwrap \
+# The launcher's folders still empty are removed once it has closed (a start for a link: left alone)
+launch=(launcher_folders_run "${game_folders[@]}" --)
+[ "$running" = 1 ] && launch=(exec)
+"${launch[@]}" bwrap \
   "${environment_args[@]}" \
   --setenv LANG en_US.UTF-8 \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \

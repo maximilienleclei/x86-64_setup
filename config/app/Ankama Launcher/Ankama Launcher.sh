@@ -5,32 +5,26 @@
 # installed there by its setup on the first start (the build fetches the newest one:
 # package/ankama-launcher-setup); it updates itself after that. Of the drives (~/mnt) it sees
 # the folders of its games alone, where the drive is plugged in: a game is installed into
-# its folder, which this makes (as the Digital Play Interface's Download does; its Play starts this).
+# its folder, which this makes at start (as the Digital Play Interface's Download does; its Play starts
+# this) and removes at close if it is still empty.
 set -euo pipefail
 
 prefix="/home/max/app/Proton/prefix/Ankama Launcher"
 launcher="$prefix/pfx/drive_c/Ankama Launcher/Ankama Launcher.exe"
 setup=/usr/share/ankama-launcher/setup.exe
 
+# Its games' folders on the USB SSD: made at start, those still empty removed once it has closed
+# (config/app/lib/launcher_folders.sh in the repository)
+# shellcheck source=config/app/lib/launcher_folders.sh
+source /usr/local/lib/x86-64-setup/launcher_folders.sh
+
 # Its games' folders, as the Digital Play Interface names them (games.tsv), each the drive of
 # its letter, on the USB SSD (the only drive they may be on), in this order (the Digital Play
 # Interface's play/launchers.py names them too)
 games=("Dofus 3.0" "Dofus Retro")
 letters=(d e)
-# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
-# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
-# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
-ssd=/home/max/mnt/USB_SSD_900GB
-plugged_in=0
-mountpoint -q "$ssd" && plugged_in=1
 folders=()
-for game in "${games[@]}"; do
-  folder="$ssd/$game"
-  if [ "$plugged_in" = 1 ]; then
-    mkdir -p "$folder"
-    folders+=("$folder")
-  fi
-done
+launcher_folders_make folders "${games[@]}"
 
 # The newest Proton build (config/app/Proton/setup.sh puts them there)
 proton=$(find /home/max/app/Proton/version -mindepth 2 -maxdepth 2 -name proton -printf '%h\n' | sort -V | tail -n 1)
@@ -55,7 +49,9 @@ if [ ! -f "$launcher" ]; then
 fi
 # Started again for a zaap:// link (the menu entry handles them: the sign-in's answer comes back
 # in one), it hands the link to the one running and ends: Proton mustn't wait for that one
+running=0
 if pgrep -f 'Ankama Launcher\.exe' >/dev/null; then
+  running=1
   export PROTON_VERB=run
 fi
 
@@ -105,4 +101,9 @@ for i in "${!games[@]}"; do
   [ -d "$folder" ] && plugged+=("$folder=${letters[$i]}")
 done
 /usr/local/lib/x86-64-setup/launcher-records ankama "$zaap/repositories" "${plugged[@]}" || true
-exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"
+# A start for a link ends at once, the launcher still open: its folders stay
+if [ "$running" = 1 ]; then
+  exec x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"
+fi
+# Proton waits for everything in the prefix, the games too, before the folders are looked at
+launcher_folders_run "${folders[@]}" -- x86-64-setup-umu-apps "${folders[@]}" -- "$launcher" "$@"

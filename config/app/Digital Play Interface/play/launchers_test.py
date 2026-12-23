@@ -60,6 +60,8 @@ def test_their_games_go_on_the_usb_ssd_only():
 def test_the_launchers_scripts_show_them_that_drive_alone():
     for name in launchers.LAUNCHERS:
         script = (Path(__file__).parents[2] / name / f"{name}.sh").read_text()
+        if "launcher_folders.sh" in script:  # Its games' folders: the library it loads makes them
+            script += (Path(__file__).parents[2] / "lib" / "launcher_folders.sh").read_text()
         code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
         assert set(re.findall(r"/home/max/mnt/([^/\"\s]+)", code)) <= {launchers.DRIVE, "${drives[$i]}"}, name
         assert launchers.DRIVE in code, name

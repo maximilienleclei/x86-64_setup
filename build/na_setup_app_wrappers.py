@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 # copy with `source /usr/local/lib/x86-64-setup/sandbox.sh`.
 _SANDBOX_LIBRARY_SOURCE = "config/app/lib/sandbox.sh"
 _SANDBOX_LIBRARY_TARGET = "/usr/local/lib/x86-64-setup/sandbox.sh"
+_LAUNCHER_FOLDERS_SOURCE = "config/app/lib/launcher_folders.sh"
+_LAUNCHER_FOLDERS_TARGET = "/usr/local/lib/x86-64-setup/launcher_folders.sh"
 _LAUNCHER_RECORDS_SOURCE = "config/app/lib/launcher_records.py"
 _LAUNCHER_RECORDS_TARGET = "/usr/local/lib/x86-64-setup/launcher-records"
 
@@ -47,6 +49,12 @@ def install_app_wrappers() -> None:
     write_file(
         build_path(_SANDBOX_LIBRARY_TARGET),
         (PROJECT_ROOT / _SANDBOX_LIBRARY_SOURCE).read_text(),
+        mode=0o644,
+    )
+    # The publishers' launchers' game folders on the USB SSD: made at start, the empty ones removed at close
+    write_file(
+        build_path(_LAUNCHER_FOLDERS_TARGET),
+        (PROJECT_ROOT / _LAUNCHER_FOLDERS_SOURCE).read_text(),
         mode=0o644,
     )
     # What the publishers' launchers installed, shared through the drive their games are on

@@ -4,37 +4,32 @@
 # ~/app/Proton/prefix/Battle.net (its sign-in too), installed there by its setup on the first start
 # (the build fetches the newest one: package/battle-net-setup); it updates itself after that. Of the
 # drives (~/mnt) it sees the folders of its games alone, where the drive is plugged in: a game is
-# installed into its folder, which this makes (as the Digital Play Interface's Download does; its Play
-# starts this).
+# installed into its folder, which this makes at start (as the Digital Play Interface's Download does;
+# its Play starts this) and removes at close if it is still empty.
 set -euo pipefail
 
 prefix="/home/max/app/Proton/prefix/Battle.net"
 app="$prefix/pfx/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
 setup=/usr/share/battle-net/Battle.net-Setup.exe
 
+# Its games' folders on the USB SSD: made at start, those still empty removed once it has closed
+# (config/app/lib/launcher_folders.sh in the repository)
+# shellcheck source=config/app/lib/launcher_folders.sh
+source /usr/local/lib/x86-64-setup/launcher_folders.sh
+
 # Its games' folders: the Digital Play Interface's games that come from Battle.net (its sources.tsv),
 # as games.tsv names them, on the USB SSD: the only drive they may be on
-# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
-# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
-# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
-ssd=/home/max/mnt/USB_SSD_900GB
-plugged_in=0
-mountpoint -q "$ssd" && plugged_in=1
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
-folders=()
+games=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
     case "$source" in
-      Battle.net*)
-        folder="$ssd/$game"
-        if [ "$plugged_in" = 1 ]; then
-          mkdir -p "$folder"
-          folders+=("$folder")
-        fi
-        ;;
+      Battle.net*) games+=("$game") ;;
     esac
   done < "$sources"
 fi
+folders=()
+launcher_folders_make folders "${games[@]}"
 
 # The newest Proton build (config/app/Proton/setup.sh puts them there)
 proton=$(find /home/max/app/Proton/version -mindepth 2 -maxdepth 2 -name proton -printf '%h\n' | sort -V | tail -n 1)
@@ -98,6 +93,13 @@ if [ ! -f "$app" ]; then
   # writable folder, under its own name.
   copy="$prefix/Battle.net-Setup.exe"
   cp "$setup" "$copy"
-  exec x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$copy" --lang=enUS '--installpath=C:\Program Files (x86)\Battle.net'
+  launcher_folders_run "${folders[@]}" -- \
+    x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$copy" --lang=enUS '--installpath=C:\Program Files (x86)\Battle.net'
+  exit
 fi
-exec x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$app" "$@"
+# A start for a link ends at once, the app still open: its folders stay
+if [ "$running" = 1 ]; then
+  exec x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$app" "$@"
+fi
+# Proton waits for everything in the prefix, the games too, before the folders are looked at
+launcher_folders_run "${folders[@]}" -- x86-64-setup-umu-apps "${drive_args[@]}" "${folders[@]}" -- "$app" "$@"
