@@ -50,3 +50,28 @@ def test_a_name_is_only_its_own_systems_game():
     assert m.match("19851120 Windows", "Tetris") == "tetris"
     assert m.match("19911213 PC Engine Super CD-ROM²", "Rondo") is None
     assert m.match("19851120 Windows", "Game in a Tab") == "game in a tab"
+
+
+def test_an_empty_folder_on_the_launchers_drive_is_no_game(tmp_path, monkeypatch):
+    from play import scan
+    drive = tmp_path / "USB_SSD_900GB"
+    (drive / "Hearthstone").mkdir(parents=True)
+    (drive / "Hearthstone" / "Hearthstone.exe").touch()
+    (drive / "StarCraft II").mkdir()  # What Battle.net's uninstall leaves
+    (drive / "Dofus 3.0" / "Dofus-dofus3").mkdir(parents=True)  # Ankama's, Epic's: their folder in it, empty
+    (drive / "Fall Guys" / "FallGuys" / "Content").mkdir(parents=True)
+    (drive / "Fall Guys" / "FallGuys" / "Content" / "FallGuys.exe").touch()
+    (drive / "consume#play#digital#content#19851120 Windows").touch()
+    monkeypatch.setattr(scan, "LAUNCHERS_ROOT", drive)
+    assert sorted(name for _, name, _ in scan.scan_root(drive)) == ["Fall Guys", "Hearthstone"]
+    assert sorted(scan.empty_folders(drive)) == [drive / "Dofus 3.0", drive / "Dofus 3.0" / "Dofus-dofus3",
+                                                 drive / "StarCraft II"]
+
+
+def test_an_empty_folder_elsewhere_is_still_a_game(tmp_path):
+    from play import scan
+    drive = tmp_path / "USB_HDD_2000GB"
+    (drive / "StarCraft II").mkdir(parents=True)
+    (drive / "consume#play#digital#content#19851120 Windows").touch()
+    assert [name for _, name, _ in scan.scan_root(drive)] == ["StarCraft II"]
+    assert scan.empty_folders(drive) == []

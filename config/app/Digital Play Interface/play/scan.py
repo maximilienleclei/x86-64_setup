@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 from paths import CACHE_DIR, CLOUD_CONTENT, HOME, MNT
+from play import launchers
 
 log = logging.getLogger("play.scan")
 
@@ -103,6 +104,11 @@ SYSTEM_PLATFORMS = {
     "SharpEmu": {"PlayStation 5"},
 }
 
+# The drive the publishers' launchers install their games into (play/launchers.py: Battle.net, the Ankama
+# Launcher, the Epic Games Launcher, Sober): a game's folder there with no file in it is no game (one Download
+# made, the launcher not yet in it; the one its uninstall leaves)
+LAUNCHERS_ROOT = MNT / launchers.DRIVE
+
 # A found game: (platform, path)
 Location = tuple[str, str]
 
@@ -170,8 +176,35 @@ def disc_folder_of(name: str) -> str:
     return name[:-4] if name.lower().endswith(".zip") else ""
 
 
-def _game_entries(platform: str, entries: list[os.DirEntry]) -> list[tuple[str, str, str]]:
-    """(platform, game name, path) for each game in a platform folder."""
+def is_empty(path: str | Path) -> bool:
+    """Whether a folder holds no file, at any depth: nothing, or only empty folders (Epic's and Ankama's
+    launchers install into a folder of their own in the game's, which their uninstall may leave). Stops at
+    the first file, so a game's folder costs a listing or two; one that can't be read: not empty."""
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                if not e.is_dir(follow_symlinks=False) or not is_empty(e.path):
+                    return False
+    except OSError:
+        return False
+    return True
+
+
+def empty_folders(root: Path) -> list[Path]:
+    """The empty game folders of the launchers' drive (LAUNCHERS_ROOT; any other root: none), and the
+    empty folders in them: no games, but watched, for the game a launcher installs into one."""
+    if root != LAUNCHERS_ROOT:
+        return []
+    found = []
+    for e in _list(root):
+        if e.is_dir(follow_symlinks=False) and is_empty(e.path):
+            found += [Path(folder) for folder, _, _ in os.walk(e.path)]
+    return found
+
+
+def _game_entries(platform: str, entries: list[os.DirEntry], skip_empty: bool = False) -> list[tuple[str, str, str]]:
+    """(platform, game name, path) for each game in a platform folder; skip_empty: an empty folder
+    is none (LAUNCHERS_ROOT's: an empty folder costs a listing each, only there)."""
     games = []
     files = {os.path.splitext(e.name)[0] for e in entries if not e.is_dir()}
     disc_folders = {disc_folder_of(e.name) for e in entries if not e.is_dir()} - {""}
@@ -183,6 +216,8 @@ def _game_entries(platform: str, entries: list[os.DirEntry]) -> list[tuple[str, 
         if e.is_dir() and e.name in disc_folders:
             continue  # A romset's disc images beside it ("cvs2/" by "cvs2.zip"): part of it
         is_dir = e.is_dir()  # Uses d_type from the listing, no extra stat
+        if is_dir and skip_empty and is_empty(e.path):
+            continue  # A launcher's game folder with no game in it (yet, or any more)
         name = e.name if is_dir else os.path.splitext(e.name)[0]
         games.append((platform, name, e.path))
     return games
@@ -202,7 +237,7 @@ def scan_root(root: Path) -> list[tuple[str, str, str]]:
                 platform = _platform_of(e.name)
                 break
     if platform:
-        return _game_entries(platform, entries)
+        return _game_entries(platform, entries, skip_empty=root == LAUNCHERS_ROOT)
 
     # Folder of platform folders
     games = []

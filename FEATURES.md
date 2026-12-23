@@ -81,6 +81,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Roblox**, through Sober in a sandbox that sees only the game's folder: Play opens it, and so does Play on its website.
 - **Launchers' games go on the USB SSD only**: Epic's, Battle.net's, Ankama's and Roblox.
 - **A launcher's games on the USB SSD are ready on every machine**: what Epic or the Ankama Launcher installed there on one is known to the others' too.
+- **A game a launcher uninstalled leaves the library's installed games**, though its uninstaller leaves its folder behind, empty.
 - **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
 
 ## Emulation

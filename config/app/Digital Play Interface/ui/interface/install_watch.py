@@ -46,10 +46,11 @@ def installed_storages(games, titles=None) -> dict[str, list[str]]:
 
 def watch_paths(root: Path) -> list[Path]:
     """The folders of a root whose entries are games: the root, and its platform
-    folders if it holds some."""
+    folders if it holds some; the launchers' drive's empty game folders too
+    (play.scan.empty_folders(): the game a launcher installs into one shows up)."""
     if not root.is_dir():
         return []
-    paths = [root]
+    paths = [root, *scan.empty_folders(root)]
     if scan._platform_of(root.name) is None:
         paths += [Path(e.path) for e in scan._list(root) if e.is_dir() and scan._platform_of(e.name)]
     return paths
@@ -124,6 +125,8 @@ class InstallWatcher(QObject):
         for root in scan.ROOTS:
             if p == root or p.parent == root:
                 return root
+        if p.is_relative_to(scan.LAUNCHERS_ROOT):  # An empty game folder's folder (scan.empty_folders())
+            return scan.LAUNCHERS_ROOT
         return None
 
     def _on_directory_changed(self, path: str):
