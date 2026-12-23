@@ -6709,6 +6709,16 @@
       }
     ]
   },
+  "fire emblem: fortune's weave": {
+    "display_title": "Fire Emblem: Fortune's Weave",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 112,
+        "prev_rank": 112
+      }
+    ]
+  },
   "fire emblem: path of radiance": {
     "display_title": "Fire Emblem: Path of Radiance",
     "collections": [

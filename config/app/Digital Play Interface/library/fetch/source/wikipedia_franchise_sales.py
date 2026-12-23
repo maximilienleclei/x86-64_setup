@@ -1009,6 +1009,7 @@ FRANCHISE_GAMES = {
         "Fire Emblem: Path of Radiance",
         "Fire Emblem: Radiant Dawn",
         "Fire Emblem Awakening",
+        "Fire Emblem: Fortune's Weave",
     ],
 }
 
