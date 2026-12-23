@@ -648,7 +648,8 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
 
 # --- Copy / move / delete ---
 
-_RSYNC_PROGRESS = re.compile(r"^([\d,]+)\s+(\d+)%\s+(\S+/s)")
+# --info=progress2's line: bytes so far ("30,000,000", rsync 3.5: "30,000,000B"), percent, speed
+_RSYNC_PROGRESS = re.compile(r"^([\d,]+)B?\s+(\d+)%\s+(\S+/s)")
 
 
 def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:

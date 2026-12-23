@@ -78,6 +78,7 @@ def test_copy_and_move(tmp_path):
 
     dest = storage.copy(src, _loc(b), progress, threading.Event())
     assert dest == b / "Game"
+    assert any(isinstance(fraction, float) for fraction, _ in calls)  # rsync's progress understood (Cancel's %)
     assert storage.tree_stats(src) == storage.tree_stats(dest) == (6000 + len("data.pak"), 3)
     assert (dest / "link").is_symlink()
     assert src.exists()
@@ -443,3 +444,11 @@ def test_steam_sizes_as_an_account_never_ask_for_its_password(tmp_path, monkeypa
     assert runs[0][1:5] == ["+@NoPromptForPassword", "1", "+login", "alice"]
     storage.fetch_steam_sizes([11])
     assert runs[1][1:3] == ["+login", "anonymous"]
+
+
+def test_rsync_progress_lines_are_read_with_or_without_a_unit():
+    """rsync 3.5 writes the bytes with a B after them."""
+    for line in ("30,000,000 100%  882.00MB/s    0:00:00 (xfr#1, to-chk=0/2)",
+                 "30,000,000B 100%    882MB/s    0:00:00 (xfr#1, to-chk=0/2)"):
+        m = storage._RSYNC_PROGRESS.match(line)
+        assert m and m.group(1) == "30,000,000" and m.group(2) == "100"
