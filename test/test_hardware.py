@@ -269,14 +269,15 @@ class HardwareTests(unittest.TestCase):
         self.assertTrue(any(c.endswith(" systemctl enable nvidia-powerd.service") for c in build.commands))
         self.assertIn("z /sys/firmware/acpi/platform_profile 0664 root max", rule)
 
-    def test_desktop_wifi_power_saving_is_disabled(self) -> None:
-        with fake_build() as build:
-            desktop_io.setup_wifi_powersave_off()
-            config = (
-                build.root / "etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"
-            ).read_text()
+    def test_desktop_and_legion_wifi_power_saving_is_disabled(self) -> None:
+        for hostname in ("desktop", "legion"):
+            with self.subTest(hostname), fake_build() as build:
+                desktop_io.setup_wifi_powersave_off(hostname)
+                config = (
+                    build.root / "etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+                ).read_text()
 
-        self.assertIn("[connection]\nwifi.powersave = 2\n", config)
+            self.assertIn("[connection]\nwifi.powersave = 2\n", config)
 
     def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
         with fake_build() as build:

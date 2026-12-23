@@ -22,7 +22,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         desktop_io.keep_bt_dongle_awake()
         desktop_io.setup_oddor_handbrake()
         desktop_io.setup_rtw89_fw_fix()
-        desktop_io.setup_wifi_powersave_off()
+        desktop_io.setup_wifi_powersave_off(hostname)
         logind.setup_power_button_logind()
 
     if hostname == "macbook":
@@ -38,6 +38,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         legion_gpu.setup_nvidia_ac_power()
         legion_gpu.setup_dynamic_boost()
         legion_gpu.let_user_set_power_mode()
+        desktop_io.setup_wifi_powersave_off(hostname)
 
     if hostname == "deck":
         logind.setup_power_button_logind()

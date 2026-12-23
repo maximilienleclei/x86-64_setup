@@ -38,6 +38,11 @@ class VPNWatchdogTests(unittest.TestCase):
         self.assertEqual(watchdog.parse("... CONN:STATE_CHANGED | Disconnected (initial state)", 5.0), ("Disconnected", 5.0))
         self.assertIsNone(watchdog.parse("APP:PROCESS_START", 5.0))
 
+    def test_an_error_waited_on_too_long_is_a_hang(self) -> None:
+        # Its reconnector waits 2 ** tries seconds: 2 hours at the 13th
+        self.assertTrue(watchdog.hung(("Error", 0.0), watchdog.ERROR_SECONDS))
+        self.assertFalse(watchdog.hung(("Error", 0.0), watchdog.ERROR_SECONDS - 1))
+
     def test_only_a_connection_stuck_connecting_is_a_hang(self) -> None:
         self.assertTrue(watchdog.hung(("Connecting", 0.0), watchdog.HANG_SECONDS))
         self.assertFalse(watchdog.hung(("Connecting", 0.0), watchdog.HANG_SECONDS - 1))

@@ -108,16 +108,17 @@ def setup_tailscale_proton_route() -> None:
     write_file(target_path, source_path.read_text(), mode=0o755)
 
 
-def setup_wifi_powersave_off() -> None:
-    """Keep the desktop's Wi-Fi out of power saving.
+def setup_wifi_powersave_off(hostname: str) -> None:
+    """Keep the host's Wi-Fi out of power saving; why is in its own file.
 
-    With power saving on, packets to the desktop wait up to ~100 ms for the
-    card to wake (measured from the TV: 49 ms average instead of 9 ms), which
-    makes Jellyfin's many small requests slow. The desktop is always on AC.
+    The desktop: packets to it wait up to ~100 ms for the card to wake
+    (measured from the TV: 49 ms average instead of 9 ms), which makes
+    Jellyfin's many small requests slow. legion: its MT7927 stopped passing
+    traffic for hours while still associated.
     """
     source_path = (
         PROJECT_ROOT
-        / "config/host/desktop/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+        / f"config/host/{hostname}/NetworkManager/conf.d/90-wifi-powersave-off.conf"
     )
     target_path = build_path(
         "/etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"

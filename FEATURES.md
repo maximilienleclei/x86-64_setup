@@ -127,7 +127,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Own Tailscale coordination server** (Headscale), with its certificate, DNS and router ports kept up to date
   **(desktop)**.
 - **Tailscale and Proton VPN together**, Tailscale's traffic going through the VPN.
-- **VPN watchdog**: reconnects Proton VPN when it hangs.
+- **VPN watchdog**: reconnects Proton VPN when it hangs, or within minutes once the network is back.
 - **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it.
 - **Post-quantum SSH host keys** between the machines.
 - **No trust in eMudhra's certificates**, a compromised authority.
@@ -166,4 +166,5 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **MT7927 Bluetooth firmware**, which `linux-firmware` lacks **(legion)**.
 - **Charge limit and power tuning** for an Intel MacBook **(macbook)**.
 - **Wi-Fi and Bluetooth fixes**: power saving, autosuspend and bad firmware **(desktop)**.
+- **Wi-Fi without power saving**, which stalled the MT7927 for hours **(legion)**.
 - **Responsive during downloads**: disk writes tuned so that big downloads don't slow the rest.
