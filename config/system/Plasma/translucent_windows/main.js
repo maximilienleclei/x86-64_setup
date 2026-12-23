@@ -103,11 +103,17 @@ function panelState(stack) {
 // The panel is translucent (panel-setup.js); this script turns it "opaque",
 // which translucent_panel/ draws 90 % opaque, while a window is maximized,
 // where Plasma's own "adaptive" mode would whenever any window touches it.
+// A panel Plasma shows on no screen (every screen turned off) is skipped: for one
+// whose screen it doesn't have, Plasma 6.8 reads and writes its opacity in an empty
+// settings group and crashes (Panel::panelConfig() in shell/scripting/panel.cpp).
 let sent = null;
 
 function updatePlasma(state) {
     const frame = state === PANEL.blurred ? MENU_BLURRED / TRANSLUCENT : 1;
     const script = `panels().forEach((panel) => {
+        if (Math.max(panel.screen, 0) >= screenCount) {
+            return;
+        }
         panel.opacity = "${state === PANEL.translucent ? "translucent" : "opaque"}";
         panel.widgets("${START_MENU}").forEach((menu) => {
             menu.currentConfigGroup = ["General"];

@@ -213,6 +213,15 @@ SystemMaxFileSize=32M
         build_path("/etc/systemd/journald.conf.d/10-persistent-boot-debug.conf"),
         journal_conf,
     )
+    # Without a rate limit, one service repeating itself fills the 256M by
+    # itself: systemd-resolved's "Using degraded feature set" for a DNS server
+    # that comes and goes, 200,000 lines an hour, pushed out the hours before.
+    # The other services' limit stays off; its own is 20 lines a minute (journald
+    # raises that up to 6 times with much free disk space): it says each change once.
+    write_file(
+        build_path("/etc/systemd/system/systemd-resolved.service.d/10-log-rate-limit.conf"),
+        "[Service]\nLogRateLimitIntervalSec=1min\nLogRateLimitBurst=20\n",
+    )
 
     # /var/log/journal is bind-mounted from @persist by our local-fs service.
     # Make the native journal flush wait for that bind mount so early boot

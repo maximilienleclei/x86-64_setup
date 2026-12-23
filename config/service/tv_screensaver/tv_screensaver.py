@@ -17,7 +17,8 @@ MIN_WIDTH wide: about 13,000 of 23,000. Their names are listed in CACHE/featured
 made again from Commons' API when older than LIST_MAX_AGE (an old list is kept while
 Commons can't be reached). Each picture is downloaded scaled to MIN_WIDTH just
 before it is shown, a few ahead; CACHE_KEEP of them stay, shown while the list is
-being made (minutes) or can't be.
+being made (minutes) or can't be. Offline, the round stops at its first picture and
+starts again a minute later: one line in the log, not one for each of 13,000 names.
 Read its log with journalctl --user -t x86-64-setup-tv-screensaver.
 """
 
@@ -108,6 +109,10 @@ def active_inhibitions() -> list:
 
 
 # --- The pictures ---
+
+class Offline(Exception):
+    """Commons can't be reached at all (no network, no DNS): no picture can be downloaded."""
+
 
 def fetch(url: str, timeout: int = 60, tries: int = 4) -> bytes:
     """url's content; Wikimedia's "too many requests" waits as long as it asks, then tries again."""
@@ -209,6 +214,7 @@ class Pictures(QObject):
         super().__init__()
         self.wanted = threading.Semaphore(0)
         self.stopped = threading.Event()
+        self.offline = False  # Said once in the log, not for each picture
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         for _ in range(AHEAD + 1):
@@ -230,17 +236,25 @@ class Pictures(QObject):
                 return
             random.shuffle(names)
             shown = 0
+            offline = False
             for name in names:
                 self.wanted.acquire()
                 if self.stopped.is_set():
                     return
-                picture = self.load(name)
+                try:
+                    picture = self.load(name)
+                except Offline as error:
+                    if not self.offline:
+                        log.warning("Commons unreachable, the pictures already downloaded are shown: %s", error)
+                    self.offline = offline = True
+                    self.wanted.release()  # Nothing was shown for it
+                    break
                 if picture is None:
                     self.wanted.release()  # Skipped: the next one takes its place
                     continue
                 self.ready.emit(picture)
                 shown += 1
-            if not shown:  # Offline, or no list yet
+            if not shown or offline:  # Offline, or no list yet
                 retry = time.monotonic() + 60
                 self.show_cached(lambda: time.monotonic() >= retry)
 
@@ -284,7 +298,15 @@ class Pictures(QObject):
                 partial = path.with_suffix(".part")
                 partial.write_bytes(fetch(url))
                 partial.replace(path)
+                if self.offline:
+                    log.info("Commons reachable again")
+                    self.offline = False
                 prune_cache()
+        except urllib.error.HTTPError as error:
+            log.warning("%s unavailable: %s", name, error)
+            return None
+        except urllib.error.URLError as error:  # No answer at all: no other picture would come either
+            raise Offline(error.reason) from error
         except (OSError, ValueError, KeyError, IndexError) as error:
             log.warning("%s unavailable: %s", name, error)
             return None

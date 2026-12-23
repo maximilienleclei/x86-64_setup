@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from unittest import mock
 
 from PyQt6.QtCore import Qt
@@ -109,6 +110,17 @@ class PicturesTests(unittest.TestCase):
 
     def test_cached_pictures_are_shown_without_a_list(self) -> None:
         self.shown_from_cache(list)
+
+    def test_offline_it_tries_one_picture_a_round_and_says_so_once(self) -> None:
+        # Offline, a round once tried each of 13,000 names, a log line each, then again a minute later
+        offline = urllib.error.URLError(OSError(-2, "Name or service not known"))
+        names = [f"File:Picture {number}.jpg" for number in range(1000)]
+        with mock.patch.object(tv_screensaver, "commons", side_effect=offline) as commons, \
+                self.assertLogs(tv_screensaver.log, "WARNING") as logged:
+            self.shown_from_cache(lambda: names)
+        self.assertEqual(commons.call_count, 1)
+        self.assertEqual(len(logged.output), 1)
+        self.assertIn("Commons unreachable", logged.output[0])
 
 
 class ScreenTests(unittest.TestCase):

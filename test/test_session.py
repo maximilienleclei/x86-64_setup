@@ -106,6 +106,9 @@ class SessionSystemConfigurationTests(unittest.TestCase):
                 (menu / "ui/FullRepresentation.qml").read_text(),
             )
             self.assertIn("panel.opacity = ", main)
+            # A panel on a screen Plasma doesn't have crashes it (with every screen off).
+            guard = "if (Math.max(panel.screen, 0) >= screenCount) {"
+            self.assertLess(main.index(guard), main.index("panel.opacity = "))
         self.assertIn(
             "sudo -u max kwriteconfig6 --file kwinrc --group Plugins "
             "--key x86-64-setup-translucent-windowsEnabled true",

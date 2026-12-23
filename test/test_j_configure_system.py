@@ -23,6 +23,16 @@ class SystemConfigurationTests(unittest.TestCase):
         self.assertIn("Before=umount.target", dropin)
         self.assertIn("Conflicts=umount.target", dropin)
 
+    def test_systemd_resolved_cannot_fill_the_journal(self) -> None:
+        with patch.object(j_configure_system, "write_file") as write_file:
+            j_configure_system._configure_persistent_journal()
+
+        files = {str(call.args[0]): call.args[1] for call in write_file.call_args_list}
+        dropin = next(text for path, text in files.items()
+                      if path.endswith("systemd-resolved.service.d/10-log-rate-limit.conf"))
+        self.assertIn("LogRateLimitIntervalSec=1min", dropin)
+        self.assertIn("LogRateLimitBurst=20", dropin)
+
     def test_failed_boot_command_is_installed_executable(self) -> None:
         from util.testing import fake_build
 
