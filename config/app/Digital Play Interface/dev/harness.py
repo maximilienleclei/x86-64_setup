@@ -173,7 +173,7 @@ def settle(window, app, ms=200):
 def finish(window):
     """Close without the "job running" question, and exit right away (daemon
     threads, SDL)."""
-    window.storage_service.job = None
+    window.storage_service._jobs.clear()
     window.close()
     sys.stdout.flush()
     os._exit(0)

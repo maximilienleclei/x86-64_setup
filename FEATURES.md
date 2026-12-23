@@ -72,6 +72,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
+- **Downloads and copies at once**: one download per machine and one job per drive at a time, the rest queued until their turn.
 - **Ankama Launcher**, its Windows build through Proton, seeing only its games' folders: Download in the library makes a Dofus game's folder and opens it, Play opens it.
 - **Battle.net**, Blizzard's Windows app through Proton, seeing only its games' folders: Download in the library makes a game's folder and opens it, Play opens it.
 - **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too (its anti-cheat: **desktop, legion**): Download in the library makes a game's folder and opens it, Play opens it.

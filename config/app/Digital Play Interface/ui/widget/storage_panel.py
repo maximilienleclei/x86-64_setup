@@ -40,7 +40,8 @@ A selected row pressed (a second click, A / Enter) is opened (open_requested): t
 only (Sidebar.toggle_place()), its row marked (set_open_place()) until it's pressed again or the filters are cleared.
 A finished Download unselects the row (it holds the game now: Play, not Delete).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
-panel's. A job keeps running when another game is shown.
+panel's. A job keeps running when another game is shown, and another game's can start meanwhile
+(ui/interface/storage.py: it waits for its drives and its machine's internet if other jobs have them).
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
 A on a row opens it (activate()); Right goes to Play (what it does there); B leaves, no row selected (to Play if it plays, else the game list).
@@ -263,7 +264,7 @@ class StoragePanel(QWidget):
         self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._confirming = False  # Delete pressed once: Play reads Confirm
-        self._downloading: str | None = None  # The game a Download of this panel's runs for (its normalized title)
+        self._downloading: set[str] = set()  # The games a Download of this panel's runs for (normalized titles)
         self._proton_copy_known: tuple[bool, Path | None] = (False, None)  # _proton_copy(), asked once a refresh
         self._open_place: str | None = None  # The place whose games the game list shows
         self._just_selected = False  # A row was selected since the last click
@@ -525,7 +526,7 @@ class StoragePanel(QWidget):
         loc = self.install_location()
         if loc is None or self.service is None:
             return
-        self._downloading = self.game.normalized_title
+        self._downloading.add(self.game.normalized_title)
         if source.kind == "proton" and self._cloud_path() is None:  # On this machine too: kept by that machine's
             self.service.remote_download(self.game, loc, self._proton_copy())
             return
@@ -545,7 +546,7 @@ class StoragePanel(QWidget):
         loc = self.install_location()
         if loc is None or self.service is None:
             return
-        self._downloading = self.game.normalized_title
+        self._downloading.add(self.game.normalized_title)
         cloud = self._cloud_path()
         torrent = self.install_source() == "torrent"
         if isinstance(loc, devices.RemoteLocation):  # Another machine's: its Proton Drive (its Home), steamcmd, qBittorrent
@@ -760,7 +761,7 @@ class StoragePanel(QWidget):
     def delete(self):
         """Play reading Delete pressed: the first time it asks again (Confirm), the second it deletes."""
         row = self.selected_row()
-        if not self.deletes() or self.service is None or self.service.job is not None:
+        if not self.deletes() or self.service is None or self.service.job_for(self.game.normalized_title) is not None:
             return
         if not self._confirming:
             self._confirming = True
@@ -851,9 +852,8 @@ class StoragePanel(QWidget):
             del self._sizes[path]
         if self.game and job.game.normalized_title == self.game.normalized_title:
             self._message = (message, ok)
-        downloaded = ok and job.game.normalized_title == self._downloading
-        if job.game.normalized_title == self._downloading:
-            self._downloading = None
+        downloaded = ok and job.game.normalized_title in self._downloading
+        self._downloading.discard(job.game.normalized_title)
         self.reload_locations()  # A platform folder may have been made
         if downloaded and self.game and job.game.normalized_title == self.game.normalized_title:
             self.unselect()  # Its row has the game now: Play plays it, not Delete

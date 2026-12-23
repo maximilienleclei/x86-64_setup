@@ -1,6 +1,7 @@
 """Storage panel + service: a row picked, Play deletes the game there or downloads / copies it there."""
 
 import os
+import threading
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -50,7 +51,7 @@ def setup(app, tmp_path, monkeypatch):
 
 def _wait(app, service, timeout=10):
     end = time.monotonic() + timeout
-    while (service.job is not None or (service._thread and service._thread.is_alive())) and time.monotonic() < end:
+    while (service.jobs or any(t.name == "StorageJob" for t in threading.enumerate())) and time.monotonic() < end:
         app.processEvents()
         time.sleep(0.01)
     app.processEvents()
@@ -153,7 +154,7 @@ def test_a_job_shows_nothing_in_the_panel(app, setup):
     from PyQt6.QtWidgets import QWidget
     from ui.interface.storage import Job
     panel, service, a, b = setup
-    service.job = Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B")
+    service._jobs.append(Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B"))
     try:
         panel.refresh()
         app.processEvents()
@@ -161,7 +162,7 @@ def test_a_job_shows_nothing_in_the_panel(app, setup):
         assert shown == [panel.table]
         assert panel.table.height() == panel.height()
     finally:
-        service.job = None
+        service._jobs.clear()
 
 
 def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):

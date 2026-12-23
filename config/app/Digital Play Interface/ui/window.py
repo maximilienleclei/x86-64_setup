@@ -277,7 +277,7 @@ class MainWindow(QMainWindow):
         # Download's buttons: a source pressed (the panel's, as shown), Cancel; its fill follows the job
         self._download_sources: list = []
         self.game_detail.download_chosen.connect(self._on_download_chosen)
-        self.game_detail.download_cancel.connect(lambda game: self.storage_service.cancel())
+        self.game_detail.download_cancel.connect(self.storage_service.cancel)
         self.game_detail.delete_requested.connect(
             lambda game: game is self.game_detail.storage_panel.game and self.game_detail.storage_panel.delete())
         self.storage_service.progress.connect(self._on_storage_progress)
@@ -670,43 +670,43 @@ class MainWindow(QMainWindow):
         if not game:
             return
         panel = self.game_detail.storage_panel
-        job = self.storage_service.job
-        this_job = job is not None and job.game.normalized_title == game.normalized_title
+        job = self.storage_service.job_for(game.normalized_title)  # Its job (running or waiting), if any
+        this_job = job is not None
+        busy = self.storage_service.busy  # Any game's (a restart would stop it)
         running = self.game_runner.running_title
         if panel.game is game and panel.deletes() and not this_job:
-            # Its storage row with the game selected: Delete (Confirm once pressed), not while a job runs or
-            # it is being played
-            self.game_detail.set_game_delete(panel.delete_text(), job is None and running != game.normalized_title,
-                                             panel.confirming())
+            # Its storage row with the game selected: Delete (Confirm once pressed), not while it is being played
+            # (it waits for its drive if another job has it)
+            self.game_detail.set_game_delete(panel.delete_text(), running != game.normalized_title, panel.confirming())
             return
         restart = self._restarts_into(game)
         if restart == other_system.WINDOWS and not this_job and (panel.game is not game or panel.selected_row() < 0):
-            self.game_detail.set_game_playable(running is None and job is None, restart=restart)
+            self.game_detail.set_game_playable(running is None and not busy, restart=restart)
             return
         if panel.game is game and (panel.downloads() or this_job):
             # Download: a button per source (Proton Drive / Steam / qBittorrent, then the places that have it), to
-            # the storage panel's selected row (one job at a time), the size; its job running: Cancel
+            # the storage panel's selected row (one job per game: it waits for its drives and its machine's
+            # internet if other jobs have them), the size; its job running or waiting: Cancel
             sources = panel.download_sources()
             self._download_sources = sources
             shown = sources or panel.download_preview()  # No place picked: what there would be, greyed out
             self.game_detail.set_game_playable(
-                bool(sources) and job is None, install=True, size=panel.download_size(),
+                bool(sources), install=True, size=panel.download_size(),
                 size_loading=panel.install_size_loading(),
                 sources=[(s.kind, s.color) for s in shown], job=job.fraction if this_job else False)
             return
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
-        storage_busy = self.storage_service.busy_title == game.normalized_title
         saves_busy = self.saves_service.busy_job(game.save_name) is not None or self._saves_syncing(game)
         self.game_detail.set_game_playable(
-            self._playable(game) and running is None and not storage_busy and not saves_busy
-            and not (restart and job is not None),  # (A restart would stop any job)
+            self._playable(game) and running is None and not this_job and not saves_busy
+            and not (restart and busy),  # (A restart would stop any job)
             running=running == game.normalized_title, restart=restart,
         )
 
     def _on_download_chosen(self, game: Game, index: int):
         panel = self.game_detail.storage_panel
-        if game is panel.game and 0 <= index < len(self._download_sources) and self.storage_service.job is None:
+        if game is panel.game and 0 <= index < len(self._download_sources) and self.storage_service.job_for(game.normalized_title) is None:
             panel.start_download(self._download_sources[index])
 
     def _on_storage_progress(self, job):
@@ -941,12 +941,13 @@ class MainWindow(QMainWindow):
         self.window_controls.place()
 
     def closeEvent(self, event):
-        job = self.storage_service.job
-        if job is not None:
+        jobs = self.storage_service.jobs
+        if jobs:
+            listed = "\n".join(f"{job.game.name}: {job.description}" for job in jobs)
             answer = QMessageBox.question(
                 self, "Storage job running",
-                f"{job.game.name}: {job.description} is not done.\n\n"
-                "Cancel it and quit? (A cancelled copy or install is removed; "
+                f"Not done:\n{listed}\n\n"
+                "Cancel and quit? (A cancelled copy or install is removed; "
                 "a move keeps the original.)",
             )
             if answer != QMessageBox.StandardButton.Yes:
