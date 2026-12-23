@@ -151,6 +151,106 @@ class RewriteTests(unittest.TestCase):
             self.assertEqual((group / "Unswapped/a").read_bytes(), b"me")
 
 
+class FakeQBittorrent:
+    def __init__(self, holding=()):
+        self._holding, self.calls = list(holding), []
+
+    def holding(self, item):
+        return list(self._holding)
+
+    def stop(self, hashes):
+        self.calls.append(("stop", hashes))
+
+    def start(self, hashes):
+        self.calls.append(("start", hashes))
+
+
+class WorkTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.drive = Path(self.tmp.name)
+        group = self.drive / "play#digital#content/19851120 Windows"
+        self.scattered = _put(group / "Scattered/a").parent
+        self.other = _put(group / "Other/b").parent
+        self.done = []
+        for name, value in (("busy", lambda drive, seconds=10: 0.0), ("room", lambda drive, size: True),
+                            ("in_use", lambda path: False)):
+            patcher = mock.patch.object(upkeep, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(upkeep, "rewrite", lambda item: self.done.append(("rewrite", item)) or "rewritten")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(upkeep, "defrag", lambda f: self.done.append(("defrag", f)) or True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def _work(self, client=None, stopped=None):
+        files = [(0.5, self.scattered / "a", 1), (0.2, self.other / "b", 1)]
+        measured = upkeep.Measured(self.drive / "state.json")
+        upkeep._work(self.drive, files, [(100.0, self.scattered, 1)], measured, None, client,
+                     stopped or self.drive / "stopped.json")
+
+    def test_items_first_then_the_files_of_the_others(self) -> None:
+        self._work()
+        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b")])
+
+    def test_its_torrents_are_stopped_for_a_rewrite_and_started_again(self) -> None:
+        client = FakeQBittorrent(["h1", "h2"])
+        stopped = self.drive / "stopped.json"
+        noted = []
+        real_note = upkeep._note_stopped
+        with mock.patch.object(upkeep, "_note_stopped", lambda path, hashes: noted.append(list(hashes))
+                               or real_note(path, hashes)):
+            self._work(client, stopped)
+        self.assertEqual(client.calls, [("stop", ["h1", "h2"]), ("start", ["h1", "h2"])])
+        self.assertEqual(noted, [["h1", "h2"], []])  # Noted while stopped, for a crash
+        self.assertFalse(stopped.exists())
+
+    def test_an_interrupted_run_s_torrents_are_started_again(self) -> None:
+        stopped = self.drive / "stopped.json"
+        stopped.write_text('["h1"]')
+        client = FakeQBittorrent()
+        self.assertEqual(upkeep.restart_stopped(client, stopped), ["h1"])
+        self.assertEqual(client.calls, [("start", ["h1"])])
+        self.assertFalse(stopped.exists())
+        stopped.write_text('["h2"]')
+        self.assertEqual(upkeep.restart_stopped(None, stopped), [])  # qBittorrent not running: later
+        self.assertTrue(stopped.exists())
+
+    def test_an_item_still_in_use_is_left_and_its_torrents_started_again(self) -> None:
+        client = FakeQBittorrent(["h1"])
+        with mock.patch.object(upkeep, "in_use", lambda path: True), \
+                mock.patch.object(upkeep, "RELEASE_WAIT", 0):
+            self._work(client)
+        self.assertEqual(client.calls, [("stop", ["h1"]), ("start", ["h1"])])
+        self.assertNotIn(("rewrite", self.scattered), self.done)
+
+    def test_a_busy_drive_is_waited_for_not_skipped(self) -> None:
+        looks = iter([0.9, 0.0])
+        real_idle = upkeep.Idle
+        with mock.patch.object(upkeep, "busy", lambda drive, seconds=10: next(looks, 0.0)), \
+                mock.patch.object(upkeep.time, "sleep", lambda s: None), \
+                mock.patch.object(upkeep, "Idle", lambda drive: real_idle(drive, every=0)):
+            self._work()
+        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b")])
+
+
+    def test_the_torrents_holding_an_item(self) -> None:
+        item = Path("/m/play#digital#content/19851120 Windows/Game")
+        torrents = [
+            {"hash": "own", "state": "uploading", "content_path": str(item)},
+            {"hash": "file", "state": "queuedUP", "content_path": str(item / "game.bin")},
+            {"hash": "pack", "state": "stalledUP", "content_path": str(item.parent)},
+            {"hash": "stopped", "state": "stoppedUP", "content_path": str(item)},
+            {"hash": "other", "state": "uploading", "content_path": str(item.parent / "Game 2")},
+        ]
+        client = upkeep.QBittorrent.__new__(upkeep.QBittorrent)
+        client.call = lambda route, **fields: upkeep.json.dumps(torrents)
+        self.assertEqual(client.holding(item), ["own", "file", "pack"])
+
+
 class RoomTests(unittest.TestCase):
     def test_a_rewrite_leaves_keep_free_of_the_drive(self) -> None:
         usage = mock.Mock(total=1000, free=200)

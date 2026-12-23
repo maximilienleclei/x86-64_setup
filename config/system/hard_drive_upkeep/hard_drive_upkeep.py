@@ -11,11 +11,7 @@ while the drive is otherwise idle; never past --until.
 
 The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotational. On each:
 
-1. Files in pieces: every file of 8 MB or more costing over 1% more to read than in one piece is put
-   back in one piece by e4defrag (the kernel swaps its blocks for new ones at once: the file is never
-   at risk, in use or not), worst first. One e4defrag can't improve (no gap large enough yet) is left
-   for a later night.
-2. Scattered items: an item is one entry two levels below a "*#content" folder at the drive's top (a
+1. Scattered items: an item is one entry two levels below a "*#content" folder at the drive's top (a
    game: play#digital#content/<platform>/<game>; a movie or a series: watch#content/<category>/<title>;
    an album: listen#content/<artist>/<album>), or one level below the top of a drive that is itself a
    platform folder (its marker file "consume#play#digital#content#<platform>"). An item whose files,
@@ -23,9 +19,15 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    folder next to it (.<name>.upkeep), checked against the original (bytes and files, and the original
    unchanged meanwhile), swapped by renaming (the original to .<name>.upkeep-old), then the old one
    deleted. Only with room for the copy and KEEP_FREE of the drive left over. A run first finishes or
-   undoes what an interrupted one left (recover()).
+   undoes what an interrupted one left (recover()). The torrents of this machine's qBittorrent that hold
+   some of it (seeding or queued) are stopped first, until their files are closed, and started again
+   after (those it stopped, noted in STOPPED until then: a run started again after a crash starts them).
+2. Files in pieces: every file of 8 MB or more costing over 1% more to read than in one piece is put
+   back in one piece by e4defrag (the kernel swaps its blocks for new ones at once: the file is never
+   at risk, in use or not), worst first; not those of an item just rewritten (in one piece already).
+   One e4defrag can't improve (no gap large enough yet) is left for a later night.
 
-Never a file or item in use (open by any process: a game running, a torrent seeding, a copy). What was
+Never an item in use (open by any process: a game running, a copy) once its torrents are stopped. What was
 measured is kept (STATE), by item and file, and measured again only once it changed. --report measures
 and says what would be done, changing nothing. Everything goes to the journal.
 """
@@ -38,11 +40,18 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
 MNT = Path("/home/max/mnt")
 STATE = Path("/var/lib/x86-64-setup-hard-drive-upkeep/measured.json")
+STOPPED = STATE.with_name("stopped_torrents.json")  # Torrents a rewrite stopped, until it starts them again
+QBITTORRENT = "http://127.0.0.1:8085"  # This machine's qBittorrent, its web interface (doc/RECIPES.md)
+QBITTORRENT_PASSWORD = Path("/run/user/1000/x86-64-setup-qbittorrent")  # Its current run's (forwarded_port.py)
+RELEASE_WAIT = 120              # How long a stopped torrent may take to close its files
 MIN_FILE = 8 * 2**20            # Smaller files: one piece or not, a read is a jump anyway
 SEEK_S = 0.010                  # A jump of a hard drive's head
 READ_BPS = 150e6                # What it reads once there
@@ -273,10 +282,98 @@ def busy(drive: Path, seconds: float = 10) -> float:
     return (after - before) / (seconds * 1000) if before is not None and after is not None else 0.0
 
 
+class Idle:
+    """Whether a drive is otherwise idle, looked at again once a minute at most (a look takes 10 s)."""
+
+    def __init__(self, drive: Path, every: float = 60):
+        self.drive, self.every, self._at, self._idle = drive, every, None, True
+
+    def __call__(self) -> bool:
+        if self._at is None or time.monotonic() - self._at > self.every:
+            self._idle = busy(self.drive) <= BUSY
+            self._at = time.monotonic()
+        return self._idle
+
+
 def room(drive: Path, size: int) -> bool:
     """A copy of size fits with KEEP_FREE of the drive left over."""
     usage = shutil.disk_usage(drive)
     return usage.free - size >= KEEP_FREE * usage.total
+
+
+# --- This machine's qBittorrent ---
+
+class QBittorrent:
+    """Its web interface, logged in once (repeated refused logins get 127.0.0.1 banned)."""
+
+    def __init__(self, password: str):
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+        self.call("auth/login", username="admin", password=password)
+
+    def call(self, route: str, **fields) -> str:
+        data = urllib.parse.urlencode(fields).encode() if fields else None
+        request = urllib.request.Request(f"{QBITTORRENT}/api/v2/{route}", data, {"Referer": QBITTORRENT})
+        with self.opener.open(request, timeout=30) as response:
+            return response.read().decode()
+
+    def holding(self, item: Path) -> list[str]:
+        """The torrents not stopped that hold some of the item (its own, or a pack it is part of)."""
+        found = []
+        for t in json.loads(self.call("torrents/info")):
+            content = Path(t["content_path"])
+            if t["state"].startswith("stopped") or not (content == item or item in content.parents
+                                                        or content in item.parents):
+                continue
+            found.append(t["hash"])
+        return found
+
+    def stop(self, hashes: list[str]):
+        self.call("torrents/stop", hashes="|".join(hashes))
+
+    def start(self, hashes: list[str]):
+        self.call("torrents/start", hashes="|".join(hashes))
+
+
+def qbittorrent() -> "QBittorrent | None":
+    """This machine's qBittorrent if it runs (None: it doesn't, or doesn't answer)."""
+    try:
+        return QBittorrent(QBITTORRENT_PASSWORD.read_text().strip())
+    except (OSError, urllib.error.URLError):
+        return None
+
+
+def _stopped(path: Path) -> list[str]:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def _note_stopped(path: Path, hashes: list[str]):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if hashes:
+        path.write_text(json.dumps(hashes))
+    else:
+        path.unlink(missing_ok=True)
+
+
+def restart_stopped(client: "QBittorrent | None", path: Path = STOPPED) -> list[str]:
+    """What an interrupted run stopped: started again."""
+    hashes = _stopped(path)
+    if hashes and client is not None:
+        client.start(hashes)
+        _note_stopped(path, [])
+    return hashes if client is not None else []
+
+
+def released(item: Path, wait: float = RELEASE_WAIT) -> bool:
+    """Its files closed within wait seconds."""
+    end = time.monotonic() + wait
+    while in_use(item):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(2)
+    return True
 
 
 # --- The work ---
@@ -383,6 +480,11 @@ def run(report: bool, until: datetime.datetime | None, state: Path = STATE):
         log("No hard drive mounted")
         return
     measured = Measured(state)
+    stopped = state.with_name(STOPPED.name)
+    client = None if report else qbittorrent()
+    if not report:
+        for h in restart_stopped(client, stopped):
+            log(f"started again a torrent an interrupted run had stopped: {h}")
     try:
         for drive in drives:
             log(f"== {drive.name}")
@@ -399,31 +501,60 @@ def run(report: bool, until: datetime.datetime | None, state: Path = STATE):
                 log(f"  item {jumps_s:6.0f} s of jumps  {size / 1e9:6.1f} GB  {item}")
             if report:
                 continue
-            _work(drive, files, scattered, measured, until)
+            _work(drive, files, scattered, measured, until, client, stopped)
     finally:
         measured.save()
 
 
-def _work(drive: Path, files: list, scattered: list, measured: Measured, until):
+def _work(drive: Path, files: list, scattered: list, measured: Measured, until, client=None,
+          stopped: Path = STOPPED):
+    """The scattered items first (a rewrite puts their files in one piece too), then the files in pieces
+    outside the items just rewritten."""
     def time_left() -> bool:
         return until is None or datetime.datetime.now() < until
-    for _, f, _ in files:
-        if not time_left():
-            return
-        if not f.exists() or in_use(f) or busy(drive) > BUSY:
-            continue
-        log(f"{f}: {'in one piece now' if defrag(f) else 'not improved (no gap large enough yet)'}")
-        measured.forget(next((i for i in items(drive) if f.is_relative_to(i)), f))
+    idle = Idle(drive)
+
+    def wait_idle() -> bool:
+        """Waits while the drive is busy; False: no time left."""
+        while not idle():
+            if not time_left():
+                return False
+            time.sleep(30)
+        return time_left()
+    rewritten: list[Path] = []
     for _, item, size in scattered:
-        if not time_left():
+        if not wait_idle():
             return
-        if not item.exists() or in_use(item) or busy(drive) > BUSY:
+        if not item.exists():
             continue
         if not room(drive, size):
             log(f"{item}: no room to rewrite it ({size / 1e9:.0f} GB and {KEEP_FREE:.0%} of the drive free needed)")
             continue
-        log(f"{item}: {rewrite(item)}")
+        holding = client.holding(item) if client is not None else []
+        if holding:
+            _note_stopped(stopped, holding)
+            client.stop(holding)
+        try:
+            if not released(item, RELEASE_WAIT if holding else 0):
+                log(f"{item}: in use, left for another night")
+                continue
+            result = rewrite(item)
+        finally:
+            if holding:
+                client.start(holding)
+                _note_stopped(stopped, [])
+        log(f"{item}: {result}" + (f" ({len(holding)} torrent(s) stopped meanwhile)" if holding else ""))
         measured.forget(item)
+        if result == "rewritten":
+            rewritten.append(item)
+    all_items = items(drive)
+    for _, f, _ in files:
+        if not f.exists() or any(f.is_relative_to(item) for item in rewritten):
+            continue
+        if not wait_idle():
+            return
+        log(f"{f}: {'in one piece now' if defrag(f) else 'not improved (no gap large enough yet)'}")
+        measured.forget(next((i for i in all_items if f.is_relative_to(i)), f))
 
 
 def main(argv: list[str]) -> int:
