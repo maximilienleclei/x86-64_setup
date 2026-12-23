@@ -59,6 +59,8 @@ FOLDER = HOME  # Its folder: the home, of which only PROTONDRIVE_SYNC_ONLY's fol
 STATE = HOME / "app/Proton Drive/data"  # The client's own (its config.ts)
 INDEX = STATE / "sync-state.sqlite"
 INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
+# Folders kept out of the hourly snapshots of /persist, each a btrfs subvolume of its own (unsnapshot.py)
+UNSNAPSHOTTED_LIST = Path("/etc/x86-64-setup/proton-drive-unsnapshotted")
 LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
 # Included at every run, whatever the selection says (proton_drive_always): what this machine's role needs
 ALWAYS_LIST = Path("/etc/x86-64-setup/proton-drive-always")
@@ -575,7 +577,30 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
         log(f"Still here, holding what exists only on this computer: {', '.join(selection.refused)}")
 
 
+def ensure_own_subvolumes(paths: list[str], create=None) -> list[str]:
+    """Each folder kept out of the snapshots that isn't there yet is made a subvolume of its own, before the
+    first sync fills it (a folder already there as a plain one is x86-64-setup-proton-drive-unsnapshot's, run by
+    hand: turning it into one wants Proton Drive stopped). Returns the folders made."""
+    made = []
+    for relative in paths:
+        folder = FOLDER / relative
+        if folder.exists():
+            if os.stat(folder).st_ino != 256:  # Not a btrfs subvolume's root
+                log(f"{folder} is in the hourly snapshots: x86-64-setup-proton-drive-unsnapshot takes it out")
+            continue
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        (create or (lambda p: subprocess.run(["btrfs", "subvolume", "create", str(p)], check=True,
+                                             capture_output=True)))(folder)
+        made.append(relative)
+        log(f"{folder}: made out of the hourly snapshots")
+    return made
+
+
 def main() -> None:
+    try:
+        ensure_own_subvolumes(read_lines(UNSNAPSHOTTED_LIST))
+    except (OSError, subprocess.CalledProcessError) as e:  # Never in the way of Proton Drive
+        log(f"Folders out of the snapshots not made: {e}")
     wait_for("sign-in (open Proton Drive, or run: proton_drive auth login)", lambda s: s.get("loggedIn"))
     fresh = not (APPLIED.exists() or SEEN.exists() or OLD_MARKER.exists())
     if not fresh:

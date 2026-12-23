@@ -767,7 +767,13 @@ sudo umount /run/snapshots
 ```
 
 A file deleted from `/persist` keeps its disk space until the last snapshot
-holding it is deleted, at most 48 hours later.
+holding it is deleted, at most 48 hours later. The game library
+(`~/consume/play/digital/content`) is not in the snapshots: it is a btrfs
+subvolume of its own (`proton_drive_unsnapshotted` in `config/base.toml`), as
+a new machine makes it before its first sync. On a machine whose library is a
+plain folder, `x86-64-setup-proton-drive-unsnapshot` makes it one, once
+(Proton Drive stopped meanwhile; close the Digital Play Interface,
+qBittorrent and any game from it first).
 
 ## Check a machine after an install or a rebuild
 

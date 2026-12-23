@@ -123,6 +123,7 @@ class ProtonDriveTests(unittest.TestCase):
             with fake_build():
                 setup = load_config(host).proton_drive
             self.assertEqual(setup.publishable, ["consume/play/digital/content/*"], host)
+            self.assertEqual(setup.unsnapshotted, ["consume/play/digital/content"], host)  # The game library
             self.assertTrue(set(setup.publishable) <= set(setup.frozen), host)  # The client refuses any other
 
     def test_service_syncs_the_chosen_folder_with_what_it_includes(self) -> None:
@@ -131,7 +132,7 @@ class ProtonDriveTests(unittest.TestCase):
                 ["produce/x86-64_setup", "exist"], ["consume/play/digital/content/*"],
                 always=["consume/play/digital/content/19941203 PlayStation/*"], sync_only=["consume", "exist", "produce"],
                 frozen=["consume/play/digital/content", "consume/play/digital/content/*"],
-                publishable=["consume/play/digital/content/*"]), "max")
+                publishable=["consume/play/digital/content/*"], unsnapshotted=["consume/play/digital/content"]), "max")
 
             dropin = build.read(_DROPIN)
             self.assertNotIn('Environment="PROTON_DRIVE_SYNC_DIR', dropin)  # The session's (environment.d), for the CLI too
@@ -150,7 +151,9 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-include"), "produce/x86-64_setup\nexist\n")
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-listed"), "consume/play/digital/content/*\n")
-            for command in ("wait", "first-run", "ready"):
+            # The game library out of the hourly snapshots (a subvolume of its own)
+            self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-unsnapshotted"), "consume/play/digital/content\n")
+            for command in ("wait", "first-run", "ready", "unsnapshot"):
                 script = build.path(f"/usr/local/bin/x86-64-setup-proton-drive-{command}")
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
             unit = build.read(f"/etc/systemd/user/{_READY}")

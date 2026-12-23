@@ -28,7 +28,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 
 ## Data and backups
 
-- **Hourly snapshots** of the persisted data, kept 48 hours.
+- **Hourly snapshots** of the persisted data, kept 48 hours; the game library is left out, so a deleted game frees its room at once.
 - **Hard drives kept fast**: each night, files in pieces are put back in one and scattered games, series and albums rewritten side by side.
 - **Nightly backups** to Proton Drive, a week kept, restored with one command to any of those days.
 - **Backup guard**: nothing is packed or deleted if half the files suddenly disappeared.

@@ -27,6 +27,9 @@ proton_drive_sync_only = ["consume", "exist", "produce"]
 proton_drive_frozen = ["consume/play/digital/content", "consume/play/digital/content/*"]
 # Of those, the folders whose entries publish adds: the platform folders' games.
 proton_drive_publishable = ["consume/play/digital/content/*"]
+# Folders kept out of the hourly snapshots of /persist, each a btrfs subvolume of its own: the game library,
+# where a deleted or unsynced game would otherwise keep its room 48 hours (config/app/Proton Drive/system/unsnapshot.py)
+proton_drive_unsnapshotted = ["consume/play/digital/content"]
 # Catalogues ("*": any name at that level): shown on every machine with their
 # entries listed, an entry kept only when included. The game library: each
 # platform folder lists its games, and Digital Play Interface includes those it

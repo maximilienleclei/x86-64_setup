@@ -56,6 +56,7 @@ class ProtonDriveSetup:
     android_platforms: list[str] = field(default_factory=list)  # Kept whole (in always) and sent by Syncthing
     android_platforms_chosen: list[str] = field(default_factory=list)  # Sent as far as kept here
     publishable: list[str] = field(default_factory=list)  # Frozen folders whose entries proton_drive publish sends
+    unsnapshotted: list[str] = field(default_factory=list)  # Subvolumes of their own: out of the hourly snapshots
 
 
 @dataclass
@@ -83,6 +84,8 @@ class Config:
     proton_drive_frozen: list[str] = field(default_factory=list)
     # Those of them whose entries `proton_drive publish <path>` may send to the cloud all the same
     proton_drive_publishable: list[str] = field(default_factory=list)
+    # Folders kept out of the hourly snapshots of /persist, each a btrfs subvolume of its own
+    proton_drive_unsnapshotted: list[str] = field(default_factory=list)
     # The game library's platform folders the Android devices emulate: this machine keeps them
     # whole and Syncthing sends them to the devices (the desktop's; build/nb_setup_app_services.py)
     android_platforms: list[str] = field(default_factory=list)
@@ -115,6 +118,7 @@ class Config:
             list(self.proton_drive_include), list(self.proton_drive_listed), always,
             list(self.proton_drive_sync_only), list(self.proton_drive_frozen), list(self.android_platforms),
             list(self.android_platforms_chosen), publishable=list(self.proton_drive_publishable),
+            unsnapshotted=list(self.proton_drive_unsnapshotted),
         )
 
     @property

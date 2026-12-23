@@ -424,13 +424,15 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         ("wait_for_network.sh", "x86-64-setup-proton-drive-wait"),
         ("first_run.sh", "x86-64-setup-proton-drive-first-run"),
         ("proton_drive_ready.py", "x86-64-setup-proton-drive-ready"),
+        ("unsnapshot.py", "x86-64-setup-proton-drive-unsnapshot"),
     ):
         copy_project_file(
             f"config/app/Proton Drive/system/{script}",
             build_path(f"/usr/local/bin/{command}"),
             mode=0o755,
         )
-    for name, paths in (("include", setup.include), ("listed", setup.listed), ("always", setup.always)):
+    for name, paths in (("include", setup.include), ("listed", setup.listed), ("always", setup.always),
+                        ("unsnapshotted", setup.unsnapshotted)):
         write_file(
             build_path(f"/etc/x86-64-setup/proton-drive-{name}"),
             "".join(f"{path}\n" for path in paths),
