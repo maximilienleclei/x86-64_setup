@@ -136,9 +136,3 @@ Read these two files before changing anything non-trivial:
 
 Check these whenever you run `build.py update`, then delete an item once it
 is done.
-
-- **legion: the kernel's own MT7927 driver.** legion uses it since its first
-  rebuild after 2026-12-22, in place of `mediatek-mt7927-dkms`. After that
-  rebuild and a reboot, check that Wi-Fi connects on 6 GHz and reconnects
-  after sleep, that Bluetooth works, and that `modinfo -n mt7925e` is under
-  `kernel/`, not `updates/dkms/`. If not, revert the commit that brought it.
