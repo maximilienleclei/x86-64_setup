@@ -5,7 +5,7 @@
 # installed there by its setup on the first start (the build fetches the newest one:
 # package/ankama-launcher-setup); it updates itself after that. Of the drives (~/mnt) it sees
 # the folders of its games alone, where the drive is plugged in: a game is installed into
-# its folder, which the Digital Play Interface's Download makes (and Play starts this).
+# its folder, which this makes (as the Digital Play Interface's Download does; its Play starts this).
 set -euo pipefail
 
 prefix="/home/max/app/Proton/prefix/Ankama Launcher"
@@ -17,10 +17,19 @@ setup=/usr/share/ankama-launcher/setup.exe
 # Interface's play/launchers.py names them too)
 games=("Dofus 3.0" "Dofus Retro")
 letters=(d e)
+# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
+# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
+# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
+ssd=/home/max/mnt/USB_SSD_900GB
+plugged_in=0
+mountpoint -q "$ssd" && plugged_in=1
 folders=()
 for game in "${games[@]}"; do
-  folder=/home/max/mnt/USB_SSD_900GB/"$game"
-  [ -d "$folder" ] && folders+=("$folder")
+  folder="$ssd/$game"
+  if [ "$plugged_in" = 1 ]; then
+    mkdir -p "$folder"
+    folders+=("$folder")
+  fi
 done
 
 # The newest Proton build (config/app/Proton/setup.sh puts them there)

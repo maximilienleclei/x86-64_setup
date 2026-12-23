@@ -4,7 +4,9 @@ config/app/<launcher>/, in the menu like Steam's): sources.tsv Source says which
 The launcher installs, updates and starts the game; the game's folder on a drive, named after it,
 is the one the launcher sees and installs it into (Epic's and Ankama's in a folder of their own in it,
 named as they name the game), so the game is found and sized like any other.
-Download makes that folder on the place picked and opens the launcher; Play opens the launcher."""
+Download makes that folder on the place picked and opens the launcher; Play opens the launcher. The
+launchers' scripts make their games' folders too, on the USB SSD when it is plugged in: one installed from
+the launcher alone is there too (an empty one is no game: play/scan.py)."""
 
 import logging
 import subprocess

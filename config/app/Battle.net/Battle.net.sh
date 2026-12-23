@@ -4,7 +4,8 @@
 # ~/app/Proton/prefix/Battle.net (its sign-in too), installed there by its setup on the first start
 # (the build fetches the newest one: package/battle-net-setup); it updates itself after that. Of the
 # drives (~/mnt) it sees the folders of its games alone, where the drive is plugged in: a game is
-# installed into its folder, which the Digital Play Interface's Download makes (and Play starts this).
+# installed into its folder, which this makes (as the Digital Play Interface's Download does; its Play
+# starts this).
 set -euo pipefail
 
 prefix="/home/max/app/Proton/prefix/Battle.net"
@@ -13,14 +14,23 @@ setup=/usr/share/battle-net/Battle.net-Setup.exe
 
 # Its games' folders: the Digital Play Interface's games that come from Battle.net (its sources.tsv),
 # as games.tsv names them, on the USB SSD: the only drive they may be on
+# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
+# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
+# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
+ssd=/home/max/mnt/USB_SSD_900GB
+plugged_in=0
+mountpoint -q "$ssd" && plugged_in=1
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
 folders=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
     case "$source" in
       Battle.net*)
-        folder=/home/max/mnt/USB_SSD_900GB/"$game"
-        [ -d "$folder" ] && folders+=("$folder")
+        folder="$ssd/$game"
+        if [ "$plugged_in" = 1 ]; then
+          mkdir -p "$folder"
+          folders+=("$folder")
+        fi
         ;;
     esac
   done < "$sources"
@@ -57,7 +67,7 @@ fi
 
 # Each drive with its games' folders is a drive letter of its own, and the app sees its top (read-only,
 # all of it but those folders hidden: config/app/Proton/Proton.sh drive:): a game installed in a drive
-# goes in the folder named after it there, the one the Digital Play Interface's Download makes, and
+# goes in the folder named after it there, the one made above, and
 # the drive's free space is the real one (Z:'s is the sandbox's root, a few GB). The same letters on
 # every machine (a record of the app names its game's); the Digital Play Interface's play/launchers.py
 # gives them too (Download says where to install). Only when one changes: a start for a link mustn't

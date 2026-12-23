@@ -42,16 +42,25 @@ for path in \
 done
 
 # Its games' folders on the drives, beside the others': the Digital Play Interface's games that come from
-# it (its sources.tsv), as games.tsv names them, on the USB SSD (its Download makes the folder). Epic
+# it (its sources.tsv), as games.tsv names them, on the USB SSD. Epic
 # installs a game in a folder of its own, named as it names the game, in the one it is given:
 # "Fall Guys/FallGuys".
+# Where the USB SSD is plugged in, each game's folder is there, made if missing (an empty one is no game to
+# the Digital Play Interface: config/app/Digital Play Interface/play/scan.py), so the launcher can install
+# any of them; not plugged in, its mount point is a folder of the home: nothing is made in it
+ssd=/home/max/mnt/USB_SSD_900GB
+plugged_in=0
+mountpoint -q "$ssd" && plugged_in=1
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
 game_folders=()
 if [ -f "$sources" ]; then
   while IFS=$'\t' read -r game _ source; do
     if [ "$source" = "Epic Games Launcher" ]; then
-      folder=/home/max/mnt/USB_SSD_900GB/"$game"
-      [ -d "$folder" ] && game_folders+=("$folder")
+      folder="$ssd/$game"
+      if [ "$plugged_in" = 1 ]; then
+        mkdir -p "$folder"
+        game_folders+=("$folder")
+      fi
     fi
   done < "$sources"
 fi

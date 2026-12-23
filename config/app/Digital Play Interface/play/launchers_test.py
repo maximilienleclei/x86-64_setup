@@ -61,5 +61,5 @@ def test_the_launchers_scripts_show_them_that_drive_alone():
     for name in launchers.LAUNCHERS:
         script = (Path(__file__).parents[2] / name / f"{name}.sh").read_text()
         code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
-        assert set(re.findall(r"/home/max/mnt/([^/\"]+)", code)) <= {launchers.DRIVE, "${drives[$i]}"}, name
+        assert set(re.findall(r"/home/max/mnt/([^/\"\s]+)", code)) <= {launchers.DRIVE, "${drives[$i]}"}, name
         assert launchers.DRIVE in code, name
