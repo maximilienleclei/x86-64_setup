@@ -20,6 +20,11 @@ class ProtonVPNTests(unittest.TestCase):
         self.assertFalse(split_tunneling["enabled"])
         self.assertEqual(excluded_apps, [])
 
+    def test_sandbox_shows_the_public_suffix_list_that_python_fido2_links_to(self) -> None:
+        launcher = (self.project_root / "config/app/Proton VPN/Proton VPN.sh").read_text()
+        self.assertIn("--ro-bind-try /usr/share/publicsuffix /usr/share/publicsuffix", launcher)
+        self.assertIn('"${public_suffix_binds[@]}"', launcher)
+
 
 _spec = importlib.util.spec_from_file_location("vpn_watchdog", Path(__file__).parents[1] / "config/app/Proton VPN/vpn_watchdog.py")
 watchdog = importlib.util.module_from_spec(_spec)

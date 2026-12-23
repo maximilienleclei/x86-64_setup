@@ -73,6 +73,10 @@ for typelib in \
     typelib_binds+=(--ro-bind "/usr/lib/girepository-1.0/$typelib.typelib" "/usr/lib/girepository-1.0/$typelib.typelib")
 done
 
+# python-fido2 2.3.0-2 and later link their public_suffix_list.dat to this package's: without
+# it the app crashes at startup, and the permanent kill switch leaves no network (2026-12-22).
+public_suffix_binds=(--ro-bind-try /usr/share/publicsuffix /usr/share/publicsuffix)
+
 # Filtered session bus (config/app/lib/sandbox.sh): the desktop services, the wallet
 # that holds the Proton session, the application's own name (a GTK
 # application cannot start without it) and the name of its tray icon.
@@ -118,6 +122,7 @@ exec bwrap \
   --ro-bind /usr/share/glib-2.0 /usr/share/glib-2.0 \
   --ro-bind /usr/share/gtk-4.0 /usr/share/gtk-4.0 \
   --ro-bind /usr/share/glycin-loaders /usr/share/glycin-loaders \
+  "${public_suffix_binds[@]}" \
   --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
   --ro-bind /etc/fonts /etc/fonts \
   --ro-bind /etc/locale.conf /etc/locale.conf \
