@@ -209,15 +209,34 @@ class WorkTests(unittest.TestCase):
         self.assertFalse(stopped.exists())
 
     def test_an_interrupted_run_s_torrents_are_started_again(self) -> None:
-        stopped = self.drive / "stopped.json"
-        stopped.write_text('["h1"]')
+        base = self.drive / "stopped_torrents"
+        upkeep.stopped_file(Path("/m/SATA_HDD"), base).write_text('["h1"]')
+        upkeep.stopped_file(Path("/m/USB_HDD"), base).write_text('["h2"]')
         client = FakeQBittorrent()
-        self.assertEqual(upkeep.restart_stopped(client, stopped), ["h1"])
-        self.assertEqual(client.calls, [("start", ["h1"])])
-        self.assertFalse(stopped.exists())
-        stopped.write_text('["h2"]')
-        self.assertEqual(upkeep.restart_stopped(None, stopped), [])  # qBittorrent not running: later
-        self.assertTrue(stopped.exists())
+        self.assertEqual(upkeep.restart_stopped(client, base), ["h1", "h2"])  # Every drive's
+        self.assertEqual(client.calls, [("start", ["h1"]), ("start", ["h2"])])
+        self.assertEqual(list(self.drive.glob("stopped_torrents.*")), [])
+        upkeep.stopped_file(Path("/m/SATA_HDD"), base).write_text('["h3"]')
+        self.assertEqual(upkeep.restart_stopped(None, base), [])  # qBittorrent not running: later
+        self.assertTrue(upkeep.stopped_file(Path("/m/SATA_HDD"), base).exists())
+
+    def test_the_drives_are_worked_on_at_the_same_time_and_one_failing_spares_the_other(self) -> None:
+        import threading
+        both_in = threading.Barrier(2, timeout=5)  # Each waits for the other: only met if they run together
+        done = []
+
+        def plan(drive, measured, until):
+            both_in.wait()
+            if drive.name == "bad":
+                raise OSError("unplugged")
+            return [], []
+        with mock.patch.object(upkeep, "hard_drives", lambda: [Path("/m/bad"), Path("/m/good")]), \
+                mock.patch.object(upkeep, "plan", plan), \
+                mock.patch.object(upkeep, "recover", lambda drive: []), \
+                mock.patch.object(upkeep, "qbittorrent", lambda: None), \
+                mock.patch.object(upkeep, "_work", lambda drive, *args: done.append(drive.name)):
+            upkeep.run(False, None, self.drive / "measured.json")
+        self.assertEqual(done, ["good"])
 
     def test_an_item_still_in_use_is_left_and_its_torrents_started_again(self) -> None:
         client = FakeQBittorrent(["h1"])

@@ -5,7 +5,8 @@ A hard drive (spinning) jumps its head to each piece of a file, about 10 ms each
 a nearly full drive, whose free space is only small gaps, comes out in many pieces and is slow to read
 (the desktop's SATA HDD, December 2026: files written at 74 GB free came out in 1 MB pieces, 60% slower).
 A folder of many small files scattered across the disk costs a jump per file. Run each night by
-x86-64-setup-hard-drive-upkeep.timer, on every machine: it does something only where a hard drive is
+x86-64-setup-hard-drive-upkeep.timer, on every machine, each drive at the same time as the others (separate
+disks): it does something only where a hard drive is
 mounted (the USB HDD goes from one machine to another). Lowest priority (nice, idle I/O class), and only
 while the drive is otherwise idle; never past --until.
 
@@ -21,7 +22,8 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    deleted. Only with room for the copy and KEEP_FREE of the drive left over. A run first finishes or
    undoes what an interrupted one left (recover()). The torrents of this machine's qBittorrent that hold
    some of it (seeding or queued) are stopped first, until their files are closed, and started again
-   after (those it stopped, noted in STOPPED until then: a run started again after a crash starts them).
+   after (those it stopped, noted until then in a STOPPED file of the drive's: a run started again after a
+   crash starts them).
 2. Files in pieces: every file of 8 MB or more costing over 1% more to read than in one piece is put
    back in one piece by e4defrag (the kernel swaps its blocks for new ones at once: the file is never
    at risk, in use or not), worst first; not those of an item just rewritten (in one piece already).
@@ -39,6 +41,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -48,7 +51,7 @@ from pathlib import Path
 
 MNT = Path("/home/max/mnt")
 STATE = Path("/var/lib/x86-64-setup-hard-drive-upkeep/measured.json")
-STOPPED = STATE.with_name("stopped_torrents.json")  # Torrents a rewrite stopped, until it starts them again
+STOPPED = STATE.with_name("stopped_torrents")  # .<drive>.json: torrents a rewrite stopped, until it starts them again
 QBITTORRENT = "http://127.0.0.1:8085"  # This machine's qBittorrent, its web interface (doc/RECIPES.md)
 QBITTORRENT_PASSWORD = Path("/run/user/1000/x86-64-setup-qbittorrent")  # Its current run's (forwarded_port.py)
 RELEASE_WAIT = 120              # How long a stopped torrent may take to close its files
@@ -63,8 +66,13 @@ BUSY = 0.2                      # Over this share of the time busy, a drive isn'
 CONTENT_MARKER = "consume#play#digital#content#"
 
 
+_printing = threading.Lock()
+
+
 def log(message: str):
-    print(message, flush=True)
+    prefix = f"[{threading.current_thread().name}] " if threading.current_thread() is not threading.main_thread() else ""
+    with _printing:
+        print(prefix + message, flush=True)
 
 
 # --- The drives ---
@@ -211,6 +219,7 @@ class Measured:
 
     def __init__(self, path: Path = STATE):
         self.path = path
+        self._lock = threading.Lock()
         try:
             self.items = {k: Measure(**v) for k, v in json.loads(path.read_text()).items()}
         except (OSError, ValueError, TypeError):
@@ -222,17 +231,22 @@ class Measured:
         known = self.items.get(str(item))
         if known is not None and known.signature == signature(files):
             return known
-        self.items[str(item)] = measure(item)
-        return self.items[str(item)]
+        fresh = measure(item)
+        with self._lock:
+            self.items[str(item)] = fresh
+        return fresh
 
     def forget(self, item: Path):
-        self.items.pop(str(item), None)
+        with self._lock:
+            self.items.pop(str(item), None)
 
     def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        staged = self.path.with_name(self.path.name + ".new")
-        staged.write_text(json.dumps({k: vars(v) for k, v in self.items.items()}))
-        staged.replace(self.path)
+        with self._lock:
+            text = json.dumps({k: vars(v) for k, v in self.items.items()})
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            staged = self.path.with_name(self.path.name + ".new")
+            staged.write_text(text)
+            staged.replace(self.path)
 
 
 # --- Is it free to work on ---
@@ -308,12 +322,13 @@ class QBittorrent:
 
     def __init__(self, password: str):
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+        self._lock = threading.Lock()  # One request at a time (the drives' threads share it)
         self.call("auth/login", username="admin", password=password)
 
     def call(self, route: str, **fields) -> str:
         data = urllib.parse.urlencode(fields).encode() if fields else None
         request = urllib.request.Request(f"{QBITTORRENT}/api/v2/{route}", data, {"Referer": QBITTORRENT})
-        with self.opener.open(request, timeout=30) as response:
+        with self._lock, self.opener.open(request, timeout=30) as response:
             return response.read().decode()
 
     def holding(self, item: Path) -> list[str]:
@@ -357,13 +372,22 @@ def _note_stopped(path: Path, hashes: list[str]):
         path.unlink(missing_ok=True)
 
 
-def restart_stopped(client: "QBittorrent | None", path: Path = STOPPED) -> list[str]:
-    """What an interrupted run stopped: started again."""
-    hashes = _stopped(path)
-    if hashes and client is not None:
-        client.start(hashes)
+def stopped_file(drive: Path, base: Path = STOPPED) -> Path:
+    return base.with_name(f"{base.name}.{drive.name}.json")
+
+
+def restart_stopped(client: "QBittorrent | None", base: Path = STOPPED) -> list[str]:
+    """What an interrupted run stopped (on any drive): started again."""
+    if client is None:
+        return []
+    started = []
+    for path in sorted(base.parent.glob(f"{base.name}.*.json")):
+        hashes = _stopped(path)
+        if hashes:
+            client.start(hashes)
+            started += hashes
         _note_stopped(path, [])
-    return hashes if client is not None else []
+    return started
 
 
 def released(item: Path, wait: float = RELEASE_WAIT) -> bool:
@@ -485,29 +509,40 @@ def run(report: bool, until: datetime.datetime | None, state: Path = STATE):
     if not report:
         for h in restart_stopped(client, stopped):
             log(f"started again a torrent an interrupted run had stopped: {h}")
+    threads = [threading.Thread(target=_drive, name=drive.name, args=(drive, report, until, measured, client,
+                                                                     stopped_file(drive, stopped)))
+               for drive in drives]
     try:
-        for drive in drives:
-            log(f"== {drive.name}")
-            if not report:
-                for line in recover(drive):
-                    log(line)
-            files, scattered = plan(drive, measured, until)
-            measured.save()
-            log(f"{len(files)} files in pieces ({sum(s for *_, s in files) / 1e9:.0f} GB), "
-                f"{len(scattered)} scattered items ({sum(s for *_, s in scattered) / 1e9:.0f} GB)")
-            for slower, f, size in files[:40]:
-                log(f"  file {slower * 100:5.1f}% slower  {size / 1e9:6.1f} GB  {f}")
-            for jumps_s, item, size in scattered[:40]:
-                log(f"  item {jumps_s:6.0f} s of jumps  {size / 1e9:6.1f} GB  {item}")
-            if report:
-                continue
-            _work(drive, files, scattered, measured, until, client, stopped)
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
     finally:
         measured.save()
 
 
+def _drive(drive: Path, report: bool, until, measured: Measured, client, stopped: Path):
+    """One drive's night (in a thread of its own: the drives are separate disks)."""
+    try:
+        if not report:
+            for line in recover(drive):
+                log(line)
+        files, scattered = plan(drive, measured, until)
+        measured.save()
+        log(f"{len(files)} files in pieces ({sum(s for *_, s in files) / 1e9:.0f} GB), "
+            f"{len(scattered)} scattered items ({sum(s for *_, s in scattered) / 1e9:.0f} GB)")
+        for slower, f, size in files[:40]:
+            log(f"  file {slower * 100:5.1f}% slower  {size / 1e9:6.1f} GB  {f}")
+        for jumps_s, item, size in scattered[:40]:
+            log(f"  item {jumps_s:6.0f} s of jumps  {size / 1e9:6.1f} GB  {item}")
+        if not report:
+            _work(drive, files, scattered, measured, until, client, stopped)
+    except Exception as e:  # One drive's failure never stops the other's night
+        log(f"stopped: {type(e).__name__}: {e}")
+
+
 def _work(drive: Path, files: list, scattered: list, measured: Measured, until, client=None,
-          stopped: Path = STOPPED):
+          stopped: Path | None = None):
     """The scattered items first (a rewrite puts their files in one piece too), then the files in pieces
     outside the items just rewritten."""
     def time_left() -> bool:
@@ -521,6 +556,7 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
                 return False
             time.sleep(30)
         return time_left()
+    stopped = stopped or stopped_file(drive)
     rewritten: list[Path] = []
     for _, item, size in scattered:
         if not wait_idle():
