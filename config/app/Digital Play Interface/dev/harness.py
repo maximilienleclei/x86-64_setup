@@ -64,6 +64,7 @@ def _stub_side_effects():
         raise proton_drive.ProtonDriveError("Not from the dev tools")
     proton_drive.protondrive = proton_drive.control = proton_drive._index = proton_drive._status_answer = no_proton
     storage.fetch_steam_sizes = lambda app_ids: {}  # No steamcmd (Download's size: none known)
+    storage.fetch_steam_builds = lambda app_ids, account=None: {}  # Nor its versions
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
     from play import proton_sync
     proton_sync.SIZES = storage.SizeCache(TMP / "proton_sizes.json")
@@ -100,6 +101,20 @@ def _stub_side_effects():
         def stop(self): pass
     window.ProtonPoller = NoPoller
     window.SizeSweeper = NoSweeper  # No sizes asked of Proton Drive or Steam
+
+    class NoChecker:
+        """No versions asked of Steam: no game reads Update (the same pictures each run)."""
+        def __init__(self, *args, **kwargs):
+            from PyQt6.QtCore import QObject, pyqtSignal
+
+            class _Signals(QObject):
+                checked = pyqtSignal(object)
+            self._signals = _Signals()
+            self.checked = self._signals.checked
+        def start(self): pass
+        def stop(self): pass
+        def request(self): pass
+    window.UpdateChecker = NoChecker
 
 
 def _stub_time():

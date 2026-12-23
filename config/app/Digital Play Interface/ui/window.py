@@ -49,6 +49,7 @@ from .interface.install_watch import InstallWatcher, installed_storages as _inst
 from .interface.other_system import Restart, WindowsLook
 from .interface.proton import ProtonService
 from .interface.size_sweep import SizeSweeper
+from .interface.steam_updates import UpdateChecker
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
@@ -240,6 +241,12 @@ class MainWindow(QMainWindow):
         self.size_sweeper = SizeSweeper(self)
         self.size_sweeper.sized.connect(self._refresh_play_button)
         self.size_sweeper.start()
+        # The games played online whose copy here is behind Steam: their Play reads Update
+        self._behind: set[str] = set()
+        self.update_checker = UpdateChecker(self)
+        self.update_checker.checked.connect(self._on_updates_checked)
+        self.storage_service.finished.connect(lambda *_: self.update_checker.request())  # (An update done, a copy moved)
+        self.update_checker.start()
         # A Proton build a game is given, installed; the players' suggestions, kept up to date
         self.proton_service = ProtonService(self)
         self.proton_service.installed.connect(lambda *_: self.game_detail.refresh_proton())
@@ -281,7 +288,8 @@ class MainWindow(QMainWindow):
         self.game_detail.delete_requested.connect(
             lambda game: game is self.game_detail.storage_panel.game and self.game_detail.storage_panel.delete())
         self.storage_service.progress.connect(self._on_storage_progress)
-        self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
+        self.game_detail.online_changed.connect(self._on_online_changed)
+        self.game_detail.update_requested.connect(self._on_update)
         self.game_detail.proton_requested.connect(self._on_proton)
         self.game_detail.storage_panel.set_service(self.storage_service)
         # A storage row opened: its place's games in the list
@@ -703,7 +711,24 @@ class MainWindow(QMainWindow):
             self._playable(game) and running is None and not this_job and not saves_busy
             and not (restart and busy),  # (A restart would stop any job)
             running=running == game.normalized_title, restart=restart,
+            # Played online and behind Steam: Play reads Update (its servers would turn it away)
+            update=bool(game.steam_app_id) and game.normalized_title in self._behind and plays_online(game),
         )
+
+    def _on_updates_checked(self, behind: set):
+        self._behind = set(behind)
+        self._refresh_play_button()
+
+    def _on_online_changed(self, game: Game, online: bool):
+        set_online(game.normalized_title, online)
+        self.update_checker.request()  # Set online: is it behind Steam?
+        self._refresh_play_button()
+
+    def _on_update(self, game: Game):
+        """Play reading Update: the copy this machine plays, brought to Steam's current version (a queued job)."""
+        copies = get_install_locations(game.normalized_title)
+        if copies and game.steam_app_id and self.storage_service.job_for(game.normalized_title) is None:
+            self.storage_service.steam_update(game, Path(copies[0][1]))
 
     def _on_download_chosen(self, game: Game, index: int):
         panel = self.game_detail.storage_panel
@@ -966,6 +991,8 @@ class MainWindow(QMainWindow):
             self.install_watcher.stop()
         if hasattr(self, "size_sweeper"):
             self.size_sweeper.stop()
+        if hasattr(self, "update_checker"):
+            self.update_checker.stop()
             self.proton_service.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()

@@ -460,3 +460,74 @@ def test_a_drive_left_under_keep_free_says_what_it_would_have_left():
     assert storage.left_too_little(tb, 6 * 10**10) == 4 * 10**10
     assert storage.left_too_little(tb, 2 * 10**11) == 0  # (Doesn't fit at all: the copy says so itself)
     assert storage.left_too_little(storage.Space(10**12, 4 * 10**10), None) == 4 * 10**10  # Its size unknown
+
+
+def test_an_update_downloads_what_changed_in_place_without_validating(tmp_path, monkeypatch):
+    fake = tmp_path / "steamcmd"
+    args = tmp_path / "args"
+    fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {args}\nprintf \"Success! App '570' fully installed.\\n\"\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    hooked = []
+    monkeypatch.setattr(storage.hooks, "run", lambda *a: hooked.append(a))
+    game = tmp_path / "games" / "Dota 2"
+    (game / "game").mkdir(parents=True)
+    storage.steam_install(570, game, "user", lambda f, t: None, threading.Event(), update=True)
+    said = args.read_text().splitlines()
+    assert said[said.index("+force_install_dir") + 1] == str(game)  # In place, not a partial copy
+    assert "validate" not in said and not hooked  # Only what changed; no install hook
+    storage.steam_install(570, game, "user", lambda f, t: None, threading.Event())
+    assert "validate" in args.read_text().splitlines()  # An install still validates
+
+
+APP_INFO = '''AppID : 570, change number : 1/0, last change : 2026-12-01
+"570"
+{
+	"common"
+	{
+		"name"		"Dota 2"
+	}
+	"depots"
+	{
+		"branches"
+		{
+			"public"
+			{
+				"buildid"		"25600001"
+				"timeupdated"		"1797000000"
+			}
+			"beta"
+			{
+				"buildid"		"25700000"
+			}
+		}
+	}
+}
+'''
+
+
+def test_steams_current_version_is_its_public_branchs_build():
+    assert storage.steam_app_build(APP_INFO, 570) == 25600001
+    assert storage.steam_app_build(APP_INFO, 730) is None
+
+
+def test_the_installed_version_is_steamcmds_manifests(tmp_path):
+    game = tmp_path / "Dota 2"
+    (game / "steamapps").mkdir(parents=True)
+    (game / "steamapps/appmanifest_228980.acf").write_text('"AppState"\n{\n\t"appid"\t\t"228980"\n\t"buildid"\t\t"1"\n}\n')
+    (game / "steamapps/appmanifest_570.acf").write_text('"AppState"\n{\n\t"appid"\t\t"570"\n\t"buildid"\t\t"25539253"\n}\n')
+    assert storage.installed_build(game, 570) == 25539253  # The game's own, not the redistributables'
+    assert storage.installed_build(game, 730) is None
+
+
+def test_versions_are_asked_as_the_account_then_anonymously(monkeypatch, tmp_path):
+    monkeypatch.setattr(storage, "STEAM_BUILDS", storage.SizeCache(tmp_path / "builds.json"))
+    asked = []
+
+    def app_info(app_ids, account):
+        asked.append((list(app_ids), account))
+        return APP_INFO if account is None else ""  # The account answers nothing (no login kept)
+    monkeypatch.setattr(storage, "_app_info", app_info)
+    assert storage.fetch_steam_builds([570], "user") == {570: 25600001}
+    assert asked == [([570], "user"), ([570], None)]
+    assert storage.STEAM_BUILDS.get("570") == 25600001 and storage.STEAM_BUILDS.age("570") < 5

@@ -431,6 +431,11 @@ class SizeCache:
     def known(self, key: str) -> bool:
         return key in self._load()
 
+    def age(self, key: str) -> float | None:
+        """Seconds since it was found (None: never)."""
+        known = self._load().get(key)
+        return time.time() - known[1] if known else None
+
     def set(self, key: str, size: int):
         sizes = self._load()
         with self._lock:
@@ -446,6 +451,7 @@ class SizeCache:
 
 
 STEAM_SIZES = SizeCache(paths.STEAM_SIZES)
+STEAM_BUILDS = SizeCache(paths.STEAM_BUILDS)  # (A build id and when it was asked, as a size is kept)
 STEAMCMD_LOCK = threading.Lock()  # One steamcmd at a time (install, login, size): they share its home
 _VDF_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
 
@@ -499,15 +505,27 @@ def steam_app_size(info: str, app_id: int) -> int | None:
     return total if found else None
 
 
-def fetch_steam_sizes(app_ids: list[int], account: str | None = None) -> dict[int, int]:
-    """Steam games' sizes, asked of Steam through one steamcmd (a few seconds, more for many
-    games or when steamcmd updates itself): off the UI thread. Anonymous (no account), or as
-    an account steamcmd keeps a login of (Steam hides some games' depots from anonymous):
-    never asking for its password, so one without a login kept just answers nothing. Kept
-    in STEAM_SIZES. Those it couldn't find are left out."""
+def steam_app_build(info: str, app_id: int) -> int | None:
+    """A game's current version on Steam (its public branch's build id) from `app_info_print` output."""
+    m = re.search(rf'^"{app_id}"\s*$', info, re.MULTILINE)
+    if m is None:
+        return None
+    app = _parse_vdf(info[m.start():]).get(str(app_id), {})
+    try:
+        build = app["depots"]["branches"]["public"]["buildid"]
+    except (KeyError, TypeError):
+        return None
+    return int(build) if str(build).isdigit() else None
+
+
+def _app_info(app_ids: list[int], account: str | None) -> str | None:
+    """steamcmd's `app_info_print` of these games, through one steamcmd (a few seconds, more for many games or
+    when steamcmd updates itself): off the UI thread. Anonymous (no account), or as an account steamcmd keeps a
+    login of (Steam hides some games' depots from anonymous): never asking for its password, so one without a
+    login kept just answers nothing. None: no steamcmd, or it failed."""
     exe = steamcmd()
     if not exe or not app_ids:
-        return {}
+        return None
     printing = [arg for app_id in app_ids for arg in ("+app_info_print", str(app_id))]
     login = ["+@NoPromptForPassword", "1", "+login", account] if account else ["+login", "anonymous"]
     try:
@@ -517,10 +535,43 @@ def fetch_steam_sizes(app_ids: list[int], account: str | None = None) -> dict[in
                                     errors="replace", timeout=300 + 10 * len(app_ids))
     except (OSError, subprocess.TimeoutExpired) as e:
         log.warning(f"steamcmd app info for {len(app_ids)} game(s): {e}")
+        return None
+    return result.stdout
+
+
+def fetch_steam_builds(app_ids: list[int], account: str | None = None) -> dict[int, int]:
+    """Steam games' current versions (public build ids), as the account, then anonymously for those it didn't
+    answer. Kept in STEAM_BUILDS (with when). Those it couldn't find are left out."""
+    builds = {}
+    for who in ([account, None] if account else [None]):
+        missing = [i for i in app_ids if i not in builds]
+        info = _app_info(missing, who) if missing else None
+        for app_id in missing if info else []:
+            build = steam_app_build(info, app_id)
+            if build is not None:
+                STEAM_BUILDS.set(str(app_id), build)
+                builds[app_id] = build
+    return builds
+
+
+def installed_build(folder: Path, app_id: int) -> int | None:
+    """The version of a game steamcmd installed in folder (its steamapps/appmanifest_<id>.acf; None: none)."""
+    try:
+        state = _parse_vdf((folder / "steamapps" / f"appmanifest_{app_id}.acf").read_text(errors="replace"))
+    except OSError:
+        return None
+    build = state.get("AppState", {}).get("buildid") if isinstance(state.get("AppState"), dict) else None
+    return int(build) if build and str(build).isdigit() else None
+
+
+def fetch_steam_sizes(app_ids: list[int], account: str | None = None) -> dict[int, int]:
+    """Steam games' sizes (_app_info()). Kept in STEAM_SIZES. Those it couldn't find are left out."""
+    info = _app_info(app_ids, account)
+    if info is None:
         return {}
     sizes = {}
     for app_id in app_ids:
-        size = steam_app_size(result.stdout, app_id)
+        size = steam_app_size(info, app_id)
         if size is None:
             log.warning(f"No Windows depot size for Steam app {app_id}")
         else:
@@ -604,8 +655,11 @@ _STEAM_LOGIN_REFUSED = re.compile(r"^Logging in user .*(ERROR|FAILED) \((Access 
 _STEAM_FAIL = re.compile(r"^(ERROR!.*|FAILED.*|.*Invalid Password.*|Login Failure.*)$")
 
 
-def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, cancel: threading.Event):
-    """Download a Steam game (Windows build) into dest with steamcmd."""
+def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, cancel: threading.Event,
+                  update: bool = False):
+    """Download a Steam game (Windows build) into dest with steamcmd. update: one already there brought to Steam's
+    current version (only what changed downloads; not validated: reading all of it again on a hard drive takes long),
+    and no after_install hook."""
     exe = steamcmd()
     if not exe:
         raise JobError("steamcmd is not installed")
@@ -634,7 +688,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
 
     cmd = [
         exe, "+@sSteamCmdForcePlatformType", "windows", "+force_install_dir", str(target),
-        "+login", account, "+app_update", str(app_id), "validate", "+quit",
+        "+login", account, "+app_update", str(app_id), *([] if update else ["validate"]), "+quit",
     ]
     try:
         on_progress(None, f"Logging in as {account}...")
@@ -647,7 +701,8 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
         if target != dest:
             os.rename(target, dest)
         on_progress(None, "Finishing...")
-        hooks.run("after_install", str(app_id), str(dest))
+        if not update:
+            hooks.run("after_install", str(app_id), str(dest))
     except JobError as e:
         if target != dest:
             if state["downloaded"] and not isinstance(e, (Cancelled, NotLoggedIn)):

@@ -107,6 +107,7 @@ ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online
 # data/ outlives a reboot and is the same on every machine (Proton Drive syncs it)
 PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
 STEAM_SIZES = INTERFACE_DATA / "steam_sizes.json"
+STEAM_BUILDS = INTERFACE_DATA / "steam_builds.json"  # Steam games' current versions, with when asked (play/steam_updates.py)
 TORRENT_SIZES = INTERFACE_DATA / "torrent_sizes.json"  # What a torrent's Download gets (play/qbittorrent.py), by infohash
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
 STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)

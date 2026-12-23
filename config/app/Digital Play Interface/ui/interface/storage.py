@@ -155,6 +155,22 @@ class StorageService(QObject):
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}",
                            slots=[internet_slot(), place_slot(loc)])
 
+    def steam_update(self, game: Game, folder: Path) -> bool:
+        """A Steam game's copy here (folder) brought to Steam's current version (play/steam_updates.py): only what
+        changed downloads. Not logged in to its account: the login terminal opens, then the update goes on."""
+        account = game.steam_account
+
+        def run(p, c):
+            try:
+                storage.steam_install(game.steam_app_id, folder, account, p, c, update=True)
+            except storage.NotLoggedIn:
+                storage.steam_login(account, p, c)
+                try:
+                    storage.steam_install(game.steam_app_id, folder, account, p, c, update=True)
+                except storage.NotLoggedIn as e:
+                    raise storage.JobError(f"{e}: Update again to log in")
+        return self._start(game, "Updating", run, done="Up to date", slots=[internet_slot(), path_slot(folder)])
+
     def launcher_install(self, game: Game, loc: storage.Location) -> bool:
         """A game that comes with its publisher's launcher (play/launchers.py): its folder there, and the
         launcher opened to install it into that folder."""

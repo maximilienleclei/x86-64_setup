@@ -108,6 +108,7 @@ class GameDetail(QScrollArea):
     install_requested = pyqtSignal(Game)  # (Unused: Download's sources say which, download_chosen)
     download_chosen = pyqtSignal(Game, int)  # One of Download's sources pressed (its index)
     download_cancel = pyqtSignal(Game)  # Download's Cancel pressed (the job running for this game)
+    update_requested = pyqtSignal(Game)  # Play reading Update pressed (a game played online, behind Steam)
     delete_requested = pyqtSignal(Game)  # Play reading Delete / Confirm pressed (the storage panel's selected row)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
     proton_requested = pyqtSignal(Game)  # The Proton button beside it: its list (play/proton.py)
@@ -124,6 +125,7 @@ class GameDetail(QScrollArea):
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._play_svg = SVG_PLAY  # Play's icon: another system's when it restarts into it
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
+        self._update = False  # Play reads Update: played online, its copy behind Steam (play/steam_updates.py)
         self._delete: tuple[str, bool] | None = None  # Play reads Delete (its label, confirming): set_game_delete
         self._source_icons: dict[str | None, QIcon] = {}  # Download's logos (Proton Drive, Steam, qBittorrent), made once
         self._launcher_icons: dict[str, QIcon] = {}  # A publisher's launcher's own (set_launcher_icon())
@@ -463,14 +465,15 @@ class GameDetail(QScrollArea):
     def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
                           source: str | None = None, size: int | None = None, size_loading: bool = False,
                           sources: list[tuple[str, str]] | None = None, job: float | None | bool = False,
-                          restart: str | None = None, confirm: tuple[int, int] | None = None):
+                          restart: str | None = None, confirm: tuple[int, int] | None = None, update: bool = False):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "proton" / "steam" / "torrent": its logo)
         and "Download" on the left, its size on the right once known (size_loading:
         being asked, a ring spins there): download_label.DownloadLabel, painted over it; confirm: a source
-        pressed once that asks first (its index, what it would leave free on the hard drive).
+        pressed once that asks first (its index, what it would leave free on the hard drive). update: a game played
+        online whose copy is behind Steam: Play reads Update (blue), and updates it instead.
         restart: the system Play restarts into for this game (play/other_system.py): its icon,
         Windows' in "Play (Reboot into ...)" (restart_label.RestartLabel, painted over it)."""
         self._game_playable = playable and not running
@@ -478,6 +481,7 @@ class GameDetail(QScrollArea):
             self._game_running = running
             self.refresh_proton()  # (Not changed while the game runs)
         self._install = install
+        self._update = update and not install and not running
         self._delete = None
         into_windows = restart == other_system.WINDOWS and not running and not install
         self.restart_label.setVisible(into_windows)
@@ -498,14 +502,17 @@ class GameDetail(QScrollArea):
                                      if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
             self.download_label.hide()
-            svg = SVG_SHIELD if restart == other_system.EAC else SVG_PLAY
+            svg = SVG_DOWNLOAD if self._update else SVG_SHIELD if restart == other_system.EAC else SVG_PLAY
             if into_windows:
                 self.play_btn.setIcon(QIcon())
             elif self.play_btn.icon().isNull() or svg != self._play_svg:
                 self._play_svg = svg
                 self.play_btn.setIcon(svg_icon(svg))
-            self.play_btn.setText("" if into_windows else "Playing" if running else "Play")
-            self.play_btn.setToolTip(f"Restarts into {other_system.NAMES[restart]} to play it" if restart else "")
+            self.play_btn.setText("" if into_windows else "Playing" if running else "Update" if self._update else "Play")
+            self.play_btn.setToolTip(
+                "Behind Steam's current version: online, its servers would turn it away. Updates it (only what "
+                "changed downloads); Play comes back once done" if self._update
+                else f"Restarts into {other_system.NAMES[restart]} to play it" if restart else "")
         # Download: enabled while it has buttons (they grey themselves out), so they get the mouse
         self.play_btn.setEnabled(self._game_playable or (install and (bool(sources) or job is not False)))
         if not self._play_glow.active:
@@ -519,6 +526,7 @@ class GameDetail(QScrollArea):
         self._game_playable = enabled
         self._game_running = False
         self._install = False
+        self._update = False
         self._delete = (text, confirming)
         self.download_label.hide()
         self.restart_label.hide()
@@ -536,7 +544,7 @@ class GameDetail(QScrollArea):
                 return PLAY_BTN_STYLE_DISABLED
             return DELETE_BTN_STYLE_CONFIRM if self._delete[1] else DELETE_BTN_STYLE
         return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable,
-                                                                                         self._install)
+                                                                                         self._install or self._update)
 
     def set_page_art(self, game: Game | None, hero: QPixmap | None, logo: QPixmap | None):
         """The hero and logo of a game's page, both at once (None: it has none)."""
@@ -599,6 +607,8 @@ class GameDetail(QScrollArea):
             self.delete_requested.emit(self.current_game)
         elif self._install:
             self.download_label.activate()  # (Enter / A: the source the focus is on, or Cancel)
+        elif self._update:
+            self.update_requested.emit(self.current_game)
         else:
             self.play_requested.emit(self.current_game)
 
@@ -792,12 +802,13 @@ class GameDetail(QScrollArea):
                 set_style(btn, DOWNLOAD_HOST_STYLE)  # Its buttons are painted (and lit) by the label
                 self.download_label.set_focused(focused)
             elif btn is self.play_btn:
-                if (focused or self._play_hovered) and self._game_playable and not self._install:
+                if (focused or self._play_hovered) and self._game_playable and not self._install and not self._update:
                     self._play_glow.start()  # Animates the button's style itself
                 else:
                     self._play_glow.stop()
                     # Download: no animation, just its hover colour while focused
-                    set_style(btn, INSTALL_BTN_STYLE_FOCUSED if focused and self._install and self._game_playable
+                    set_style(btn, INSTALL_BTN_STYLE_FOCUSED if focused and (self._install or self._update)
+                              and self._game_playable
                               else self._play_style())
             else:
                 set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)

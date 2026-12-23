@@ -683,3 +683,22 @@ def test_back_goes_to_play_when_the_game_can_be_played(detail):
     d.set_game_playable(True, install=True, sources=[("steam", "")])  # Download: not playable here
     d.focus_target(d.change_cover_btn)
     assert d.handle_back() is False
+
+
+def test_a_game_played_online_and_behind_steam_reads_update_and_updates(detail):
+    d = detail
+    game = _games()[0]
+    d.set_game(game)
+    played, updated = [], []
+    d.play_requested.connect(played.append)
+    d.update_requested.connect(updated.append)
+    d.set_game_playable(True, update=True)
+    assert d.play_btn.text() == "Update" and d.play_btn.isEnabled()
+    d._on_play_clicked()
+    assert updated == [game] and played == []  # Updated, not started
+    d.set_game_playable(True)  # Up to date again: Play
+    assert d.play_btn.text() == "Play"
+    d._on_play_clicked()
+    assert played == [game] and updated == [game]
+    d.set_game_playable(True, running=True, update=True)  # Being played: Playing, never Update
+    assert d.play_btn.text() == "Playing"
