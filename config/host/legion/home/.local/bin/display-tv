@@ -11,6 +11,12 @@ The HDMI port does not report the TV coming and going: with the cable pulled out
 it still reads "connected", and no hotplug event comes (2026-12-13). After a
 replug the TV may then show "no signal": Meta+Shift+P runs `--recover`, which
 restarts the HDMI link.
+
+NVIDIA's driver can stop showing frames on the TV ("Flip event timeout" in the kernel
+log): on 2026-12-23 KWin lost the TV, found it again 4 s later, and it stayed black
+until a new mode was set on it. `--watch` follows the kernel log too (journalctl
+waits for the kernel's lines, nothing is polled) and on that line restarts the HDMI
+link as `--recover` does, once for a burst of them.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TextIO
 
@@ -33,9 +40,14 @@ PANEL_REPAIR_SERVICE = "x86-64-setup-plasma-panel.service"
 HOTPLUG_SETTLE_SECONDS = 1
 WATCH_RETRY_SECONDS = 5
 HDMI_RESTART_SECONDS = 3  # The HDMI output stays off this long, for the link to start again
+FLIP_TIMEOUT = "Flip event timeout"  # nvidia-drm's line when a frame never reached the screen
+FREEZE_SETTLE_SECONDS = 5  # KWin loses the TV and finds it again meanwhile (4 s on 2026-12-23)
+FREEZE_PAUSE_SECONDS = 60  # One recovery for a burst of timeouts
 
 log = logging.getLogger("legion-display")
 stop_requested = threading.Event()
+# A recovery's HDMI restart, not a hotplug's profile between its disable and enable
+display_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -188,6 +200,40 @@ def recover() -> bool:
     return _apply_profile_and_repair(force_repair=True)
 
 
+def freezes(lines: Iterable[str], clock: Callable[[], float] = time.monotonic) -> Iterator[None]:
+    """Yield once for each burst of flip timeouts among lines, at most once each FREEZE_PAUSE_SECONDS."""
+    last = None
+    for line in lines:
+        if FLIP_TIMEOUT not in line:
+            continue
+        now = clock()
+        if last is None or now - last >= FREEZE_PAUSE_SECONDS:
+            last = now
+            yield
+
+
+def _watch_freezes() -> None:
+    """Restart the HDMI link each time NVIDIA's driver reports a frozen screen."""
+    while not stop_requested.is_set():
+        try:
+            with subprocess.Popen(
+                ["journalctl", "--dmesg", "--follow", "--lines=0", "--output=cat"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ) as journal:
+                assert journal.stdout is not None
+                for _ in freezes(journal.stdout):
+                    if stop_requested.wait(FREEZE_SETTLE_SECONDS):
+                        return
+                    log.warning("NVIDIA's driver froze the screen: restarting the HDMI link")
+                    with display_lock:
+                        recover()
+        except OSError as error:
+            log.warning("Could not follow the kernel log: %s", error)
+        stop_requested.wait(WATCH_RETRY_SECONDS)  # journalctl ended: followed again
+
+
 def _stop(*_: object) -> None:
     stop_requested.set()
 
@@ -207,7 +253,9 @@ def _wait_for_hotplug_quiet(stream: TextIO) -> bool:
 
 def _watch() -> None:
     """Apply at login and re-apply after DRM connector changes."""
-    _apply_profile_and_repair()
+    threading.Thread(target=_watch_freezes, daemon=True).start()
+    with display_lock:
+        _apply_profile_and_repair()
 
     while not stop_requested.is_set():
         monitor = None
@@ -231,13 +279,15 @@ def _watch() -> None:
                         break
                     # Keep this synchronous so a burst of connector events
                     # cannot queue overlapping panel repairs or shell restarts.
-                    _apply_profile_and_repair(force_repair=True)
+                    with display_lock:
+                        _apply_profile_and_repair(force_repair=True)
                 elif monitor.poll() is not None:
                     break
         except (OSError, ValueError) as error:
             log.warning("Display hotplug monitor unavailable: %s", error)
             if not stop_requested.wait(WATCH_RETRY_SECONDS):
-                _apply_profile_and_repair(force_repair=True)
+                with display_lock:
+                    _apply_profile_and_repair(force_repair=True)
         finally:
             if monitor is not None and monitor.poll() is None:
                 monitor.terminate()

@@ -116,6 +116,42 @@ class LegionDisplayTests(unittest.TestCase):
         )
         profile.assert_called_once_with(force_repair=True)
 
+    def test_a_burst_of_flip_timeouts_is_one_recovery(self) -> None:
+        display_tv = self._load_script_module()
+        times = iter([0, 1, 2, 70])
+        lines = [
+            "[drm] [nvidia-drm] Infoframe changed on CRTC 0",
+            "*ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0",
+            "*ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0",
+            "nv_flip == NULL",
+            "*ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0",
+            "*ERROR* [nvidia-drm] [GPU ID 0x00000100] Flip event timeout on head 0",
+        ]
+        recoveries = list(display_tv.freezes(lines, clock=lambda: next(times)))
+        self.assertEqual(len(recoveries), 2)
+
+    def test_a_frozen_screen_restarts_the_hdmi_link(self) -> None:
+        display_tv = self._load_script_module()
+        journal = io.StringIO("*ERROR* [nvidia-drm] Flip event timeout on head 0\n")
+
+        class Journal:
+            stdout = journal
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                display_tv.stop_requested.set()
+
+        with (
+            patch.object(display_tv.subprocess, "Popen", return_value=Journal()) as popen,
+            patch.object(display_tv.stop_requested, "wait", return_value=False),
+            patch.object(display_tv, "recover") as recover,
+        ):
+            display_tv._watch_freezes()
+        self.assertIn("--follow", popen.call_args.args[0])
+        recover.assert_called_once_with()
+
     def test_meta_shift_p_recovers_the_displays(self) -> None:
         entry = (
             self.project_root
