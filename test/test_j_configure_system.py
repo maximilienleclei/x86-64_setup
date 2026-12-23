@@ -71,7 +71,7 @@ class SystemConfigurationTests(unittest.TestCase):
             self.assertTrue(command.stat().st_mode & 0o111)
             timer = build.read("/etc/systemd/system/x86-64-setup-hard-drive-upkeep.timer")
             service = build.read("/etc/systemd/system/x86-64-setup-hard-drive-upkeep.service")
-            self.assertIn("OnCalendar=*-*-* 03:30", timer)
+            self.assertIn("OnCalendar=*-*-* 02:00", timer)
             self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-hard-drive-upkeep --until 07:00", service)
             self.assertIn("IOSchedulingClass=idle", service)
             self.assertIn(

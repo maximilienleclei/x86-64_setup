@@ -2,7 +2,7 @@
 Description=Keep the hard drives fast, each night
 
 [Timer]
-OnCalendar=*-*-* 03:30
+OnCalendar=*-*-* 02:00
 
 [Install]
 WantedBy=timers.target
