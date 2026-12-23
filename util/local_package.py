@@ -43,7 +43,8 @@ def recipe(name: str) -> Path:
 def version(recipe: Path) -> str:
     """Return ``pkgver-pkgrel`` of the recipe in ``recipe``."""
     text = (recipe / "PKGBUILD").read_text()
-    fields = dict(re.findall(r"^(pkgver|pkgrel)=(\S+)$", text, re.MULTILINE))
+    # A comment may follow the value, as makepkg allows (pkgver=1.0 # why)
+    fields = dict(re.findall(r"^(pkgver|pkgrel)=([^\s#]+)\s*(?:#.*)?$", text, re.MULTILINE))
     return f"{fields['pkgver']}-{fields['pkgrel']}"
 
 
