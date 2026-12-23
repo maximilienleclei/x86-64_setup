@@ -76,6 +76,19 @@ def _home_of(device: devices.Device, platform: str = WINDOWS) -> devices.RemoteL
     return devices._remote_locations(device, platform)[0][0]
 
 
+def test_a_pull_from_this_machine_is_a_copy_here_not_through_ssh(drives, monkeypatch):
+    """Both drives on the machine asked (by another one): copied there as a copy of its own, never by SSH to itself."""
+    nvme, usb = drives
+    _put(usb / f"consume#play#digital#content#{WINDOWS}", "")
+    monkeypatch.setattr(storage, "_mounted", lambda root: True)
+    monkeypatch.setattr(storage, "this_host", lambda: "desktop")
+    monkeypatch.setattr(remote.devices, "status", lambda: None)
+    monkeypatch.setattr(devices, "fetch", lambda *args: pytest.fail("Through SSH"))
+    assert remote.main(["pull", "desktop", str(nvme / "Celeste"), "3", str(usb)]) == 0
+    assert (usb / "Celeste/c.exe").read_text() == "123" and (nvme / "Celeste").exists()
+    assert remote.main(["pull", "desktop", str(nvme), "3", str(usb)]) == 1  # Not a game of its own
+
+
 def _fake_ssh(tmp_path: Path, monkeypatch) -> list[list[str]]:
     """ssh that runs the command here (the other machine is this one, its library the same
     folder); rsync's -e ssh too."""

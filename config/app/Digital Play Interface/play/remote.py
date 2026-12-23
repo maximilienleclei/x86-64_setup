@@ -16,7 +16,8 @@ Actions:
   prepare <folder>               Make a hidden folder a copy goes in (play.devices.copy_to)
   finish <in the folder> <path>  The copy is complete: it gets its name
   torrent <platform folder> <hash>...   Download torrents there with this machine's qBittorrent (play/qbittorrent.py)
-  pull <host> <path there> <bytes> <platform folder>   Copy a game of another machine here (rsync)
+  pull <host> <path there> <bytes> <platform folder>   Copy a game of another machine here (rsync over SSH);
+                                 <host> this one: a copy between two of its own drives, as play.storage.copy
   pending <path>                 Refused if something of it still waits to reach Proton Drive
   adopt <platform folder> <hash>...   This machine's qBittorrent takes a copied torrent game, checks and seeds it
   forget-login <account>         Drop steamcmd's saved login of an account (the login terminal then asks the password)
@@ -124,7 +125,10 @@ def run(args: list[str]) -> str:
         host, src, size, folder = rest[0], Path(rest[1]), int(rest[2]), Path(os.path.abspath(rest[3]))
         if not _place(folder) and not _place_to_be(folder):
             raise storage.JobError(f"Not a platform folder of this machine: {folder}")
-        return str(devices.fetch(host, src, size, storage.Location(folder.name, "", folder, folder), progress, cancel))
+        dest = storage.Location(folder.name, "", folder, folder)
+        if host == storage.this_host():  # Both on this machine: copied here, not through SSH to itself
+            return str(storage.copy(_game(str(src)), dest, progress, cancel))
+        return str(devices.fetch(host, src, size, dest, progress, cancel))
     if action == "pending":
         game = _game(rest[0])
         if game.is_relative_to(paths.CLOUD_CONTENT) and proton_drive.pending(proton_drive.rel(game)):
