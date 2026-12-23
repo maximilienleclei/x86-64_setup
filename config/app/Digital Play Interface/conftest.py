@@ -8,7 +8,8 @@ recorded as the running game (the TV's display profile reads that); this machine
 game sizes are a temporary file, the real drives are never walked for its status, no other
 machine is asked anything (ssh) nor listed (only those a test gives); this machine's
 qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes;
-the USB SSD's Windows is never looked at, nor the machine restarted."""
+the USB SSD's Windows is never looked at, nor the machine restarted; this machine's choices in Proton Drive
+(its selection) are a temporary file."""
 
 import pytest
 
@@ -31,6 +32,8 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     for name in ("protondrive", "control", "_index", "_status_answer"):
         monkeypatch.setattr(f"save.proton_drive.{name}", no_proton)
     monkeypatch.setattr("play.proton_sync._cloud_only", {})
+    monkeypatch.setattr("play.proton_sync._keeping", set())  # Games made here: none asked by another test
+    monkeypatch.setattr("paths.PROTON_DRIVE_CHOSEN", tmp_path / "proton-drive-selection")  # Not this machine's choices
     from play.storage import SizeCache
     monkeypatch.setattr("play.proton_sync.SIZES", SizeCache(tmp_path / "proton_sizes.json"))
     monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))

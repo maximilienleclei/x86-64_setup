@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 import paths
-from play import scan, storage
+from play import proton_sync, scan, storage
 from play.storage import Cancelled, JobError, Progress, format_size
 
 log = logging.getLogger("play.devices")
@@ -122,18 +122,26 @@ def _size(path: str, known: dict[str, int], measured: dict[str, int]) -> int:
 
 def _home_games(known: dict[str, int], measured: dict[str, int]) -> dict[str, int]:
     """The games in this machine's library ("<platform>/<name>" -> bytes): what is here of it, a
-    game not being written (no hidden .partial), with its size (_size())."""
+    game not being written (no hidden .partial), with its size (_size()). As the interface here sees it
+    (play.proton_sync.here()): not a game Proton Drive has online-only here, whatever its folder still holds
+    (what the client couldn't remove); all that is on disk while Proton Drive doesn't answer."""
     games = {}
     try:
         platforms = [e for e in os.scandir(paths.CLOUD_CONTENT) if e.is_dir() and not e.name.startswith(".")]
     except OSError:
         return {}
+    try:
+        state = proton_sync._state()
+    except proton_sync.ProtonDriveError:
+        state = None
     for platform in platforms:
         try:
             entries = [e for e in os.scandir(platform.path) if not e.name.startswith(".")]
         except OSError:
             continue
         for entry in entries:
+            if state is not None and not proton_sync.here(Path(entry.path), *state):
+                continue
             key = f"{platform.name}/{entry.name}"
             games[key] = _size(entry.path, known, measured)
     return games

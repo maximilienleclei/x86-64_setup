@@ -183,6 +183,7 @@ class InstallWatcher(QObject):
                         if split is None:  # Not answering: what was known stays
                             return root, self._by_root.get(root, []), watch_paths(root)
                         cloud_only = split[1]
+                        proton_sync.keep_made_here(split[0])  # A game made here stays kept here
                         return root, split[0], watch_paths(root)
                     return root, scan.scan_root(root), watch_paths(root)
                 except Exception as e:  # Never let one bad drive kill the scan

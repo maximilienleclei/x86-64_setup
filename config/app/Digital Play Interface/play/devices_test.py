@@ -52,6 +52,19 @@ def test_this_machine_says_its_home_games_and_keeps_their_sizes_for_itself(home)
     assert json.loads(devices.SIZES_FILE.read_text()) == {str(windows / "Overcooked"): 5}  # A game gone: forgotten
 
 
+def test_a_game_proton_drive_has_online_only_here_is_not_said(home, monkeypatch):
+    """As the interface sees it: released (its own online-only mark), whatever its folder still holds."""
+    from play import proton_sync
+    _put(home / "consume/play/digital/content/19851120 Windows/Kept/k.exe")
+    _put(home / "consume/play/digital/content/19851120 Windows/Released/.DS_Store")
+    windows = "consume/play/digital/content/19851120 Windows"
+    monkeypatch.setattr(proton_sync, "_state", lambda: ({f"{windows}/Kept": True, f"{windows}/Released": False}, set()))
+    monkeypatch.setattr(proton_sync.proton_drive, "in_cloud", lambda path: True)
+    assert list(devices.status().games) == ["19851120 Windows/Kept"]
+    monkeypatch.setattr(proton_sync, "_state", lambda: (_ for _ in ()).throw(proton_sync.ProtonDriveError("no")))
+    assert sorted(devices.status().games) == ["19851120 Windows/Kept", "19851120 Windows/Released"]  # No answer: all
+
+
 def test_a_rom_patched_in_place_is_said_with_its_new_size(home):
     famicom = paths.CLOUD_CONTENT / "19830715 Family Computer"
     _put(famicom / "Dragon Quest.nes", "12345")

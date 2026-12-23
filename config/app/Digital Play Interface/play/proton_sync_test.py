@@ -264,3 +264,52 @@ def test_busy_paths_are_the_transfers_and_syncing_folders():
     assert proton_drive.touches("consume/play/digital/app/Ludusavi/Game", busy)  # A file in it
     assert proton_drive.touches("consume/play/digital/app/RetroArch/saves", busy)  # In a folder syncing
     assert not proton_drive.touches("consume/play/digital/app/Ludusavi/Game 2", busy)  # Only a prefix of its name
+
+
+def _made_here(drive):
+    """Game, put in this machine's library and uploaded since: its files here, shown, no mark of its own (the
+    drive online-only, as on every machine: the root's mark)."""
+    drive["hidden"].discard(f"{WINDOWS}/Game")
+    with sqlite3.connect(proton_drive.STATE_DB) as db:
+        db.execute("INSERT INTO remote_nodes VALUES ('', NULL, '', '', 'folder', 0, 0, NULL)")
+        db.execute("INSERT INTO availability VALUES ('', 'unpinned', NULL)")
+    game = drive["content"] / "19851120 Windows/Game"
+    (game / "sub").mkdir(parents=True)
+    (game / "a").write_bytes(b"xxx")
+    return game
+
+
+def test_a_game_made_on_this_machine_is_on_it_and_marked_kept(drive, monkeypatch):
+    monkeypatch.setattr(proton_sync, "_keeping", set())
+    game = _made_here(drive)
+    games = _games(drive["content"])
+    assert proton_sync.split(games) == (games[1:], games[:1])  # Here (the DS game: online-only, not on disk)
+    assert proton_sync.keep_made_here(games) == [game]
+    proton_sync._keeping.clear()
+    import time
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not proton_sync._kept_here(game, *proton_sync._state()):
+        time.sleep(0.01)
+    assert proton_sync._kept_here(game, *proton_sync._state())  # Pinned
+    assert f"{WINDOWS}/Game" in proton_drive.kept_list()  # The machine's choice: the selection keeps it
+    assert proton_sync.keep_made_here(games) == []  # Kept now: nothing more to do
+
+
+def test_a_released_game_is_never_kept_again_whatever_its_folder_still_holds(drive, monkeypatch):
+    """Unsynced: its own mark (online-only); what the client couldn't remove (a file only on this computer) stays."""
+    monkeypatch.setattr(proton_sync, "_keeping", set())
+    game = _made_here(drive)
+    proton_drive.free(f"{WINDOWS}/Game")
+    games = _games(drive["content"])
+    assert proton_sync.split(games) == ([], games)
+    assert proton_sync.keep_made_here(games) == []
+    assert game.exists()
+
+
+def test_a_game_not_uploaded_yet_is_here_and_left_to_the_client(drive, monkeypatch):
+    monkeypatch.setattr(proton_sync, "_keeping", set())
+    new = drive["content"] / "19851120 Windows/New"
+    new.mkdir(parents=True)
+    games = [("19851120 Windows", "New", str(new))]
+    assert proton_sync.split(games) == (games, [])
+    assert proton_sync.keep_made_here(games) == []  # Marked once it is in the cloud

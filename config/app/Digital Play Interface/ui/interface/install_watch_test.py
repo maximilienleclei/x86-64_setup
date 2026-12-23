@@ -91,7 +91,8 @@ def test_new_platform_folder_gets_watched(app, roots):
 
 
 def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
-    """A game listed in Proton Drive's content folder is cloud-only until it's kept here."""
+    """A game listed in Proton Drive's content folder is cloud-only until it's kept here; one made here (its files
+    here, no mark of its own: the client never downloads what isn't kept) is here, and marked kept."""
     from play import proton_sync
     from ui.interface import install_watch
     windows, holder = roots
@@ -102,7 +103,8 @@ def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
     monkeypatch.setattr(proton_sync.proton_drive, "is_ready", lambda: True)
     monkeypatch.setattr(proton_sync.proton_drive, "rel", lambda path: str(path))
     monkeypatch.setattr(proton_sync.proton_drive, "children", lambda folder: [])
-    monkeypatch.setattr(proton_sync.proton_drive, "pin_flags", lambda: {})
+    flags = {str(game): False}  # Online-only here (what is on disk of it: as the client couldn't remove)
+    monkeypatch.setattr(proton_sync.proton_drive, "pin_flags", lambda: flags)
     monkeypatch.setattr(proton_sync.proton_drive, "hidden", lambda: set())
     pins = set()
     in_cloud = {str(game)}
@@ -119,4 +121,11 @@ def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
     in_cloud.clear()
     watcher.rescan(wait=True)
     assert proton_sync.cloud_path("crash bandicoot") is None
+    # Uploaded since, with no mark of its own: made here, so here, and marked kept (the machine's choice)
+    in_cloud.add(str(game))
+    flags.clear()
+    monkeypatch.setattr(proton_sync, "_keep", lambda path, keep, pinning=None: kept.append((path, keep)))
+    kept = []
+    watcher.rescan(wait=True)
+    assert proton_sync.cloud_path("crash bandicoot") is None and kept == [(game, True)]
     watcher.stop()
