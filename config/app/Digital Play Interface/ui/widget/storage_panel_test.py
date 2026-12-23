@@ -86,6 +86,10 @@ def test_a_copy_that_fills_a_hard_drive_asks_first(app, setup, monkeypatch):
     monkeypatch.setattr(storage, "space", lambda loc: storage.Space(10**12, 4 * 10**10 + 100))  # 40 GB free of 1 TB
     panel._select(1)
     copy = [s.kind for s in panel.download_sources()].index("copy")
+    end = time.monotonic() + 10
+    while panel.download_size() is None and time.monotonic() < end:  # The copy's size: measured in a thread
+        app.processEvents()
+        time.sleep(0.01)
     assert panel.leaves_too_little() == 4 * 10**10  # (The game: 100 B)
     panel.press_download(copy)
     assert panel.download_confirm() == (copy, 4 * 10**10) and not service.jobs and not (b / "Game").exists()
