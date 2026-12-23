@@ -38,9 +38,10 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .download_label import DownloadLabel, download_width
+from .restart_label import RestartLabel
 from .icon import (
     SVG_QBITTORRENT, SVG_PROTON_DRIVE, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF,
-    SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, SVG_SHIELD, SVG_WINDOWS, svg_icon,
+    SVG_PROTON, SVG_PROTON_TIPS, SVG_DOWNLOAD, SVG_SHIELD, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -179,6 +180,7 @@ class GameDetail(QScrollArea):
         self.download_label.chosen.connect(lambda i: self.current_game and self.download_chosen.emit(self.current_game, i))
         self.download_label.cancel_requested.connect(
             lambda: self.current_game and self.download_cancel.emit(self.current_game))
+        self.restart_label = RestartLabel(self.play_btn)  # Play's label when it restarts into Windows
         self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused or hovered
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
@@ -468,13 +470,16 @@ class GameDetail(QScrollArea):
         downloaded now), with where it comes from (source "proton" / "steam" / "torrent": its logo)
         and "Download" on the left, its size on the right once known (size_loading:
         being asked, a ring spins there): download_label.DownloadLabel, painted over it.
-        restart: the system Play restarts into for this game (play/other_system.py): its icon."""
+        restart: the system Play restarts into for this game (play/other_system.py): its icon,
+        Windows' in "Play (Reboot into ...)" (restart_label.RestartLabel, painted over it)."""
         self._game_playable = playable and not running
         if running != self._game_running:
             self._game_running = running
             self.refresh_proton()  # (Not changed while the game runs)
         self._install = install
         self._delete = None
+        into_windows = restart == other_system.WINDOWS and not running and not install
+        self.restart_label.setVisible(into_windows)
         if install:
             # Its own buttons (a source each: a logo, or a place's dot), the size and the ring painted over it
             if sources is None:
@@ -490,11 +495,13 @@ class GameDetail(QScrollArea):
                                      if where else "Download: from where each button says (a dot: the place of its colour)")
         else:
             self.download_label.hide()
-            svg = {other_system.WINDOWS: SVG_WINDOWS, other_system.EAC: SVG_SHIELD}.get(restart, SVG_PLAY)
-            if self.play_btn.icon().isNull() or svg != self._play_svg:
+            svg = SVG_SHIELD if restart == other_system.EAC else SVG_PLAY
+            if into_windows:
+                self.play_btn.setIcon(QIcon())
+            elif self.play_btn.icon().isNull() or svg != self._play_svg:
                 self._play_svg = svg
                 self.play_btn.setIcon(svg_icon(svg))
-            self.play_btn.setText("Playing" if running else "Play")
+            self.play_btn.setText("" if into_windows else "Playing" if running else "Play")
             self.play_btn.setToolTip(f"Restarts into {other_system.NAMES[restart]} to play it" if restart else "")
         # Download: enabled while it has buttons (they grey themselves out), so they get the mouse
         self.play_btn.setEnabled(self._game_playable or (install and (bool(sources) or job is not False)))
@@ -511,6 +518,7 @@ class GameDetail(QScrollArea):
         self._install = False
         self._delete = (text, confirming)
         self.download_label.hide()
+        self.restart_label.hide()
         self.play_btn.setIcon(QIcon())
         self.play_btn.setText(text)
         self.play_btn.setToolTip("Delete it from the selected place (pressed again: done)")

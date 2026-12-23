@@ -81,9 +81,11 @@ def test_play_shows_the_other_systems_icon(app):
     icons = []
     for restart in (None, "windows", "eac", None):
         d.set_game_playable(True, restart=restart)
-        assert d.play_btn.isEnabled() and d.play_btn.text() == "Play"
+        in_windows = restart == "windows"  # "Play (Reboot into <its logo>)", painted over the button
+        assert d.play_btn.isEnabled() and d.play_btn.text() == ("" if in_windows else "Play")
+        assert d.restart_label.isHidden() != in_windows and d.play_btn.icon().isNull() == in_windows
         icons.append(d.play_btn.icon().pixmap(64).toImage())
-    assert icons[0] == icons[3] and icons[0] != icons[1] != icons[2] != icons[0]
+    assert icons[0] == icons[3] != icons[2]
     d.deleteLater()
 
 

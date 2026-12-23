@@ -275,6 +275,34 @@ def test_windows_only_game_greys_out_play(detail):
     assert d.storage_panel.is_active()  # Downloading / deleting still possible
 
 
+def test_play_says_it_reboots_into_windows(detail):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QFontDatabase
+    from PyQt6.QtTest import QTest
+
+    from play import other_system
+    d = detail
+    game = Game(id=9, title="Rust", normalized_title="rust", system="Windows", source="Windows Steam (252490)")
+    d.set_game(game)
+    label = d.restart_label
+    d.play_btn.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))  # As the interface's (Hack)
+    d.set_game_playable(True, restart=other_system.WINDOWS)
+    assert label.isVisible() and d.play_btn.text() == "" and d.play_btn.icon().isNull()  # The label is its
+    assert label.size() == d.play_btn.size() and label.needed_width() <= d.play_btn.width()
+    pressed = []
+    d.play_btn.clicked.connect(lambda: pressed.append(1))
+    QTest.mouseClick(d.childAt(label.mapTo(d, label.rect().center())), Qt.MouseButton.LeftButton)
+    assert pressed  # The mouse goes through it
+    d.set_game_playable(True, restart=other_system.EAC)
+    assert not label.isVisible() and d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()
+    d.set_game_playable(True, restart=other_system.WINDOWS)
+    d.set_game_playable(False)  # The USB SSD unplugged
+    assert not label.isVisible() and d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()
+    d.set_game_playable(True, restart=other_system.WINDOWS)
+    d.set_game_delete("Delete", True, False)
+    assert not label.isVisible() and d.play_btn.text() == "Delete"
+
+
 def test_emulated_game_has_storage(detail, monkeypatch):
     from play import storage
     monkeypatch.setattr(storage, "platforms", lambda: ["19901121 Super Famicom"])
