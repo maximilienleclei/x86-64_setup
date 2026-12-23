@@ -9,8 +9,9 @@ this machine's or the drive's, ends up in both. Run by the launcher's script bef
     launcher-records ankama <zaap repositories folder> <game folder>=<its drive letter>...
 
 Epic: its installations.jsonl, a header line then one line for each time it wrote a game's record (the
-last one of a game, by writtenAt, is its record); a record names the game's folder ("dir"), the same
-path on every machine. Ankama: one folder for each game's release (repositories/production/<game>/
+last one of a game, by writtenAt, is its record); a record names where the game is ("dir"), the same
+path on every machine: the game's folder, or the one Epic makes in it, named after the game as Epic names
+it (its folder picker gives the folder it installs in, not that folder's name). Ankama: one folder for each game's release (repositories/production/<game>/
 <release>/: release.json and what goes with it), whose release.json names the game's drive letter
 ("location": "D:\\Dofus-dofus3"), the same on every machine (its script gives the letters).
 """
@@ -74,6 +75,12 @@ def _epic_latest(entries: list[dict]) -> dict[str, dict]:
     return latest
 
 
+def _epic_in(entry: dict, folder: Path) -> bool:
+    """The record is of a game in the folder: in it, or in the one Epic made in it."""
+    where = Path(entry.get("dir", ""))
+    return where == folder or where.parent == folder
+
+
 def epic(records: Path, folders: list[Path]) -> list[str]:
     header, entries = _epic_lines(records)
     latest = _epic_latest(entries)
@@ -84,11 +91,11 @@ def epic(records: Path, folders: list[Path]) -> list[str]:
             kept = json.loads(kept_file.read_text())
         except (OSError, ValueError):
             kept = None
-        mine = next((e for e in latest.values() if e.get("dir") == str(folder)), None)
+        mine = next((e for e in latest.values() if _epic_in(e, folder)), None)
         if mine is not None and (kept is None or mine.get("writtenAt", "") > kept.get("writtenAt", "")):
             _write(kept_file, json.dumps(mine, indent=1) + "\n")
             said.append(f"{folder.name}: this machine's record kept on its drive")
-        elif kept is not None and kept.get("dir") == str(folder) and "installationId" in kept and (
+        elif kept is not None and _epic_in(kept, folder) and "installationId" in kept and (
                 mine is None or kept.get("writtenAt", "") > mine.get("writtenAt", "")):
             entries.append(kept)
             said.append(f"{folder.name}: the drive's record taken (installed on another machine)")

@@ -42,7 +42,9 @@ for path in \
 done
 
 # Its games' folders on the drives, beside the others': the Digital Play Interface's games that come from
-# it (its sources.tsv), as games.tsv names them, on the USB SSD (its Download makes the folder)
+# it (its sources.tsv), as games.tsv names them, on the USB SSD (its Download makes the folder). Epic
+# installs a game in a folder of its own, named as it names the game, in the one it is given:
+# "Fall Guys/FallGuys".
 sources="/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data/sources.tsv"
 game_folders=()
 if [ -f "$sources" ]; then

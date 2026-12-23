@@ -2,7 +2,8 @@
 config/app/<launcher>/, in the menu like Steam's): sources.tsv Source says which ("Ankama Launcher",
 "Battle.net", "Epic Games Launcher", "Sober").
 The launcher installs, updates and starts the game; the game's folder on a drive, named after it,
-is the one the launcher sees and installs it into, so the game is found and sized like any other.
+is the one the launcher sees and installs it into (Epic's and Ankama's in a folder of their own in it,
+named as they name the game), so the game is found and sized like any other.
 Download makes that folder on the place picked and opens the launcher; Play opens the launcher."""
 
 import logging
@@ -68,7 +69,7 @@ def may_hold(source: str, drive: str | None) -> bool:
 def install_folder(launcher: Launcher, game: str, dest: Path) -> str:
     """Where to install the game, as the launcher (Windows, through Proton) sees its folder: its own
     drive, or the drive it is in (the launcher adds the game's name), else on Z:, the whole system; a
-    Linux one, the folder's own path."""
+    Linux one, the folder's own path (Epic's adds a folder of its own in it)."""
     if not launcher.windows:
         return str(dest)
     if dest.parent.name in launcher.drive_letters:
