@@ -154,3 +154,20 @@ def test_a_player_but_p1_turns_its_label_with_the_right_stick(reader):
     r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, 0)
     r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTY, 0)
     assert aims == [(11, -1.0, 0.0), (11, -0.7, 0.7), (11, 0.0, 1.0), (11, 0.0, 0.0)]
+
+
+def test_both_triggers_kick_and_both_shoulders_dash_but_not_p1s(reader):
+    r, (p1, p2, _), seen = reader
+    kicks, dashes = [], []
+    r.kicked.connect(kicks.append)
+    r.dashed.connect(dashes.append)
+    p1.instance, p2.instance = 10, 11
+    for pad in (p1, p2):
+        r._handle_axis(pad, sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT, 30000)
+        r._handle_axis(pad, sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 30000)  # The second pulled: a kick
+        r._handle_axis(pad, sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32000)  # (Still pulled: not again)
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER, True)
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, True)  # Both: a dash
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, False)
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, True)  # Again, the other still held
+    assert kicks == [11] and dashes == [11, 11]

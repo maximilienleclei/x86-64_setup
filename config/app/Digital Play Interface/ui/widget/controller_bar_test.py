@@ -144,6 +144,61 @@ def test_the_right_stick_turns_a_label_all_the_way_round_and_it_keeps_that_angle
     page.close()
 
 
+def test_a_label_kicks_the_one_it_faces_and_touches_p1_too(app, monkeypatch):
+    from ui.widget import controller_stage as cs
+    page, bar = _bar(app)
+    stage = bar.stage()
+    bar.kick(23)  # P3 in its row faces right: nobody there
+    assert not bar.walking(22) and not bar.walking(21)
+    bar.aim(23, -1.0, 0.0)  # Facing left: P2's label beside it, in its row
+    _later(monkeypatch, stage, cs.KICK_MS + 50)
+    bar.kick(23)
+    assert bar.walking(22) and stage._walkers[22].flight is not None and not bar.walking(21)
+    bar.kick(21)  # P1 never kicks
+    assert stage._walkers.get(21) is None
+    _later(monkeypatch, stage, cs.FLIGHT_MS + 400)  # Landed (off the page's left edge, back): it stays there
+    walker = stage._walkers[22]
+    assert walker.flight is None and stage.position(22) != stage._home(22)
+    landed = stage.position(22)
+    _later(monkeypatch, stage, 1000)
+    assert stage.position(22) == landed
+    page.close()
+
+
+def test_a_kicked_label_bounces_off_the_edges_and_lands_away_from_them(app, monkeypatch):
+    from PyQt6.QtCore import QPointF
+    from ui.widget import controller_stage as cs
+    page, bar = _bar(app)
+    stage = bar.stage()
+    bar.aim(22, -0.7, -0.7)  # P2 faces up and left, towards the top left corner
+    corner = stage._bounds().topLeft()
+    stage._walkers[22].at = corner + QPointF(40, 40)
+    stage._walkers[21] = cs._Walker(corner + QPointF(12, 12))  # P1 between it and the corner
+    bar.kick(22)  # Kicked into the corner
+    assert stage._walkers[21].flight is not None
+    _later(monkeypatch, stage, cs.FLIGHT_MS + 400)
+    landed = stage.position(21)
+    inside = stage._bounds().adjusted(cs.EDGE_MARGIN, cs.EDGE_MARGIN, -cs.EDGE_MARGIN, -cs.EDGE_MARGIN)
+    assert inside.contains(landed)  # Not stuck in the corner: one can get behind it
+    assert landed.x() > inside.left() + 50 and landed.y() > inside.top() + 50  # It bounced back out
+    page.close()
+
+
+def test_a_dash_goes_forward_where_the_label_faces(app, monkeypatch):
+    from ui.widget import controller_stage as cs
+    page, bar = _bar(app)
+    bar.aim(22, 0.0, -1.0)  # Facing up
+    stage = bar.stage()
+    start = stage.position(22)
+    bar.dash(22)
+    bar.dash(21)  # P1 never dashes
+    assert stage._walkers.get(21) is None
+    _later(monkeypatch, stage, cs.DASH_MS + 50)
+    moved = stage.position(22) - start
+    assert moved.y() == pytest.approx(-cs.DASH_DISTANCE, abs=1) and abs(moved.x()) < 1
+    page.close()
+
+
 def test_a_walking_label_stays_on_the_page(app, monkeypatch):
     page, bar = _bar(app)
     bar.walk(23, -1.0, -1.0)

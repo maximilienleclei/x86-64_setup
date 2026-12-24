@@ -8,6 +8,11 @@ label that becomes P1's (the combo) runs back to its place in a straight line, l
 under it: running left it is mirrored, never upside down), collecting the rings laid along the way (the last one on
 its place), then straightens up like the others and is back in its row; one caught running walks off again.
 
+Both triggers kick (kick()): its front leg snaps out, and the label it faces and touches, P1's too (in its row or
+not), flies off away from it, spinning, with a burst of stars where it was hit, bouncing off the page's edges and
+landing well inside them (one can get behind it to kick it back: P1's makes a ball), where it stays. Both shoulder
+buttons dash it forward (dash()).
+
 Each label is its player's colour (theme.PLAYER_COLORS), with its charge along its bottom.
 
 A layer over the whole interface (a child of its root, the 1280x720 page), letting the mouse through; it ticks only
@@ -48,6 +53,17 @@ SPARKLE_MS = 320  # A ring collected: its sparkle
 SETTLE_MS = 180  # Arrived: back upright
 WALK_SPEED = 260  # px a second, the stick pushed all the way (the d-pad: always)
 GLYPH_ABOVE = 4  # Between a walking label and its last press's glyph
+KICK_MS = 280  # A kick: its leg out and back
+KICK_REACH = 48  # Between two labels' middles, at most, for one to kick the other
+KICK_CONE = 45  # Degrees, at most, between where a kicker faces and the one it kicks
+KNOCK_DISTANCE = 170  # How far a kicked label flies (bouncing off the page's edges)
+FLIGHT_MS = 520
+HOP = 26  # How high it goes on the way
+EDGE_MARGIN = LABEL_WIDTH + 12  # A kicked label lands at least this far inside the page: one can get behind it
+IMPACT_MS = 320  # The stars where a kick lands
+DASH_DISTANCE = 120  # A dash forward
+DASH_MS = 200
+STAR_COLOR = QColor("#ffe066")
 
 
 # A controller's charge (gamepad.BATTERY_LEVELS): how much of its label's bottom edge it fills, and its colour
@@ -94,13 +110,15 @@ def paint_label(p: QPainter, rect: QRectF, player: int, mirrored: bool = False, 
         p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * share, track.height()), 1, 1)
 
 
-def paint_legs(p: QPainter, hips: QPointF, phase: float):
+def paint_legs(p: QPainter, hips: QPointF, phase: float, kick: float = 0.0):
     """Two legs from under a label, swinging opposite ways (phase: radians), each in a red sneaker pointing
-    forward (+x)."""
+    forward (+x); kick (0 .. 1): its front leg swung up forward that much, the other a little back."""
     swing = math.sin(phase) * SWING_DEG
     for side, sign in ((-1, 1), (1, -1)):
         hip = QPointF(hips.x() + side * HIP_SPREAD, hips.y())
         a = math.radians(sign * swing)
+        if kick:
+            a = math.radians(-85 * kick if side > 0 else 14 * kick)
         foot = QPointF(hip.x() - math.sin(a) * LEG_LENGTH, hip.y() + math.cos(a) * LEG_LENGTH)
         pen = QPen(LEG_COLOR, 2.2)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -117,18 +135,44 @@ def paint_legs(p: QPainter, hips: QPointF, phase: float):
 
 
 def paint_figure(p: QPainter, center: QPointF, player: int, phase: float,
-                 angle: float = 0.0, mirrored: bool = False, battery: str | None = None):
-    """A label on its legs: centered on center, leaning by angle (degrees, clockwise), mirrored running left."""
+                 angle: float = 0.0, mirrored: bool = False, battery: str | None = None, kick: float = 0.0):
+    """A label on its legs: centered on center, leaning by angle (degrees, clockwise), mirrored running left;
+    kick: its front leg out (paint_legs)."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.translate(center)
     if mirrored:
         p.scale(-1, 1)
     p.rotate(angle)
-    paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase)
+    paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase, kick)
     paint_label(p, QRectF(-LABEL_WIDTH / 2, -LABEL_HEIGHT / 2, LABEL_WIDTH, LABEL_HEIGHT), player,
                 mirrored=mirrored, battery=battery)
     p.restore()
+
+
+def paint_impact(p: QPainter, center: QPointF, t: float):
+    """Where a kick lands: a burst of eight rays, growing and fading (t: 0 .. 1)."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setOpacity(1 - t)
+    pen = QPen(STAR_COLOR, 2.2)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    for k in range(8):
+        a = k * math.pi / 4
+        d = QPointF(math.cos(a), math.sin(a))
+        reach = 4 + 12 * t
+        p.drawLine(center + d * reach, center + d * (reach + (5 if k % 2 else 8)))
+    p.restore()
+
+
+def fold(value: float, low: float, high: float) -> float:
+    """value kept between low and high by bouncing off them (a ball's way along one axis)."""
+    span = high - low
+    if span <= 0:
+        return low
+    m = (value - low) % (2 * span)
+    return low + (m if m <= span else 2 * span - m)
 
 
 def paint_ring(p: QPainter, center: QPointF, t: float):
@@ -199,6 +243,35 @@ class _Run:
 
 
 @dataclass
+class _Flight:
+    """A kicked label's way: from start along direction (a unit vector), bouncing off bounds' edges."""
+    start: QPointF
+    direction: QPointF
+    bounds: QRectF
+    began: int  # The clock's ms
+    spin: int  # +1 clockwise, -1 not
+    impact: QPointF  # Where the kick landed
+
+    def at(self, k: float) -> QPointF:
+        """Where it is k (0 .. 1) of the way, easing out."""
+        d = KNOCK_DISTANCE * (1 - (1 - k) ** 2)
+        b = self.bounds
+        return QPointF(fold(self.start.x() + self.direction.x() * d, b.left(), b.right()),
+                       fold(self.start.y() + self.direction.y() * d, b.top(), b.bottom()))
+
+
+@dataclass
+class _Dash:
+    start: QPointF
+    end: QPointF
+    began: int
+
+    def at(self, k: float) -> QPointF:
+        e = 1 - (1 - k) ** 2
+        return self.start + (self.end - self.start) * e
+
+
+@dataclass
 class _Walker:
     at: QPointF  # Its label's middle
     direction: tuple[float, float] = (0.0, 0.0)  # Where it walks (the reader's walked); 0, 0: it stands
@@ -207,6 +280,16 @@ class _Walker:
     # is 90), kept once let go; None: never turned
     stride: float = 0.0  # Its legs' turns so far
     run: _Run | None = None  # Running back to its place
+    kicking: int | None = None  # When it kicked (the clock's ms), while its leg is out
+    flight: _Flight | None = None  # Kicked: flying off
+    dashing: _Dash | None = None  # Dashing forward
+
+    def facing(self) -> QPointF:
+        """Where it faces (a unit vector): where its right stick turned it, else the way it last walked."""
+        if self.angle is not None:
+            a = math.radians(self.angle)
+            return QPointF(math.cos(a), math.sin(a))
+        return QPointF(-1.0 if self.mirrored else 1.0, 0.0)
 
 
 class ControllerStage(QWidget):
@@ -278,6 +361,68 @@ class ControllerStage(QWidget):
         walker = self._walkers.get(controller)
         return walker.angle if walker is not None and walker.angle is not None else 0.0
 
+    def kick(self, controller: int):
+        """Its player's two triggers: its label kicks (its front leg out, KICK_MS), and the label it faces
+        (within KICK_CONE of where it faces) and touches (within KICK_REACH), P1's too, in its row or not, flies
+        off away from it, spinning, bouncing off the page's edges and landing at least EDGE_MARGIN inside them
+        (one can get behind it to kick it back: P1's makes a ball), where it stays."""
+        now = self._clock.elapsed()
+        kicker = self._walkers.get(controller)
+        if kicker is None:
+            kicker = self._walkers[controller] = _Walker(self._home(controller))
+        elif kicker.flight is not None or (kicker.kicking is not None and now - kicker.kicking < KICK_MS):
+            return  # (Flying, or its leg still out)
+        if kicker.run is not None:
+            kicker.at, kicker.run = self._run_at(kicker.run), None
+        kicker.kicking = now
+        origin, facing = self.position(controller), kicker.facing()
+        best = None
+        for other in self._bar.order():
+            if other == controller:
+                continue
+            there = self.position(other) or self._home(other)
+            d = there - origin
+            distance = math.hypot(d.x(), d.y())
+            if distance > KICK_REACH:
+                continue
+            if distance:
+                cos = (d.x() * facing.x() + d.y() * facing.y()) / distance
+                if cos < math.cos(math.radians(KICK_CONE)):
+                    continue
+            if best is None or distance < best[0]:
+                best = (distance, other, there, d)
+        if best is not None:
+            distance, other, there, d = best
+            target = self._walkers.get(other)
+            if target is None:
+                target = self._walkers[other] = _Walker(QPointF(there))
+            target.run = target.dashing = None
+            away = QPointF(d.x() / distance, d.y() / distance) if distance else facing
+            inside = self._bounds().adjusted(EDGE_MARGIN, EDGE_MARGIN, -EDGE_MARGIN, -EDGE_MARGIN)
+            start = QPointF(min(max(there.x(), inside.left()), inside.right()),
+                            min(max(there.y(), inside.top()), inside.bottom()))
+            target.flight = _Flight(start, away, inside, now, 1 if away.x() >= 0 else -1, (origin + there) / 2)
+            target.at = start
+        self._wake()
+        self._bar.update()
+
+    def dash(self, controller: int):
+        """Its player's two shoulder buttons: its label dashes DASH_DISTANCE forward (where it faces) in
+        DASH_MS, kept on the page."""
+        walker = self._walkers.get(controller)
+        if walker is None:
+            walker = self._walkers[controller] = _Walker(self._home(controller))
+        elif walker.flight is not None or walker.dashing is not None:
+            return
+        if walker.run is not None:
+            walker.at, walker.run = self._run_at(walker.run), None
+        b = self._bounds()
+        end = walker.at + walker.facing() * DASH_DISTANCE
+        end = QPointF(min(max(end.x(), b.left()), b.right()), min(max(end.y(), b.top()), b.bottom()))
+        walker.dashing = _Dash(QPointF(walker.at), end, self._clock.elapsed())
+        self._wake()
+        self._bar.update()
+
     def keep(self, controllers):
         """Only these controllers' labels: the others' (unplugged) are gone at once."""
         for controller in [c for c in self._walkers if c not in controllers]:
@@ -295,6 +440,11 @@ class ControllerStage(QWidget):
         walker = self._walkers.get(controller)
         if walker is None:
             return None
+        now = self._clock.elapsed()
+        if walker.flight is not None:
+            return walker.flight.at(min(1.0, (now - walker.flight.began) / FLIGHT_MS))
+        if walker.dashing is not None:
+            return walker.dashing.at(min(1.0, (now - walker.dashing.began) / DASH_MS))
         return self._run_at(walker.run) if walker.run is not None else QPointF(walker.at)
 
     def rings_left(self, controller: int) -> int:
@@ -334,7 +484,22 @@ class ControllerStage(QWidget):
         busy = False
         for controller, walker in list(self._walkers.items()):
             run = walker.run
-            if run is not None:
+            if walker.kicking is not None:
+                if now - walker.kicking < max(KICK_MS, IMPACT_MS):
+                    busy = True
+                else:
+                    walker.kicking = None
+            if walker.flight is not None:
+                busy = True
+                if now - walker.flight.began >= max(FLIGHT_MS, IMPACT_MS):
+                    walker.at, walker.flight = walker.flight.at(1.0), None  # Landed: it stays there
+            elif walker.dashing is not None:
+                busy = True
+                k = (now - walker.dashing.began) / DASH_MS
+                walker.stride += RUN_HZ * seconds
+                if k >= 1:
+                    walker.at, walker.dashing = walker.dashing.end, None
+            elif run is not None:
                 busy = True
                 traveled = (now - run.began) / 1000 * RUN_SPEED
                 for d in run.rings:
@@ -370,10 +535,25 @@ class ControllerStage(QWidget):
             player = self._bar.player_of(controller)
             battery = self._bar.battery(controller)
             run = walker.run
-            if run is None:
+            if walker.flight is not None:
+                f = walker.flight
+                k = min(1.0, (now - f.began) / FLIGHT_MS)
+                if now - f.began < IMPACT_MS:
+                    paint_impact(p, f.impact, (now - f.began) / IMPACT_MS)
+                at = f.at(k) - QPointF(0, math.sin(math.pi * k) * HOP)
+                paint_figure(p, at, player, 0.0, self.angle(controller) + f.spin * 360 * k, walker.mirrored, battery)
+            elif walker.dashing is not None:
+                at = self.position(controller)
+                paint_figure(p, at, player, walker.stride * 2 * math.pi, self.angle(controller), walker.mirrored,
+                             battery)
+            elif run is None:
                 phase = walker.stride * 2 * math.pi if walker.direction != (0.0, 0.0) else 0.0
                 at = walker.at
-                paint_figure(p, at, player, phase, self.angle(controller), walker.mirrored, battery)
+                kick = 0.0
+                if walker.kicking is not None and now - walker.kicking < KICK_MS:
+                    kick = math.sin(math.pi * (now - walker.kicking) / KICK_MS)
+                    phase = 0.0
+                paint_figure(p, at, player, phase, self.angle(controller), walker.mirrored, battery, kick)
             else:
                 for d in run.rings:
                     if d not in run.collected:

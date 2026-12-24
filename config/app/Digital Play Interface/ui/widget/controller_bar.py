@@ -289,6 +289,20 @@ class ControllerBar(QWidget):
         self._stage_for().aim(controller, x, y)
         self.update()
 
+    def kick(self, controller: int):
+        """A player's two triggers (the reader's kicked): its label kicks, and the one it faces, near enough, flies
+        off (ControllerStage.kick). P1's never kicks; it can be kicked."""
+        if controller in self._order[1:]:
+            self._stage_for().kick(controller)
+            self.update()
+
+    def dash(self, controller: int):
+        """A player's two shoulder buttons (the reader's dashed): its label dashes forward (ControllerStage).
+        P1's never."""
+        if controller in self._order[1:]:
+            self._stage_for().dash(controller)
+            self.update()
+
     def players(self) -> list[int]:
         return list(range(1, len(self._order) + 1))
 

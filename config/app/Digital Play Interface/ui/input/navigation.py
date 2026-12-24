@@ -77,6 +77,8 @@ class NavigationManager(QObject):
     battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
     walked = pyqtSignal(int, float, float)  # A player not navigating walks its label: controller, direction
     aimed = pyqtSignal(int, float, float)  # ... and turns it with its right stick: controller, where it points
+    kicked = pyqtSignal(int)  # ... kicks with it (both triggers): controller
+    dashed = pyqtSignal(int)  # ... dashes with it (both shoulder buttons): controller
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -135,6 +137,8 @@ class NavigationManager(QObject):
             self._gamepad.battery_changed.connect(self.battery_changed)
             self._gamepad.walked.connect(self._on_walked)
             self._gamepad.aimed.connect(self._on_aimed)
+            self._gamepad.kicked.connect(lambda controller: self._suspended or self.kicked.emit(controller))
+            self._gamepad.dashed.connect(lambda controller: self._suspended or self.dashed.emit(controller))
 
     # --- public setup ---
 

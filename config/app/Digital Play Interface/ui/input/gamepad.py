@@ -103,6 +103,7 @@ class _Pad:
         self.instance: int | None = None  # Its SDL instance id
         self.walk = (0.0, 0.0)  # The direction it walks its label in (walked), as last sent
         self.aim = (0.0, 0.0)  # Where its right stick turns its label (aimed), as last sent
+        self.shoulders: set[int] = set()  # Its shoulder buttons held (both: dashed)
 
 
 class GamepadReader(QThread):
@@ -121,6 +122,8 @@ class GamepadReader(QThread):
     # (x, y: -1 .. 1, down positive; 0, 0: it stands), each time it changes
     aimed = pyqtSignal(int, float, float)  # controller, where such a player's right stick points (its label faces
     # and leans that way; 0, 0: let go), each time it changes
+    kicked = pyqtSignal(int)  # controller: such a player pulled both triggers (its label kicks)
+    dashed = pyqtSignal(int)  # controller: such a player pressed both shoulder buttons (its label dashes forward)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -239,6 +242,13 @@ class GamepadReader(QThread):
         if button in _DPAD_WALK:
             pad.dpad[button] = pressed
             self._walk(pad)
+        if button in _SHOULDERS:
+            if not pressed:
+                pad.shoulders.discard(button)
+            elif button not in pad.shoulders:
+                pad.shoulders.add(button)
+                if len(pad.shoulders) == 2 and not self._navigates(pad):
+                    self.dashed.emit(pad.instance)
         if not self._navigates(pad) or button not in _BUTTON_ACTIONS:
             return
         action, is_directional = _BUTTON_ACTIONS[button]
@@ -316,6 +326,9 @@ class GamepadReader(QThread):
         if axis in _TRIGGER_NAMES:
             if value >= TRIGGER_THRESHOLD > prev_state:
                 self.button_pressed.emit(pad.player, _TRIGGER_NAMES[axis])
+                other = next(a for a in _TRIGGER_NAMES if a != axis)
+                if pad.axes.get(other, 0) >= TRIGGER_THRESHOLD and not self._navigates(pad):
+                    self.kicked.emit(pad.instance)  # The second of the two pulled
             return
         was_active = abs(prev_state) >= AXIS_THRESHOLD
         is_active = abs(value) >= AXIS_THRESHOLD
@@ -416,6 +429,7 @@ if SDL2_AVAILABLE:
         sdl2.SDL_CONTROLLER_BUTTON_Y, sdl2.SDL_CONTROLLER_BUTTON_A,
         sdl2.SDL_CONTROLLER_BUTTON_X, sdl2.SDL_CONTROLLER_BUTTON_B,
     ) * 3
+    _SHOULDERS = (sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
     _DPAD_WALK = (sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN,
                   sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
     _TRIGGER_NAMES = {sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: "LT", sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: "RT"}
@@ -434,6 +448,8 @@ class GamepadManager(QObject):
     battery_changed = pyqtSignal(int, str)
     walked = pyqtSignal(int, float, float)
     aimed = pyqtSignal(int, float, float)
+    kicked = pyqtSignal(int)
+    dashed = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -454,6 +470,8 @@ class GamepadManager(QObject):
         self._reader.battery_changed.connect(self.battery_changed)
         self._reader.walked.connect(self.walked)
         self._reader.aimed.connect(self.aimed)
+        self._reader.kicked.connect(self.kicked)
+        self._reader.dashed.connect(self.dashed)
         self._reader.controller_connected.connect(lambda n: self.controller_status_changed.emit(True, n))
         self._reader.controller_disconnected.connect(lambda: self.controller_status_changed.emit(False, ""))
         self._reader.start()
