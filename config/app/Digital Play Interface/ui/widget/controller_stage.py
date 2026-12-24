@@ -3,7 +3,7 @@
 A label picked up to be moved (A on it, from a controller or the keyboard) stands in its place on little legs in red
 sneakers, wiggling. One dragged with the mouse follows the pointer, legs wiggling; let go away from the row, it runs
 back to its place in a straight line, leaning along it (its legs always under it: running left it is mirrored, never
-upside down), collecting the rings laid along the way, then straightens up like the others and is back in its row.
+upside down), collecting the rings laid along the way (the last one on its place), then straightens up like the others and is back in its row.
 
 A layer over the whole interface (a child of its root, the 1280x720 page), letting the mouse through; it ticks only
 while a label is off its row. Painted: graphics effects break in the scaled interface.
@@ -149,12 +149,12 @@ def paint_sparkle(p: QPainter, center: QPointF, t: float):
 
 
 def ring_distances(length: float) -> list[float]:
-    """Where along a run of this length its rings are: every RING_SPACING, none within RING_CLEAR of its ends."""
-    if length <= 2 * RING_CLEAR:
+    """Where along a run of this length its rings are: the last one on its place (length), the others every
+    RING_SPACING back from there, none within RING_CLEAR of where it starts."""
+    if length <= 0:
         return []
-    count = int((length - 2 * RING_CLEAR) // RING_SPACING) + 1
-    first = (length - (count - 1) * RING_SPACING) / 2  # Centred between the ends
-    return [first + i * RING_SPACING for i in range(count)]
+    count = int(max(0.0, length - RING_CLEAR) // RING_SPACING) + 1
+    return [length - i * RING_SPACING for i in reversed(range(count))]
 
 
 def pose(start: QPointF, end: QPointF, traveled: float) -> tuple[QPointF, float, bool]:

@@ -171,8 +171,9 @@ def test_a_runner_leans_along_its_way_legs_under_it():
     at, _, _ = pose(QPointF(0, 0), QPointF(30, 40), 999)
     assert at == QPointF(30, 40)  # Never beyond its place
     rings = ring_distances(200)
-    assert rings and min(rings) >= 22 and max(rings) <= 178
-    assert ring_distances(30) == []
+    assert rings and min(rings) >= 22 and rings[-1] == 200  # The last one on its place
+    assert all(b - a == pytest.approx(34) for a, b in zip(rings, rings[1:]))
+    assert ring_distances(30) == [30]  # A short way: just the one on its place
 
 
 def test_each_controllers_charge_shows_on_its_label_wherever_it_stands(app):
