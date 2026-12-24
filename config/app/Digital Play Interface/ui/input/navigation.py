@@ -76,6 +76,7 @@ class NavigationManager(QObject):
     shoulder_next = pyqtSignal()
     players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
+    battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -131,6 +132,7 @@ class NavigationManager(QObject):
             self._gamepad.direction_released.connect(self._on_direction_released)
             self._gamepad.players_changed.connect(self.players_changed)
             self._gamepad.button_pressed.connect(self.button_pressed)
+            self._gamepad.battery_changed.connect(self.battery_changed)
 
     # --- public setup ---
 

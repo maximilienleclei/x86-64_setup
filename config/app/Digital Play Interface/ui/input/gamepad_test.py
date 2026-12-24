@@ -83,3 +83,20 @@ def test_a_new_order_applies_in_the_reading_thread_and_says_so(reader, monkeypat
     r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # No longer navigates
     r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # Now does
     assert seen["actions"] == [GamepadAction.SELECT]
+
+
+def test_a_controllers_charge_is_said_when_it_changes(reader):
+    r, (p1, _, _), _ = reader
+    said = []
+    r.battery_changed.connect(lambda controller, level: said.append((controller, level)))
+    r._pads[10] = p1
+    event = sdl2.SDL_Event()
+    event.type = sdl2.SDL_JOYBATTERYUPDATED
+    event.jbattery.which = 10
+    event.jbattery.level = sdl2.SDL_JOYSTICK_POWER_LOW
+    r._handle_event(event)
+    event.jbattery.which = 99  # Not one of its controllers
+    r._handle_event(event)
+    event.jbattery.which, event.jbattery.level = 10, sdl2.SDL_JOYSTICK_POWER_UNKNOWN
+    r._handle_event(event)
+    assert said == [(10, "low"), (10, "unknown")]

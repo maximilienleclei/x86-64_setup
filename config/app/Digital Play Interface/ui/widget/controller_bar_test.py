@@ -173,3 +173,35 @@ def test_a_runner_leans_along_its_way_legs_under_it():
     rings = ring_distances(200)
     assert rings and min(rings) >= 22 and max(rings) <= 178
     assert ring_distances(30) == []
+
+
+def test_each_controllers_charge_shows_on_its_label_wherever_it_stands(app):
+    page, bar, _ = _bar(app)
+    bar.set_battery(21, "low")
+    bar.set_battery(23, "wired")
+    assert (bar.battery(21), bar.battery(22), bar.battery(23)) == ("low", None, "wired")
+    bar.enter()
+    bar.activate()
+    bar.step(1)  # P1's controller moved: its charge goes with it
+    assert bar.battery(21) == "low"
+    bar.set_players([(1, "xbox", 22), (2, "xbox", 23)])  # 21 unplugged: forgotten
+    assert bar.battery(21) is None and bar.battery(23) == "wired"
+    page.close()
+
+
+def test_a_label_draws_its_charge_and_none_unsaid(app):
+    from PyQt6.QtCore import QRectF
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    from ui.widget.controller_stage import paint_label
+
+    def bottom_row(battery):
+        image = QImage(28, 18, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        p = QPainter(image)
+        paint_label(p, QRectF(0, 0, 28, 18), "P1", True, battery=battery)
+        p.end()
+        return [QColor(image.pixel(x, 15)).name() for x in range(5, 23)]
+    assert "#6cc04a" in bottom_row("full")
+    assert "#6cc04a" not in bottom_row("unknown") and "#e0533d" not in bottom_row(None)
+    low = bottom_row("low")
+    assert low.count("#e0533d") < bottom_row("full").count("#6cc04a")  # Less of the edge

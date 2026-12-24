@@ -105,6 +105,7 @@ class GamepadReader(QThread):
     controller_disconnected = pyqtSignal()
     players_changed = pyqtSignal(list)  # [(player, kind, controller)], by player (controller: its SDL instance id)
     button_pressed = pyqtSignal(int, str)  # player, button (ControllerBar's names: "A", "UP", "LB", "LT", "START"...)
+    battery_changed = pyqtSignal(int, str)  # controller, its charge: BATTERY_LEVELS' (SDL says when it changes)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -162,6 +163,7 @@ class GamepadReader(QThread):
         log.info(f"Controller connected: {name_str} (P{player})")
         self.controller_connected.emit(name_str)
         self._players_changed()
+        self._battery_changed(instance, sdl2.SDL_JoystickCurrentPowerLevel(sdl2.SDL_GameControllerGetJoystick(handle)))
 
     def _close(self, instance: int):
         pad = self._pads.pop(instance, None)
@@ -195,6 +197,9 @@ class GamepadReader(QThread):
         log.info("Players reordered: " + ", ".join(f"P{pad.player}" for pad in self._pads.values()))
         self._players_changed()
 
+    def _battery_changed(self, instance: int, level: int):
+        self.battery_changed.emit(instance, BATTERY_LEVELS.get(level, "unknown"))
+
     def _players_changed(self):
         self.players_changed.emit(sorted((pad.player, pad.kind, instance) for instance, pad in self._pads.items()))
 
@@ -207,6 +212,9 @@ class GamepadReader(QThread):
             pad = self._pads.get(event.cbutton.which)
             if pad is not None:
                 self._handle_button(pad, event.cbutton.button, event.type == sdl2.SDL_CONTROLLERBUTTONDOWN)
+        elif event.type == sdl2.SDL_JOYBATTERYUPDATED:
+            if event.jbattery.which in self._pads:
+                self._battery_changed(event.jbattery.which, event.jbattery.level)
         elif event.type == sdl2.SDL_CONTROLLERAXISMOTION:
             pad = self._pads.get(event.caxis.which)
             if pad is not None:
@@ -301,6 +309,12 @@ class GamepadReader(QThread):
 
 
 if SDL2_AVAILABLE:
+    # SDL's charge levels, by name (a wired controller charges, or has no battery)
+    BATTERY_LEVELS = {
+        sdl2.SDL_JOYSTICK_POWER_EMPTY: "empty", sdl2.SDL_JOYSTICK_POWER_LOW: "low",
+        sdl2.SDL_JOYSTICK_POWER_MEDIUM: "medium", sdl2.SDL_JOYSTICK_POWER_FULL: "full",
+        sdl2.SDL_JOYSTICK_POWER_WIRED: "wired",
+    }
     # A button -> (its action, a direction: repeats while held)
     _BUTTON_ACTIONS = {
         sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: (GamepadAction.UP, True),
@@ -337,6 +351,7 @@ class GamepadManager(QObject):
     controller_status_changed = pyqtSignal(bool, str)
     players_changed = pyqtSignal(list)  # GamepadReader's
     button_pressed = pyqtSignal(int, str)
+    battery_changed = pyqtSignal(int, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -354,6 +369,7 @@ class GamepadManager(QObject):
         self._reader.direction_released.connect(self.direction_released)
         self._reader.players_changed.connect(self.players_changed)
         self._reader.button_pressed.connect(self.button_pressed)
+        self._reader.battery_changed.connect(self.battery_changed)
         self._reader.controller_connected.connect(lambda n: self.controller_status_changed.emit(True, n))
         self._reader.controller_disconnected.connect(lambda: self.controller_status_changed.emit(False, ""))
         self._reader.start()

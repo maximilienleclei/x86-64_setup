@@ -44,9 +44,16 @@ SETTLE_MS = 180  # Arrived: back upright
 HELD_LIFT = LEG_LENGTH + 3  # Picked up in its row: raised so its sneakers stand on the row's baseline
 
 
-def paint_label(p: QPainter, rect: QRectF, text: str, navigates: bool, focused: bool = False, mirrored: bool = False):
+# A controller's charge (gamepad.BATTERY_LEVELS): how much of its label's bottom edge it fills, and its colour
+BATTERY_BARS = {"empty": (0.12, "#e0533d"), "low": (0.33, "#e0533d"), "medium": (0.66, "#f0c330"),
+                "full": (1.0, "#6cc04a"), "wired": (1.0, "#7fb2e6")}
+
+
+def paint_label(p: QPainter, rect: QRectF, text: str, navigates: bool, focused: bool = False, mirrored: bool = False,
+                battery: str | None = None):
     """A player's label: P1, P2, ... (white: it moves through the interface; grey: it doesn't); focused: outlined.
-    mirrored: drawn in a mirrored frame (the text is turned back, so it still reads)."""
+    mirrored: drawn in a mirrored frame (the text is turned back, so it still reads). battery: its controller's
+    charge, a thin bar along its bottom (none when it says nothing of it)."""
     back = QColor(BACKGROUND_LIGHT)
     back.setAlpha(225)
     p.setPen(QPen(QColor(OUTLINE), 1.5) if focused else Qt.PenStyle.NoPen)
@@ -57,14 +64,24 @@ def paint_label(p: QPainter, rect: QRectF, text: str, navigates: bool, focused: 
     font.setBold(True)
     p.setFont(font)
     p.setPen(QColor(TEXT if navigates else TEXT_SECONDARY))
+    bar = BATTERY_BARS.get(battery)
+    text_rect = rect.adjusted(0, 0, 0, -2) if bar else rect  # (Up a little, clear of the bar)
     if mirrored:
         p.save()
         p.translate(rect.center())
         p.scale(-1, 1)
         p.translate(-rect.center())
-    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+    p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, text)
     if mirrored:
         p.restore()
+    if bar:
+        share, color = bar
+        track = QRectF(rect.left() + 4, rect.bottom() - 3.5, rect.width() - 8, 2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 40))
+        p.drawRoundedRect(track, 1, 1)
+        p.setBrush(QColor(color))
+        p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * share, track.height()), 1, 1)
 
 
 def paint_legs(p: QPainter, hips: QPointF, phase: float):
@@ -90,7 +107,7 @@ def paint_legs(p: QPainter, hips: QPointF, phase: float):
 
 
 def paint_figure(p: QPainter, center: QPointF, text: str, navigates: bool, phase: float,
-                 angle: float = 0.0, mirrored: bool = False):
+                 angle: float = 0.0, mirrored: bool = False, battery: str | None = None):
     """A label on its legs: centered on center, leaning by angle (degrees, clockwise), mirrored running left."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -100,7 +117,7 @@ def paint_figure(p: QPainter, center: QPointF, text: str, navigates: bool, phase
     p.rotate(angle)
     paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase)
     paint_label(p, QRectF(-LABEL_WIDTH / 2, -LABEL_HEIGHT / 2, LABEL_WIDTH, LABEL_HEIGHT), text, navigates,
-                mirrored=mirrored)
+                mirrored=mirrored, battery=battery)
     p.restore()
 
 
@@ -267,10 +284,12 @@ class ControllerStage(QWidget):
         now = self._clock.elapsed()
         seconds = now / 1000
         text, navigates = self._bar.label_of(self.controller)
+        battery = self._bar.battery(self.controller)
         if self.mode == "held":
-            paint_figure(p, self._home() - QPointF(0, HELD_LIFT), text, navigates, seconds * WIGGLE_HZ * 2 * math.pi)
+            paint_figure(p, self._home() - QPointF(0, HELD_LIFT), text, navigates, seconds * WIGGLE_HZ * 2 * math.pi,
+                         battery=battery)
         elif self.mode == "drag":
-            paint_figure(p, self._at, text, navigates, seconds * WIGGLE_HZ * 2 * math.pi)
+            paint_figure(p, self._at, text, navigates, seconds * WIGGLE_HZ * 2 * math.pi, battery=battery)
         elif self.mode == "run" and self._run is not None:
             run = self._run
             for d in run.rings:
@@ -285,5 +304,5 @@ class ControllerStage(QWidget):
                 k = min(1.0, (now - run.arrived) / SETTLE_MS)
                 angle *= 1 - k
                 phase = 0.0
-            paint_figure(p, at, text, navigates, phase, angle, mirrored)
+            paint_figure(p, at, text, navigates, phase, angle, mirrored, battery)
         p.end()

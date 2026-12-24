@@ -193,6 +193,7 @@ class ControllerBar(QWidget):
         super().__init__(parent)
         self._order: list[int] = []  # The controllers (SDL instance ids), as shown: P1 first
         self._kinds: dict[int, str] = {}  # Controller -> its glyphs' kind
+        self._batteries: dict[int, str] = {}  # Controller -> its charge (set_battery)
         self._numbered: list[int] = []  # The controllers as the reader numbers them, P1 first
         self._pressed: dict[int, tuple[str, int]] = {}  # Controller -> (button, when: the clock's ms)
         self._focused = False  # The controller's / keyboard's focus is on the row
@@ -222,9 +223,19 @@ class ControllerBar(QWidget):
         if self._stage is not None:
             self._stage.clear()
         self._pressed = {c: press for c, press in self._pressed.items() if c in kinds}
+        self._batteries = {c: level for c, level in self._batteries.items() if c in kinds}
         self._cursor = min(self._cursor, max(0, len(numbered) - 1))
         self._fit()
         self.update()
+
+    def set_battery(self, controller: int, level: str):
+        """A controller's charge (gamepad.BATTERY_LEVELS, or "unknown"): a thin bar along its label's bottom."""
+        if self._batteries.get(controller) != level:
+            self._batteries[controller] = level
+            self.update()
+
+    def battery(self, controller: int) -> str | None:
+        return self._batteries.get(controller)
 
     def press(self, player: int, button: str):
         """A button its player pressed: its glyph pops up over the controller's label, fading out over FADE_MS."""
@@ -434,7 +445,8 @@ class ControllerBar(QWidget):
             if controller != off_row:
                 rect = QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT)
                 paint_label(p, rect, f"P{i + 1}", i + 1 in NAVIGATING_PLAYERS,
-                            focused=self._focused and focus_shown() and i == self._cursor)
+                            focused=self._focused and focus_shown() and i == self._cursor,
+                            battery=self._batteries.get(controller))
             pressed = self._pressed.get(controller)
             if pressed is None:
                 continue

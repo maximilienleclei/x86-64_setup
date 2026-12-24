@@ -338,6 +338,7 @@ class MainWindow(QMainWindow):
         self.navigation.players_changed.connect(self.game_detail.set_controllers)
         self.navigation.button_pressed.connect(self.game_detail.controller_bar.press)
         self.game_detail.controller_bar.order_changed.connect(self.navigation.set_controller_order)
+        self.navigation.battery_changed.connect(self.game_detail.controller_bar.set_battery)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
