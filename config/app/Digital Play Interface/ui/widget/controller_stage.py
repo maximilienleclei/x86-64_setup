@@ -453,6 +453,21 @@ class ControllerStage(QWidget):
         self._wake()
         self._bar.update()
 
+    def swap(self, a: int, b: int):
+        """Two labels trade places (the combo: one became P1, the other took its number): each where the other
+        was, in its row or on the page, as it was there (flying, dashing, turned)."""
+        first, second = self._walkers.pop(a, None), self._walkers.pop(b, None)
+        if first is not None:
+            self._walkers[b] = first
+        if second is not None:
+            self._walkers[a] = second
+        if self._walkers:
+            self._wake()
+        else:
+            self._timer.stop()
+            self.hide()
+        self.update()
+
     def keep(self, controllers):
         """Only these controllers' labels: the others' (unplugged) are gone at once."""
         for controller in [c for c in self._walkers if c not in controllers]:

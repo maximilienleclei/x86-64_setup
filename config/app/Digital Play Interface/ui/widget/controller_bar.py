@@ -238,17 +238,23 @@ class ControllerBar(QWidget):
 
     def set_players(self, players: list[tuple]):
         """The controllers connected: (player, kind, controller, ...), any order. An unplugged one's label is gone,
-        even walking; P1's runs back to its place."""
+        even walking. A controller that became P1 by the combo swaps places with the one that was (each takes the
+        other's, wherever it was: in the row, or on the page, kicked there); one that became P1 because P1
+        unplugged runs back to its place."""
         order = [p[2] for p in sorted(players)]
         if order == self._order:
             return
+        before = self._order[0] if self._order else None
         self._order = order
         self._pressed = {c: press for c, press in self._pressed.items() if c in order}
         self._batteries = {c: level for c, level in self._batteries.items() if c in order}
         if self._stage is not None:
             self._stage.keep(set(order))
-            if order:
-                self._stage.run_home(order[0])
+            if order and order[0] != before:
+                if before in order:
+                    self._stage.swap(before, order[0])  # The combo
+                else:
+                    self._stage.run_home(order[0])
         self._fit()
         self.update()
 
