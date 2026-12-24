@@ -62,7 +62,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **One library for every game**: Windows, emulated and arcade, with artwork.
 - **Full controller support**, beside keyboard and mouse; only player 1 moves through the interface.
 - **The controllers connected**, P1, P2, ... above Play, each in its player's colour (Smash Bros.' eight, then eight
-  more), with its battery and its last button press popping up and fading, as games show it (Xbox's and PlayStation's
+  more), with its battery and, but for P1's, its last button press popping up and fading, as games show it (Xbox's and PlayStation's
   looks side by side, whatever controller pressed it; Nintendo's names for the shoulders and menu buttons); one unplugged, the players after it move up.
 - **The other players walk their label about** while P1 picks a game: their d-pad or left stick takes it anywhere on
   the page on little legs, where it stays; one that becomes P1 runs back collecting rings, the last one on its place.

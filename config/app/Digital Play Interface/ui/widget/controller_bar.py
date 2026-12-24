@@ -264,8 +264,9 @@ class ControllerBar(QWidget):
         return self._batteries.get(controller)
 
     def press(self, player: int, button: str):
-        """A button its player pressed: its glyph pops up over the controller's label, fading out over FADE_MS."""
-        if not 1 <= player <= len(self._order):
+        """A button its player pressed: its glyph pops up over the controller's label, fading out over FADE_MS.
+        P1's never: P1 moves through the interface, its presses show there."""
+        if not 2 <= player <= len(self._order):
             return
         self._pressed[self._order[player - 1]] = (button, self._clock.elapsed())
         if not self._timer.isActive():

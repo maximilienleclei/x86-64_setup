@@ -48,6 +48,7 @@ def test_a_press_shows_over_its_player_until_it_fades(app, monkeypatch):
     bar.set_players([(1, "xbox", 20), (2, "playstation", 21)])
     bar.press(2, "A")
     bar.press(5, "B")  # No such player
+    bar.press(1, "X")  # P1: moves through the interface, nothing over its label
     assert bar.shown_glyphs() == {2: "A"}
     bar.press(2, "LT")  # The last press replaces the one before
     assert bar.shown_glyphs() == {2: "LT"}
