@@ -383,6 +383,9 @@ def _machines() -> list[str]:
         found |= {m for m, is_dir, _ in proton_drive.children(proton_drive.rel(paths.QBITTORRENT_STATE)) if is_dir}
     except proton_drive.ProtonDriveError:
         pass
+    # The desktop keeps every torrent ("add it on the desktop first"): asked over SSH where its folder is
+    # neither here nor in this machine's index (a machine that doesn't sync it never lists it)
+    found.add("desktop")
     return sorted(found, key=lambda m: (m != "desktop", m))
 
 
@@ -431,25 +434,32 @@ def fetch_sizes(hashes: list[str]) -> dict[str, int]:
 
 
 def _holder(torrent_hash: str) -> str | None:
-    """A machine whose qBittorrent has the torrent (its folder in paths.QBITTORRENT_STATE), the desktop first."""
+    """A machine whose qBittorrent has the torrent (its folder in paths.QBITTORRENT_STATE), the desktop first:
+    its files here, in Proton Drive's index, else over SSH."""
+    from play import devices
     from save import proton_drive
     name = f"{torrent_hash}.fastresume"
-    try:
-        machines = sorted((e.name for e in os.scandir(paths.QBITTORRENT_STATE) if e.is_dir()),
-                          key=lambda m: m != "desktop")
-    except OSError:
-        machines = []
+    machines = _machines()
     for machine in machines:
         if (paths.QBITTORRENT_STATE / machine / name).is_file():
             return machine
     try:  # Online-only here: Proton Drive's index knows it
         state = proton_drive.rel(paths.QBITTORRENT_STATE)
-        machines = sorted((m for m, is_dir, _ in proton_drive.children(state) if is_dir), key=lambda m: m != "desktop")
         for machine in machines:
             if any(child == name for child, _, _ in proton_drive.children(f"{state}/{machine}")):
                 return machine
     except proton_drive.ProtonDriveError:
         pass
+    for machine in machines:
+        if machine == storage.this_host():
+            continue
+        there = devices.REMOTE_HOME / (paths.QBITTORRENT_STATE / machine / name).relative_to(paths.CLOUD_ROOT)
+        try:
+            if subprocess.run([*devices.SSH, machine, "test", "-f", str(there)], capture_output=True, timeout=30,
+                              stdin=subprocess.DEVNULL).returncode == 0:
+                return machine
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     return None
 
 

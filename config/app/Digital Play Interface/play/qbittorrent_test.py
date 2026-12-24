@@ -329,3 +329,24 @@ def test_a_refused_login_is_one(monkeypatch):
             qbittorrent.Client("wrong")
     finally:
         server.shutdown()
+
+
+def test_a_torrent_only_the_desktop_has_is_found_over_ssh_where_its_folder_isnt_synced(tmp_path, monkeypatch):
+    # A machine that doesn't sync the desktop's folder has it neither here nor in Proton Drive's index
+    import subprocess
+
+    from play import devices
+    from save import proton_drive
+    monkeypatch.setattr(paths, "CLOUD_ROOT", tmp_path)
+    monkeypatch.setattr(paths, "QBITTORRENT_STATE", tmp_path / "consume/app/qBittorrent")
+    monkeypatch.setattr(storage, "this_host", lambda: "deck")
+    monkeypatch.setattr(proton_drive, "children", lambda folder: [])
+    asked = []
+
+    def run(cmd, **kw):
+        asked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0 if cmd[-1].endswith("aa.fastresume") else 1)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert qbittorrent._holder("aa") == "desktop"
+    assert "desktop" in asked[0] and asked[0][-3:] == ["test", "-f", str(devices.REMOTE_HOME / "consume/app/qBittorrent/desktop/aa.fastresume")]
+    assert qbittorrent._holder("bb") is None
