@@ -3,8 +3,8 @@
 Every player but P1 (who moves through the interface) walks its label with its d-pad or left stick (the reader's
 walked): it steps off its place in the row on little legs in red sneakers, anywhere on the page, its legs going while
 it moves, still when it stops; it stays where it was left, and the glyph of its last press pops up over it there. Its
-right stick turns it to point where it points, all the way round, and it keeps that angle once let go (aim()); it
-then walks turned with it, right being forward (_Walker.heading()). A
+right stick turns its top towards where it points, all the way round, and it keeps that angle once let go (aim());
+it then walks turned with it, up being forward, towards its top (_Walker.heading()). A
 label that becomes P1's (the combo) runs back to its place in a straight line, leaning along it (its legs always
 under it: running left it is mirrored, never upside down), collecting the rings laid along the way (the last one on
 its place), then straightens up like the others and is back in its row; one caught running walks off again.
@@ -204,14 +204,15 @@ class _Walker:
     at: QPointF  # Its label's middle
     direction: tuple[float, float] = (0.0, 0.0)  # Where it walks (the reader's walked); 0, 0: it stands
     mirrored: bool = False  # Facing left (its last way, before its right stick turned it)
-    angle: float | None = None  # Where its right stick last pointed (degrees, clockwise from facing right: down
-    # is 90), kept once let go; None: never turned
+    angle: float | None = None  # Its turn (degrees, clockwise from upright): its top where its right stick last
+    # pointed (right: 90, down: 180), kept once let go; None: never turned
     stride: float = 0.0  # Its legs' turns so far
     run: _Run | None = None  # Running back to its place
 
     def heading(self) -> tuple[float, float]:
-        """Where it goes on the page: its player's direction turned with it (right is forward: an unturned label
-        walks the way pushed; one turned to point down walks down when pushed right, and right when pushed up)."""
+        """Where it goes on the page: its player's direction turned with it, up being forward, towards its top (an
+        unturned label, upright, walks the way pushed; one turned upside down walks down when pushed up, and left
+        when pushed right)."""
         x, y = self.direction
         if not self.angle:
             return x, y
@@ -255,9 +256,9 @@ class ControllerStage(QWidget):
         self._wake()
 
     def aim(self, controller: int, x: float, y: float):
-        """Its player's right stick (x, y as walk's; 0, 0: let go): its label turns to point where it points, all
-        the way round (upside down too), off its place at the first push; let go, it keeps that angle. One running
-        back is caught, as by walk()."""
+        """Its player's right stick (x, y as walk's; 0, 0: let go): its label turns its top towards where it points,
+        all the way round (up: upright, down: upside down), off its place at the first push; let go, it keeps that
+        angle. One running back is caught, as by walk()."""
         if (x, y) == (0.0, 0.0):
             return  # (Let go: as it is)
         walker = self._walkers.get(controller)
@@ -268,7 +269,7 @@ class ControllerStage(QWidget):
             walker.at = self._run_at(walker.run)
             walker.run = None
             self._wake()
-        walker.angle = math.degrees(math.atan2(y, x))
+        walker.angle = (math.degrees(math.atan2(y, x)) + 90 + 180) % 360 - 180  # (Its top, not its side: -180 .. 180)
         walker.mirrored = False
         self.update()
 
@@ -284,7 +285,7 @@ class ControllerStage(QWidget):
         self._wake()
 
     def angle(self, controller: int) -> float:
-        """Its label's turn (degrees, clockwise from facing right; 0: upright, or never turned)."""
+        """Its label's turn (degrees, clockwise from upright; 0: upright, or never turned)."""
         walker = self._walkers.get(controller)
         return walker.angle if walker is not None and walker.angle is not None else 0.0
 
