@@ -49,6 +49,8 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.other_system.restart", lambda target: "Not in test")
     monkeypatch.setattr("play.devices.SIZES_FILE", tmp_path / "game_sizes.json")  # Not this machine's
     monkeypatch.setattr("play.devices.ask", lambda host: None)  # No ssh
+    monkeypatch.setattr("paths.STEAM_UPDATES_PENDING", tmp_path / "steam_updates_pending.json")  # Not the real list
+    monkeypatch.setattr("play.steam_updates._pending", None)
     monkeypatch.setattr("play.devices.hosts", lambda: ())  # No other machine's row unless a test gives it
     monkeypatch.setattr("play.devices._live", {})  # What the others said: none from another test
     monkeypatch.setattr("play.devices.ONLINE", set())

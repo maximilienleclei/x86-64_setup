@@ -72,6 +72,9 @@ PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
 # The sizes of this machine's games as last measured (play/devices.py), its own only: beside its venv
 # (run.sh), as ~/app outlives a reboot; never synced nor read by another machine
 GAME_SIZES = STATE_DIR.parent / "game_sizes.json"
+# The Steam updates this machine started that a machine or drive missed, being off or unplugged (play/steam_updates.py):
+# its own, beside GAME_SIZES, never synced (each machine sees to the updates it started)
+STEAM_UPDATES_PENDING = STATE_DIR.parent / "steam_updates_pending.json"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # The process ID of the game running now (play/launch.py start()), for the

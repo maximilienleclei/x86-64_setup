@@ -172,8 +172,9 @@ def test_a_steam_update_takes_every_copy_one_failing_not_stopping_the_others(ser
     from play import devices, steam_updates
     nvme, sata = scan.MNT / "NVMe_SSD_1000GB/W/S", scan.MNT / "SATA_SSD_240GB/W/S"
     deck = devices.RemoteLocation("Deck", "remote", Path("/home/max/lib/W"), Path("/"), True, "deck", None, None, "W")
-    monkeypatch.setattr(steam_updates, "places", lambda game: ([nvme, sata], [(deck, deck.path / "S")]))
-    monkeypatch.setattr(steam_updates, "copies", lambda game: ([nvme, sata], [(deck, deck.path / "S")]))
+    monkeypatch.setattr(steam_updates, "places", lambda game, only=None: ([nvme, sata], [(deck, deck.path / "S")]))
+    monkeypatch.setattr(steam_updates, "copies", lambda game, only=None, cloud=True: ([nvme, sata], [(deck, deck.path / "S")], False))
+    monkeypatch.setattr(steam_updates, "unreached", lambda game: set())
     monkeypatch.setattr(storage, "STEAM_BUILDS", storage.SizeCache(tmp_path / "builds.json"))
     storage.STEAM_BUILDS.set("10", 7)
     monkeypatch.setattr(storage, "installed_build", lambda folder, app_id: 7 if folder == sata else 6)
@@ -192,3 +193,29 @@ def test_a_steam_update_takes_every_copy_one_failing_not_stopping_the_others(ser
     assert done == [("here", nvme, True),  # (sata: up to date already)
                     ("deck", ["steam-update", "10", "user", "/home/max/lib/W/S", "7"])]
     assert finished[0][0] is False and "NVMe_SSD_1000GB" in finished[0][1] and "No space" in finished[0][1]
+
+
+def test_a_steam_update_remembers_the_places_it_missed_then_does_them_only(service, monkeypatch, tmp_path):
+    from play import devices, steam_updates
+    deck = devices.RemoteLocation("Deck", "remote", Path("/home/max/lib/W"), Path("/"), True, "deck", None, None, "W")
+    monkeypatch.setattr(storage, "STEAM_BUILDS", storage.SizeCache(tmp_path / "builds.json"))
+    asked = []
+
+    def copies(game, only=None, cloud=True):
+        asked.append((only, cloud))
+        return ([], [(deck, deck.path / "S")], False) if only else ([], [], False)
+    monkeypatch.setattr(steam_updates, "places", lambda game, only=None: ([], [(deck, deck.path / "S")] if only else []))
+    monkeypatch.setattr(steam_updates, "copies", copies)
+    monkeypatch.setattr(steam_updates, "unreached", lambda game: {"home:deck"})
+    remote = []
+    monkeypatch.setattr(devices, "remote", lambda host, args, p, c: remote.append(host))
+    finished = []
+    service.finished.connect(lambda job, ok, message: finished.append(ok))
+    steam = Game(id=1, title="S", normalized_title="s", system="Windows", source="Steam (10, user)")
+    assert service.steam_update(steam)
+    assert _wait_until(lambda: finished)
+    assert steam_updates.pending() == {"s": {"places": ["home:deck"], "cloud": True}}  # (No library copy updated)
+    assert service.steam_update(steam, {"home:deck"})  # The deck answers again
+    assert _wait_until(lambda: len(finished) == 2)
+    assert asked == [(None, True), ({"home:deck"}, True)] and remote == ["deck"] and finished == [True, True]
+    assert steam_updates.pending() == {}

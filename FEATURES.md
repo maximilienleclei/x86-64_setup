@@ -75,7 +75,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
-- **Updates for online games**: a Steam game set to play online whose copy is behind Steam reads Update instead of Play; Update brings every copy up to date, on every drive and machine.
+- **Updates for online games**: a Steam game set to play online whose copy is behind Steam reads Update instead of Play; Update brings every copy up to date, on every drive and machine, and on one off or unplugged once it is back.
 - **Games added to Proton Drive stay**: a game put in a machine's library is uploaded and stays kept on that machine.
 - **Hard drives kept from filling up**: a download or copy that would leave a hard drive under 5% free asks to confirm first.
 - **Downloads and copies at once**: one download per machine and one job per drive at a time, the rest queued until their turn.

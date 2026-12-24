@@ -155,15 +155,16 @@ class StorageService(QObject):
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}",
                            slots=[internet_slot(), place_slot(loc)])
 
-    def steam_update(self, game: Game) -> bool:
+    def steam_update(self, game: Game, only: set[str] | None = None) -> bool:
         """Every copy of a Steam game brought to Steam's current version (play/steam_updates.py copies()):
         this machine's (local: its paths), then the other machines' (remote: (their place, its path there)), one
         after the other, only what changed downloading. One not logged in to its account: the login terminal opens
         (here, ssh -t there), then its update goes on. One that fails doesn't stop the others: the job fails at the
-        end, naming them."""
+        end, naming them. The places it can't reach (a machine not answering, a drive unplugged) are remembered,
+        for the update to go on there once they can be (steam_updates.due(); only: in those places only)."""
         account, app_id = game.steam_account, game.steam_app_id
         build = None  # Steam's current version (play.storage.STEAM_BUILDS), read in the job's thread
-        local, remote = steam_updates.places(game)  # (For its slots: those copies() keeps are among them)
+        local, remote = steam_updates.places(game, only)  # (For its slots: those copies() keeps are among them)
 
         def update_here(folder, p, c):
             if storage.installed_build(folder, app_id) == build and build is not None:
@@ -191,7 +192,14 @@ class StorageService(QObject):
         def run(p, c):
             nonlocal build
             build = storage.STEAM_BUILDS.get(str(app_id))
-            local, remote = steam_updates.copies(game)
+            title = game.normalized_title
+            if only is None:
+                local, remote, cloud_done = steam_updates.copies(game)
+                steam_updates.remember(title, steam_updates.unreached(game), cloud=not cloud_done)
+            else:  # What an earlier update missed
+                entry = steam_updates.pending().get(title)
+                local, remote, cloud_done = steam_updates.copies(game, only, cloud=bool(entry and entry["cloud"]))
+                steam_updates.reached(title, only, cloud_done)
             steps = [(self._place_name(folder), lambda p, c, f=folder: update_here(f, p, c)) for folder in local]
             steps += [(f"{storage.host_title(loc.host)}'s {loc.name}" if loc.drive is not None else loc.name,
                        lambda p, c, loc=loc, path=path: update_there(loc, path, p, c)) for loc, path in remote]
@@ -206,7 +214,7 @@ class StorageService(QObject):
                     failed.append(f"{where}: {e}")
             if failed:
                 raise storage.JobError("; ".join(failed))
-        slots = {internet_slot(), *(path_slot(f) for f in local)}
+        slots = {internet_slot(), *(path_slot(f) for f in local)} if local else set()
         slots |= {s for loc, _ in remote for s in (internet_slot(loc.host), place_slot(loc))}
         return self._start(game, "Updating", run, done="Up to date", remote=bool(remote), slots=slots)
 
