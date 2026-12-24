@@ -113,6 +113,7 @@ launch=(launcher_folders_run "${game_folders[@]}" --)
   --setenv LANG en_US.UTF-8 \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
   --setenv SDL_GAMECONTROLLER_USE_BUTTON_LABELS 0 \
+  --setenv SDL_GAMECONTROLLERCONFIG "${SDL_GAMECONTROLLERCONFIG:-}" \
   --setenv EGL_DISABLE_SELF_UPDATE 1 \
   "${usr_binds[@]}" \
   --ro-bind /usr/lib32 /usr/lib32 \
