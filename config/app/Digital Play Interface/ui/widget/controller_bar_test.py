@@ -194,7 +194,7 @@ def test_a_dash_goes_forward_where_the_label_faces(app, monkeypatch):
     bar.dash(21)  # P1 never dashes
     assert stage._walkers.get(21) is None
     dash = stage._walkers[22].dashing
-    assert len(dash.rings) >= 3 and dash.rings[-1] == pytest.approx(cs.DASH_DISTANCE)  # Rings ahead, to its end
+    assert len(dash.rings) >= 7 and dash.rings[-1] == pytest.approx(cs.DASH_DISTANCE)  # Rings ahead, to its end
     now = stage._clock.elapsed()
     monkeypatch.setattr(stage._clock, "elapsed", lambda: now + cs.DASH_MS // 3)
     stage._tick()

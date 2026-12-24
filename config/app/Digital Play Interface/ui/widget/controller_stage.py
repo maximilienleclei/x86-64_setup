@@ -63,6 +63,8 @@ EDGE_MARGIN = LABEL_WIDTH + 12  # A kicked label lands at least this far inside 
 IMPACT_MS = 320  # The stars where a kick lands
 DASH_DISTANCE = 120  # A dash forward
 DASH_MS = 200
+DASH_RING_SPACING = 15  # Closer than a run back's: a dash is short, its way full of rings
+DASH_RING_CLEAR = 10
 STAR_COLOR = QColor("#ffe066")
 
 
@@ -217,13 +219,13 @@ def paint_sparkle(p: QPainter, center: QPointF, t: float):
     p.restore()
 
 
-def ring_distances(length: float) -> list[float]:
+def ring_distances(length: float, spacing: float = RING_SPACING, clear: float = RING_CLEAR) -> list[float]:
     """Where along a run of this length its rings are: the last one on its place (length), the others every
-    RING_SPACING back from there, none within RING_CLEAR of where it starts."""
+    spacing back from there, none within clear of where it starts."""
     if length <= 0:
         return []
-    count = int(max(0.0, length - RING_CLEAR) // RING_SPACING) + 1
-    return [length - i * RING_SPACING for i in reversed(range(count))]
+    count = int(max(0.0, length - clear) // spacing) + 1
+    return [length - i * spacing for i in reversed(range(count))]
 
 
 def pose(start: QPointF, end: QPointF, traveled: float) -> tuple[QPointF, float, bool]:
@@ -449,7 +451,7 @@ class ControllerStage(QWidget):
         end = walker.at + walker.facing() * DASH_DISTANCE
         end = QPointF(min(max(end.x(), b.left()), b.right()), min(max(end.y(), b.top()), b.bottom()))
         walker.dashing = _Dash(QPointF(walker.at), end, self._clock.elapsed())
-        walker.dashing.rings = ring_distances(walker.dashing.length)
+        walker.dashing.rings = ring_distances(walker.dashing.length, DASH_RING_SPACING, DASH_RING_CLEAR)
         self._wake()
         self._bar.update()
 
