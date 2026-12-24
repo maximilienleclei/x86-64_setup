@@ -867,12 +867,10 @@ class GameDetail(QScrollArea):
 
 
     def focus_next_button(self) -> bool:
-        """Move focus right; from a storage row to Play; from the end of the main or series row to Minimize (the
-        tables right of them are never focused). Returns False if already at the end (Close)."""
+        """Move focus right; from the storage panel, or the end of the main or series row, to Minimize (the
+        tables right of them are never focused; A on a storage row goes to Play). Returns False if already at the
+        end (Close)."""
         if self._in_storage_panel():
-            if self.storage_panel.selected_row() >= 0 and self._focusable(self.play_btn):
-                self._set_focus_button(self.play_btn)  # On to what Play does on that row
-                return True
             self.storage_panel.unselect()  # Left by the d-pad: no row (Play plays again)
             return self.focus_window_row()
         if self._focused_btn is self.play_btn and self._install and self.download_label.move(1):

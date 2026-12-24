@@ -632,7 +632,11 @@ def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, 
     d._set_focus_button(d.storage_panel)  # (Entering it: its first usable row)
     row = d.storage_panel.selected_row()
     assert row >= 0
-    assert d.focus_next_button() is True and d._focused_btn is d.play_btn
+    assert d.focus_next_button() is True and d._focused_btn is d.window_btns[0]  # Right: Minimize, the row let go
+    assert d.storage_panel.selected_row() == -1
+    d._set_focus_button(d.storage_panel)
+    d.activate_focused()  # A: on to what Play does on that row
+    assert d._focused_btn is d.play_btn
     assert d.handle_back() is True
     assert d._focused_btn is d.storage_panel and d.storage_panel.selected_row() == row
     d.storage_panel.unselect()  # No row: B from Play goes back to the game list as before
@@ -641,7 +645,7 @@ def test_back_from_play_returns_to_the_storage_row_it_acts_on(detail, tmp_path, 
 
 
 def test_leaving_the_storage_panel_with_the_d_pad_unselects_its_row(detail, tmp_path, monkeypatch):
-    """Up or Left out of it, or Right with Play greyed out: no row selected; Right to Play keeps it (Play acts on it)."""
+    """Up, Left or Right out of it (Right: to Minimize): no row selected (A to Play keeps it: Play acts on it)."""
     import paths
     from play import storage
     from play.storage import Location
