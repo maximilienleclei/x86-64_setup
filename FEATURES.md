@@ -64,6 +64,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **The controllers connected**, P1, P2, ... above Play, with each one's battery and its last button press popping up and fading; one unplugged, the players after it move up.
 - **Players reordered** from that row: picked up with A and moved with the d-pad (it stands on little legs), or dragged
   with the mouse; let go elsewhere, it runs back collecting rings, the last one on its place.
+- **A secret combo to become P1**, on any controller: up, top, down, bottom, left, left, right, right (d-pad and
+  face buttons, by place); P1 takes its place.
 - **Type to search**: typing a letter anywhere in the interface searches the game list for it.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
 - **Games that only run in Windows**: Play restarts into the plugged-in USB SSD's Windows, once it has asked; Fortnite's into the Easy Anti-Cheat boot entry **(desktop, legion)**.

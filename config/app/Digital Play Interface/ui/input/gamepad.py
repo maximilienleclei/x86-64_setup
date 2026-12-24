@@ -95,6 +95,7 @@ class _Pad:
         self.held: GamepadAction | None = None
         self.held_since = 0
         self.last_repeat = 0
+        self.combo = 0  # How many of TO_P1_COMBO's presses it has made in a row
 
 
 class GamepadReader(QThread):
@@ -237,6 +238,8 @@ class GamepadReader(QThread):
     def _handle_button(self, pad: _Pad, button: int, pressed: bool):
         if pressed and button in _BUTTON_NAMES:
             self.button_pressed.emit(pad.player, _BUTTON_NAMES[button])
+        if pressed:
+            self._follow_combo(pad, button)
         if not self._navigates(pad) or button not in _BUTTON_ACTIONS:
             return
         action, is_directional = _BUTTON_ACTIONS[button]
@@ -251,6 +254,26 @@ class GamepadReader(QThread):
                 self._update_held_state(pad)
         elif pressed:
             self.action_triggered.emit(action)
+
+    def _follow_combo(self, pad: _Pad, button: int):
+        """TO_P1_COMBO's presses in a row, any other button starting over: that controller is P1, P1 takes
+        its place."""
+        if button == TO_P1_COMBO[pad.combo]:
+            pad.combo += 1
+        else:
+            pad.combo = 1 if button == TO_P1_COMBO[0] else 0
+        if pad.combo < len(TO_P1_COMBO):
+            return
+        pad.combo = 0
+        if pad.player == 1:
+            return
+        order = sorted(self._pads, key=lambda instance: self._pads[instance].player)
+        mine = next(instance for instance in order if self._pads[instance] is pad)
+        i = order.index(mine)
+        order[0], order[i] = order[i], order[0]
+        log.info(f"P{pad.player} is P1 now (its combo)")
+        self._players.reorder(order)
+        self._renumber()
 
     def _handle_axis(self, pad: _Pad, axis: int, value: int):
         prev_state = pad.axes.get(axis, 0)
@@ -349,6 +372,14 @@ if SDL2_AVAILABLE:
         sdl2.SDL_CONTROLLER_BUTTON_GUIDE: "GUIDE", sdl2.SDL_CONTROLLER_BUTTON_MISC1: "SHARE",
         sdl2.SDL_CONTROLLER_BUTTON_TOUCHPAD: "TOUCHPAD",
     }
+    # The presses that make a controller P1 (by place, as _BUTTON_NAMES): up, top, down, bottom, left, left,
+    # right, right; P1 takes its place
+    TO_P1_COMBO = (
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, sdl2.SDL_CONTROLLER_BUTTON_Y,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, sdl2.SDL_CONTROLLER_BUTTON_A,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_X,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, sdl2.SDL_CONTROLLER_BUTTON_B,
+    )
     _TRIGGER_NAMES = {sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: "LT", sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: "RT"}
     _STICK_NAMES = {sdl2.SDL_CONTROLLER_AXIS_LEFTX: "LS", sdl2.SDL_CONTROLLER_AXIS_LEFTY: "LS",
                     sdl2.SDL_CONTROLLER_AXIS_RIGHTX: "RS", sdl2.SDL_CONTROLLER_AXIS_RIGHTY: "RS"}

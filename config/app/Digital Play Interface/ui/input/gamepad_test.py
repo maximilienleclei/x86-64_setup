@@ -113,3 +113,25 @@ def test_a_controller_unplugged_moves_the_ones_after_it_up(reader, monkeypatch):
     r._close(11)  # P2 gone: P3 is P2, its lights say so, the ControllerBar too
     assert (p1.player, p3.player) == (1, 2) and lights == [1]
     assert seen["players"][-1] == [(1, "xbox", 10, ""), (2, "xbox", 12, "")]
+
+
+def test_the_combo_makes_a_controller_p1_and_p1_takes_its_place(reader, monkeypatch):
+    r, (p1, p2, p3), seen = reader
+    monkeypatch.setattr(sdl2, "SDL_GameControllerSetPlayerIndex", lambda handle, index: None)
+    for instance, pad in zip((10, 11, 12), (p1, p2, p3)):
+        r._pads[instance] = pad
+        r._players.add(instance)
+
+    def press(pad, buttons):
+        for button in buttons:
+            r._handle_button(pad, button, True)
+            r._handle_button(pad, button, False)
+
+    combo = gamepad.TO_P1_COMBO
+    press(p3, combo[:5] + (sdl2.SDL_CONTROLLER_BUTTON_START,) + combo[5:])  # Broken off: nothing
+    assert (p1.player, p2.player, p3.player) == (1, 2, 3)
+    press(p3, combo[:3] + combo)  # Started over in the middle: counts from there
+    assert (p1.player, p2.player, p3.player) == (3, 2, 1)
+    assert seen["players"][-1] == [(1, "xbox", 12, ""), (2, "playstation", 11, ""), (3, "xbox", 10, "")]
+    press(p3, combo)  # Already P1: stays
+    assert p3.player == 1
