@@ -144,6 +144,23 @@ def test_the_right_stick_turns_a_label_all_the_way_round_and_it_keeps_that_angle
     page.close()
 
 
+def test_a_turned_label_walks_turned_with_it_right_being_forward(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.aim(22, 0.0, 1.0)  # Pointing down
+    stage = bar.stage()
+    start = stage.position(22)
+    bar.walk(22, 1.0, 0.0)  # Pushed right: forward, down the page
+    _later(monkeypatch, stage, 200)
+    moved = stage.position(22) - start
+    assert moved.y() == pytest.approx(0.2 * 260, abs=1) and abs(moved.x()) < 1
+    bar.walk(22, 0.0, -1.0)  # Pushed up: to its left, the page's right
+    start = stage.position(22)
+    _later(monkeypatch, stage, 200)
+    moved = stage.position(22) - start
+    assert moved.x() == pytest.approx(0.2 * 260, abs=1) and abs(moved.y()) < 1
+    page.close()
+
+
 def test_a_walking_label_stays_on_the_page(app, monkeypatch):
     page, bar = _bar(app)
     bar.walk(23, -1.0, -1.0)
