@@ -88,7 +88,7 @@ def main(out: Path):
         for i in range(4):
             press(A.DOWN)
             shoot(f"{kind}_down{i}")
-        press(A.SELECT)
+        press(A.OPEN)  # A storage row's place opened (A there would Download / Delete)
         shoot(f"{kind}_select")
         press(A.RIGHT)
         shoot(f"{kind}_right")

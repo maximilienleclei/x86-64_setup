@@ -896,11 +896,19 @@ class GameDetail(QScrollArea):
         return False  # Left edge of any row (incl. Minimize): back to the game list
 
     def activate_focused(self):
-        """A / Enter: press the focused button."""
+        """A / Enter: press the focused button; on a storage row, what Play does there (Download, Delete)."""
         if self._in_storage_panel():
-            self.storage_panel.activate()
+            if self.storage_panel.selected_row() >= 0 and self._focusable(self.play_btn):
+                self._on_play_clicked()
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
+
+    def open_focused(self) -> bool:
+        """Y / Space: on a storage row, its place opened (StoragePanel.activate()). False: not on one."""
+        if not self._in_storage_panel():
+            return False
+        self.storage_panel.activate()
+        return True
 
     def _series_target(self, above: QPushButton) -> QPushButton | None:
         """The series row button Down goes to from a main row button."""

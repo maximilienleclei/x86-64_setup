@@ -24,6 +24,7 @@ class GamepadAction(Enum):
     RIGHT = auto()
     SELECT = auto()      # A / Cross
     BACK = auto()        # B / Circle
+    OPEN = auto()        # Y / Triangle: a storage row's place opened (the game list shows its games)
     SHOULDER_L = auto()  # LB / L1
     SHOULDER_R = auto()  # RB / R1
 
@@ -118,6 +119,7 @@ class GamepadReader(QThread):
             sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: (GamepadAction.RIGHT, True),
             sdl2.SDL_CONTROLLER_BUTTON_A: (GamepadAction.SELECT, False),
             sdl2.SDL_CONTROLLER_BUTTON_B: (GamepadAction.BACK, False),
+            sdl2.SDL_CONTROLLER_BUTTON_Y: (GamepadAction.OPEN, False),
             sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: (GamepadAction.SHOULDER_L, False),
             sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: (GamepadAction.SHOULDER_R, False),
         }
