@@ -332,6 +332,7 @@ class ControllerStage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._bar = bar
         self._walkers: dict[int, _Walker] = {}  # Controller -> its label off the row
+        self._sparkles: list[tuple[QPointF, int]] = []  # A dash's rings' sparkles left fading (where, when)
         self._clock = QElapsedTimer()
         self._clock.start()
         self._last_tick = 0
@@ -550,8 +551,9 @@ class ControllerStage(QWidget):
                         dash.collected[d] = now
                 if k < 1:
                     walker.stride += RUN_HZ * seconds
-                elif now - max(dash.collected.values(), default=dash.began) >= SPARKLE_MS:
-                    walker.at, walker.dashing = dash.end, None  # (Once the last ring's sparkle is over)
+                else:  # There: free to move again at once, the last rings' sparkles left fading on their own
+                    self._sparkles += [(dash.point(d), t) for d, t in dash.collected.items() if now - t < SPARKLE_MS]
+                    walker.at, walker.dashing = dash.end, None
             elif run is not None:
                 busy = True
                 traveled = (now - run.began) / 1000 * RUN_SPEED
@@ -570,20 +572,23 @@ class ControllerStage(QWidget):
                 walker.at = QPointF(min(max(at.x(), bounds.left()), bounds.right()),
                                     min(max(at.y(), bounds.top()), bounds.bottom()))
                 walker.stride += math.hypot(x, y) * WALK_HZ * seconds
-        if not busy:
+        self._sparkles = [(at, t) for at, t in self._sparkles if now - t < SPARKLE_MS]
+        if not busy and not self._sparkles:
             self._timer.stop()
-        if not self._walkers:
+        if not self._walkers and not self._sparkles:
             self.hide()
         self.update()
 
     # --- painting ---
 
     def paintEvent(self, event):
-        if not self._walkers:
+        if not self._walkers and not self._sparkles:
             return
         p = QPainter(self)
         now = self._clock.elapsed()
         seconds = now / 1000
+        for at, t in self._sparkles:
+            paint_sparkle(p, at, (now - t) / SPARKLE_MS)
         for controller, walker in self._walkers.items():
             player = self._bar.player_of(controller)
             battery = self._bar.battery(controller)

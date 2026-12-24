@@ -200,11 +200,16 @@ def test_a_dash_goes_forward_where_the_label_faces(app, monkeypatch):
     stage._tick()
     assert 0 < len(dash.collected) < len(dash.rings)  # Some collected on the way
     _later(monkeypatch, stage, cs.DASH_MS)
-    assert len(dash.collected) == len(dash.rings)  # All of them: their sparkles fading
+    assert len(dash.collected) == len(dash.rings)
+    assert stage._walkers[22].dashing is None  # There: free to move again at once
+    assert stage._sparkles  # The last rings' sparkles fading on their own
     moved = stage.position(22) - start
     assert moved.y() == pytest.approx(-cs.DASH_DISTANCE, abs=1) and abs(moved.x()) < 1
-    _later(monkeypatch, stage, cs.SPARKLE_MS + 10)
-    assert stage._walkers[22].dashing is None and stage.position(22) == dash.end
+    bar.walk(22, 1.0, 0.0)  # Walking right away
+    _later(monkeypatch, stage, 100)
+    assert stage.position(22).x() > dash.end.x() + 20
+    _later(monkeypatch, stage, cs.SPARKLE_MS)
+    assert not stage._sparkles
     page.close()
 
 
