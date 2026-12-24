@@ -2,7 +2,8 @@
 
 Every player but P1 (who moves through the interface) walks its label with its d-pad or left stick (the reader's
 walked): it steps off its place in the row on little legs in red sneakers, anywhere on the page, its legs going while
-it moves, still when it stops; it stays where it was left, and the glyph of its last press pops up over it there. A
+it moves, still when it stops; it stays where it was left, and the glyph of its last press pops up over it there. Its
+right stick turns it to point where it points, all the way round, and it keeps that angle once let go (aim()). A
 label that becomes P1's (the combo) runs back to its place in a straight line, leaning along it (its legs always
 under it: running left it is mirrored, never upside down), collecting the rings laid along the way (the last one on
 its place), then straightens up like the others and is back in its row; one caught running walks off again.
@@ -47,7 +48,6 @@ SPARKLE_MS = 320  # A ring collected: its sparkle
 SETTLE_MS = 180  # Arrived: back upright
 WALK_SPEED = 260  # px a second, the stick pushed all the way (the d-pad: always)
 GLYPH_ABOVE = 4  # Between a walking label and its last press's glyph
-MAX_LEAN = 60  # Degrees: a label turned by its right stick straight up or down leans this far
 
 
 # A controller's charge (gamepad.BATTERY_LEVELS): how much of its label's bottom edge it fills, and its colour
@@ -202,8 +202,9 @@ class _Run:
 class _Walker:
     at: QPointF  # Its label's middle
     direction: tuple[float, float] = (0.0, 0.0)  # Where it walks (the reader's walked); 0, 0: it stands
-    mirrored: bool = False  # Facing left (its last way, or where its right stick points)
-    aim: tuple[float, float] = (0.0, 0.0)  # Where its right stick points (the reader's aimed); 0, 0: let go
+    mirrored: bool = False  # Facing left (its last way, before its right stick turned it)
+    angle: float | None = None  # Where its right stick last pointed (degrees, clockwise from facing right: down
+    # is 90), kept once let go; None: never turned
     stride: float = 0.0  # Its legs' turns so far
     run: _Run | None = None  # Running back to its place
 
@@ -239,27 +240,26 @@ class ControllerStage(QWidget):
             walker.at = self._run_at(walker.run)
             walker.run = None
         walker.direction = (x, y)
-        if x and walker.aim == (0.0, 0.0):  # (Turned by its right stick: it faces that way, walking or not)
+        if x and walker.angle is None:  # (Turned by its right stick: it keeps pointing that way, walking or not)
             walker.mirrored = x < 0
         self._wake()
 
     def aim(self, controller: int, x: float, y: float):
-        """Its player's right stick (x, y as walk's; 0, 0: let go): its label faces left or right with it and leans
-        up or down towards it (lean()), off its place at the first push; let go, it stands straight, still facing
-        that way. One running back is caught, as by walk()."""
+        """Its player's right stick (x, y as walk's; 0, 0: let go): its label turns to point where it points, all
+        the way round (upside down too), off its place at the first push; let go, it keeps that angle. One running
+        back is caught, as by walk()."""
+        if (x, y) == (0.0, 0.0):
+            return  # (Let go: as it is)
         walker = self._walkers.get(controller)
         if walker is None:
-            if (x, y) == (0.0, 0.0):
-                return
             walker = self._walkers[controller] = _Walker(self._home(controller))
             self._wake()
         elif walker.run is not None:
             walker.at = self._run_at(walker.run)
             walker.run = None
             self._wake()
-        walker.aim = (x, y)
-        if x:
-            walker.mirrored = x < 0
+        walker.angle = math.degrees(math.atan2(y, x))
+        walker.mirrored = False
         self.update()
 
     def run_home(self, controller: int):
@@ -267,20 +267,16 @@ class ControllerStage(QWidget):
         walker = self._walkers.get(controller)
         if walker is None or walker.run is not None:
             return
-        walker.direction = walker.aim = (0.0, 0.0)
+        walker.direction, walker.angle = (0.0, 0.0), None
         run = _Run(QPointF(walker.at), self._home(controller), self._clock.elapsed())
         run.rings = ring_distances(run.length)
         walker.run = run
         self._wake()
 
-    def lean(self, controller: int) -> float:
-        """How far its label leans (degrees, clockwise as it faces: down is positive): towards where its right
-        stick points, at most MAX_LEAN; 0 let go."""
+    def angle(self, controller: int) -> float:
+        """Its label's turn (degrees, clockwise from facing right; 0: upright, or never turned)."""
         walker = self._walkers.get(controller)
-        if walker is None or walker.aim == (0.0, 0.0):
-            return 0.0
-        x, y = walker.aim
-        return max(-MAX_LEAN, min(MAX_LEAN, math.degrees(math.atan2(y, abs(x)))))
+        return walker.angle if walker is not None and walker.angle is not None else 0.0
 
     def keep(self, controllers):
         """Only these controllers' labels: the others' (unplugged) are gone at once."""
@@ -377,7 +373,7 @@ class ControllerStage(QWidget):
             if run is None:
                 phase = walker.stride * 2 * math.pi if walker.direction != (0.0, 0.0) else 0.0
                 at = walker.at
-                paint_figure(p, at, player, phase, self.lean(controller), walker.mirrored, battery)
+                paint_figure(p, at, player, phase, self.angle(controller), walker.mirrored, battery)
             else:
                 for d in run.rings:
                     if d not in run.collected:

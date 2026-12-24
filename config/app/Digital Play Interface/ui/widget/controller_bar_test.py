@@ -125,21 +125,22 @@ def test_a_player_but_p1_walks_its_label_and_it_stays_where_left(app, monkeypatc
     page.close()
 
 
-def test_the_right_stick_turns_a_label_left_or_right_and_leans_it(app, monkeypatch):
+def test_the_right_stick_turns_a_label_all_the_way_round_and_it_keeps_that_angle(app, monkeypatch):
     page, bar = _bar(app)
     bar.aim(21, 1.0, 0.0)  # P1: never
     assert not bar.walking(21)
-    bar.aim(22, -1.0, 0.0)  # Off its place, facing left, upright
+    bar.aim(22, 0.0, 0.0)  # Let go without pushing: stays in its row
+    assert not bar.walking(22)
+    bar.aim(22, 0.0, 1.0)  # Off its place, pointing down
     stage = bar.stage()
-    assert bar.walking(22) and stage._walkers[22].mirrored and stage.lean(22) == 0
-    bar.aim(22, 0.7, 0.7)  # Down to the right: faces right, leaning down
-    assert not stage._walkers[22].mirrored and stage.lean(22) == pytest.approx(45)
-    bar.aim(22, 0.0, -1.0)  # Straight up: as far as it leans
-    assert stage.lean(22) == -60 and not stage._walkers[22].mirrored  # (Still facing right)
-    bar.walk(22, -1.0, 0.0)  # Walking left while turned: it keeps facing where its right stick points
-    assert not stage._walkers[22].mirrored
-    bar.aim(22, 0.0, 0.0)  # Let go: upright, where it was
-    assert stage.lean(22) == 0
+    assert bar.walking(22) and stage.angle(22) == pytest.approx(90)
+    bar.aim(22, -1.0, 0.0)  # Pointing left: upside down, not mirrored
+    assert stage.angle(22) == pytest.approx(180) and not stage._walkers[22].mirrored
+    bar.aim(22, 0.7, -0.7)
+    assert stage.angle(22) == pytest.approx(-45)
+    bar.aim(22, 0.0, 0.0)  # Let go: kept
+    bar.walk(22, -1.0, 0.0)  # Walking doesn't turn it either
+    assert stage.angle(22) == pytest.approx(-45) and not stage._walkers[22].mirrored
     page.close()
 
 
