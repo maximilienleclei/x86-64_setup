@@ -19,10 +19,8 @@ cores = [
     "sameboy", # SameBoy (GB/GBC)
     "mgba", # mGBA (GBA)
     "mesen", # Mesen (NES, Famicom Disk System)
-    "gearsystem", # Gearsystem (SMS/Game Gear)
     "genesis_plus_gx", # Genesis Plus GX (Mega Drive)
     "snes9x", # Snes9x (SNES)
-    "mednafen_pce_fast", # Beetle PCE Fast (PC Engine, CD-ROM²)
     "swanstation", # SwanStation (PS1)
     "mame", # MAME (arcade)
     # Deck-safe additions at its native 1280x800 resolution. The DS and 3DS (touchscreen,

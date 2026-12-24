@@ -7,8 +7,8 @@ def _g(key, name, system, date):
 
 
 GAMES = [
-    _g("sonic the hedgehog", "Sonic the Hedgehog", "Genesis Plus GX", "1991-06-21"),
-    _g("sonic the hedgehog 1991", "Sonic the Hedgehog", "Gearsystem", "1991-10-25"),
+    _g("god of war", "God of War", "PCSX2", "2005-03-22"),
+    _g("god of war 2018", "God of War", "Windows", "2018-04-20"),
     _g("doom 1993", "DOOM", "Windows", "1993-12-10"),
     _g("doom", "DOOM", "Windows", "2016-05-13"),
     _g("doom 2", "DOOM II", "Windows", "1994-10-10"),
@@ -20,8 +20,8 @@ GAMES = [
 
 def test_same_name_told_apart_by_platform_folder():
     m = Matcher(GAMES)
-    assert m.match("19881029 Mega Drive", "Sonic the Hedgehog") == "sonic the hedgehog"
-    assert m.match("19851020 Sega Mark III", "Sonic the Hedgehog") == "sonic the hedgehog 1991"
+    assert m.match("20000304 PlayStation 2", "God of War") == "god of war"
+    assert m.match("19851120 Windows", "God of War") == "god of war 2018"
 
 
 def test_bundle_folder_picks_same_era_game():
@@ -48,7 +48,7 @@ def test_a_name_is_only_its_own_systems_game():
     m = Matcher(games)
     assert m.match("19711101 Arcade", "tetris") is None
     assert m.match("19851120 Windows", "Tetris") == "tetris"
-    assert m.match("19911213 PC Engine Super CD-ROM²", "Rondo") is None
+    assert m.match("19941203 PlayStation", "Rondo") is None
     assert m.match("19851120 Windows", "Game in a Tab") == "game in a tab"
 
 

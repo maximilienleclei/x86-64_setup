@@ -80,11 +80,9 @@ SYSTEM_PLATFORMS = {
     "Windows": {"Windows"},
     "MAME": {"Arcade"},
     "Mesen": {"Family Computer"},
-    "Gearsystem": {"Sega Mark III", "Sega Game Gear"},
     "Genesis Plus GX": {"Mega Drive"},
     "SameBoy": {"Game Boy", "Game Boy Color"},
     "Snes9x": {"Super Famicom"},
-    "Beetle PCE Fast": {"PC Engine Super CD-ROM²"},
     "SwanStation": {"PlayStation"},
     "Mupen64Plus-Next": {"Nintendo 64"},
     "Flycast": {"Sega Dreamcast", "Arcade"},  # The arcade's NAOMI games
@@ -294,7 +292,7 @@ class Matcher:
         self._mame = _load_mame_names()
 
         # key -> candidate games as (normalized_title, platforms); same-named games
-        # (Sonic on Mega Drive/Mark III, God of War PS2/PC) are told apart by platform
+        # (God of War on PS2 and PC) are told apart by platform
         self._index: dict[str, list[tuple[str, set[str]]]] = {}
         self._year = {g.normalized_title: int(g.release_date[:4]) for g in games if g.release_date[:4].isdigit()}
 

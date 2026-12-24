@@ -20,7 +20,7 @@
 /thumbnails
 /screenshots
 // The shader presets: each device's own, the best ones its GPU holds full speed with (the
-// Sony TV shows a black Game Gear game with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
+// Sony TV shows a black picture with lcd-grid). The PCs' are x86-64_setup's config/app/RetroArch/shared/, through
 // Proton Drive; each Android device's are in AArch64_setup
 /config/**.slangp
 // The OpenGL presets (.glslp): RetroArch's GL driver, which Android's N64 core (GLideN64) needs, loads

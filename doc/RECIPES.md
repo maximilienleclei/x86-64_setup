@@ -258,7 +258,7 @@ by hand.
 
 Each platform's look is a shader preset in RetroArch's config folder: `global.slangp` (the
 Philips 27PS55 CRT, every home console and arcade without a preset of its own) and
-`<Core>/<Core>.slangp` or `<Core>/<platform folder>.slangp` (Game Boy, Game Gear, ...). The goal
+`<Core>/<Core>.slangp` or `<Core>/<platform folder>.slangp` (Game Boy, Game Boy Color, ...). The goal
 is the most authentic picture each machine holds at full speed.
 
 - **The PCs** share one config folder through Proton Drive: their presets are
@@ -283,10 +283,9 @@ one game per platform. The ladders, best first:
 | Platform | Presets |
 |---|---|
 | Home consoles, arcade | the Philips settings on `crt-guest-advanced`, its `-fast`, its `-fastest` version, `crt/zfast-crt` (a flat screen, `warpX`/`warpY` 0, on every rung; the rounded corners stay) |
-| Mark III, Mega Drive | `crt/crt-guest-advanced-ntsc` (composite), then the CRT one (`#reference "../global.slangp"`) |
+| Mega Drive | `crt/crt-guest-advanced-ntsc` (composite), then the CRT one (`#reference "../global.slangp"`) |
 | Game Boy | `handheld/gameboy`, `handheld/zfast-lcd` |
 | Game Boy Color | `handheld/authentic_gbc`, `handheld/authentic_gbc_fast` |
-| Game Gear | `shared/Gearsystem/19901006 Sega Game Gear.slangp` (its LCD's slow response and grid), `handheld/zfast-lcd` |
 
 On a PC, `bash config/app/RetroArch/measure_speed.sh <core> "<platform folder>/<game>" [<preset>]`
 runs the game uncapped and prints its frame rate (full speed with no dips: 25% above the game's
@@ -359,8 +358,8 @@ for most cores): a bad dump or the wrong region is a common reason why a game wo
 | Switch (Eden), Switch 2 (Lichii) | `~/consume/play/digital/app/Eden/` and `Lichii/`: `keys/` for the keys, `nand/` for the firmware |
 
 Every machine shares these folders through Proton Drive. The Game Boy, Game Boy Advance, DS and
-Dreamcast cores run most games without one; the Family Computer's Disk System and the PC Engine's
-CD games need theirs. PPSSPP's files come with its package (`ppsspp-assets`).
+Dreamcast cores run most games without one; the Family Computer's Disk System
+needs its own. PPSSPP's files come with its package (`ppsspp-assets`).
 
 ## Where to get things
 

@@ -1,7 +1,7 @@
 main_disk = "/dev/disk/by-id/nvme-APPLE_SSD_AP0256J_C08829509DNHV4LAG"
 # Full-speed tier: 2D systems, PS1, arcade, N64 and PSP (measured: doc/retroarch-trials);
 # not the DS (the Linux PCs leave it to the Deck), nor the Dreamcast (not measured here).
-retroarch_level = 13
+retroarch_level = 11
 retroarch_exclude = ["melondsds", "flycast"]
 emulator_level = 0
 gpu_env_vars = """\

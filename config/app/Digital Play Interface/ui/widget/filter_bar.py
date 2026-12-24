@@ -47,12 +47,9 @@ RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")
 PLATFORM_ICONS = {
     "Arcade": ("FBNeo - Arcade Games", ""),  # (A cabinet; MAME's own is its name)
     "Family Computer": ("Nintendo - Family Computer Disk System", ""),
-    "Sega Mark III": ("Sega - Master System - Mark III", ""),
     "Mega Drive": ("Sega - Mega Drive - Genesis", ""),
     "Game Boy": ("Nintendo - Game Boy", ""),
-    "Sega Game Gear": ("Sega - Game Gear", ""),
     "Super Famicom": ("Nintendo - Super Nintendo Entertainment System", ""),
-    "PC Engine Super CD-ROM²": ("NEC - PC Engine CD - TurboGrafx-CD", ""),
     "PlayStation": ("Sony - PlayStation", "1"),
     "Nintendo 64": ("Nintendo - Nintendo 64", "64"),
     "Game Boy Color": ("Nintendo - Game Boy Color", ""),

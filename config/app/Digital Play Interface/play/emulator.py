@@ -23,11 +23,9 @@ WEB_BROWSER = "Web Browser"
 RETROARCH_CORES = {
     "MAME": "mame_libretro.so",  # Arcade
     "Mesen": "mesen_libretro.so",
-    "Gearsystem": "gearsystem_libretro.so",
     "Genesis Plus GX": "genesis_plus_gx_libretro.so",
     "SameBoy": "sameboy_libretro.so",
     "Snes9x": "snes9x_libretro.so",
-    "Beetle PCE Fast": "mednafen_pce_fast_libretro.so",
     "SwanStation": "swanstation_libretro.so",
     "Mupen64Plus-Next": "mupen64plus_next_libretro.so",
     "Flycast": "flycast_libretro.so",  # Dreamcast, and the arcade's NAOMI games
