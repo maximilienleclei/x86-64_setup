@@ -1,0 +1,9 @@
+# The community's database of game controllers for SDL (build/he_upstream_packages.py): the
+# mappings of some 2,000 controllers SDL's own list lacks or gets wrong (a HORIPAD's buttons read
+# in the wrong order). It publishes no releases: the newest commit of its branch.
+github = "mdqinc/SDL_GameControllerDB"
+branch = "master"
+
+[files]
+"gamecontrollerdb.txt" = { path = "gamecontrollerdb.txt" }
+"LICENSE" = { path = "LICENSE" }

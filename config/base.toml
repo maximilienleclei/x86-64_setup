@@ -152,6 +152,7 @@ extra = [
     "kwalletmanager", # KWallet administration GUI
     "networkmanager", # Without: no network connectivity (no WiFi/Ethernet management)
     "ludusavi", # config/app/Ludusavi/package/ludusavi: the project's newest release
+    "sdl-gamecontrollerdb", # config/system/controllers: the controllers SDL itself doesn't know (SDL_GAMECONTROLLERCONFIG_FILE)
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",

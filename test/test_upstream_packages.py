@@ -131,6 +131,21 @@ class ReleaseTests(unittest.TestCase):
                 "https://h.org/o/r/raw/tag/v1/a/b.png",
             )
 
+    def test_a_branchs_newest_commit_without_releases(self) -> None:
+        commit = {"sha": "0b47ad9", "commit": {"committer": {"date": "2026-12-17T16:30:16Z"}}}
+        spec = tomllib.loads((recipe("sdl-gamecontrollerdb") / "upstream.toml").read_text())
+        with patch.object(upstream, "_json", return_value=commit) as fetch:
+            release = upstream._release(spec)
+        fetch.assert_called_once_with("https://api.github.com/repos/mdqinc/SDL_GameControllerDB/commits/master")
+        self.assertEqual(release.version, "20261217.163016")
+        self.assertEqual(
+            release.sources["gamecontrollerdb.txt"],
+            upstream.Source("https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/0b47ad9/gamecontrollerdb.txt", None),
+        )
+        self.assertEqual(release.identity, {"commit": "0b47ad9"})
+        with patch.object(upstream, "_json", return_value=commit), self.assertRaises(LookupError):
+            upstream._release({"github": "o/r", "branch": "main", "files": {"a.zip": {"asset": "a"}}})
+
     def test_a_changed_asset_name_stops_the_build(self) -> None:
         spec = {"github": "o/r", "files": {"a.zip": {"asset": "^nothing$"}}}
         with patch.object(upstream, "_json", return_value=_release()):

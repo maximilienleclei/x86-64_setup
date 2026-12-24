@@ -1,0 +1,18 @@
+# Built by build/he_upstream_packages.py from the project's newest commit.
+pkgname=sdl-gamecontrollerdb
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="The community's SDL game controller database (config/system/controllers: SDL_GAMECONTROLLERCONFIG_FILE)"
+arch=('x86_64')  # util/local_package.py installs the x86_64 package it built
+url="https://github.com/mdqinc/SDL_GameControllerDB"
+license=('Zlib')
+makedepends=('python' 'sdl2-compat')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  python3 -I only_unknown.py gamecontrollerdb.txt unknown.txt
+  install -Dm644 unknown.txt "$pkgdir/usr/share/sdl-gamecontrollerdb/gamecontrollerdb.txt"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

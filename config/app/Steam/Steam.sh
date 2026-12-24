@@ -97,7 +97,7 @@ sandbox_session_bus "Steam" \
 
 # SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0: the games read every controller by the position of
 # its buttons, as the session does (config/home/.config/environment.d/20-controller-layout.conf),
-# with the session's mappings of the controllers SDL gets wrong (SDL_GAMECONTROLLERCONFIG).
+# with the session's database of the controllers SDL itself doesn't know (SDL_GAMECONTROLLERCONFIG_FILE).
 # STEAM_FORCE_CLIENT=steamrt64: Steam's current client. Its previous one (scout) no longer
 # gets the updates its window (steamwebhelper) does, which then crashes in a loop, with no
 # window at all. Set rather than left out: scout left a .steam-disable-steamrt64-client file
@@ -114,7 +114,7 @@ exec bwrap \
   --setenv LANG en_US.UTF-8 \
   --setenv STEAM_FORCE_CLIENT steamrt64 \
   --setenv SDL_GAMECONTROLLER_USE_BUTTON_LABELS 0 \
-  --setenv SDL_GAMECONTROLLERCONFIG "${SDL_GAMECONTROLLERCONFIG:-}" \
+  --setenv SDL_GAMECONTROLLERCONFIG_FILE "${SDL_GAMECONTROLLERCONFIG_FILE:-}" \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
   --ro-bind /usr/lib32 /usr/lib32 \

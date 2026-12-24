@@ -9,6 +9,8 @@ the checksums GitHub publishes (a Forgejo server publishes none), and builds the
 ``upstream.toml``::
 
     github = "owner/repository"   # Its newest release; leave out for plain URLs
+    branch = "master"             # Instead of a release, the newest commit of this branch (a project
+                                  # that publishes none): versioned by its date, files by path only
     forgejo = "host/owner/repository"  # The same from a Forgejo (or Gitea) server
     prerelease = true             # The newest pre-release instead (optional)
     version = '...'               # Regular expression with a "version" group,
@@ -97,6 +99,8 @@ def _pkgver(text: str) -> str:
 
 def github_release(spec: dict) -> Release:
     repository = spec["github"]
+    if "branch" in spec:
+        return _github_branch(spec, repository)
     return _forge_release(spec, repository, f"https://api.github.com/repos/{repository}/releases",
                           f"https://raw.githubusercontent.com/{repository}/{{tag}}/{{path}}")
 
@@ -143,6 +147,20 @@ def _forge_release(spec: dict, repository: str, api: str, raw: str) -> Release:
         "assets": [{key: a.get(key) for key in ("id", "name", "size", "digest")} for a in assets],
     }
     return Release(_pkgver(version), sources, identity)
+
+
+def _github_branch(spec: dict, repository: str) -> Release:
+    """The newest commit of a branch: its files (by path) at that commit, its date (UTC) the version."""
+    commit = _json(f"https://api.github.com/repos/{repository}/commits/{spec['branch']}")
+    sha = commit["sha"]
+    sources = {}
+    for name, where in spec["files"].items():
+        if "path" not in where:
+            raise LookupError(f"{repository} {spec['branch']}: a branch has no assets ({name})")
+        sources[name] = Source(f"https://raw.githubusercontent.com/{repository}/{sha}/{where['path']}", None)
+    date = commit["commit"]["committer"]["date"]  # "2026-12-17T16:30:16Z"
+    version = re.sub(r"[^0-9]", "", date[:10]) + "." + re.sub(r"[^0-9]", "", date[11:19])
+    return Release(version, sources, {"commit": sha})
 
 
 def _url_release(spec: dict) -> Release:

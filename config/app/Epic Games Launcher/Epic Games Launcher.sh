@@ -113,9 +113,10 @@ launch=(launcher_folders_run "${game_folders[@]}" --)
   --setenv LANG en_US.UTF-8 \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
   --setenv SDL_GAMECONTROLLER_USE_BUTTON_LABELS 0 \
-  --setenv SDL_GAMECONTROLLERCONFIG "${SDL_GAMECONTROLLERCONFIG:-}" \
+  --setenv SDL_GAMECONTROLLERCONFIG_FILE "${SDL_GAMECONTROLLERCONFIG_FILE:-}" \
   --setenv EGL_DISABLE_SELF_UPDATE 1 \
   "${usr_binds[@]}" \
+  --ro-bind-try /usr/share/sdl-gamecontrollerdb /usr/share/sdl-gamecontrollerdb \
   --ro-bind /usr/lib32 /usr/lib32 \
   --symlink /usr/lib32 /lib32 \
   --symlink /usr/bin /sbin \

@@ -109,7 +109,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 ## Controllers and TV
 
 - **Every controller plays the same**: buttons go by their position, as on an Xbox controller, whatever is printed
-  on them.
+  on them; the community's controller database, newest at each build, knows the ones SDL itself doesn't.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
 - **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more.
 - **One player order everywhere**: the order set above Play is the players' order in every game, emulated or Windows.
