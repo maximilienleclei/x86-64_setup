@@ -3,7 +3,7 @@ the glyph of the button its player last pressed, popping up and fading away over
 
 Fed by the controller reader (ui/input/gamepad.py, through NavigationManager): set_players() with who is connected,
 press() for each press. Painted (no graphics effect: they break in the scaled interface), and ticking only while a
-glyph is fading. Only P1 and P2 move through the interface (gamepad.NAVIGATING_PLAYERS): their labels are white,
+glyph is fading. Only P1 moves through the interface (gamepad.NAVIGATING_PLAYERS): its label is white,
 the others' grey.
 
 The players are reordered here (order_changed: the controllers, P1 first; the reader numbers them so). With a

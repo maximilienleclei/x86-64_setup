@@ -1,4 +1,4 @@
-"""Several controllers: each a player, every press shown, only P1 and P2 navigating."""
+"""Several controllers: each a player, every press shown, only P1 navigating."""
 
 import os
 
@@ -37,18 +37,19 @@ def reader(app):
     return r, pads, seen
 
 
-def test_every_players_presses_show_but_only_p1_and_p2_navigate(reader):
+def test_every_players_presses_show_but_only_p1_navigates(reader):
     r, (p1, p2, p3), seen = reader
     for pad in (p1, p2, p3):
         r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_A, True)
         r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_A, False)
     assert seen["presses"] == [(1, "A"), (2, "A"), (3, "A")]
-    assert seen["actions"] == [GamepadAction.SELECT, GamepadAction.SELECT]  # Not P3's
-    r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
-    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTY, 30000)
-    assert seen["actions"] == [GamepadAction.SELECT, GamepadAction.SELECT] and p3.held is None
-    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
-    assert seen["actions"][-1] == GamepadAction.DOWN and p2.held == GamepadAction.DOWN
+    assert seen["actions"] == [GamepadAction.SELECT]  # Not P2's nor P3's
+    for pad in (p2, p3):
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
+        r._handle_axis(pad, sdl2.SDL_CONTROLLER_AXIS_LEFTY, 30000)
+    assert seen["actions"] == [GamepadAction.SELECT] and p2.held is None and p3.held is None
+    r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
+    assert seen["actions"][-1] == GamepadAction.DOWN and p1.held == GamepadAction.DOWN
 
 
 def test_triggers_and_sticks_show_once_each_time_they_are_pushed(reader):

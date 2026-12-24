@@ -36,7 +36,7 @@ REPEAT_DELAY = 100
 REPEAT_DELAY_INITIAL = 300
 
 # The players whose controller moves through the interface; the others' presses only show (ControllerBar)
-NAVIGATING_PLAYERS = (1, 2)
+NAVIGATING_PLAYERS = (1,)
 
 
 class Players:

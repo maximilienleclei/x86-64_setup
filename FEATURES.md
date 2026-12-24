@@ -60,7 +60,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 ## Digital Play Interface (games)
 
 - **One library for every game**: Windows, emulated and arcade, with artwork.
-- **Full controller support**, beside keyboard and mouse; only players 1 and 2 move through the interface.
+- **Full controller support**, beside keyboard and mouse; only player 1 moves through the interface.
 - **The controllers connected**, P1, P2, ... above Play, with each one's battery and its last button press popping up and fading; one unplugged, the players after it move up.
 - **Players reordered** from that row: picked up with A and moved with the d-pad (it stands on little legs), or dragged
   with the mouse; let go elsewhere, it runs back collecting rings, the last one on its place.
