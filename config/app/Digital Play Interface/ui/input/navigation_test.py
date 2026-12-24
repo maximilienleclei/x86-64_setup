@@ -542,7 +542,7 @@ def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui
     assert time.monotonic() - start < TO_END_MAX_S + 0.3
 
 
-def test_enter_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
+def test_enter_twice_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
     import paths
     from play import storage
     from play.storage import Location
@@ -560,15 +560,23 @@ def test_enter_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
     sidebar.show_current(sidebar.games[1])
     nav.set_focus(FocusPanel.DETAIL)
     detail.focus_target(panel)
-    _key(win, Qt.Key.Key_Return)
+    detail.set_game_delete("Delete", True, False)  # (What the window says Play does on that row)
+    _key(win, Qt.Key.Key_Return)  # The first time: on to Play, which acts on the row
+    assert detail._focused_btn is detail.play_btn and panel.selected_row() == 0 and panel.table.open_row == -1
+    _key(win, Qt.Key.Key_Escape)  # Back to the row
+    assert detail._focused_btn is panel and panel.selected_row() == 0
+    _key(win, Qt.Key.Key_Return)  # Again: opened
     assert nav.current_focus == FocusPanel.SIDEBAR and panel.table.open_row == 0 and panel.selected_row() == -1
     assert [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())] == ["C"]
     assert sidebar.game_list.currentRow() == 0
     nav.set_focus(FocusPanel.DETAIL)
     detail.focus_target(panel)
+    _key(win, Qt.Key.Key_Return)  # Selected anew: on to Play first
+    assert detail._focused_btn is detail.play_btn and panel.table.open_row == 0
+    _key(win, Qt.Key.Key_Escape)
     _key(win, Qt.Key.Key_Return)  # Again: closed, still on the row
     assert nav.current_focus == FocusPanel.DETAIL and panel.table.open_row == -1 and sidebar.game_list.count() == 3
-    _key(win, Qt.Key.Key_Return)
+    _key(win, Qt.Key.Key_Return)  # (Pressed already: opened again)
     nav.set_focus(FocusPanel.SIDEBAR)
     _key(win, Qt.Key.Key_Escape)  # Every place's, as with the other filters
     assert sidebar.place is None and sidebar.game_list.count() == 3

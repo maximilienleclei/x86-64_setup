@@ -896,9 +896,13 @@ class GameDetail(QScrollArea):
         return False  # Left edge of any row (incl. Minimize): back to the game list
 
     def activate_focused(self):
-        """A / Enter: press the focused button."""
+        """A / Enter: press the focused button; on a storage row: the first time on to Play (what it does on that
+        row), again (B from Play comes back to it) the row opened (Play greyed out: opened at once)."""
         if self._in_storage_panel():
-            self.storage_panel.activate()
+            if self.storage_panel.first_press() and self._focusable(self.play_btn):
+                self._set_focus_button(self.play_btn)
+            else:
+                self.storage_panel.activate()
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
 

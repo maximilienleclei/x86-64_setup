@@ -36,7 +36,7 @@ Play button acts on the selected row (none is selected when a page opens):
     A game already on this machine: another machine's Home from its own Proton Drive (the game in it), Steam's
     or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
-A selected row pressed (a second click, A / Enter) is opened (open_requested): the game list shows its place's games
+A selected row pressed (a second click, a second A / Enter) is opened (open_requested): the game list shows its place's games
 only (Sidebar.toggle_place()), its row marked (set_open_place()) until it's pressed again or the filters are cleared.
 A finished Download unselects the row (it holds the game now: Play, not Delete).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
@@ -44,7 +44,8 @@ panel's. A job keeps running when another game is shown, and another game's can 
 (ui/interface/storage.py: it waits for its drives and its machine's internet if other jobs have them).
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
-A on a row opens it (activate()); Right goes to Play (what it does there); B leaves, no row selected (to Play if it plays, else the game list).
+A on a row goes to Play (what it does there: Download, Delete), A on it again (B from Play comes back to it) opens
+it (activate()); Right goes to Play too; B leaves, no row selected (to Play if it plays, else the game list).
 """
 
 import threading
@@ -270,6 +271,7 @@ class StoragePanel(QWidget):
         self._open_place: str | None = None  # The place whose games the game list shows
         self._just_selected = False  # A row was selected since the last click
         self._click_selected = False  # The last click only selected its row
+        self._pad_pressed = False  # A pressed on the selected row once (it went to Play): the next A opens it
         self._focused = False
         self._message: tuple[str, bool] | None = None  # Last job's result for this game (text, ok; not shown)
         self._sizes: dict[Path, int] = {}
@@ -833,6 +835,7 @@ class StoragePanel(QWidget):
         self._confirming = False
         self._confirm_download = None
         self._just_selected = True
+        self._pad_pressed = False
         self._changed()
 
     def _on_cell_clicked(self, row: int, _col: int):
@@ -926,7 +929,15 @@ class StoragePanel(QWidget):
         """False: leave the panel (to the game list)."""
         return False
 
+    def first_press(self) -> bool:
+        """A / Enter on the selected row: True the first time (GameDetail goes to Play, which acts on it), False
+        when it was pressed already (then it's opened: activate())."""
+        if self.selected_row() < 0 or self._pad_pressed:
+            return False
+        self._pad_pressed = True
+        return True
+
     def activate(self):
-        """A / Enter, a second click: the selected row opened (open already: closed)."""
+        """A / Enter pressed again, a second click: the selected row opened (open already: closed)."""
         if self.selected_row() >= 0:
             self.open_requested.emit(self._place(self.selected_row()))
