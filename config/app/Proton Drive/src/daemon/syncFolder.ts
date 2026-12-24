@@ -49,6 +49,7 @@ export interface SyncFolderOptions {
     appDir: string;
     logger: Logger;
     moveSeams?: MoveSeams; // for tests
+    onStatusChange?: () => void; // What status() shows may have changed (the daemon's status stream)
 }
 
 function messageOf(error: unknown): string {
@@ -69,11 +70,28 @@ export class FolderMoveRefused extends Error {
 }
 
 export class SyncFolder {
-    private moving = false;
+    private observed = { moving: false, moveError: null as string | null };
+    private get moving(): boolean {
+        return this.observed.moving;
+    }
+    private set moving(value: boolean) {
+        if (value !== this.observed.moving) {
+            this.observed.moving = value;
+            this.opts.onStatusChange?.();
+        }
+    }
+    private get moveError(): string | null {
+        return this.observed.moveError;
+    }
+    private set moveError(value: string | null) {
+        if (value !== this.observed.moveError) {
+            this.observed.moveError = value;
+            this.opts.onStatusChange?.();
+        }
+    }
     // A move that couldn't finish and is still marked (syncDirMoving): the engine stays held until it is finished or
     // moved back
     private stuck = false;
-    private moveError: string | null = null;
 
     constructor(private readonly opts: SyncFolderOptions) {}
 

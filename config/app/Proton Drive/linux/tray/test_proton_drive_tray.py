@@ -567,6 +567,47 @@ class PollTest(unittest.TestCase):
         ind.status_item.set_label.assert_not_called()
 
 
+class StatusStreamTest(unittest.TestCase):
+    """follow_status: each status the daemon's stream sends is shown; nothing is asked on a timer."""
+
+    def follow(self, connections):
+        """connections: what each connect gives, lines or an exception; it stops once they are used up."""
+        shown, missed, slept = [], [], []
+        pending = list(connections)
+
+        def connect():
+            answer = pending.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return iter(answer)
+
+        tray.follow_status(shown.append, lambda: missed.append(len(shown)), stop=lambda: not pending,
+                           connect=connect, sleep=slept.append)
+        return shown, missed, slept
+
+    def test_each_line_is_a_status_shown(self):
+        shown, missed, _slept = self.follow([[json.dumps(status()) + "\n", json.dumps(status(state="syncing")) + "\n"]])
+        self.assertEqual([s["state"] for s in shown], ["idle", "syncing"])
+        self.assertEqual(missed, [2])  # The stream's end counts as a missed answer: the daemon may be gone
+
+    def test_an_unreachable_daemon_is_tried_again_ever_later_and_counted_missed(self):
+        refused = OSError("connection refused")
+        shown, missed, slept = self.follow([refused, refused, refused, [json.dumps(status()) + "\n"], refused])
+        self.assertEqual(missed, [0, 0, 0, 1, 1])
+        self.assertEqual(slept, [1, 2, 4, 1, 2])  # Connected again: the wait starts over
+        self.assertEqual(len(shown), 1)
+
+    def test_the_tray_follows_the_stream_instead_of_a_timer(self):
+        tray.GLib.reset_mock()
+        with mock.patch.object(tray.ProtonDriveTrayIndicator, "poll_status"), \
+                mock.patch.object(tray.threading, "Thread") as thread:
+            tray.ProtonDriveTrayIndicator()
+        thread.assert_called_once()
+        self.assertTrue(thread.call_args.kwargs.get("daemon"))
+        timers = [c for c in tray.GLib.timeout_add_seconds.call_args_list]
+        self.assertEqual(timers, [])
+
+
 MISSING = {"root": "/home/u/ProtonDrive", "names": ["Docs", "Photos"], "items": 9,
            "message": "Proton Drive's files are missing from ~/ProtonDrive. Nothing was deleted in Proton Drive."}
 

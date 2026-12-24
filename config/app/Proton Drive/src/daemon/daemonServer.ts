@@ -30,6 +30,7 @@ import { pauseRoute } from './pauseRoute';
 import { withAvailability } from './remoteListing';
 import { isTrustedLocalRequest } from './requestGuard';
 import { sessionReloader } from './sessionReload';
+import { StatusChanges, statusStreamResponse } from './statusStream';
 import { createSharedWithMeService, redactingLogger } from './sharedWithMe';
 import { createShareService, ShareError } from './shareService';
 import { SyncFolder } from './syncFolder';
@@ -133,9 +134,15 @@ export async function startSyncDaemon(options: {
         { onCloudChanged: () => peerPing.changed() },
     );
 
-    const folder = new SyncFolder({ stateDb, engine, appDir: runtime.config.appDir, logger: runtime.logger });
+    const folder = new SyncFolder({
+        stateDb,
+        engine,
+        appDir: runtime.config.appDir,
+        logger: runtime.logger,
+        onStatusChange: () => statusChanges.changed(),
+    });
 
-    // Two systemctl runs: asked again at most every 30 s, not at each status the tray asks for every 2 s
+    // Two systemctl runs: asked again at most every 30 s, not at each status built for the stream
     const systemdStatus = cachedFor(30_000, () => getSystemdServiceStatus());
 
     let cachedAccount: ProtonAccountInfo | null = null;
@@ -198,6 +205,7 @@ export async function startSyncDaemon(options: {
                     usedDriveSpace,
                 };
                 lastAccountFetchMs = Date.now();
+                statusChanges.changed(); // (Sent only if the account's numbers moved)
                 return cachedAccount;
             } catch (err) {
                 runtime.logger.debug(`Failed to fetch user quota info: ${String(err)}`);
@@ -208,6 +216,34 @@ export async function startSyncDaemon(options: {
         })();
         return accountFetchPromise;
     };
+
+    // What GET /api/status answers, and each line of GET /api/status/stream
+    const buildStatus = async () => {
+        if (!cachedAccount && runtime.auth.isLoggedIn()) {
+            await Promise.race([
+                refreshAccountInfo(),
+                new Promise((resolve) => setTimeout(resolve, 600)),
+            ]);
+        } else if (runtime.auth.isLoggedIn()) {
+            void refreshAccountInfo();
+        }
+        const systemd = await systemdStatus();
+        return {
+            ...engine.getStatus(),
+            vfs: folder.status(),
+            account: cachedAccount,
+            // Where the session is kept: 'keyring' or 'file' (with its path), null when signed out (#537)
+            ...sessionFields(runtime.auth.isLoggedIn() ? runtime.credentials.sessionLocation() : null),
+            appVersion: runtime.config.appVersion,
+            sdkVersion: runtime.config.sdkVersion,
+            disclosure: THIRD_PARTY_DISCLOSURE,
+            systemd,
+        };
+    };
+    // Told by all that may change the status (src/daemon/statusStream.ts): the engine, the folder, the account, sign-in
+    // and out, the control socket's requests
+    const statusChanges = new StatusChanges(buildStatus);
+    engine.onStatusChange = () => statusChanges.changed();
 
     void refreshAccountInfo(true);
 
@@ -271,6 +307,7 @@ export async function startSyncDaemon(options: {
             enabled: stateDb.getSettings().notificationsEnabled,
         });
         await engine.start({ backgroundInitialReconcile: true });
+        statusChanges.changed(); // Signed in
         void refreshAccountInfo(true);
         void fetchRemotePathItems('/my-files').catch(() => {});
         ensureSystemTrayIndicator();
@@ -319,6 +356,7 @@ export async function startSyncDaemon(options: {
         await runtime.clearCaches();
         cachedAccount = null;
         engine.stateEvents.reset(); // the file manager's emblems start over
+        statusChanges.changed(); // Signed out
         stateDb.logActivity({
             action: 'auth',
             localRelPath: '/',
@@ -416,26 +454,12 @@ export async function startSyncDaemon(options: {
                 }
 
                 if (req.method === 'GET' && pathname === '/api/status') {
-                    if (!cachedAccount && runtime.auth.isLoggedIn()) {
-                        await Promise.race([
-                            refreshAccountInfo(),
-                            new Promise((resolve) => setTimeout(resolve, 600)),
-                        ]);
-                    } else if (runtime.auth.isLoggedIn()) {
-                        void refreshAccountInfo();
-                    }
-                    const systemd = await systemdStatus();
-                    return Response.json({
-                        ...engine.getStatus(),
-                        vfs: folder.status(),
-                        account: cachedAccount,
-                        // Where the session is kept: 'keyring' or 'file' (with its path), null when signed out (#537)
-                        ...sessionFields(runtime.auth.isLoggedIn() ? runtime.credentials.sessionLocation() : null),
-                        appVersion: runtime.config.appVersion,
-                        sdkVersion: runtime.config.sdkVersion,
-                        disclosure: THIRD_PARTY_DISCLOSURE,
-                        systemd,
-                    });
+                    return Response.json(await buildStatus());
+                }
+
+                if (req.method === 'GET' && pathname === '/api/status/stream') {
+                    srv.timeout(req, 0); // Open for as long as the client reads (Bun closes an idle one after 10 s)
+                    return statusStreamResponse(req, statusChanges);
                 }
 
                 if (req.method === 'POST' && pathname === '/api/quit') {
@@ -555,6 +579,7 @@ export async function startSyncDaemon(options: {
                 signOut,
                 reloadSession,
                 makeRemoteFolder,
+                onChanged: () => statusChanges.changed(),
                 share: createShareService({
                     sdk: runtime.sdk,
                     nodeFor: (relPath) => {

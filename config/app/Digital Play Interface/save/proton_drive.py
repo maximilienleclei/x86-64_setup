@@ -31,7 +31,9 @@ log = logging.getLogger("save.proton_drive")
 
 STATE_DB = paths.HOME / "app/Proton Drive/data/sync-state.sqlite"  # The client's index (its config.ts)
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
-STATUS_URL = "http://127.0.0.1:49152/api/status"  # The daemon's status, as the tray and `proton_drive status` ask it
+STATUS_URL = "http://127.0.0.1:49152/api/status"  # The daemon's status, as `proton_drive status` asks it
+STATUS_STREAM = "/api/status/stream"  # The same, a line each time it changes (StatusPoller, as the tray follows it)
+STREAM_RETRY_SECONDS = (1, 2, 4, 8, 15, 30)  # While the daemon can't be reached, tried again ever later
 
 
 class SyncStatus(Enum):
@@ -256,7 +258,7 @@ def _parse_status(answer: dict | None) -> SyncStatus:
 
 
 def _status_answer() -> dict:
-    """The daemon's status: a request, not a process, so that it can be asked every second."""
+    """The daemon's status, asked once: a request, not a process."""
     try:
         with urllib.request.urlopen(STATUS_URL, timeout=10) as response:
             return json.loads(response.read())
@@ -331,8 +333,29 @@ def space() -> tuple[int, int] | None:
     return (known["usedSpace"], known["maxSpace"]) if known else None
 
 
+def _status_stream(poller: "StatusPoller"):
+    """The daemon's status stream: its lines as they come (one whole status each). Connecting may take a few
+    seconds; then it waits for the next line however long. poller.stop() closes it (the read then ends)."""
+    url = urllib.parse.urlsplit(STATUS_URL)
+    conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=10)
+    poller._conn = conn
+    try:
+        conn.request("GET", STATUS_STREAM)
+        response = conn.getresponse()
+        if response.status != 200:
+            raise OSError(f"the status stream answered {response.status}")
+        conn.sock.settimeout(None)
+        while line := response.readline():
+            yield line.decode("utf-8")
+    finally:
+        poller._conn = None
+        conn.close()
+
+
 class StatusPoller:
-    """Background poller for Proton Drive's status."""
+    """Proton Drive's status in the background, as the daemon sends it (GET /api/status/stream): reported each time it
+    changes, nothing asked on a timer. While the stream is lost the status is OFFLINE, and the daemon is tried again
+    after STREAM_RETRY_SECONDS, ever longer, starting over once connected."""
 
     def __init__(self, on_status_change: Callable[[SyncStatus], None],
                  on_busy_change: Callable[[Busy], None] | None = None):
@@ -342,50 +365,62 @@ class StatusPoller:
         self._busy = Busy()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        # A file changed here waits ~2.5 s to settle, then uploads in ~1 s: asked often enough to show that
-        self._poll_interval = 1.0
-        self._current_status: SyncStatus | None = None  # None: not asked yet (the first answer is always reported)
+        self._conn: http.client.HTTPConnection | None = None
+        self._current_status: SyncStatus | None = None  # None: not known yet (the first answer is always reported)
 
     @property
     def current_status(self) -> SyncStatus:
         return self._current_status or SyncStatus.UNKNOWN
 
-    def set_poll_interval(self, seconds: float):
-        self._poll_interval = seconds
-
     def start(self):
         if self._thread and self._thread.is_alive():
             return
         self._stop.clear()
-        self._thread = threading.Thread(target=self._poll_loop, daemon=True)
+        self._thread = threading.Thread(target=self._follow, daemon=True)
         self._thread.start()
 
     def stop(self):
         self._stop.set()
+        conn = self._conn
+        if conn is not None:
+            try:
+                conn.sock and conn.sock.shutdown(socket.SHUT_RDWR)  # The read waiting on it ends
+            except OSError:
+                pass
         if self._thread:
             self._thread.join(timeout=2.0)
             self._thread = None
 
-    def _poll_loop(self):
+    def _follow(self):
+        attempt = 0
         while not self._stop.is_set():
             try:
-                answer = _status_answer()
-            except ProtonDriveError:
-                answer = None
-            status = _parse_status(answer)
-            busy = _busy(answer)
-            if busy != self._busy:
-                self._busy = busy
-                if self._on_busy_change:
-                    try:
-                        self._on_busy_change(busy)
-                    except Exception as e:
-                        log.warning(f"Busy paths callback failed: {e}")
-            if status != self._current_status:
-                log.info(f"Proton Drive status: {self.current_status.name} -> {status.name}")
-                self._current_status = status
+                for line in _status_stream(self):
+                    attempt = 0
+                    if line.strip():
+                        self._report(json.loads(line))
+            except (OSError, ValueError, http.client.HTTPException, ProtonDriveError):
+                pass
+            if self._stop.is_set():
+                return
+            self._report(None)  # Lost or refused: offline until it answers again
+            self._stop.wait(STREAM_RETRY_SECONDS[min(attempt, len(STREAM_RETRY_SECONDS) - 1)])
+            attempt += 1
+
+    def _report(self, answer: dict | None):
+        status = _parse_status(answer)
+        busy = _busy(answer)
+        if busy != self._busy:
+            self._busy = busy
+            if self._on_busy_change:
                 try:
-                    self._on_status_change(status)
+                    self._on_busy_change(busy)
                 except Exception as e:
-                    log.warning(f"Status change callback failed: {e}")
-            self._stop.wait(self._poll_interval)
+                    log.warning(f"Busy paths callback failed: {e}")
+        if status != self._current_status:
+            log.info(f"Proton Drive status: {self.current_status.name} -> {status.name}")
+            self._current_status = status
+            try:
+                self._on_status_change(status)
+            except Exception as e:
+                log.warning(f"Status change callback failed: {e}")

@@ -41,6 +41,8 @@ export function defaultControlSocketPath(): string {
 
 export interface ControlServerOptions {
     socketPath: string;
+    // Told after each request but a GET, once it is answered: it may have changed what the daemon's status shows
+    onChanged?: () => void;
     engine: Pick<
         ProtonDriveSyncEngine,
         | 'setAvailability'
@@ -353,6 +355,16 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
         unix: socketPath,
         ...noIdleTimeout,
         async fetch(req) {
+            const response = await route(req);
+            if (req.method !== 'GET') {
+                opts.onChanged?.();
+            }
+            return response;
+        },
+    });
+
+    async function route(req: Request): Promise<Response> {
+        {
             const url = new URL(req.url);
             if (FM_ROUTES.includes(url.pathname)) {
                 return fileManagerRoute(req, url, opts.fileManager);
@@ -473,8 +485,8 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
                 }
             }
             return jsonError('Method not allowed', 405);
-        },
-    });
+        }
+    }
     chmodSync(socketPath, 0o600);
 
     return {

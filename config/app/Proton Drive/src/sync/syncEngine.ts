@@ -53,6 +53,7 @@ import {
     scopeFromEnv,
     unsafeRootReason,
 } from './syncScope';
+import { ObservedMap, ObservedSet } from './observed';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
 import type { ConflictRecord, CutShortFile, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
@@ -475,16 +476,79 @@ export interface AvailabilityResult {
     refused: string | null;
 }
 
+// What getStatus() reads that the engine sets as it goes: kept behind accessors that tell the status stream
+interface ObservedStatus {
+    state: EngineState;
+    currentAction: string | null;
+    lastSyncAt: number | null;
+    lastError: string | null;
+    filesHold: { root: string; names: string[] } | null;
+    accountMismatch: { message: string } | null;
+}
+
 export class ProtonDriveSyncEngine {
-    private state: EngineState = 'idle';
-    private currentAction: string | null = null;
-    private lastSyncAt: number | null = null;
-    private lastError: string | null = null;
+    // Called whenever what getStatus() shows may have changed (the daemon's status stream: src/daemon/statusStream.ts).
+    // Each field and collection getStatus() reads tells it as it changes (the accessors below, ObservedMap/ObservedSet),
+    // and so do the settings (stateDb.onSettingsChange) and the transfers' progress.
+    onStatusChange: () => void = () => {};
+    private readonly statusChanged = () => this.onStatusChange();
+    private observed: ObservedStatus = {
+        state: 'idle',
+        currentAction: null,
+        lastSyncAt: null,
+        lastError: null,
+        filesHold: null,
+        accountMismatch: null,
+    };
+    private get state(): EngineState {
+        return this.observed.state;
+    }
+    private set state(value: EngineState) {
+        this.observe('state', value);
+    }
+    private get currentAction(): string | null {
+        return this.observed.currentAction;
+    }
+    private set currentAction(value: string | null) {
+        this.observe('currentAction', value);
+    }
+    private get lastSyncAt(): number | null {
+        return this.observed.lastSyncAt;
+    }
+    private set lastSyncAt(value: number | null) {
+        this.observe('lastSyncAt', value);
+    }
+    private get lastError(): string | null {
+        return this.observed.lastError;
+    }
+    private set lastError(value: string | null) {
+        this.observe('lastError', value);
+    }
+    // Where files went missing (see the filesHold notes below)
+    private get filesHold(): { root: string; names: string[] } | null {
+        return this.observed.filesHold;
+    }
+    private set filesHold(value: { root: string; names: string[] } | null) {
+        this.observe('filesHold', value);
+    }
+    // Signed in to another account than the records are of (see recordsAreOf): nothing is synced until the user chooses
+    private get accountMismatch(): { message: string } | null {
+        return this.observed.accountMismatch;
+    }
+    private set accountMismatch(value: { message: string } | null) {
+        this.observe('accountMismatch', value);
+    }
+    private observe<K extends keyof ObservedStatus>(key: K, value: ObservedStatus[K]): void {
+        if (this.observed[key] !== value) {
+            this.observed[key] = value;
+            this.statusChanged();
+        }
+    }
     private rootNode: NodeEntity | null = null;
-    private activeTransfers = new Map<string, ActiveTransfer>();
+    private activeTransfers = new ObservedMap<string, ActiveTransfer>(this.statusChanged);
     // Local paths known to be waiting to upload (watcher, or sync pass scan), cleared once synced, deleted,
     // or cut short. Rolled up into folder emblems so ancestor folders show syncing while children wait to upload (#53).
-    private readonly pendingUploads = new Set<string>();
+    private readonly pendingUploads = new ObservedSet<string>(this.statusChanged);
     // Nodes whose move or rename was given up on (or refused), or whose trash was skipped because the node moved
     // elsewhere (#460), while the remote index has yet to follow Proton Drive: until the index reflects the cloud
     // again, an rmdir whose listing started while the op was pending still counts the child in its old folder (#466).
@@ -518,7 +582,7 @@ export class ProtonDriveSyncEngine {
     // ONLINE_ONLY_CRAWL_EVERY-th pass. Between them, change events re-list just the folder they happen in.
     private reconcilePasses = 0;
     private onlineOnlyCrawlDue = true;
-    private syncingFolders = new Set<string>();
+    private syncingFolders = new ObservedSet<string>(this.statusChanged);
     private localQueue = new Map<string, Promise<void>>();
     // Availability changes (setAvailability, and finishing pending hides) and removals after a cloud delete run one at a
     // time on this chain, and local change handling waits for them: a deletion seen while the records still exist would
@@ -647,11 +711,9 @@ export class ProtonDriveSyncEngine {
     // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
     // items, or, held again after a hold, the topmost missing items at any depth: see lookAfterHold). Saved in meta
     // FILES_HOLD too; a hold saved by an earlier run is looked at once (filesHoldResumed).
-    private filesHold: { root: string; names: string[] } | null = null;
+    // (filesHold: an accessor above, for the status stream)
     private filesHoldResumed = false;
     private filesGoneSaid: string | null = null; // where the hold was last told about, so it is said once
-    // Signed in to another account than the records are of (see recordsAreOf): nothing is synced until the user chooses
-    private accountMismatch: { message: string } | null = null;
     // Whether the account signed in to was checked to be the records' since the engine started: until then, local and
     // cloud changes and the journal wait for a pass, which checks it first (#35)
     private accountVerified = false;
@@ -783,6 +845,7 @@ export class ProtonDriveSyncEngine {
         this.policy.onChange = changed;
         this.stateDb.onChange = changed;
         this.stateDb.onReset = () => this.stateEvents.reset();
+        this.stateDb.onSettingsChange = this.statusChanged;
         this.journal = new RemoteOpsJournal(this.stateDb.connection);
         this.watcher = new LocalFolderWatcher(
             () => this.localRoot(),
@@ -3404,6 +3467,7 @@ export class ProtonDriveSyncEngine {
                     if (current) {
                         current.bytesTransferred = downloadedBytes;
                         current.totalBytes = totalBytes;
+                        this.statusChanged();
                     }
                 },
                 beforePlacing,
@@ -3513,6 +3577,7 @@ export class ProtonDriveSyncEngine {
                     if (current) {
                         current.bytesTransferred = uploadedBytes;
                         current.totalBytes = totalBytes;
+                        this.statusChanged();
                     }
                 },
             });

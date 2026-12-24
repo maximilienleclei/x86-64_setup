@@ -5,12 +5,16 @@ Supports AyatanaAppIndicator3 and AppIndicator3 across GNOME, KDE, XFCE, Cinnamo
 """
 import datetime
 import fcntl
+import http.client
 import json
 import os
 import signal
 import socket
 import stat
 import sys
+import threading
+import time
+import urllib.parse
 import urllib.request
 
 import gi
@@ -102,9 +106,13 @@ def chooser_candidates():
 
 CONTROL_CONNECT_TIMEOUT = 2.0
 # The status may take a few seconds while a big sync keeps the daemon busy (2.4 s on an older laptop's first sync), and
-# one answer missed is not the daemon gone: "Can't reach" is shown only after several polls in a row get none
+# one answer missed is not the daemon gone: "Can't reach" is shown only after several in a row are missed (the stream
+# lost or refused, a request unanswered)
 STATUS_TIMEOUT = 5.0
 UNREACHABLE_AFTER = 3
+# The status as it changes, from the daemon's GET /api/status/stream (nothing is asked on a timer); while the daemon
+# can't be reached, it is tried again after a wait that doubles up to the last
+STREAM_RETRY_SECONDS = (1, 2, 4, 8, 15, 30)
 # The longest a request waits for its reply (the name is shared with the Files extension, whose client matches this one)
 MOUNT_READ_TIMEOUT = 15.0
 
@@ -450,6 +458,43 @@ def find_icon_dir() -> str:
     return candidates[0]
 
 
+def open_status_stream():
+    """The daemon's status stream: its lines, as they come (one whole status each). Connecting may take STATUS_TIMEOUT;
+    then it waits for the next line however long (the daemon sends one only when the status changes)."""
+    url = urllib.parse.urlsplit(DAEMON_URL)
+    conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=STATUS_TIMEOUT)
+    try:
+        conn.request("GET", "/api/status/stream")
+        resp = conn.getresponse()
+        if resp.status != 200:
+            raise OSError(f"the status stream answered {resp.status}")
+        conn.sock.settimeout(None)
+        while True:
+            line = resp.readline()
+            if not line:
+                return
+            yield line.decode("utf-8")
+    finally:
+        conn.close()
+
+
+def follow_status(on_status, on_missed, stop=lambda: False, connect=open_status_stream, sleep=time.sleep):
+    """Each status the daemon sends to on_status; its stream lost or refused to on_missed (as a missed answer), then
+    tried again after a wait (STREAM_RETRY_SECONDS) that starts over once connected."""
+    attempt = 0
+    while not stop():
+        try:
+            for line in connect():
+                attempt = 0
+                if line.strip():
+                    on_status(json.loads(line))
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        on_missed()
+        sleep(STREAM_RETRY_SECONDS[min(attempt, len(STREAM_RETRY_SECONDS) - 1)])
+        attempt += 1
+
+
 class ProtonDriveTrayIndicator:
     def __init__(self):
         icon_dir = find_icon_dir()
@@ -542,7 +587,12 @@ class ProtonDriveTrayIndicator:
         self.indicator.set_menu(self.menu)
 
         self.poll_status()
-        GLib.timeout_add_seconds(2, self.poll_status)
+        # The status as the daemon sends it, shown from GTK's loop
+        threading.Thread(
+            target=follow_status,
+            args=(lambda data: GLib.idle_add(self.show_status, data), lambda: GLib.idle_add(self.status_missed)),
+            name="status-stream", daemon=True,
+        ).start()
 
     def _hold_item(self, label, handler):
         item = Gtk.MenuItem(label=label)
@@ -558,10 +608,20 @@ class ProtonDriveTrayIndicator:
             item.set_visible(self.files_missing is not None)
 
     def poll_status(self) -> bool:
+        """The status asked once (at the start, and after an answer the tray sent); the stream sends the rest."""
         try:
             req = urllib.request.Request(f"{DAEMON_URL}/api/status", method="GET")
             with urllib.request.urlopen(req, timeout=STATUS_TIMEOUT) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            self.status_missed()
+            return False
+        self.show_status(data)
+        return False
+
+    def show_status(self, data) -> bool:
+        """What a status says, in the menu and the icon (False: once, for GLib.idle_add)."""
+        try:
             self.missed_polls = 0
 
             settings = data.get("settings") or {}
@@ -589,17 +649,22 @@ class ProtonDriveTrayIndicator:
             self.pause_item.set_visible(not self.paused)
             self.resume_item.set_visible(self.paused)
         except Exception:
-            self.missed_polls = getattr(self, "missed_polls", 0) + 1
-            if self.missed_polls < UNREACHABLE_AFTER:
-                return True  # What it showed stays until several in a row are missed
-            offline = "Can't reach Proton Drive's background service"
-            self._show_icon("protondrive-tray-error", offline)
-            self.status_item.set_label(offline)
-            self.storage_item.set_visible(False)
-            self.problems_item.set_visible(False)
-            self.sign_in_item.set_visible(False)  # Signing in needs the service, which can't be reached
-            self._show_holds(None)
-        return True
+            self.status_missed()
+        return False
+
+    def status_missed(self) -> bool:
+        """No status this time; "Can't reach" once several in a row are missed (False: once, for GLib.idle_add)."""
+        self.missed_polls = getattr(self, "missed_polls", 0) + 1
+        if self.missed_polls < UNREACHABLE_AFTER:
+            return False  # What it showed stays until several in a row are missed
+        offline = "Can't reach Proton Drive's background service"
+        self._show_icon("protondrive-tray-error", offline)
+        self.status_item.set_label(offline)
+        self.storage_item.set_visible(False)
+        self.problems_item.set_visible(False)
+        self.sign_in_item.set_visible(False)  # Signing in needs the service, which can't be reached
+        self._show_holds(None)
+        return False
 
     def _show_icon(self, icon, text):
         """The icon, turning while it is the syncing one (until another is shown)."""
@@ -622,7 +687,7 @@ class ProtonDriveTrayIndicator:
 
     def on_sign_in(self, _widget):
         """Signs in as `proton_drive auth login` does: Proton's page in the browser, then the running service is
-        told of the new session, and the next poll shows the folder syncing."""
+        told of the new session, and the status stream shows the folder syncing."""
         try:
             spawn_detached(["proton_drive", "auth", "login"])
         except OSError as err:

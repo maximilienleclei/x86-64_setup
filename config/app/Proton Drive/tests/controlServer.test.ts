@@ -100,6 +100,19 @@ const call = (socketPath: string, pathAndQuery: string, init: RequestInit = {}) 
     fetch(`http://localhost${pathAndQuery}`, { unix: socketPath, ...init } as RequestInit);
 
 describe('control socket', () => {
+    test('each request but a GET tells the status stream, once answered', async () => {
+        const root = mkdtempSync(path.join(os.tmpdir(), 'pd-control-'));
+        cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+        const socketPath = path.join(root, 'control.sock');
+        let told = 0;
+        const server = await startControlServer({ socketPath, engine: makeFake() as never, onChanged: () => void told++ });
+        cleanups.push(() => server.stop());
+        await call(socketPath, '/availability?path=Docs');
+        expect(told).toBe(0);
+        await call(socketPath, '/availability', { method: 'POST', body: JSON.stringify({ path: 'Docs', action: 'free' }) });
+        expect(told).toBe(1);
+    });
+
     test('POST /publish publishes the path given and answers the result; a refusal is 400 with its reason', async () => {
         const { socketPath, engine } = await start();
         let res = await call(socketPath, '/publish', { method: 'POST', body: JSON.stringify({ path: 'Games/Tekken 5.iso' }) });

@@ -139,6 +139,8 @@ export class SyncStateDatabase {
     onChange: ((relPath: string, subtree: boolean) => void) | null = null;
     // Told when every state may have changed at once: the sync folder moved, the ignore patterns or the layout changed
     onReset: (() => void) | null = null;
+    // Told after each change of the settings: they are in the daemon's status (its status stream)
+    onSettingsChange: (() => void) | null = null;
     // Told of each activity entry as it is logged: the daemon writes them to its log file too (#180)
     onActivity: ((entry: { action: ActivityRecord['action']; localRelPath: string; details: string }) => void) | null = null;
 
@@ -379,6 +381,7 @@ export class SyncStateDatabase {
         ) {
             this.onReset?.();
         }
+        this.onSettingsChange?.();
         return next;
     }
 

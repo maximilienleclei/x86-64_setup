@@ -30,10 +30,12 @@ export function controlServerOptions(deps: {
     sharedWithMe?: ControlServerOptions['sharedWithMe'];
     shareSignedIn?: ControlServerOptions['shareSignedIn'];
     shareLog?: ControlServerOptions['shareLog'];
+    onChanged?: ControlServerOptions['onChanged'];
 }): ControlServerOptions {
     const { socketPath, engine, folder, stateDb } = deps;
     return {
         socketPath,
+        onChanged: deps.onChanged,
         engine,
         space: deps.space,
         share: deps.share,
