@@ -1,7 +1,8 @@
 """RetroArch playlists for each Android device: its games, labelled "YYYY-MM-DD Name", by date.
 
-    python -m play.android_playlists        (from this folder; the desktop runs it:
-                                              x86-64_setup's x86-64-setup-android-playlists.service)
+    python -m play.android_playlists          (from this folder): the playlists written once
+    python -m play.android_playlists --watch  and again after each change of what they come from
+                                              (the desktop: x86-64_setup's x86-64-setup-android-playlists.service)
 
 The desktop's Syncthing sends the game library to the Android devices through a view in
 which the characters Android refuses in a name show as look-alikes (x86-64_setup's
@@ -18,18 +19,26 @@ playlist_directory: AArch64_setup's retroarch.md). Each game names the device's 
 file and the device's core that plays it (games.tsv System). A playlist is written only when
 it changes, and one this wrote whose platform the device no longer has is deleted; anything
 else in the folder (RetroArch's history, favourites) is the device's own and stays.
+
+--watch polls nothing: it waits (inotify) on what the playlists come from (watched_folders(): the
+library and its platform folders, games.tsv's, the include lists', Syncthing's sent list's), and
+writes them again SETTLE_SECONDS after the last of a burst of changes.
 """
 
+import argparse
+import ctypes
 import importlib.util
 import json
 import logging
 import os
 import re
+import select
+import struct
 from dataclasses import dataclass
 from pathlib import Path
 
 from paths import ANDROID_PLAYLISTS as PLAYLISTS
-from paths import ANDROID_SETUP, CLOUD_CONTENT
+from paths import ANDROID_SETUP, CLOUD_CONTENT, GAMES_FILE
 from play.emulator import RETROARCH_CORES, content_path
 from play.scan import _MAME_NAMED, SYSTEM_PLATFORMS, Matcher, _list, _platform_of
 
@@ -299,8 +308,8 @@ def write_playlists(folder: Path, wanted: dict[str, bytes]) -> list[str]:
     return changed
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
+def write_all() -> None:
+    """Every device's playlists written again, those that changed."""
     from library.registry import get_all_games
 
     sent = Ignores.read(SENT_IGNORES)
@@ -325,6 +334,90 @@ def main() -> None:
             continue
         for changed in write_playlists(PLAYLISTS / name, playlists(device, entries, own.allows, to_view)):
             log.info(f"{name}: {changed}")
+
+
+# --- --watch ---
+
+SETTLE_SECONDS = 30  # Proton Drive brings a game a file at a time, a commit games.tsv with the rest
+IN_CLOSE_WRITE, IN_MOVED_FROM, IN_MOVED_TO = 0x8, 0x40, 0x80
+IN_CREATE, IN_DELETE, IN_IGNORED = 0x100, 0x200, 0x8000
+CHANGES = IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE
+_EVENT = struct.Struct("iIII")  # wd, mask, cookie, len: then the name, len bytes
+_DOWNLOADING = ".proton-drive-tmp-"  # Proton Drive's file being downloaded: its rename to the game's name counts
+
+
+def watched_folders() -> list[Path]:
+    """The folders of what the playlists come from: the library and its platform folders, games.tsv's,
+    the include lists', Syncthing's sent list's."""
+    folders = [CLOUD_CONTENT, GAMES_FILE.parent, ANDROID_SETUP / "library", SENT_IGNORES.parent]
+    return folders + [Path(e.path) for e in _list(CLOUD_CONTENT) if _platform_of(e.name) and e.is_dir()]
+
+
+def inotify_events(data: bytes) -> list[tuple[int, int, str]]:
+    """(watch descriptor, mask, name) of each event in data, an inotify read."""
+    events, offset = [], 0
+    while offset + _EVENT.size <= len(data):
+        wd, mask, _cookie, length = _EVENT.unpack_from(data, offset)
+        offset += _EVENT.size
+        events.append((wd, mask, data[offset:offset + length].rstrip(b"\0").decode(errors="replace")))
+        offset += length
+    return events
+
+
+class Folders:
+    """inotify on folders: wait() blocks until something in one of them changes."""
+
+    def __init__(self):
+        self._libc = ctypes.CDLL(None, use_errno=True)
+        self.fd = self._libc.inotify_init1(os.O_CLOEXEC)
+        if self.fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self.watched: dict[int, Path] = {}
+
+    def watch(self, folders) -> None:
+        """Watch each of folders not watched yet (a platform folder new since)."""
+        known = set(self.watched.values())
+        for folder in folders:
+            if folder in known or not folder.is_dir():
+                continue
+            wd = self._libc.inotify_add_watch(self.fd, os.fsencode(folder), CHANGES)
+            if wd < 0:
+                log.warning(f"Could not watch {folder}: {os.strerror(ctypes.get_errno())}")
+            else:
+                self.watched[wd] = folder
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Whether a change came before timeout (None: wait for one however long)."""
+        while True:
+            ready, _, _ = select.select([self.fd], [], [], timeout)
+            if not ready:
+                return False
+            changed = False
+            for wd, mask, name in inotify_events(os.read(self.fd, 65536)):
+                if mask & IN_IGNORED:  # Its folder gone
+                    self.watched.pop(wd, None)
+                changed |= not name.startswith(_DOWNLOADING)
+            if changed:
+                return True
+
+
+def watch() -> None:
+    folders = Folders()
+    while True:
+        folders.watch(watched_folders())
+        write_all()
+        folders.wait()
+        while folders.wait(SETTLE_SECONDS):
+            pass
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--watch", action="store_true", help="write them again after each change")
+    if parser.parse_args().watch:
+        watch()
+    write_all()
 
 
 if __name__ == "__main__":

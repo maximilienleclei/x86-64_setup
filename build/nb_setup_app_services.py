@@ -234,10 +234,10 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
         "".join(f"{platform}\n" for platform in chosen),
     )
     # Each device's RetroArch playlists, its games by date (the Digital Play Interface's
-    # play/android_playlists.py, from the checkout), sent with RetroArch's folder
-    for unit in ("x86-64-setup-android-playlists.service", "x86-64-setup-android-playlists.timer"):
-        copy_project_file(f"config/app/Syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}"))
-    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-android-playlists.timer")
+    # play/android_playlists.py, from the checkout, written again at each change), sent with RetroArch's folder
+    copy_project_file("config/app/Syncthing/x86-64-setup-android-playlists.service",
+                      build_path("/etc/systemd/user/x86-64-setup-android-playlists.service"))
+    enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-android-playlists.service")
     # The Android devices' saves recorded in the saves' history as they come (save/retroarch_watch.py)
     copy_project_file("config/app/Syncthing/x86-64-setup-retroarch-watch.service",
                       build_path("/etc/systemd/user/x86-64-setup-retroarch-watch.service"))

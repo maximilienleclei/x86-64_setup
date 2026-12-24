@@ -317,18 +317,20 @@ class SyncthingTests(unittest.TestCase):
             link = build.path("/etc/systemd/user/default.target.wants/x86-64-setup-retroarch-watch.service")
             self.assertEqual(str(link.readlink()), "../x86-64-setup-retroarch-watch.service")
 
-    def test_the_android_playlists_are_rewritten_from_the_checkout_on_a_timer(self) -> None:
+    def test_the_android_playlists_are_rewritten_from_the_checkout_at_each_change(self) -> None:
         with fake_build() as build:
             app_services.setup_syncthing("max", [])
 
             unit = build.read("/etc/systemd/user/x86-64-setup-android-playlists.service")
             folder = unit.split("WorkingDirectory=")[1].splitlines()[0]
-            module = unit.split("ExecStart=/usr/bin/python -m ")[1].splitlines()[0]
+            module, flag = unit.split("ExecStart=/usr/bin/python -m ")[1].splitlines()[0].split()
+            self.assertEqual(flag, "--watch")
             # The main checkout's Digital Play Interface (this checkout's, its files the same)
             relative = Path(folder).relative_to("/home/max/produce/x86-64_setup")
             self.assertTrue((PROJECT_ROOT / relative / (module.replace(".", "/") + ".py")).is_file())
-            link = build.path("/etc/systemd/user/timers.target.wants/x86-64-setup-android-playlists.timer")
-            self.assertEqual(str(link.readlink()), "../x86-64-setup-android-playlists.timer")
+            link = build.path("/etc/systemd/user/default.target.wants/x86-64-setup-android-playlists.service")
+            self.assertEqual(str(link.readlink()), "../x86-64-setup-android-playlists.service")
+            self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-android-playlists.timer").exists())
             # Sent with RetroArch's folder: its ignore file leaves only the devices' own playlists out
             ignores = (PROJECT_ROOT / "config/app/Syncthing/RetroArch.stignore").read_text().splitlines()
             self.assertIn("/playlists", ignores)

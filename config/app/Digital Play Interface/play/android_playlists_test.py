@@ -159,3 +159,34 @@ def test_a_long_playlist_ends_with_blank_games_on_a_phone_with_the_flippad(tmp_p
     assert len(json.loads(lists["19711101 Arcade.lpl"])["items"]) == 1  # Short: no blanks
     plain = ap.playlists(ap.Device(), entries, DEVICE_LIST.allows, _view)  # No FlipPad
     assert len(json.loads(plain["19830715 Family Computer.lpl"])["items"]) == 11
+
+
+# --- --watch ---
+
+def test_a_change_in_a_watched_folder_wakes_it(tmp_path):
+    from play.android_playlists import Folders
+    folders = Folders()
+    folders.watch([tmp_path])
+    assert not folders.wait(0.05)
+    (tmp_path / "Zelda II.nes").write_bytes(b"x")
+    assert folders.wait(1)
+
+
+def test_proton_drive_s_download_in_progress_does_not(tmp_path):
+    from play.android_playlists import Folders
+    folders = Folders()
+    folders.watch([tmp_path])
+    (tmp_path / ".proton-drive-tmp-1234").write_bytes(b"x")
+    assert not folders.wait(0.2)
+    (tmp_path / ".proton-drive-tmp-1234").rename(tmp_path / "Zelda II.nes")
+    assert folders.wait(1)
+
+
+def test_a_platform_folder_new_since_is_watched_too(tmp_path, monkeypatch):
+    from play import android_playlists as module
+    library = tmp_path / "content"
+    library.mkdir()
+    monkeypatch.setattr(module, "CLOUD_CONTENT", library)
+    assert library in module.watched_folders()
+    (library / "19860221 Famicom Disk System").mkdir()
+    assert library / "19860221 Famicom Disk System" in module.watched_folders()
