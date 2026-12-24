@@ -58,6 +58,8 @@ def drive(tmp_path, monkeypatch):
         # As the client does, a pin answers once all of it is downloaded (the files arrive as they are followed)
         if action == "pin" and state.get("pin_waits") and not state["downloaded"].wait(5):
             raise ProtonDriveError("Proton Drive didn't answer")
+        if action == "pin" and state.get("pin_gives_up"):  # The CLI gave up waiting: the daemon downloads on
+            raise ProtonDriveError("The Proton Drive daemon isn't running")
         return ""
 
     original_files = proton_drive.files
@@ -133,6 +135,16 @@ def test_a_pin_answered_only_once_all_is_here_is_followed_meanwhile(drive):
     proton_sync.download(game, lambda fraction, text: seen.append(fraction), threading.Event())
     assert (game / "sub/b").stat().st_size == 4
     assert 0 in seen
+    assert proton_drive.kept_list() == [f"{WINDOWS}/Game"]
+
+
+def test_a_pin_whose_answer_was_lost_while_the_client_keeps_the_game_is_followed_to_the_end(drive):
+    # The CLI gave up waiting for the answer and said so, while the client had the game kept and downloaded on:
+    # the game stays in the machine's list and its download is followed until it is all here
+    drive["pin_gives_up"] = True
+    game = drive["content"] / "19851120 Windows/Game"
+    proton_sync.download(game, lambda *a: None, threading.Event())
+    assert (game / "sub/b").stat().st_size == 4
     assert proton_drive.kept_list() == [f"{WINDOWS}/Game"]
 
 

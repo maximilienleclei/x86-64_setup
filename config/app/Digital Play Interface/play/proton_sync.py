@@ -211,12 +211,22 @@ class _Pinning:
         relative = proton_drive.rel(self.path)
         try:
             proton_drive.pin(relative)
-            here = _kept_here(self.path, *_state())
         except ProtonDriveError as e:
+            # The answer may be what was lost (the client's CLI giving up on a long download), the pin not: what
+            # the client keeps says which, and a game it keeps is followed until it is all here
+            try:
+                if _kept_here(self.path, *_state()):
+                    log.info(f"{self.path.name}: the pin's answer was lost ({e}), the client keeps it: followed on")
+                    return
+            except ProtonDriveError:
+                pass
             self.error = JobError(str(e))
         else:
-            if not here:
-                self.error = JobError(f"Proton Drive didn't keep {self.path.name}")
+            try:
+                if not _kept_here(self.path, *_state()):
+                    self.error = JobError(f"Proton Drive didn't keep {self.path.name}")
+            except ProtonDriveError as e:
+                self.error = JobError(str(e))
         if self.error is not None:
             proton_drive.set_kept(relative, False)
 
