@@ -1,6 +1,7 @@
 """Runs play.size_sweep off the UI thread: once when the interface opens, again whenever
 games.tsv or sources.tsv changes (a game added has its size found straight away), and every minute until
-Proton Drive is ready to be asked when it wasn't. sized: a size was found (Download shows it)."""
+Proton Drive is ready to be asked when it wasn't. sized: a size was found (Download shows it). sizes: every
+game's known size (play.size_sweep.game_sizes(): the sidebar's Size order), before each sweep and after it."""
 
 import logging
 import threading
@@ -24,6 +25,7 @@ def _lists() -> tuple[Path, Path]:
 
 class SizeSweeper(QObject):
     sized = pyqtSignal()
+    sizes = pyqtSignal(dict)  # Normalized title -> bytes
     _retry = pyqtSignal()  # Sweep thread -> main thread: Proton Drive wasn't ready
 
     def __init__(self, parent=None):
@@ -78,11 +80,14 @@ class SizeSweeper(QObject):
 
     def _loop(self):
         while True:
+            games = get_all_games()
+            self._emit_sizes(games)  # Those known already, straight away
             try:
-                asked_proton = size_sweep.sweep(get_all_games(), self._emit, lambda: self._stopped)
+                asked_proton = size_sweep.sweep(games, self._emit, lambda: self._stopped)
             except Exception as e:  # Never let a bad sweep stop the next one
                 log.warning(f"Size sweep failed: {e}")
                 asked_proton = True
+            self._emit_sizes(games)
             with self._lock:
                 if not self._again or self._stopped:
                     self._running = False
@@ -96,6 +101,16 @@ class SizeSweeper(QObject):
             self.sized.emit()
         except RuntimeError:  # Quitting: the sweeper is gone
             pass
+
+    def _emit_sizes(self, games):
+        if self._stopped:
+            return
+        try:
+            self.sizes.emit(size_sweep.game_sizes(games))
+        except RuntimeError:  # Quitting: the sweeper is gone
+            pass
+        except Exception as e:
+            log.warning(f"Game sizes failed: {e}")
 
     def _emit_retry(self):
         try:

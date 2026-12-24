@@ -87,8 +87,10 @@ def _stub_side_effects():
 
             class _Signals(QObject):
                 sized = pyqtSignal()
+                sizes = pyqtSignal(dict)
             self._signals = _Signals()
             self.sized = self._signals.sized
+            self.sizes = self._signals.sizes
         def start(self): pass
         def stop(self): pass
 

@@ -240,6 +240,7 @@ class MainWindow(QMainWindow):
         # The size of every game Download could get: found once, kept for good (Download shows it)
         self.size_sweeper = SizeSweeper(self)
         self.size_sweeper.sized.connect(self._refresh_play_button)
+        self.size_sweeper.sizes.connect(self.sidebar.set_game_sizes)  # (Its Size order)
         self.size_sweeper.start()
         # The games played online whose copy here is behind Steam: their Play reads Update
         self._behind: set[str] = set()

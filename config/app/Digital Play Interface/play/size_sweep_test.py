@@ -119,3 +119,19 @@ def test_steam_games_hidden_from_anonymous_are_asked_as_their_account(sweep, mon
     size_sweep.sweep(games)
     assert asked[2:] == [[10, 20], ("bob", [20])]
     assert storage.STEAM_SIZES.get("20") == 20
+
+
+def test_a_game_s_size_is_proton_drive_s_else_steam_s_else_its_torrents(monkeypatch, tmp_path):
+    from play import qbittorrent
+    monkeypatch.setattr(size_sweep, "proton_locations", lambda games: {"a": [A]})
+    for cache in (proton_sync.SIZES, storage.STEAM_SIZES, qbittorrent.SIZES):
+        monkeypatch.setattr(cache, "file", tmp_path / f"{id(cache)}.json")
+        monkeypatch.setattr(cache, "_sizes", {})
+    proton_sync.SIZES.set(str(A), 100)
+    storage.STEAM_SIZES.set("10", 10)
+    storage.STEAM_SIZES.set("20", 20)
+    qbittorrent.SIZES.set("ab" * 20, 3)
+    monkeypatch.setattr(qbittorrent, "group", lambda h: [h])
+    games = [_game("A", "Steam (20, user)"), _game("Ten", "Steam (10, user)"), _game("T", "ab" * 20, system="PCSX2"),
+             _game("Unknown", "Steam (30, user)")]
+    assert size_sweep.game_sizes(games) == {"a": 100, "ten": 10, "t": 3}

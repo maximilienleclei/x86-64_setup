@@ -36,10 +36,33 @@ def _by_account(games, app_ids: list[int]) -> dict[str, list[int]]:
     return {account: sorted(ids) for account, ids in accounts.items()}
 
 
+def proton_locations(games) -> dict[str, list[Path]]:
+    """Each games.tsv game's folders or files in Proton Drive's content folder (normalized title -> paths;
+    nothing if Proton Drive isn't ready)."""
+    found = scan.Matcher(games).match_all(proton_sync.scan_content())
+    return {title: [Path(path) for _, path in locations] for title, locations in found.items()}
+
+
 def proton_paths(games) -> list[Path]:
     """Every games.tsv game's folder or file in Proton Drive's content folder, each once."""
-    found = scan.Matcher(games).match_all(proton_sync.scan_content())
-    return sorted({Path(path) for locations in found.values() for _, path in locations})
+    return sorted({path for paths in proton_locations(games).values() for path in paths})
+
+
+def game_sizes(games) -> dict[str, int]:
+    """Each game's size as the sweeps found it (normalized title -> bytes), as Download gets it: Proton
+    Drive's, else Steam's, else its torrents'; a game none is known of yet is left out. Asks Proton
+    Drive's index (scan_content()): off the UI thread."""
+    proton = proton_locations(games)
+    sizes = {}
+    for g in games:
+        size = next((s for s in map(proton_sync.cloud_size, proton.get(g.normalized_title, [])) if s is not None), None)
+        if size is None and g.steam_app_id is not None and g.steam_account and g.system == "Windows":
+            size = storage.STEAM_SIZES.get(str(g.steam_app_id))
+        if size is None and g.torrent_hash and not g.windows_only:
+            size = qbittorrent.size(qbittorrent.group(g.torrent_hash))
+        if size is not None:
+            sizes[g.normalized_title] = size
+    return sizes
 
 
 def torrent_hashes(games) -> list[str]:

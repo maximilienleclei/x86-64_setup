@@ -105,7 +105,7 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
     from library.registry import Game, Ranking
     from play import scan
     from ui.widget import sidebar as sidebar_module
-    from ui.widget.filter_bar import FILTER_TOP_5
+    from ui.widget.filter_bar import FILTER_SIZE
     monkeypatch.setattr(scan, "_platform_dates", {"PlayStation 2": "20000304", "Windows": "19851120"})
 
     def game(i, title, system, ranks):
@@ -123,10 +123,12 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
         def shown():
             return [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
         assert shown() == ["Hades", "Okami", "Celeste", "Shadow of the Colossus"]  # On most sources first
-        f.choose("order", FILTER_TOP_5)
-        assert shown() == ["Hades", "Okami"]  # Best rank 1-5, on any source
+        f.choose("order", FILTER_SIZE)
+        assert shown() == ["Celeste", "Hades", "Okami", "Shadow of the Colossus"]  # No size known yet: A-Z
+        sidebar.set_game_sizes({"okami": 5, "hades": 9, "shadow of the colossus": 7})
+        assert shown() == ["Hades", "Shadow of the Colossus", "Okami", "Celeste"]  # Biggest first, unknown last
         sidebar.platform_bar.choose("platform", "PlayStation 2")
-        assert shown() == ["Okami"]
+        assert shown() == ["Shadow of the Colossus", "Okami"]
         sidebar.reveal_game(games[3])  # Not shown: the filter lets everything through again
         assert (f.order, sidebar.platform_bar.platform) == (None, None)
         assert len(shown()) == 4

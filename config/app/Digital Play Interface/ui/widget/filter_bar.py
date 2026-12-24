@@ -1,7 +1,7 @@
 """The sidebar's filter: two kinds of choices, in two FilterBars.
 
 Under the search box, a line:
-    [Date] [A-Z] [# Sources] [# Top 5s]      what to list, in what order: one always chosen
+    [Date] [A-Z] [# Sources] [Size]          what to list, in what order: one always chosen
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
     (icon)
@@ -26,7 +26,7 @@ from paths import PLATFORM_LOGOS
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import TEXT, TEXT_SECONDARY
 
-FILTER_TOP_5 = "__top_5__"
+FILTER_SIZE = "__size__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
 # The first line: (label, key); None: the games on most sources first
@@ -34,11 +34,8 @@ ORDERS = [
     ("Date", FILTER_DATE),
     ("A-Z", FILTER_ALPHABETICAL),
     ("# Sources", None),
-    ("# Top 5s", FILTER_TOP_5),
+    ("Size", FILTER_SIZE),
 ]
-RANK_RANGES = {  # A rank filter -> (min_rank, max_rank)
-    FILTER_TOP_5: (1, 5),
-}
 
 RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")
 # A platform (its library folder's name, without the date) -> its RetroArch icon, and its number, drawn on it

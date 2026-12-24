@@ -70,7 +70,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Games that need no installer**: put the folder in the library, and Play finds what to run.
 - **Online or offline per game**: no network unless you allow it. Steam games I bought start without Steam when
   offline, and through the real client when they need it online.
-- **Rankings** merged from many sources, to sort and filter by.
+- **Rankings** merged from many sources: the list sorts by how many rank a game.
+- **Sort by size**: the list's biggest games first, by what their download takes.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.

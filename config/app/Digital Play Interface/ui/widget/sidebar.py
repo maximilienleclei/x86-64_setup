@@ -20,7 +20,7 @@ from play.storage import this_host
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
-from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, PLATFORM_COLUMN, RANK_RANGES
+from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, FILTER_SIZE, PLATFORM_COLUMN
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -58,6 +58,7 @@ class Sidebar(QFrame):
         self._installed_games: set[str] = set()
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
+        self._game_sizes: dict[str, int] = {}  # normalized_title -> bytes (play.size_sweep.game_sizes: the Size order)
         self._home = home_slot(this_host())  # This machine's Home's oval
         self.place: str | None = None  # Only the games there (toggle_place()), named as their ovals (_places())
         self._incompatible_games: set[str] = set()
@@ -225,7 +226,7 @@ class Sidebar(QFrame):
 
     def _filter_games(self) -> list[Game]:
         """The games the filter lets through, in its order: of its platform and place (any if none); its choice
-        orders them, or keeps a range of ranks (the best of each game's)."""
+        orders them."""
         f = self.filter_bar
         games = self.games
         platform = self.platform_bar.platform
@@ -233,14 +234,23 @@ class Sidebar(QFrame):
             games = [g for g in games if platform in self._platforms(g)]
         if self.place is not None:
             games = [g for g in games if self._is_there(g)]
-        if f.order in RANK_RANGES:
-            lo, hi = RANK_RANGES[f.order]
-            return sorted((g for g in games if lo <= g.best_rank <= hi), key=lambda g: (g.best_rank, g.name.lower()))
         if f.order == FILTER_ALPHABETICAL:
             return sorted(games, key=lambda g: g.name.lower())
         if f.order == FILTER_DATE:  # Oldest first; undated games last
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
+        if f.order == FILTER_SIZE:  # Biggest first; those whose size isn't known yet last
+            return sorted(games, key=lambda g: (-self._game_sizes.get(g.normalized_title, -1), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
+
+    def set_game_sizes(self, sizes: dict[str, int]):
+        """Each game's size (normalized title -> bytes: play.size_sweep.game_sizes()), for the Size order."""
+        if sizes == self._game_sizes:
+            return
+        self._game_sizes = sizes
+        if self.filter_bar.order == FILTER_SIZE:
+            at = self.game_list.verticalScrollBar().value()
+            self._rebuild_list()
+            self.game_list.verticalScrollBar().setValue(at)
 
     def set_installed_games(self, installed: dict[str, list[str]]):
         """Installed games -> the storages they're on."""
