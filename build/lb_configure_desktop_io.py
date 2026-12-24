@@ -1,6 +1,6 @@
 import logging
 
-from util.shell import build_path, write_file, PROJECT_ROOT
+from util.shell import build_path, copy_project_file, enable_unit, write_file, PROJECT_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +106,23 @@ def setup_tailscale_proton_route() -> None:
         "/etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"
     )
     write_file(target_path, source_path.read_text(), mode=0o755)
+
+
+SLEEP_TARGETS = ("suspend.target", "hibernate.target", "hybrid-sleep.target", "suspend-then-hibernate.target")
+
+
+def setup_bt_scan_resync() -> None:
+    """After every sleep, check that legion's MT7927 still listens for paired devices, and restart it if not.
+
+    Going to sleep the kernel drops the chip's reply to "stop page scanning", so on waking it believes
+    the chip still listens and never tells it again: a paired controller can't reconnect until a reboot.
+    """
+    copy_project_file("config/host/legion/bluetooth-scan-resync.py",
+                      build_path("/usr/local/libexec/legion-bluetooth-scan-resync"), mode=0o755)
+    unit = "legion-bluetooth-scan-resync.service"
+    copy_project_file(f"config/host/legion/{unit}", build_path(f"/etc/systemd/system/{unit}"), mode=0o644)
+    for target in SLEEP_TARGETS:  # Its WantedBy=
+        enable_unit(build_path("/etc/systemd/system"), target, unit)
 
 
 def setup_wifi_powersave_off(hostname: str) -> None:

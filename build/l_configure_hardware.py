@@ -39,6 +39,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         legion_gpu.setup_dynamic_boost()
         legion_gpu.let_user_set_power_mode()
         desktop_io.setup_wifi_powersave_off(hostname)
+        desktop_io.setup_bt_scan_resync()
 
     if hostname == "deck":
         logind.setup_power_button_logind()

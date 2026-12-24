@@ -1,0 +1,11 @@
+[Unit]
+Description=Make legion's Bluetooth chip listen again after sleep if the kernel lost track of it
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+ConditionHost=legion
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/legion-bluetooth-scan-resync
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
