@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass, field
 
 from PyQt6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QWidget
 
 from ..theme import BACKGROUND, FONT_FAMILY, PLAYER_COLORS
@@ -110,6 +110,20 @@ def paint_label(p: QPainter, rect: QRectF, player: int, mirrored: bool = False, 
         p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * share, track.height()), 1, 1)
 
 
+def shoe_path(foot: QPointF) -> QPainterPath:
+    """A sneaker around its foot (the leg's end), pointing forward (+x): a round heel, a long toe tapering to a
+    point that turns up a little."""
+    x, y = foot.x(), foot.y()
+    path = QPainterPath(QPointF(x - 1.2, y + 2.4))  # The heel's bottom
+    path.quadTo(QPointF(x - 3.6, y + 2.4), QPointF(x - 3.4, y))  # Round heel
+    path.quadTo(QPointF(x - 3.2, y - 2.4), QPointF(x - 0.6, y - 2.4))  # Up and over its top
+    path.quadTo(QPointF(x + 4.0, y - 2.6), QPointF(x + 7.8, y - 1.6))  # The toe, long and level
+    path.quadTo(QPointF(x + 10.8, y - 1.0), QPointF(x + 10.0, y + 0.4))  # Its point, turned up
+    path.quadTo(QPointF(x + 9.2, y + 2.4), QPointF(x + 6.0, y + 2.4))  # Under the toe
+    path.closeSubpath()  # Back along the sole to the heel
+    return path
+
+
 def paint_legs(p: QPainter, hips: QPointF, phase: float, kick: float = 0.0):
     """Two legs from under a label, swinging opposite ways (phase: radians), each in a red sneaker pointing
     forward (+x); kick (0 .. 1): its front leg swung up forward that much, the other a little back."""
@@ -124,14 +138,14 @@ def paint_legs(p: QPainter, hips: QPointF, phase: float, kick: float = 0.0):
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         p.drawLine(hip, foot)
-        shoe = QRectF(foot.x() - 2.5, foot.y() - 2, 8.5, 4.6)
+        shoe = shoe_path(foot)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(SHOE_SOLE)
-        p.drawRoundedRect(shoe.translated(0, 0.9), 2.3, 2.3)
+        p.drawPath(shoe.translated(0, 0.9))
         p.setBrush(SHOE_COLOR)
-        p.drawRoundedRect(shoe, 2.3, 2.3)
-        p.setPen(QPen(SHOE_STRAP, 1.3))
-        p.drawLine(QPointF(shoe.center().x(), shoe.top() + 0.6), QPointF(shoe.center().x(), shoe.bottom() - 0.6))
+        p.drawPath(shoe)
+        p.setPen(QPen(SHOE_STRAP, 1.6))
+        p.drawLine(QPointF(foot.x() + 1.2, foot.y() - 2.0), QPointF(foot.x() + 1.6, foot.y() + 2.2))
 
 
 def paint_figure(p: QPainter, center: QPointF, player: int, phase: float,
