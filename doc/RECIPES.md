@@ -282,7 +282,7 @@ one game per platform. The ladders, best first:
 
 | Platform | Presets |
 |---|---|
-| Home consoles, arcade | the Philips settings on `crt-guest-advanced`, its `-fast`, its `-fastest` version, `crt/zfast-crt-curvature` (the curved tube, `warpX`/`warpY`, kept on every rung) |
+| Home consoles, arcade | the Philips settings on `crt-guest-advanced`, its `-fast`, its `-fastest` version, `crt/zfast-crt` (a flat screen, `warpX`/`warpY` 0, on every rung; the rounded corners stay) |
 | Mark III, Mega Drive | `crt/crt-guest-advanced-ntsc` (composite), then the CRT one (`#reference "../global.slangp"`) |
 | Game Boy | `handheld/gameboy`, `handheld/zfast-lcd` |
 | Game Boy Color | `handheld/authentic_gbc`, `handheld/authentic_gbc_fast` |

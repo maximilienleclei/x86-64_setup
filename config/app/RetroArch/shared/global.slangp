@@ -1,4 +1,4 @@
 #reference "../shaders/shaders_slang/presets/crt-guest-philips-27ps55-syboxez.slangp"
-warpX = "0.030000"
-warpY = "0.040000"
+warpX = "0.000000"
+warpY = "0.000000"
 csize = "0.030000"
