@@ -243,6 +243,7 @@ class MainWindow(QMainWindow):
         self.size_sweeper.start()
         # The games played online whose copy here is behind Steam: their Play reads Update
         self._behind: set[str] = set()
+        self._update_unknown: set[str] = set()  # Just set online: Play waits for Steam's answer (not green before it)
         self.update_checker = UpdateChecker(self)
         self.update_checker.checked.connect(self._on_updates_checked)
         # An update done, a copy moved: its game looked at again (Steam's answer as it is: not asked again for it)
@@ -711,6 +712,7 @@ class MainWindow(QMainWindow):
         saves_busy = self.saves_service.busy_job(game.save_name) is not None or self._saves_syncing(game)
         self.game_detail.set_game_playable(
             self._playable(game) and running is None and not this_job and not saves_busy
+            and game.normalized_title not in self._update_unknown  # Set online: is it behind Steam? Not known yet
             and not (restart and busy),  # (A restart would stop any job)
             running=running == game.normalized_title, restart=restart,
             # Played online and behind Steam: Play reads Update (its servers would turn it away)
@@ -719,12 +721,17 @@ class MainWindow(QMainWindow):
 
     def _on_updates_checked(self, title: str, behind: bool):
         (self._behind.add if behind else self._behind.discard)(title)
+        self._update_unknown.discard(title)
         if self._selected_game and self._selected_game.normalized_title == title:
             self._refresh_play_button()
 
     def _on_online_changed(self, game: Game, online: bool):
         set_online(game.normalized_title, online)
-        self.update_checker.request(game)  # Set online: is it behind Steam?
+        # Set online: is it behind Steam? Play greyed out until the answer (_on_updates_checked)
+        if online and self.update_checker.request(game):
+            self._update_unknown.add(game.normalized_title)
+        else:
+            self._update_unknown.discard(game.normalized_title)
         self._refresh_play_button()
 
     def _on_update(self, game: Game):

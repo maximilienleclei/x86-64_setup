@@ -45,3 +45,17 @@ def test_a_game_played_online_is_looked_at_with_the_age_asked(app, monkeypatch):
 
 def test_nothing_runs_on_a_timer(app):
     assert not hasattr(module, "QTimer")
+
+
+def test_a_failed_look_still_answers_and_a_skipped_one_says_so(app, monkeypatch):
+    monkeypatch.setattr(module, "plays_online", lambda game: game.name != "Stardew Valley")
+
+    def fails(games, max_age):
+        raise OSError("steamcmd: no network")
+    monkeypatch.setattr(module.steam_updates, "behind", fails)
+    checker, results = module.UpdateChecker(), []
+    checker.checked.connect(lambda title, behind: results.append((title, behind)))
+    assert not checker.request(_game("Stardew Valley", 413150))  # Offline: no answer comes, nothing waits for one
+    assert checker.request(_game("Dota 2", 570))
+    assert _wait(lambda: results)
+    assert results == [("dota 2", False)]  # Play doesn't wait for good
