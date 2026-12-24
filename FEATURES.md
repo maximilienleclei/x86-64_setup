@@ -119,7 +119,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **VRR in games, HDR in games that draw in it**: on the AOC monitor **(desktop)** and the built-in screen on mains
   power **(legion)**; on the Sony TV, both only in games that draw in HDR (VRR alone costs it its sound).
 - **TV screensaver**: Wikimedia Commons' Featured pictures, instead of losing signal and sound.
-- **TV back by itself** when NVIDIA's driver freezes its picture, or when you come back after half an hour away (the TV turned back on): the HDMI link restarts **(legion)**.
+- **TV back by itself** when NVIDIA's driver freezes its picture or the TV wakes from standby (it says so over its IP control; else when you come back after half an hour away): the HDMI link restarts **(legion)**.
 - **Racing gear**: G29 wheel settings, and a handbrake seen as a joystick **(desktop)**.
 
 ## AI

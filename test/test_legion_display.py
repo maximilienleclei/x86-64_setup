@@ -176,6 +176,98 @@ class LegionDisplayTests(unittest.TestCase):
         self.assertIn(str(display_tv.AWAY_SECONDS), command)
         recover.assert_called_once_with()
 
+    def test_the_tv_power_notifications_are_read(self) -> None:
+        display_tv = self._load_script_module()
+        lines = [
+            "*SNPOWR0000000000000001\n",
+            "*SNVOLU0000000000000055\n",
+            "*SNPOWR0000000000000000\n",
+            "*SAPOWRFFFFFFFFFFFFFFFF\n",
+        ]
+        self.assertEqual(list(display_tv.power_states(lines)), [True, False])
+
+    def test_only_a_wake_from_standby_restarts_the_link(self) -> None:
+        display_tv = self._load_script_module()
+        power = display_tv.TvPower()
+        self.assertFalse(power.woke(True))  # Heard as the watcher starts: the link was just set
+        self.assertFalse(power.woke(True))
+        self.assertFalse(power.woke(False))
+        self.assertTrue(power.woke(True))
+        power.dropped()  # The connection lost: the TV may have slept meanwhile
+        self.assertTrue(power.woke(True))
+
+    def test_the_tv_waking_restarts_the_hdmi_link(self) -> None:
+        display_tv = self._load_script_module()
+
+        class Connection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def settimeout(self, _):
+                pass
+
+            def setsockopt(self, *_):
+                pass
+
+            def makefile(self, *_, **__):
+                return io.StringIO(
+                    "*SNPOWR0000000000000001\n*SNPOWR0000000000000000\n*SNPOWR0000000000000001\n"
+                )
+
+        with (
+            patch.object(display_tv.socket, "create_connection", return_value=Connection()),
+            patch.object(display_tv.stop_requested, "wait", return_value=False),
+            patch.object(display_tv, "recover") as recover,
+        ):
+            display_tv._follow_tv("192.0.2.7", display_tv.TvPower())
+        recover.assert_called_once_with()
+        self.assertFalse(display_tv.tv_connected.is_set())
+
+    def test_the_tv_is_found_by_its_ip_control_port(self) -> None:
+        display_tv = self._load_script_module()
+        addresses = (
+            "2: wlo1    inet 192.0.2.10/24 brd 192.0.2.255 scope global dynamic wlo1\n"
+            "9: tun0    inet 100.64.0.1/32 scope global tun0\n"
+        )
+        with (
+            patch.object(
+                display_tv.subprocess, "run",
+                return_value=subprocess.CompletedProcess([], 0, stdout=addresses),
+            ),
+            patch.object(display_tv, "_answers", side_effect=lambda host: host == "192.0.2.26"),
+            tempfile.TemporaryDirectory() as net,
+        ):
+            display_tv.NET_ROOT = Path(net)
+            (Path(net) / "wlo1/device").mkdir(parents=True)  # A card; tun0 has no device/
+            self.assertEqual(  # The /24 searched, the VPN's /32 not
+                display_tv._local_networks(), [display_tv.ipaddress.ip_network("192.0.2.0/24")]
+            )
+            self.assertEqual(display_tv.find_tv(), "192.0.2.26")
+
+    def test_no_idle_restart_while_the_tv_reports_its_power(self) -> None:
+        display_tv = self._load_script_module()
+
+        class Idle:
+            stdout = io.StringIO("away\nback\n")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                display_tv.stop_requested.set()
+
+        display_tv.tv_connected.set()
+        with (
+            patch.object(display_tv.subprocess, "Popen", return_value=Idle()),
+            patch.object(display_tv.stop_requested, "wait", return_value=False),
+            patch.object(display_tv, "recover") as recover,
+        ):
+            display_tv._watch_returns()
+        recover.assert_not_called()
+
     def test_meta_shift_p_recovers_the_displays(self) -> None:
         entry = (
             self.project_root

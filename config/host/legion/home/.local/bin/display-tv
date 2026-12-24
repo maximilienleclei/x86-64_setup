@@ -20,23 +20,32 @@ link as `--recover` does, once for a burst of them.
 
 Turning the TV off and on is not reported either: on 2026-12-24 the TV, off overnight, came
 back with a dark picture until a new mode was set on it. `--watch` therefore also restarts the
-HDMI link when someone comes back after AWAY_SECONDS without a key or mouse move, which is when
-the TV was turned back on. KWin's ext-idle-notify reports that through swayidle (an event, not a
-poll); a video or a game holding the screen on is no absence.
+HDMI link when the TV comes out of standby. The TV says so itself: Sony's Simple IP control
+(the TV's Settings > Network > Home network > IP control) keeps a TCP connection open on
+IP_CONTROL_PORT and sends "*SNPOWR...1" when it turns on. The TV is found on the local network by
+that port, not by a name or an address (its mDNS name is a generic "Android-N"). A connection
+that drops is tried again a few times, then again at the next network change (ip monitor), never
+on a timer. While the TV can't be reached, someone coming back after AWAY_SECONDS without a key
+or mouse move restarts the link instead (KWin's ext-idle-notify, through swayidle; a controller's
+input isn't counted, nor is a video or a game holding the screen on an absence).
 """
 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import logging
 import select
 import signal
+import socket
 import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TextIO
 
 
@@ -51,9 +60,18 @@ FREEZE_SETTLE_SECONDS = 5  # KWin loses the TV and finds it again meanwhile (4 s
 FREEZE_PAUSE_SECONDS = 60  # One recovery for a burst of timeouts
 AWAY_SECONDS = 1800  # Idle this long: the TV may have been turned off meanwhile
 BACK = "back"  # swayidle's line when the user returns
+IP_CONTROL_PORT = 20060  # Sony's Simple IP control
+POWER_STATE = "*SNPOWR"  # The TV's notification of its power: then sixteen digits, ...1 on, ...0 standby
+TV_WAKE_SECONDS = 3  # The TV's HDMI input wakes this long after its power notification
+CONNECT_SECONDS = 2  # A host that doesn't answer the port within this isn't the TV
+RECONNECT_TRIES = 6  # A dropped connection: tried again this many times ...
+RECONNECT_SECONDS = 10  # ... this far apart, then at the next network change
+MAX_SCANNED_PREFIX = 22  # Networks of at most 1022 hosts are searched for the TV
+NET_ROOT = Path("/sys/class/net")  # An interface with a device/ is a card, not a VPN's
 
 log = logging.getLogger("legion-display")
 stop_requested = threading.Event()
+tv_connected = threading.Event()  # The TV reports its power itself: the idle fallback stays out
 # A recovery's HDMI restart, not a hotplug's profile between its disable and enable
 display_lock = threading.Lock()
 
@@ -242,6 +260,131 @@ def _watch_freezes() -> None:
         stop_requested.wait(WATCH_RETRY_SECONDS)  # journalctl ended: followed again
 
 
+def power_states(lines: Iterable[str]) -> Iterator[bool]:
+    """The TV's power notifications among IP control's lines: True for on, False for standby."""
+    for line in lines:
+        line = line.strip()
+        if line.startswith(POWER_STATE) and line[len(POWER_STATE):].isdigit():
+            yield int(line[len(POWER_STATE):]) == 1
+
+
+class TvPower:
+    """Tells a wake from the state the TV reports as a connection opens.
+
+    The first state heard after the watcher starts is no wake: the link was just set. After a
+    dropped connection, the TV found on is taken as woken: it may have slept meanwhile."""
+
+    def __init__(self) -> None:
+        self.on: bool | None = None  # None: not heard yet since the watcher started
+
+    def dropped(self) -> None:
+        if self.on is not None:
+            self.on = False
+
+    def woke(self, on: bool) -> bool:
+        before, self.on = self.on, on
+        return on and before is False
+
+
+def _local_networks() -> list[ipaddress.IPv4Network]:
+    """The IPv4 networks of this machine's network cards (not a VPN's) small enough to search."""
+    try:
+        result = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            capture_output=True, check=True, text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        log.warning("Could not read the network addresses: %s", error)
+        return []
+    networks = []
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if "inet" in fields and (NET_ROOT / fields[1] / "device").exists():
+            network = ipaddress.ip_interface(fields[fields.index("inet") + 1]).network
+            if MAX_SCANNED_PREFIX <= network.prefixlen < 31 and network not in networks:
+                networks.append(network)
+    return networks
+
+
+def _answers(address: str) -> bool:
+    try:
+        with socket.create_connection((address, IP_CONTROL_PORT), timeout=CONNECT_SECONDS):
+            return True
+    except OSError:
+        return False
+
+
+def find_tv(last: str | None = None) -> str | None:
+    """The address of the TV's IP control: the last one if it still answers, else searched for."""
+    if last and _answers(last):
+        return last
+    hosts = [str(host) for network in _local_networks() for host in network.hosts()]
+    with ThreadPoolExecutor(64) as pool:
+        for host, answers in zip(hosts, pool.map(_answers, hosts)):
+            if answers:
+                return host
+    return None
+
+
+def _follow_tv(address: str, power: TvPower) -> None:
+    """Restart the HDMI link each time the TV at address wakes, until the connection drops."""
+    with socket.create_connection((address, IP_CONTROL_PORT), timeout=CONNECT_SECONDS) as connection:
+        connection.settimeout(None)
+        # The kernel notices a TV gone from the network: nothing here wakes up to ask it
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+        log.info("Following the TV's power at %s", address)
+        tv_connected.set()
+        try:
+            for on in power_states(connection.makefile("r", encoding="ascii", errors="replace")):
+                if power.woke(on):
+                    if stop_requested.wait(TV_WAKE_SECONDS):
+                        return
+                    log.info("The TV woke: restarting the HDMI link")
+                    with display_lock:
+                        recover()
+        finally:
+            tv_connected.clear()
+            power.dropped()
+
+
+def _wait_for_network_change() -> None:
+    """Block until an address is added or removed on any interface."""
+    try:
+        with subprocess.Popen(
+            ["ip", "-o", "monitor", "address"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        ) as monitor:
+            assert monitor.stdout is not None
+            monitor.stdout.readline()
+            monitor.terminate()
+    except OSError as error:
+        log.warning("Could not follow the network's changes: %s", error)
+        stop_requested.wait(RECONNECT_SECONDS * RECONNECT_TRIES)
+
+
+def _watch_tv_power() -> None:
+    """Follow the TV's power over its IP control for as long as the watcher runs."""
+    power, address, failures = TvPower(), None, 0
+    while not stop_requested.is_set():
+        address = find_tv(address)
+        if address is not None:
+            try:
+                _follow_tv(address, power)
+                failures = 0
+            except OSError as error:
+                log.warning("Lost the TV's IP control: %s", error)
+        failures += 1
+        if failures <= RECONNECT_TRIES:
+            stop_requested.wait(RECONNECT_SECONDS)
+        else:
+            if failures == RECONNECT_TRIES + 1:
+                log.info("No TV answers IP control: looking again at the next network change")
+            _wait_for_network_change()
+
+
 def returns(lines: Iterable[str]) -> Iterator[None]:
     """Yield once each time swayidle reports the user back after AWAY_SECONDS."""
     for line in lines:
@@ -261,6 +404,8 @@ def _watch_returns() -> None:
             ) as idle:
                 assert idle.stdout is not None
                 for _ in returns(idle.stdout):
+                    if tv_connected.is_set():
+                        continue  # The TV says when it wakes
                     log.info("Back after a long absence: restarting the HDMI link")
                     with display_lock:
                         recover()
@@ -290,6 +435,7 @@ def _watch() -> None:
     """Apply at login and re-apply after DRM connector changes."""
     threading.Thread(target=_watch_freezes, daemon=True).start()
     threading.Thread(target=_watch_returns, daemon=True).start()
+    threading.Thread(target=_watch_tv_power, daemon=True).start()
     with display_lock:
         _apply_profile_and_repair()
 
