@@ -81,6 +81,15 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
         template.format(uuid=connection_uuid, interface=link["interface"], address=link["address"]),
         mode=0o600,
     )
+    # Its ports sometimes agree on 100 Mb/s after a suspend: taken down and up again, they agree on 2.5 Gb/s
+    copy_project_file(
+        "config/system/llm_direct_link/link_speed.py",
+        build_path("/usr/local/bin/x86-64-setup-direct-link-speed"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-direct-link-speed@.service"
+    copy_project_file(f"config/system/llm_direct_link/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    chroot(f"systemctl enable x86-64-setup-direct-link-speed@{link['interface']}.service")
 
 
 def _install_firewall(hostname: HostName, link: dict[str, str] | None) -> None:

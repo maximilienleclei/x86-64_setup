@@ -1,0 +1,13 @@
+# The direct cable between the desktop and the legion kept at full speed
+# (config/system/llm_direct_link/link_speed.py): %i is the host's llm_direct_link interface.
+[Unit]
+Description=Direct cable at full speed (%i)
+After=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-direct-link-speed %i
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
