@@ -64,7 +64,7 @@ def main():
     timed("list: icons of a screenful seen before", scroll_far, 10)
     for query in ("a", "ma", "mar", "mario", ""):
         timed(f"search {query!r}", lambda i: sidebar.search_box.setText(query))
-    timed("next / previous filter", lambda i: window._cycle_filter(1 if i < 8 else -1), 16)
+    timed("next / previous filter", lambda i: window.sidebar.cycle_filter(1 if i < 8 else -1), 16)
     timed("installed games changed", lambda i: window._set_installed_games(
         dict.fromkeys(window._installed_games, ["main"])), 5)
     timed("resize the window", lambda i: window.resize(1280 + 40 * (i % 5), 720 + 20 * (i % 5)), 10)

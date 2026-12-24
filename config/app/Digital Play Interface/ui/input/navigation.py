@@ -66,14 +66,12 @@ class NavigationManager(QObject):
              box focused, its old text replaced).
     Global:  B returns to SIDEBAR list and clears the platform, the source and the search (not the
              order; not when it backs out of something in the detail panel; typing in the search box with
-             text in it: only that text, the next B the rest), shoulders cycle the filter's platforms. No controller combo quits the
+             text in it: only that text, the next B the rest); the shoulders do nothing here. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
 
     # --- signals ---
     focus_changed = pyqtSignal(FocusPanel)
-    shoulder_prev = pyqtSignal()
-    shoulder_next = pyqtSignal()
     players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller, device)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
     battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
@@ -391,8 +389,6 @@ class NavigationManager(QObject):
             GamepadAction.RIGHT:      self._nav_right,
             GamepadAction.SELECT:     self._on_select,
             GamepadAction.BACK:       self._on_back,
-            GamepadAction.SHOULDER_L: self.shoulder_prev.emit,
-            GamepadAction.SHOULDER_R: self.shoulder_next.emit,
         }
         handler = _dispatch.get(action)
         if handler:

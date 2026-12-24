@@ -110,10 +110,10 @@ def main(out: Path):
         window.sidebar.search_box.setText(query)
         shoot(f"search_{query or 'cleared'}")
     for i in range(10):
-        window._cycle_filter(1)
+        window.sidebar.cycle_filter(1)
         shoot(f"filter_{i}")
     for i in range(10):
-        window._cycle_filter(-1)
+        window.sidebar.cycle_filter(-1)
 
     # Window shapes
     for width, height in ((1920, 1080), (1400, 900), (800, 800), (640, 360), (2560, 1080)):

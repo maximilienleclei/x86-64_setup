@@ -493,7 +493,7 @@ class Sidebar(QFrame):
         return changed
 
     def cycle_filter(self, delta: int):
-        """The next (+1) / previous (-1) platform (the shoulder buttons); none chosen before the first."""
+        """The next (+1) / previous (-1) platform; none chosen before the first (dev/timing.py, dev/snapshot.py)."""
         self.platform_bar.step_platform(delta)
 
     def _on_item_clicked(self, item: QListWidgetItem):

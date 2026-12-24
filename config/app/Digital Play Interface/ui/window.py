@@ -328,8 +328,6 @@ class MainWindow(QMainWindow):
 
         # Navigation
         self.navigation.focus_changed.connect(self._on_focus_changed)
-        self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
-        self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
         # The controllers connected and their presses, on top of Play (only P1 navigates)
         self.navigation.players_changed.connect(self.game_detail.set_controllers)
         self.navigation.players_changed.connect(self.game_runner.set_controllers)  # The games' player order too
@@ -951,9 +949,6 @@ class MainWindow(QMainWindow):
 
     def _on_focus_changed(self, panel: FocusPanel):
         self.sidebar.set_sidebar_focused(panel == FocusPanel.SIDEBAR)
-
-    def _cycle_filter(self, delta: int):
-        self.sidebar.cycle_filter(delta)
 
     # --- Cleanup ---
 
