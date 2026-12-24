@@ -35,7 +35,6 @@ GLYPH_LIGHT = QColor("#e8e8e8")
 # Xbox's face buttons: their letters' colours; PlayStation's: their shapes' (by place: A is the bottom one)
 XBOX_FACE = {"A": "#6cc04a", "B": "#e0533d", "X": "#3d8fe0", "Y": "#f0c330"}
 PLAYSTATION_FACE = {"A": "#8fb8ec", "B": "#f06a6a", "X": "#e98cc4", "Y": "#4fd1a5"}
-NINTENDO_FACE = {"A": "B", "B": "A", "X": "Y", "Y": "X"}  # A Nintendo controller's labels, by place
 FACE = ("A", "B", "X", "Y")
 DPAD = {"UP": 0, "RIGHT": 90, "DOWN": 180, "LEFT": 270}  # Its arrow's turn from pointing up
 # The shoulders', triggers' and sticks' labels, by kind (in a pill); the menu buttons are drawn (_paint_icon)
@@ -46,6 +45,9 @@ LABELS = {
 }
 ICONS = ("START", "BACK", "GUIDE", "SHARE", "TOUCHPAD")
 KINDS = ("xbox", KIND_PLAYSTATION, KIND_NINTENDO)  # A glyph's looks, in this order
+# A face button's: Nintendo's games read it by the Xbox layout's letters too (RetroArch's remaps put Nintendo's A on
+# the bottom button), so its letter is Xbox's
+FACE_KINDS = ("xbox", KIND_PLAYSTATION)
 # The kinds a menu button looks different in (Start: three lines on Xbox and PlayStation, + on Nintendo; the guide
 # button: a house, PS on PlayStation; Share and the touchpad: one look)
 ICON_KINDS = {"START": ("xbox", KIND_NINTENDO), "BACK": KINDS, "GUIDE": ("xbox", KIND_PLAYSTATION),
@@ -66,8 +68,8 @@ def glyph_scale(elapsed_ms: float) -> float:
 
 def paint_glyph(p: QPainter, center: QPointF, size: float, button: str):
     """A button's glyph as games show it, whatever controller pressed it (they read every one by its buttons'
-    places, as an Xbox controller's: gamepad.py): a face button as Xbox's coloured letter, PlayStation's shape and a
-    Nintendo controller's letter side by side, each in a dark circle (the bottom one: A, cross, B); the menu buttons
+    places, as an Xbox controller's: gamepad.py): a face button as Xbox's coloured letter and PlayStation's shape side
+    by side, each in a dark circle (the bottom one: A, cross; Nintendo's games too go by the Xbox letters); the menu buttons
     each way they look; the shoulders, triggers and sticks as their names in one pill (LB, L1, L); the d-pad as an
     arrow."""
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -84,7 +86,7 @@ def paint_glyph(p: QPainter, center: QPointF, size: float, button: str):
         p.restore()
         return
     if button in FACE or button in ICONS:
-        kinds = ICON_KINDS.get(button, KINDS)
+        kinds = ICON_KINDS.get(button, FACE_KINDS)
         cell, gap = size * CELL, size * CELL_GAP
         left = center.x() - (len(kinds) * cell + (len(kinds) - 1) * gap) / 2 + cell / 2
         for i, kind in enumerate(kinds):
@@ -106,7 +108,7 @@ def glyph_width(size: float, button: str) -> float:
     if button in DPAD:
         return size
     if button in FACE or button in ICONS:
-        n = len(ICON_KINDS.get(button, KINDS))
+        n = len(ICON_KINDS.get(button, FACE_KINDS))
         return n * size * CELL + (n - 1) * size * CELL_GAP
     return QFontMetricsF(_font(size * 0.42)).horizontalAdvance(_glyph_names(button)) + size * 0.78
 
@@ -134,9 +136,7 @@ def _paint_cell(p: QPainter, center: QPointF, size: float, button: str, kind: st
     if kind == KIND_PLAYSTATION:
         _paint_shape(p, center, r * 0.48, button, QColor(PLAYSTATION_FACE[button]))
         return
-    letter = NINTENDO_FACE[button] if kind == KIND_NINTENDO else button
-    color = GLYPH_LIGHT if kind == KIND_NINTENDO else QColor(XBOX_FACE[button])
-    _paint_text(p, QRectF(center.x() - r, center.y() - r, size, size), letter, size * 0.6, color)
+    _paint_text(p, QRectF(center.x() - r, center.y() - r, size, size), button, size * 0.6, QColor(XBOX_FACE[button]))
 
 
 def _paint_icon(p: QPainter, c: QPointF, r: float, button: str, kind: str):

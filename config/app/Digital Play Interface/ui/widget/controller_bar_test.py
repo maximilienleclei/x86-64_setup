@@ -71,7 +71,8 @@ def test_every_glyph_paints(app):
 
 
 def test_a_face_button_shows_as_every_kind_of_game_shows_it():
-    """Side by side, the same whatever pressed it: Xbox's green A, PlayStation's cross, Nintendo's B."""
+    """Side by side, the same whatever pressed it: Xbox's green A, PlayStation's cross (Nintendo's games go by the
+    Xbox letters)."""
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QImage, QPainter
     image = QImage(96, 64, QImage.Format.Format_ARGB32)
@@ -80,7 +81,7 @@ def test_a_face_button_shows_as_every_kind_of_game_shows_it():
     controller_bar.paint_glyph(p, QPointF(48, 32), 22, "A")
     p.end()
     columns = {x for x in range(96) for y in range(64) if image.pixel(x, y) >> 24}
-    assert max(columns) - min(columns) > 2.5 * 22 * controller_bar.CELL  # Three of them
+    assert 1.5 * 22 * controller_bar.CELL < max(columns) - min(columns) < 2.5 * 22 * controller_bar.CELL  # Two
     colours = {QColor(image.pixel(x, y)).name() for x in range(96) for y in range(64)}
     assert controller_bar.XBOX_FACE["A"] in colours
 
@@ -173,7 +174,8 @@ def test_a_press_shows_over_a_label_wherever_it_stands(app, monkeypatch):
     at = stage.position(22)
     bar.paint_glyph_over(p, 22, at)
     p.end()
-    assert image.pixel(int(at.x()), int(at.y() - controller_bar.GLYPH / 2)) >> 24  # Over where it stands
+    y = int(at.y() - controller_bar.GLYPH / 2)
+    assert any(image.pixel(x, y) >> 24 for x in range(int(at.x()) - 20, int(at.x()) + 20))  # Over where it stands
     page.close()
 
 
