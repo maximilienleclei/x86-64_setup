@@ -542,7 +542,7 @@ def test_platforms_twice_down_goes_a_platform_at_a_time_in_one_second_at_most(ui
     assert time.monotonic() - start < TO_END_MAX_S + 0.3
 
 
-def test_space_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
+def test_enter_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
     import paths
     from play import storage
     from play.storage import Location
@@ -560,55 +560,18 @@ def test_space_on_a_storage_row_goes_to_its_games(ui, tmp_path, monkeypatch):
     sidebar.show_current(sidebar.games[1])
     nav.set_focus(FocusPanel.DETAIL)
     detail.focus_target(panel)
-    _key(win, Qt.Key.Key_Space)
+    _key(win, Qt.Key.Key_Return)
     assert nav.current_focus == FocusPanel.SIDEBAR and panel.table.open_row == 0 and panel.selected_row() == -1
     assert [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())] == ["C"]
     assert sidebar.game_list.currentRow() == 0
     nav.set_focus(FocusPanel.DETAIL)
     detail.focus_target(panel)
-    _key(win, Qt.Key.Key_Space)  # Again: closed, still on the row
+    _key(win, Qt.Key.Key_Return)  # Again: closed, still on the row
     assert nav.current_focus == FocusPanel.DETAIL and panel.table.open_row == -1 and sidebar.game_list.count() == 3
-    _key(win, Qt.Key.Key_Space)
+    _key(win, Qt.Key.Key_Return)
     nav.set_focus(FocusPanel.SIDEBAR)
     _key(win, Qt.Key.Key_Escape)  # Every place's, as with the other filters
     assert sidebar.place is None and sidebar.game_list.count() == 3
-
-
-def test_enter_on_a_storage_row_does_what_play_does_there(ui, tmp_path, monkeypatch):
-    """Enter / A on a row: its Download or Delete (Play's), not its place opened (Space / Y does that)."""
-    import paths
-    from play import storage
-    from play.storage import Location
-    win, nav, sidebar, detail, FocusPanel = ui
-    if QApplication.activeWindow() is not win:
-        pytest.skip("platform can't activate windows")
-    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", False)  # (This machine's rows only)
-    monkeypatch.setattr(storage, "locations", lambda platform=None: [Location("A", "nvme", tmp_path, tmp_path)])
-    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
-    panel = detail.storage_panel
-    opened, deleted = [], []
-    panel.open_requested.connect(opened.append)
-    detail.delete_requested.connect(deleted.append)
-    panel.reload_locations()
-    sidebar.show_current(sidebar.games[1])
-    nav.set_focus(FocusPanel.DETAIL)
-    detail.focus_target(panel)
-    detail.set_game_delete("Delete", True, False)  # (What the window says Play does on that row)
-    _key(win, Qt.Key.Key_Return)
-    assert deleted == [detail.current_game] and opened == []
-    assert nav.current_focus == FocusPanel.DETAIL and detail._focused_btn is panel
-
-
-def test_search_box_types_a_space(ui):
-    win, nav, sidebar, detail, FocusPanel = ui
-    if QApplication.activeWindow() is not win:
-        pytest.skip("platform can't activate windows")
-    sidebar.search_box.clear()
-    sidebar.search_box.setFocus()
-    QTest.keyClicks(sidebar.search_box, "a")
-    _key(win, Qt.Key.Key_Space)
-    assert sidebar.search_box.text() == "a "
-    sidebar.search_box.clear()
 
 
 def test_escape_from_the_storage_table_goes_to_the_game_list_at_once(ui, tmp_path, monkeypatch):

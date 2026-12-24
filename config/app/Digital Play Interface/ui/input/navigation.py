@@ -43,7 +43,7 @@ class SidebarZone(Enum):
 
 class NavigationManager(QObject):
     """Two-panel focus model driven by gamepad input (or the keyboard: arrows,
-    Enter = A, Escape = B, Space = Y).
+    Enter = A, Escape = B).
 
     SIDEBAR: d-pad up/down scrolls the game list; up twice quickly scrolls to its top, down
              twice to its bottom (the platforms' column: its first / last platform).
@@ -58,8 +58,7 @@ class NavigationManager(QObject):
              A on a platform chooses it and goes to its games (the shown game if it's one, else the first);
              B back to the list). Right, or A, from the list enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
-             returns to SIDEBAR.  A activates the focused button (on a storage row: what Play does there);
-             Y opens a storage row (its place's games listed, on to them).
+             returns to SIDEBAR.  A activates the focused button.
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
              The last input used shows (input_mode): an action hides the pointer and the hover, the
              mouse moved, clicked or scrolled hides the focus.
@@ -177,11 +176,9 @@ class NavigationManager(QObject):
         Qt.Key.Key_Return: GamepadAction.SELECT,
         Qt.Key.Key_Enter: GamepadAction.SELECT,
         Qt.Key.Key_Escape: GamepadAction.BACK,
-        Qt.Key.Key_Space: GamepadAction.OPEN,
     }
     # Keys left to a text field holding text (Enter isn't: it finishes typing the search)
     _TEXT_KEYS = {Qt.Key.Key_Left, Qt.Key.Key_Right}
-    _TYPED_KEYS = {Qt.Key.Key_Space}  # Left to any focused text field (a space typed)
     _DIRECTION_KEYS = {Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right}
 
     @staticmethod
@@ -194,17 +191,13 @@ class NavigationManager(QObject):
         app = QApplication.instance()
         if self._nav_dialog() is not None:
             focus = focus_widget()
-            # Left/Right stay with a text field being typed in; Space is the dialog's own (Y opens nothing there)
-            if key in self._TYPED_KEYS:
-                return False
+            # Left/Right stay with a text field being typed in
             return not (key in self._TEXT_KEYS and isinstance(focus, QLineEdit) and focus.text())
         if app.activeModalWidget() is not None or app.activePopupWidget() is not None:
             return False
         if app.activeWindow() is not self.parent():
             return False
         focus = focus_widget()
-        if key in self._TYPED_KEYS and isinstance(focus, (QLineEdit, QAbstractSpinBox)):
-            return False
         if key in self._TEXT_KEYS and (
             (isinstance(focus, QLineEdit) and focus.text()) or isinstance(focus, QAbstractSpinBox)
         ):
@@ -357,7 +350,6 @@ class NavigationManager(QObject):
             GamepadAction.RIGHT:      self._nav_right,
             GamepadAction.SELECT:     self._on_select,
             GamepadAction.BACK:       self._on_back,
-            GamepadAction.OPEN:       self._on_open,
             GamepadAction.SHOULDER_L: self.shoulder_prev.emit,
             GamepadAction.SHOULDER_R: self.shoulder_next.emit,
         }
@@ -482,15 +474,8 @@ class NavigationManager(QObject):
             elif self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)  # On to the game's page (as Right)
         elif self._panel == FocusPanel.DETAIL and self._detail:
-            self._detail.activate_focused()
-
-    def _on_open(self):
-        """Y / Space: on a storage row, its place opened (closed if open already); an opened one goes on to its
-        games in the game list."""
-        if self._panel == FocusPanel.DETAIL and self._detail:
             place = self._sidebar.place if self._sidebar else None
-            if not self._detail.open_focused():
-                return
+            self._detail.activate_focused()
             if self._sidebar and self._sidebar.place not in (None, place) and self._sidebar.listed_ids():
                 self._detail.storage_panel.unselect()
                 self.set_focus(FocusPanel.SIDEBAR)  # A storage row opened: on to its games

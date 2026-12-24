@@ -36,7 +36,7 @@ Play button acts on the selected row (none is selected when a page opens):
     A game already on this machine: another machine's Home from its own Proton Drive (the game in it), Steam's
     or copied (a torrent's is only copied: a second download would
     take its torrent away from the first).
-A selected row pressed (a second click, Y / Space) is opened (open_requested): the game list shows its place's games
+A selected row pressed (a second click, A / Enter) is opened (open_requested): the game list shows its place's games
 only (Sidebar.toggle_place()), its row marked (set_open_place()) until it's pressed again or the filters are cleared.
 A finished Download unselects the row (it holds the game now: Play, not Delete).
 The table alone: a job's progress and Cancel are the Download button's (its game's page), never the
@@ -44,8 +44,7 @@ panel's. A job keeps running when another game is shown, and another game's can 
 (ui/interface/storage.py: it waits for its drives and its machine's internet if other jobs have them).
 
 Controller / keyboard (GameDetail passes them on): Up/Down move along the rows.
-A on a row does what Play does there (Download, Delete: GameDetail presses Play); Y opens it (activate());
-Right goes to Play; B leaves, no row selected (to Play if it plays, else the game list).
+A on a row opens it (activate()); Right goes to Play (what it does there); B leaves, no row selected (to Play if it plays, else the game list).
 """
 
 import threading
@@ -928,6 +927,6 @@ class StoragePanel(QWidget):
         return False
 
     def activate(self):
-        """Y / Space, a second click: the selected row opened (open already: closed)."""
+        """A / Enter, a second click: the selected row opened (open already: closed)."""
         if self.selected_row() >= 0:
             self.open_requested.emit(self._place(self.selected_row()))
