@@ -51,6 +51,30 @@ def _own_ssh_hosts() -> list[str]:
     return [*HOSTS, _TAILNET_PATTERN, *sorted(links)]
 
 
+def direct_link_ssh(hostname: HostName) -> str | None:
+    """~/.ssh/config.d/direct-link (included by config/home/.ssh/config, before its Host entries): the
+    machines at the other end of this one's direct cable (config/system/llm_direct_link) reached over it while
+    this one has its address on it (the cable plugged in and up), else as before (the tailnet). Over it SSH
+    alone encrypts (not Tailscale too), with AES, which the processors do in hardware: a game copied by the
+    Digital Play Interface (rsync over SSH) comes at 230 MB/s instead of 131 over Wi-Fi. None: no cable."""
+    own = load_config(hostname).llm_direct_link if hostname in HOSTS else None
+    if own is None:
+        return None
+    own_address = own["address"].split("/")[0]
+    blocks = []
+    for peer in HOSTS:
+        link = load_config(peer).llm_direct_link if peer != hostname else None
+        if link is None:
+            continue
+        blocks.append(
+            f'Match originalhost {peer} exec "ip -4 -o address show to {own_address} | grep -q ."\n'
+            f"  HostName {link['address'].split('/')[0]}\n"
+            f"  HostKeyAlias {peer}\n"
+            "  Ciphers aes128-gcm@openssh.com,chacha20-poly1305@openssh.com\n"
+        )
+    return "".join(blocks) or None
+
+
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     # OpenSSH server - accept remote connections on every installed host.
@@ -70,6 +94,12 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         f"Host {' '.join(_own_ssh_hosts())}\n"
         "  HostKeyAlgorithms ^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519\n",
     )
+    # The other end of the direct cable, over it while it's up
+    link_config = direct_link_ssh(hostname)
+    if link_config is not None:
+        ssh_dir = f"/home/{username}/.ssh"
+        write_file(build_path(f"{ssh_dir}/config.d/direct-link"), link_config, mode=0o644)
+        chroot(f"chown -R {username}:{username} {ssh_dir}/config.d")
     # Drop a client that stopped answering after 90 s: a phone that loses its
     # network would otherwise keep holding its reverse-forwarded port.
     write_file(
