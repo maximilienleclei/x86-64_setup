@@ -17,6 +17,12 @@ log): on 2026-12-23 KWin lost the TV, found it again 4 s later, and it stayed bl
 until a new mode was set on it. `--watch` follows the kernel log too (journalctl
 waits for the kernel's lines, nothing is polled) and on that line restarts the HDMI
 link as `--recover` does, once for a burst of them.
+
+Turning the TV off and on is not reported either: on 2026-12-24 the TV, off overnight, came
+back with a dark picture until a new mode was set on it. `--watch` therefore also restarts the
+HDMI link when someone comes back after AWAY_SECONDS without a key or mouse move, which is when
+the TV was turned back on. KWin's ext-idle-notify reports that through swayidle (an event, not a
+poll); a video or a game holding the screen on is no absence.
 """
 
 from __future__ import annotations
@@ -43,6 +49,8 @@ HDMI_RESTART_SECONDS = 3  # The HDMI output stays off this long, for the link to
 FLIP_TIMEOUT = "Flip event timeout"  # nvidia-drm's line when a frame never reached the screen
 FREEZE_SETTLE_SECONDS = 5  # KWin loses the TV and finds it again meanwhile (4 s on 2026-12-23)
 FREEZE_PAUSE_SECONDS = 60  # One recovery for a burst of timeouts
+AWAY_SECONDS = 1800  # Idle this long: the TV may have been turned off meanwhile
+BACK = "back"  # swayidle's line when the user returns
 
 log = logging.getLogger("legion-display")
 stop_requested = threading.Event()
@@ -234,6 +242,33 @@ def _watch_freezes() -> None:
         stop_requested.wait(WATCH_RETRY_SECONDS)  # journalctl ended: followed again
 
 
+def returns(lines: Iterable[str]) -> Iterator[None]:
+    """Yield once each time swayidle reports the user back after AWAY_SECONDS."""
+    for line in lines:
+        if line.strip() == BACK:
+            yield
+
+
+def _watch_returns() -> None:
+    """Restart the HDMI link each time someone comes back after a long absence."""
+    while not stop_requested.is_set():
+        try:
+            with subprocess.Popen(
+                ["swayidle", "-w", "timeout", str(AWAY_SECONDS), "echo away", "resume", f"echo {BACK}"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ) as idle:
+                assert idle.stdout is not None
+                for _ in returns(idle.stdout):
+                    log.info("Back after a long absence: restarting the HDMI link")
+                    with display_lock:
+                        recover()
+        except OSError as error:
+            log.warning("Could not follow the session's idle time: %s", error)
+        stop_requested.wait(WATCH_RETRY_SECONDS)  # swayidle ended: followed again
+
+
 def _stop(*_: object) -> None:
     stop_requested.set()
 
@@ -254,6 +289,7 @@ def _wait_for_hotplug_quiet(stream: TextIO) -> bool:
 def _watch() -> None:
     """Apply at login and re-apply after DRM connector changes."""
     threading.Thread(target=_watch_freezes, daemon=True).start()
+    threading.Thread(target=_watch_returns, daemon=True).start()
     with display_lock:
         _apply_profile_and_repair()
 

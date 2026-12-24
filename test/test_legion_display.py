@@ -152,6 +152,30 @@ class LegionDisplayTests(unittest.TestCase):
         self.assertIn("--follow", popen.call_args.args[0])
         recover.assert_called_once_with()
 
+    def test_coming_back_after_a_long_absence_restarts_the_hdmi_link(self) -> None:
+        display_tv = self._load_script_module()
+        idle_output = io.StringIO("away\nback\n")
+
+        class Idle:
+            stdout = idle_output
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                display_tv.stop_requested.set()
+
+        with (
+            patch.object(display_tv.subprocess, "Popen", return_value=Idle()) as popen,
+            patch.object(display_tv.stop_requested, "wait", return_value=False),
+            patch.object(display_tv, "recover") as recover,
+        ):
+            display_tv._watch_returns()
+        command = popen.call_args.args[0]
+        self.assertEqual(command[0], "swayidle")
+        self.assertIn(str(display_tv.AWAY_SECONDS), command)
+        recover.assert_called_once_with()
+
     def test_meta_shift_p_recovers_the_displays(self) -> None:
         entry = (
             self.project_root
