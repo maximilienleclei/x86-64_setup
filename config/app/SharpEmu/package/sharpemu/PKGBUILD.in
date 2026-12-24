@@ -20,5 +20,9 @@ package() {
   install -Dm644 -t "$pkgdir/usr/share/licenses/sharpemu" "$srcdir/LICENSE.txt" "$srcdir"/licenses/*
   install -d "$pkgdir/usr/bin"
   ln -s /opt/sharpemu/SharpEmu "$pkgdir/usr/bin/sharpemu"
+  # Where it unpacks a packaged game's cache whatever its data folder (its ZArchiveCache's DefaultCacheParent:
+  # beside the executable): empty here, the launcher's sandbox mounts a writable folder on it
+  # (config/app/lib/standalone_emulator.sh)
+  install -d "$pkgdir/opt/sharpemu/user"
   chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/sharpemu"
 }

@@ -22,6 +22,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # their qt-config.ini, then starts the emulator).
 # SharpEmu's savedata/ is per game.
 controllers=()
+app_binds=()
 case "$(basename "$0")" in
   x86-64-setup-eden)    app_name="Eden";    emulator="/usr/bin/eden"
                         synced=(".local/share/eden/nand" ".local/share/eden/keys" ".config/eden/input")
@@ -32,7 +33,13 @@ case "$(basename "$0")" in
                         synced=(".local/share/lichii/nand" ".local/share/lichii/keys" ".config/lichii/input")
                         controllers=(lichii /home/max/.config/lichii/qt-config.ini) ;;
   x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"
-                        synced=(".local/share/SharpEmu/user/savedata") ;;
+                        synced=(".local/share/SharpEmu/user/savedata")
+                        # Its data in its home, as named (an existing /opt/sharpemu/user would otherwise make
+                        # it keep everything there); there, a packaged game's cache, which it always unpacks
+                        # beside its executable, in a folder of its home (its package's empty folder)
+                        mkdir -p "/home/max/app/SharpEmu/.cache/SharpEmu/packages"
+                        app_binds=(--setenv SHARPEMU_USER_DIR /home/max/.local/share/SharpEmu
+                                   --bind /home/max/app/SharpEmu/.cache/SharpEmu/packages /opt/sharpemu/user) ;;
   *)
     echo "standalone_emulator.sh must be started through one of its installed names," >&2
     echo "for example /usr/local/bin/x86-64-setup-eden." >&2
@@ -129,6 +136,7 @@ exec bwrap \
   --dev /dev \
   "${device_binds[@]}" \
   "${nvidia_binds[@]}" \
+  "${app_binds[@]}" \
   --tmpfs /tmp \
   --tmpfs /dev/shm \
   --proc /proc \
