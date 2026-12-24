@@ -72,6 +72,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   offline, and through the real client when they need it online.
 - **Rankings** merged from many sources: the list sorts by how many rank a game.
 - **Sort by size**: the list's biggest games first, by what their download takes.
+- **Updating**: a list of only the games being downloaded, copied, moved, updated or deleted, the running ones first.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.

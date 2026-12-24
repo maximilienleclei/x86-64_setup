@@ -20,7 +20,7 @@ from play.storage import this_host
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
-from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, FILTER_SIZE, PLATFORM_COLUMN
+from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, FILTER_SIZE, FILTER_UPDATING, PLATFORM_COLUMN
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
     INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
@@ -58,6 +58,7 @@ class Sidebar(QFrame):
         self._installed_games: set[str] = set()
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
+        self._job_titles: list[str] = []  # normalized_title of the games with a storage job: running, then waiting
         self._game_sizes: dict[str, int] = {}  # normalized_title -> bytes (play.size_sweep.game_sizes: the Size order)
         self._home = home_slot(this_host())  # This machine's Home's oval
         self.place: str | None = None  # Only the games there (toggle_place()), named as their ovals (_places())
@@ -238,9 +239,23 @@ class Sidebar(QFrame):
             return sorted(games, key=lambda g: g.name.lower())
         if f.order == FILTER_DATE:  # Oldest first; undated games last
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
+        if f.order == FILTER_UPDATING:  # Only those with a storage job: running ones first, then in the queue's order
+            place = {title: i for i, title in enumerate(self._job_titles)}
+            return sorted((g for g in games if g.normalized_title in place), key=lambda g: place[g.normalized_title])
         if f.order == FILTER_SIZE:  # Biggest first; those whose size isn't known yet last
             return sorted(games, key=lambda g: (-self._game_sizes.get(g.normalized_title, -1), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
+
+    def set_storage_jobs(self, titles: list[str]):
+        """The games with a storage job (download, copy, move, update, delete), by normalized title: running ones
+        first, then those waiting, in the queue's order (the Updating order)."""
+        if titles == self._job_titles:
+            return
+        self._job_titles = list(titles)
+        if self.filter_bar.order == FILTER_UPDATING:
+            at = self.game_list.verticalScrollBar().value()
+            self._rebuild_list()
+            self.game_list.verticalScrollBar().setValue(at)
 
     def set_game_sizes(self, sizes: dict[str, int]):
         """Each game's size (normalized title -> bytes: play.size_sweep.game_sizes()), for the Size order."""

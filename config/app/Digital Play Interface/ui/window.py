@@ -320,6 +320,9 @@ class MainWindow(QMainWindow):
         # done, the drives were rescanned: InstallWatcher.updated shows the rest)
         self.storage_service.started.connect(lambda *_: self._refresh_play_button())
         self.storage_service.finished.connect(lambda *_: self._refresh_play_button())
+        # The sidebar's Updating order: the games with a job, as they start (a waiting one too), run and end
+        for signal in (self.storage_service.started, self.storage_service.progress, self.storage_service.finished):
+            signal.connect(lambda *_: self._show_storage_jobs())
 
         # Saves service
         self.retroarch_saves.loaded.connect(self.game_detail.backup_section.set_retroarch_files)
@@ -678,6 +681,11 @@ class MainWindow(QMainWindow):
         title = game.normalized_title
         return (title in self._installed_games and _launchable(game) and title not in self._linux_incompatible
                 and (title not in other_system.EAC_GAMES or other_system.here()))
+
+    def _show_storage_jobs(self):
+        jobs = self.storage_service.jobs
+        running = [j for j in jobs if j.thread is not None]
+        self.sidebar.set_storage_jobs([j.game.normalized_title for j in running + [j for j in jobs if j.thread is None]])
 
     def _refresh_play_button(self):
         """Play: enabled for an installed, launchable game while no game runs;

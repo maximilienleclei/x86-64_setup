@@ -1,7 +1,7 @@
 """The sidebar's filter: two kinds of choices, in two FilterBars.
 
 Under the search box, a line:
-    [Date] [A-Z] [# Sources] [Size]          what to list, in what order: one always chosen
+    [Date] [A-Z] [# Sources] [Size] [Updating]   what to list, in what order: one always chosen
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
     (icon)
@@ -27,6 +27,7 @@ from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import TEXT, TEXT_SECONDARY
 
 FILTER_SIZE = "__size__"
+FILTER_UPDATING = "__updating__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
 # The first line: (label, key); None: the games on most sources first
@@ -35,6 +36,7 @@ ORDERS = [
     ("A-Z", FILTER_ALPHABETICAL),
     ("# Sources", None),
     ("Size", FILTER_SIZE),
+    ("Updating", FILTER_UPDATING),
 ]
 
 RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")

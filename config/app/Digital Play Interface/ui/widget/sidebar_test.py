@@ -105,7 +105,7 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
     from library.registry import Game, Ranking
     from play import scan
     from ui.widget import sidebar as sidebar_module
-    from ui.widget.filter_bar import FILTER_SIZE
+    from ui.widget.filter_bar import FILTER_SIZE, FILTER_UPDATING
     monkeypatch.setattr(scan, "_platform_dates", {"PlayStation 2": "20000304", "Windows": "19851120"})
 
     def game(i, title, system, ranks):
@@ -123,6 +123,12 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
         def shown():
             return [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
         assert shown() == ["Hades", "Okami", "Celeste", "Shadow of the Colossus"]  # On most sources first
+        f.choose("order", FILTER_UPDATING)
+        assert shown() == []  # No storage job
+        sidebar.set_storage_jobs(["okami", "celeste"])  # Okami's running, Celeste's waiting
+        assert shown() == ["Okami", "Celeste"]
+        sidebar.set_storage_jobs(["celeste"])  # Okami's done
+        assert shown() == ["Celeste"]
         f.choose("order", FILTER_SIZE)
         assert shown() == ["Celeste", "Hades", "Okami", "Shadow of the Colossus"]  # No size known yet: A-Z
         sidebar.set_game_sizes({"okami": 5, "hades": 9, "shadow of the colossus": 7})
