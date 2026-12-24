@@ -172,6 +172,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **80% battery limit**, with a menu entry to switch it to 100% **(legion, macbook, deck)**.
 - **Interruptible sleep or shutdown at 25% battery**, whichever the machine does reliably **(legion, macbook, deck)**.
 - **MT7927 Bluetooth firmware**, which `linux-firmware` lacks **(legion)**.
+- **Bose headphones on SBC, playback only**: no crackling in games (AAC crackled), no microphone mode switch.
 - **Charge limit and power tuning** for an Intel MacBook **(macbook)**.
 - **Wi-Fi and Bluetooth fixes**: power saving, autosuspend and bad firmware **(desktop)**.
 - **Wi-Fi without power saving**, which stalled the MT7927 for hours **(legion)**.

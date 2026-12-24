@@ -9,14 +9,19 @@ local function is_bose(device)
       props["device.name"] == "bluez_card." .. address:gsub(":", "_")
 end
 
+-- Plain SBC first: on AAC, WirePlumber's own pick, the sound crackled during games
+-- (2026-12-23); SBC lowers its bitrate when the radio link is poor instead.
+-- Any other stereo profile, by priority, if the headphones offer no SBC.
+local preferred = "a2dp-sink-sbc"
+
 local function stereo_profile(device)
   local best = nil
   for param in device:iterate_params("EnumProfile") do
     local profile = cutils.parseParam(param, "EnumProfile")
     if profile and profile.name:find("^a2dp%-sink") and
-        profile.available ~= "no" and
-        (not best or profile.priority > best.priority) then
-      best = profile
+        profile.available ~= "no" then
+      if profile.name == preferred then return profile end
+      if not best or profile.priority > best.priority then best = profile end
     end
   end
   return best

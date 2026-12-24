@@ -11,13 +11,15 @@ function SimpleEventHook(hook)
 end
 dofile(arg[1])
 
-local function device(address)
+local function device(address, without_sbc)
   return {
     properties = { ["api.bluez5.address"] = address },
     iterate_params = function()
       local profiles = {
         { name = "headset-head-unit", priority = 999, available = "yes" },
-        { name = "a2dp-sink-sbc", priority = 10, available = "yes" },
+        { name = "a2dp-sink-sbc", priority = 10,
+          available = without_sbc and "no" or "yes" },
+        { name = "a2dp-sink-sbc_xq", priority = 15, available = "yes" },
         { name = "a2dp-sink", priority = 20, available = "yes" },
         { name = "a2dp-sink-missing", priority = 30, available = "no" },
       }
@@ -40,7 +42,11 @@ local bose = device("60:AB:D2:B0:FF:71")
 local other = device("00:11:22:33:44:55")
 local selection = event(bose)
 hooks["custom/bose-stereo-select"].execute(selection)
-assert(selection["selected-profile"].name == "a2dp-sink")
+assert(selection["selected-profile"].name == "a2dp-sink-sbc")
+-- Without SBC, the stereo profile of the highest priority
+local no_sbc = event(device("60:AB:D2:B0:FF:71", true))
+hooks["custom/bose-stereo-select"].execute(no_sbc)
+assert(no_sbc["selected-profile"].name == "a2dp-sink")
 local untouched = event(other)
 hooks["custom/bose-stereo-select"].execute(untouched)
 assert(untouched["selected-profile"] == nil)
