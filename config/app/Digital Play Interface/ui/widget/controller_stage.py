@@ -11,7 +11,7 @@ its place), then straightens up like the others and is back in its row; one caug
 Both triggers kick (kick()): its front leg snaps out, and the label it faces and touches, P1's too (in its row or
 not), flies off away from it, spinning, with a burst of stars where it was hit, bouncing off the page's edges and
 landing well inside them (one can get behind it to kick it back: P1's makes a ball), where it stays. Both shoulder
-buttons dash it forward (dash()).
+buttons dash it forward, collecting the rings laid along the way (dash()).
 
 Each label is its player's colour (theme.PLAYER_COLORS), with its charge along its bottom.
 
@@ -276,13 +276,27 @@ class _Flight:
 
 @dataclass
 class _Dash:
+    """A dash forward, with rings laid along its way (as a run back's: ring_distances), collected as it passes."""
     start: QPointF
     end: QPointF
     began: int
+    rings: list[float] = field(default_factory=list)  # Distances along the way
+    collected: dict[float, int] = field(default_factory=dict)  # Ring -> when (ms)
+
+    @property
+    def length(self) -> float:
+        d = self.end - self.start
+        return math.hypot(d.x(), d.y())
+
+    def traveled(self, k: float) -> float:
+        return self.length * (1 - (1 - k) ** 2)
 
     def at(self, k: float) -> QPointF:
-        e = 1 - (1 - k) ** 2
-        return self.start + (self.end - self.start) * e
+        return self.point(self.traveled(k))
+
+    def point(self, distance: float) -> QPointF:
+        f = distance / self.length if self.length else 0
+        return self.start + (self.end - self.start) * f
 
 
 @dataclass
@@ -434,6 +448,7 @@ class ControllerStage(QWidget):
         end = walker.at + walker.facing() * DASH_DISTANCE
         end = QPointF(min(max(end.x(), b.left()), b.right()), min(max(end.y(), b.top()), b.bottom()))
         walker.dashing = _Dash(QPointF(walker.at), end, self._clock.elapsed())
+        walker.dashing.rings = ring_distances(walker.dashing.length)
         self._wake()
         self._bar.update()
 
@@ -509,10 +524,16 @@ class ControllerStage(QWidget):
                     walker.at, walker.flight = walker.flight.at(1.0), None  # Landed: it stays there
             elif walker.dashing is not None:
                 busy = True
-                k = (now - walker.dashing.began) / DASH_MS
-                walker.stride += RUN_HZ * seconds
-                if k >= 1:
-                    walker.at, walker.dashing = walker.dashing.end, None
+                dash = walker.dashing
+                k = min(1.0, (now - dash.began) / DASH_MS)
+                traveled = dash.traveled(k)
+                for d in dash.rings:
+                    if d <= traveled + 0.5 and d not in dash.collected:
+                        dash.collected[d] = now
+                if k < 1:
+                    walker.stride += RUN_HZ * seconds
+                elif now - max(dash.collected.values(), default=dash.began) >= SPARKLE_MS:
+                    walker.at, walker.dashing = dash.end, None  # (Once the last ring's sparkle is over)
             elif run is not None:
                 busy = True
                 traveled = (now - run.began) / 1000 * RUN_SPEED
@@ -557,9 +578,16 @@ class ControllerStage(QWidget):
                 at = f.at(k) - QPointF(0, math.sin(math.pi * k) * HOP)
                 paint_figure(p, at, player, 0.0, self.angle(controller) + f.spin * 360 * k, walker.mirrored, battery)
             elif walker.dashing is not None:
+                dash = walker.dashing
+                for d in dash.rings:
+                    if d not in dash.collected:
+                        paint_ring(p, dash.point(d), seconds)
+                    elif now - dash.collected[d] < SPARKLE_MS:
+                        paint_sparkle(p, dash.point(d), (now - dash.collected[d]) / SPARKLE_MS)
                 at = self.position(controller)
-                paint_figure(p, at, player, walker.stride * 2 * math.pi, self.angle(controller), walker.mirrored,
-                             battery)
+                moving = now - dash.began < DASH_MS
+                paint_figure(p, at, player, walker.stride * 2 * math.pi if moving else 0.0, self.angle(controller),
+                             walker.mirrored, battery)
             elif run is None:
                 phase = walker.stride * 2 * math.pi if walker.direction != (0.0, 0.0) else 0.0
                 at = walker.at

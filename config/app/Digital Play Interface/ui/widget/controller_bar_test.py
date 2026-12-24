@@ -193,9 +193,18 @@ def test_a_dash_goes_forward_where_the_label_faces(app, monkeypatch):
     bar.dash(22)
     bar.dash(21)  # P1 never dashes
     assert stage._walkers.get(21) is None
-    _later(monkeypatch, stage, cs.DASH_MS + 50)
+    dash = stage._walkers[22].dashing
+    assert len(dash.rings) >= 3 and dash.rings[-1] == pytest.approx(cs.DASH_DISTANCE)  # Rings ahead, to its end
+    now = stage._clock.elapsed()
+    monkeypatch.setattr(stage._clock, "elapsed", lambda: now + cs.DASH_MS // 3)
+    stage._tick()
+    assert 0 < len(dash.collected) < len(dash.rings)  # Some collected on the way
+    _later(monkeypatch, stage, cs.DASH_MS)
+    assert len(dash.collected) == len(dash.rings)  # All of them: their sparkles fading
     moved = stage.position(22) - start
     assert moved.y() == pytest.approx(-cs.DASH_DISTANCE, abs=1) and abs(moved.x()) < 1
+    _later(monkeypatch, stage, cs.SPARKLE_MS + 10)
+    assert stage._walkers[22].dashing is None and stage.position(22) == dash.end
     page.close()
 
 
