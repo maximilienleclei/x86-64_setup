@@ -266,7 +266,7 @@ def follow() -> int:
         except OSError:
             asked = ""
         if asked == country:
-            return 0  # Asked already in this country: not again every hour
+            return 0  # Asked already in this country: not again at each network joined
         ASKED.parent.mkdir(parents=True, exist_ok=True)
         ASKED.write_text(country + "\n")
         zone = ask_zone(country, choices)

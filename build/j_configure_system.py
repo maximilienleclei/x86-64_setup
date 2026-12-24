@@ -153,17 +153,19 @@ def _distrust_emudhra() -> None:
 
 def _install_timezone_follower() -> None:
     """The time zone follows the machine: the country its Wi-Fi access points say (their beacons), in a
-    country of several zones where GeoClue places it, else the user's pick; at boot and every hour, kept
-    across reboots and set again early at boot (config/system/timezone/)."""
+    country of several zones where GeoClue places it, else the user's pick; each time a network is joined
+    (a NetworkManager dispatcher script), kept across reboots and set again early at boot
+    (config/system/timezone/)."""
     source = "config/system/timezone"
     copy_project_file(f"{source}/x86-64-setup-timezone", build_path("/usr/local/bin/x86-64-setup-timezone"),
                       mode=0o755)
     copy_project_file(f"{source}/x86-64-setup-timezone.conf",
                       build_path("/etc/geoclue/conf.d/90-x86-64-setup-timezone.conf"))
-    for unit in ("x86-64-setup-timezone.service", "x86-64-setup-timezone.timer",
-                 "x86-64-setup-timezone-restore.service"):
+    copy_project_file(f"{source}/90-x86-64-setup-timezone",
+                      build_path("/etc/NetworkManager/dispatcher.d/90-x86-64-setup-timezone"), mode=0o755)
+    for unit in ("x86-64-setup-timezone.service", "x86-64-setup-timezone-restore.service"):
         copy_project_file(f"{source}/{unit}", build_path(f"/etc/systemd/system/{unit}"))
-    chroot("systemctl enable x86-64-setup-timezone.timer x86-64-setup-timezone-restore.service")
+    chroot("systemctl enable x86-64-setup-timezone-restore.service")
 
 
 def _install_failed_boot_command() -> None:

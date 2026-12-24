@@ -1,9 +1,0 @@
-[Unit]
-Description=Time zone: where the machine is, after boot and every hour
-
-[Timer]
-OnBootSec=2min
-OnUnitActiveSec=1h
-
-[Install]
-WantedBy=timers.target

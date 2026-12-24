@@ -31,7 +31,7 @@ class HardwareClockTests(unittest.TestCase):
 
 
 class TimezoneFollowerTests(unittest.TestCase):
-    def test_it_runs_every_hour_and_its_zone_is_set_again_at_boot(self) -> None:
+    def test_it_runs_on_each_network_joined_and_its_zone_is_set_again_at_boot(self) -> None:
         with fake_build() as build:
             j_configure_system._install_timezone_follower()
 
@@ -39,12 +39,15 @@ class TimezoneFollowerTests(unittest.TestCase):
             geoclue = build.read("/etc/geoclue/conf.d/90-x86-64-setup-timezone.conf")
             self.assertIn("[x86-64-setup-timezone]\nallowed=true\nsystem=true", geoclue)
             self.assertIn("[ip]\nenable=false", geoclue)  # Through the VPN: the VPN server's country
-            timer = build.read("/etc/systemd/system/x86-64-setup-timezone.timer")
-            self.assertIn("OnUnitActiveSec=1h", timer)
+            dispatcher = "/etc/NetworkManager/dispatcher.d/90-x86-64-setup-timezone"
+            self.assertTrue(os.access(build.path(dispatcher), os.X_OK))
+            self.assertIn("== up ]]", build.read(dispatcher))
+            self.assertIn("systemctl start --no-block x86-64-setup-timezone.service", build.read(dispatcher))
+            self.assertFalse(Path(build.path("/etc/systemd/system/x86-64-setup-timezone.timer")).exists())
             restore = build.read("/etc/systemd/system/x86-64-setup-timezone-restore.service")
             self.assertIn("Before=time-set.target", restore)
             self.assertEqual(build.chroot_commands, [
-                "systemctl enable x86-64-setup-timezone.timer x86-64-setup-timezone-restore.service"])
+                "systemctl enable x86-64-setup-timezone-restore.service"])
 
     def test_the_zone_is_the_nearest_zones_city(self) -> None:
         script = _timezone_script()

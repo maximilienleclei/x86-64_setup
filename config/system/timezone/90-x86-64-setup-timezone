@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# NetworkManager runs this at each network event (config/system/timezone/): on a network joined,
+# at boot as on arriving somewhere new, the time zone is looked at again, in the background.
+[[ ${2:-} == up ]] || exit 0
+exec systemctl start --no-block x86-64-setup-timezone.service
