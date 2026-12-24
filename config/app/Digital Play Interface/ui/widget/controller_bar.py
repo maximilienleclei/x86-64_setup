@@ -11,7 +11,7 @@ reader's: a controller connecting is the next player, the combo makes one P1 (it
 """
 
 from PyQt6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
 from ..input.gamepad import KIND_NINTENDO, KIND_PLAYSTATION
@@ -22,7 +22,7 @@ SPACING = 6  # Between two labels
 GLYPH = 22  # A glyph's size at rest
 GLYPH_GAP = 4  # Between a glyph and its label
 GAP_ABOVE_PLAY = 4  # Between the labels and the Play button
-MARGIN = 16  # Each side of the labels: room for a wide glyph (OPTIONS) over the first or last one
+MARGIN = 42  # Each side of the labels: room for a wide glyph (a face button's three looks, popped up) over the first or last one
 POP_SCALE = 1.35  # A glyph's size when it appears, shrinking to 1 over POP_MS
 POP_MS = 180
 FADE_MS = 3000  # From fully there to gone
@@ -45,6 +45,13 @@ LABELS = {
     KIND_NINTENDO: {"LB": "L", "RB": "R", "LT": "ZL", "RT": "ZR", "LS": "LS", "RS": "RS"},
 }
 ICONS = ("START", "BACK", "GUIDE", "SHARE", "TOUCHPAD")
+KINDS = ("xbox", KIND_PLAYSTATION, KIND_NINTENDO)  # A glyph's looks, in this order
+# The kinds a menu button looks different in (Start: three lines on Xbox and PlayStation, + on Nintendo; the guide
+# button: a house, PS on PlayStation; Share and the touchpad: one look)
+ICON_KINDS = {"START": ("xbox", KIND_NINTENDO), "BACK": KINDS, "GUIDE": ("xbox", KIND_PLAYSTATION),
+              "SHARE": ("xbox",), "TOUCHPAD": ("xbox",)}
+CELL = 0.82  # A face or menu button's look, of the glyph's size
+CELL_GAP = 0.12  # Between two of them
 
 def glyph_opacity(elapsed_ms: float) -> float:
     """1 when pressed, down to 0 at FADE_MS, evenly."""
@@ -57,19 +64,18 @@ def glyph_scale(elapsed_ms: float) -> float:
     return 1 + (POP_SCALE - 1) * (1 - t) ** 2
 
 
-def paint_glyph(p: QPainter, center: QPointF, size: float, button: str, kind: str):
-    """A button's glyph, as its controller's kind shows it: a face button as a coloured letter (Xbox), a shape
-    (PlayStation) or a white letter (Nintendo) in a dark circle; the d-pad as an arrow; the rest as a labelled pill."""
+def paint_glyph(p: QPainter, center: QPointF, size: float, button: str):
+    """A button's glyph as games show it, whatever controller pressed it (they read every one by its buttons'
+    places, as an Xbox controller's: gamepad.py): a face button as Xbox's coloured letter, PlayStation's shape and a
+    Nintendo controller's letter side by side, each in a dark circle (the bottom one: A, cross, B); the menu buttons
+    each way they look; the shoulders, triggers and sticks as their names in one pill (LB, L1, L); the d-pad as an
+    arrow."""
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     r = size / 2
-    if button in FACE or button in DPAD:
+    if button in DPAD:
         p.setPen(QPen(GLYPH_EDGE, 1))
         p.setBrush(GLYPH_BACK)
-        if button in DPAD:
-            p.drawRoundedRect(QRectF(center.x() - r, center.y() - r, size, size), size * 0.22, size * 0.22)
-        else:
-            p.drawEllipse(center, r, r)
-    if button in DPAD:
+        p.drawRoundedRect(QRectF(center.x() - r, center.y() - r, size, size), size * 0.22, size * 0.22)
         p.save()
         p.translate(center)
         p.rotate(DPAD[button])
@@ -77,28 +83,60 @@ def paint_glyph(p: QPainter, center: QPointF, size: float, button: str, kind: st
         p.drawPolygon(QPolygonF([QPointF(0, -r * 0.55), QPointF(r * 0.5, r * 0.3), QPointF(-r * 0.5, r * 0.3)]))
         p.restore()
         return
-    if button in FACE:
-        if kind == KIND_PLAYSTATION:
-            _paint_shape(p, center, r * 0.48, button, QColor(PLAYSTATION_FACE[button]))
-            return
-        letter = NINTENDO_FACE[button] if kind == KIND_NINTENDO else button
-        color = GLYPH_LIGHT if kind == KIND_NINTENDO else QColor(XBOX_FACE[button])
-        _paint_text(p, QRectF(center.x() - r, center.y() - r, size, size), letter, size * 0.6, color)
+    if button in FACE or button in ICONS:
+        kinds = ICON_KINDS.get(button, KINDS)
+        cell, gap = size * CELL, size * CELL_GAP
+        left = center.x() - (len(kinds) * cell + (len(kinds) - 1) * gap) / 2 + cell / 2
+        for i, kind in enumerate(kinds):
+            _paint_cell(p, QPointF(left + i * (cell + gap), center.y()), cell, button, kind)
         return
-    if button in ICONS:
-        p.setPen(QPen(GLYPH_EDGE, 1))
-        p.setBrush(GLYPH_BACK)
-        p.drawRoundedRect(QRectF(center.x() - r, center.y() - r, size, size), size * 0.22, size * 0.22)
-        _paint_icon(p, center, r, button, kind)
-        return
-    label = LABELS.get(kind, LABELS["xbox"]).get(button, button)
-    width = size * 1.3
+    text = _glyph_names(button)
+    font = _font(size * 0.42)
     height = size * 0.78
+    width = QFontMetricsF(font).horizontalAdvance(text) + height
     rect = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
     p.setPen(QPen(GLYPH_EDGE, 1))
     p.setBrush(GLYPH_BACK)
     p.drawRoundedRect(rect, height / 2, height / 2)
-    _paint_text(p, rect, label, size * 0.42, GLYPH_LIGHT)
+    _paint_text(p, rect, text, size * 0.42, GLYPH_LIGHT)
+
+
+def glyph_width(size: float, button: str) -> float:
+    """How wide paint_glyph draws a button's glyph at this size."""
+    if button in DPAD:
+        return size
+    if button in FACE or button in ICONS:
+        n = len(ICON_KINDS.get(button, KINDS))
+        return n * size * CELL + (n - 1) * size * CELL_GAP
+    return QFontMetricsF(_font(size * 0.42)).horizontalAdvance(_glyph_names(button)) + size * 0.78
+
+
+def _glyph_names(button: str) -> str:
+    """A shoulder's, trigger's or stick's names, each kind's once: "LB · L1 · L"."""
+    names = []
+    for kind in KINDS:
+        name = LABELS[kind].get(button, button)
+        if name not in names:
+            names.append(name)
+    return " · ".join(names)
+
+
+def _paint_cell(p: QPainter, center: QPointF, size: float, button: str, kind: str):
+    """One kind's look of a face button (in a dark circle) or a menu button (in a dark square)."""
+    r = size / 2
+    p.setPen(QPen(GLYPH_EDGE, 1))
+    p.setBrush(GLYPH_BACK)
+    if button in ICONS:
+        p.drawRoundedRect(QRectF(center.x() - r, center.y() - r, size, size), size * 0.22, size * 0.22)
+        _paint_icon(p, center, r, button, kind)
+        return
+    p.drawEllipse(center, r, r)
+    if kind == KIND_PLAYSTATION:
+        _paint_shape(p, center, r * 0.48, button, QColor(PLAYSTATION_FACE[button]))
+        return
+    letter = NINTENDO_FACE[button] if kind == KIND_NINTENDO else button
+    color = GLYPH_LIGHT if kind == KIND_NINTENDO else QColor(XBOX_FACE[button])
+    _paint_text(p, QRectF(center.x() - r, center.y() - r, size, size), letter, size * 0.6, color)
 
 
 def _paint_icon(p: QPainter, c: QPointF, r: float, button: str, kind: str):
@@ -185,7 +223,6 @@ class ControllerBar(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._order: list[int] = []  # The controllers (SDL instance ids), as the reader numbers them: P1 first
-        self._kinds: dict[int, str] = {}  # Controller -> its glyphs' kind
         self._batteries: dict[int, str] = {}  # Controller -> its charge (set_battery)
         self._pressed: dict[int, tuple[str, int]] = {}  # Controller -> (button, when: the clock's ms)
         self._stage: ControllerStage | None = None
@@ -203,12 +240,11 @@ class ControllerBar(QWidget):
         """The controllers connected: (player, kind, controller, ...), any order. An unplugged one's label is gone,
         even walking; P1's runs back to its place."""
         order = [p[2] for p in sorted(players)]
-        kinds = {p[2]: p[1] for p in players}
-        if order == self._order and kinds == self._kinds:
+        if order == self._order:
             return
-        self._order, self._kinds = order, kinds
-        self._pressed = {c: press for c, press in self._pressed.items() if c in kinds}
-        self._batteries = {c: level for c, level in self._batteries.items() if c in kinds}
+        self._order = order
+        self._pressed = {c: press for c, press in self._pressed.items() if c in order}
+        self._batteries = {c: level for c, level in self._batteries.items() if c in order}
         if self._stage is not None:
             self._stage.keep(set(order))
             if order:
@@ -291,8 +327,7 @@ class ControllerBar(QWidget):
             return
         p.save()
         p.setOpacity(opacity)
-        paint_glyph(p, QPointF(bottom.x(), bottom.y() - GLYPH / 2), GLYPH * glyph_scale(elapsed), button,
-                    self._kinds.get(controller, "xbox"))
+        paint_glyph(p, QPointF(bottom.x(), bottom.y() - GLYPH / 2), GLYPH * glyph_scale(elapsed), button)
         p.restore()
 
     def _stage_for(self) -> ControllerStage:
@@ -359,9 +394,12 @@ class ControllerBar(QWidget):
             if opacity <= 0:
                 continue
             size = GLYPH * glyph_scale(now - at)
-            center = QPointF(x + LABEL_WIDTH / 2, label_top - GLYPH_GAP - GLYPH / 2)
+            # Over its label, kept inside the page's panel and the bar (the first one's three looks would spill)
+            half = glyph_width(size, button) / 2 + 1
+            low, high = max(0, -self.x()) + half, self.width() - half
+            center = QPointF(min(max(x + LABEL_WIDTH / 2, low), high), label_top - GLYPH_GAP - GLYPH / 2)
             p.save()
             p.setOpacity(opacity)
-            paint_glyph(p, center, size, button, self._kinds.get(controller, "xbox"))
+            paint_glyph(p, center, size, button)
             p.restore()
         p.end()

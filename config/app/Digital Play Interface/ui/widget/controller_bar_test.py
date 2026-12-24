@@ -60,15 +60,29 @@ def test_a_press_shows_over_its_player_until_it_fades(app, monkeypatch):
 def test_every_glyph_paints(app):
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QImage, QPainter
-    image = QImage(64, 64, QImage.Format.Format_ARGB32)
-    for kind in ("xbox", "playstation", "nintendo"):
-        for button in ("A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "LB", "RB", "LT", "RT", "LS", "RS",
-                       "START", "BACK", "GUIDE", "SHARE", "TOUCHPAD"):
-            image.fill(0)
-            p = QPainter(image)
-            controller_bar.paint_glyph(p, QPointF(32, 32), 22, button, kind)
-            p.end()
-            assert any(image.pixel(x, y) >> 24 for x in range(64) for y in range(64)), (kind, button)
+    image = QImage(96, 64, QImage.Format.Format_ARGB32)
+    for button in ("A", "B", "X", "Y", "UP", "DOWN", "LEFT", "RIGHT", "LB", "RB", "LT", "RT", "LS", "RS",
+                   "START", "BACK", "GUIDE", "SHARE", "TOUCHPAD"):
+        image.fill(0)
+        p = QPainter(image)
+        controller_bar.paint_glyph(p, QPointF(48, 32), 22, button)
+        p.end()
+        assert any(image.pixel(x, y) >> 24 for x in range(96) for y in range(64)), button
+
+
+def test_a_face_button_shows_as_every_kind_of_game_shows_it():
+    """Side by side, the same whatever pressed it: Xbox's green A, PlayStation's cross, Nintendo's B."""
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    image = QImage(96, 64, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    p = QPainter(image)
+    controller_bar.paint_glyph(p, QPointF(48, 32), 22, "A")
+    p.end()
+    columns = {x for x in range(96) for y in range(64) if image.pixel(x, y) >> 24}
+    assert max(columns) - min(columns) > 2.5 * 22 * controller_bar.CELL  # Three of them
+    colours = {QColor(image.pixel(x, y)).name() for x in range(96) for y in range(64)}
+    assert controller_bar.XBOX_FACE["A"] in colours
 
 
 def _bar(app, n=3):
