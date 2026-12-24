@@ -1,14 +1,15 @@
 """Running a game while the interface stays open.
 
-GameRunner starts one game at a time as a child process and watches for it to exit
-(polled, so the Qt event loop is never blocked). A controller closes a game with Start + Select:
+GameRunner starts one game at a time as a child process and watches for it to exit:
+its pidfd, which turns readable when it does, in the Qt event loop (nothing polled). A controller closes a game with Start + Select:
 RetroArch itself, x86-64_setup's controller_close service for every other window.
 """
 
 import logging
+import os
 import subprocess
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QSocketNotifier, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from log_files import game_log
@@ -16,8 +17,6 @@ from play import launch
 from play.config import LaunchConfig
 
 log = logging.getLogger("ui.interface.play")
-
-POLL_MS = 500
 
 
 def _screen_size() -> tuple[int, int] | None:
@@ -37,9 +36,8 @@ class GameRunner(QObject):
         super().__init__(parent)
         self._process: subprocess.Popen | None = None
         self._title: str | None = None
-        self._timer = QTimer(self)
-        self._timer.setInterval(POLL_MS)
-        self._timer.timeout.connect(self._poll)
+        self._pidfd: int | None = None
+        self._exit: QSocketNotifier | None = None
 
     @property
     def running_title(self) -> str | None:
@@ -59,17 +57,22 @@ class GameRunner(QObject):
         except (ValueError, OSError) as e:
             return str(e)
         self._title = normalized_title
-        self._timer.start()
+        self._pidfd = os.pidfd_open(self._process.pid)
+        self._exit = QSocketNotifier(self._pidfd, QSocketNotifier.Type.Read, self)
+        self._exit.activated.connect(self._exited)
         self.started.emit(normalized_title)
         return None
 
 
-    def _poll(self):
-        if self._process is None or self._process.poll() is None:
-            return
-        log.info(f"Game exited: '{self._title}' (code {self._process.returncode})")
+    def _exited(self):
+        """The game's pidfd turned readable: it has ended (reaped here, at once)."""
+        self._exit.setEnabled(False)
+        self._exit.deleteLater()
+        os.close(self._pidfd)
+        self._exit = self._pidfd = None
+        code = self._process.wait()
+        log.info(f"Game exited: '{self._title}' (code {code})")
         title = self._title
         self._process = None
         self._title = None
-        self._timer.stop()
         self.finished.emit(title)
