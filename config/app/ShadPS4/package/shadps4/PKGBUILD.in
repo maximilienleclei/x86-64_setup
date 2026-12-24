@@ -1,0 +1,31 @@
+# Built by build/he_upstream_packages.py from shadPS4's newest release.
+pkgname=shadps4
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="shadPS4, the PlayStation 4 emulator (the project's AppImage, unpacked)"
+arch=('x86_64')
+url="https://github.com/shadps4-emu/shadPS4"
+license=('GPL-2.0-or-later')
+depends=('libx11' 'libglvnd' 'libxcb' 'fontconfig' 'libdrm' 'freetype2' 'glibc' 'zlib' 'bash'
+         'libgcc' 'libstdc++' 'alsa-lib' 'vulkan-icd-loader')
+optdepends=('wayland')
+options=('!strip' '!zipman' '!emptydirs' '!debug')
+@SOURCES@
+
+build() {
+  cd "$srcdir"
+  # (makepkg has unpacked shadps4.zip: the AppImage)
+  chmod +x Shadps4-sdl.AppImage
+  ./Shadps4-sdl.AppImage --appimage-extract >/dev/null
+  cd squashfs-root
+  sed -i 's|appdir=$(readlink -f ${APPDIR:-$(dirname "$0")})|appdir="/opt/shadPS4"|' AppRun
+  grep -q 'appdir="/opt/shadPS4"' AppRun
+}
+
+package() {
+  install -dm755 "$pkgdir/opt/shadPS4" "$pkgdir/usr/bin"
+  cp -ar "$srcdir/squashfs-root/." "$pkgdir/opt/shadPS4/"
+  install -Dm644 "$srcdir/squashfs-root/net.shadps4.shadPS4.png" "$pkgdir/usr/share/pixmaps/shadps4.png"
+  ln -s /opt/shadPS4/AppRun "$pkgdir/usr/bin/shadps4"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/shadPS4"
+}

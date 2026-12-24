@@ -162,7 +162,7 @@ def test_ps4_games_play_on_shadps4_unless_only_a_pkg(tmp_path, monkeypatch):
     (unpacked / "eboot.bin").write_text("")
     (packed / "Gundam Breaker 3.pkg").write_text("")
     command, _ = emulator.command("shadPS4", [("PlayStation 4", str(unpacked))])
-    assert command.startswith("/usr/local/bin/x86-64-setup-shadps4 -g ") and command.endswith("eboot.bin")
+    assert command.startswith("/usr/local/bin/x86-64-setup-shadps4 -f true -g ") and command.endswith("eboot.bin")
     command, _ = emulator.command("shadPS4", [("PlayStation 4", str(packed))])
     assert command.startswith("/usr/local/bin/x86-64-setup-sharpemu --window-mode=borderless ")
     assert command.endswith("Gundam Breaker 3.pkg'")

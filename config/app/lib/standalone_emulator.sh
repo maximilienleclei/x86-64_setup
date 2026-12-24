@@ -16,17 +16,21 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # devices' Eden (config/app/Syncthing). ShadPS4's home/ is the console's users, their
 # saves inside. Lichii's nand/ holds its saves, the users they belong to (a user's
 # ID is random: the machines must share it) and the firmware; keys/ its keys.
-# Eden's and Lichii's input/: their controller profiles, so that a controller's buttons
-# are bound once for every PC (Eden binds a controller by its model and its order: each
-# one a profile, Switch A on the bottom button).
+# Eden's and Lichii's input/: their controller profiles (made in their settings, kept for every
+# PC). Every controller connected is bound anyway at each start, a player in the players' order
+# with Switch A on the bottom button (controllers: switch-controllers, in the sandbox, writes
+# their qt-config.ini, then starts the emulator).
 # SharpEmu's savedata/ is per game.
+controllers=()
 case "$(basename "$0")" in
   x86-64-setup-eden)    app_name="Eden";    emulator="/usr/bin/eden"
-                        synced=(".local/share/eden/nand" ".local/share/eden/keys" ".config/eden/input") ;;
-  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher"
+                        synced=(".local/share/eden/nand" ".local/share/eden/keys" ".config/eden/input")
+                        controllers=(eden /home/max/.config/eden/qt-config.ini) ;;
+  x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4"
                         synced=(".local/share/shadPS4/home") ;;
   x86-64-setup-lichii)  app_name="Lichii";  emulator="/usr/bin/lichii"
-                        synced=(".local/share/lichii/nand" ".local/share/lichii/keys" ".config/lichii/input") ;;
+                        synced=(".local/share/lichii/nand" ".local/share/lichii/keys" ".config/lichii/input")
+                        controllers=(lichii /home/max/.config/lichii/qt-config.ini) ;;
   x86-64-setup-sharpemu) app_name="SharpEmu"; emulator="/usr/bin/sharpemu"
                         synced=(".local/share/SharpEmu/user/savedata") ;;
   *)
@@ -60,6 +64,15 @@ for dir in "${synced[@]}"; do
   fi
   synced_binds+=(--bind "$cloud_dir" "/home/max/$dir")
 done
+
+# shadPS4 asks in a dialog, which would stop a game launched from the Digital Play Interface, whether
+# to bring over saves of an earlier layout the first time it finds no folder for its first user:
+# its four users' folders (1000-1003: players 1-4, every controller one of them) are made first.
+if [ "$app_name" = ShadPS4 ]; then
+  for user in 1000 1001 1002 1003; do
+    mkdir -p "/home/max/consume/play/digital/app/ShadPS4/home/$user/"{savedata,trophy,inputs}
+  done
+fi
 
 # Both displays: Wayland, and X11 (XWayland) for the emulators whose interface
 # only speaks X11 (Eden's and Lichii's AppImages turn Wayland off)
@@ -103,6 +116,10 @@ done
 # socket is added by display_binds.
 sandbox_private_runtime_dir "$app_name" "${sandbox_bus_desktop_rules[@]}"
 
+# Eden and Lichii: their players' controllers written in their settings first (config/app/lib/switch_controllers.py)
+prelaunch=()
+[ "${#controllers[@]}" -gt 0 ] && prelaunch=(/usr/local/lib/x86-64-setup/switch-controllers "${controllers[@]}" --)
+
 exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
@@ -126,4 +143,4 @@ exec bwrap \
   "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   --die-with-parent \
-  -- "$emulator" "$@"
+  -- "${prelaunch[@]}" "$emulator" "$@"

@@ -14,6 +14,8 @@ _LAUNCHER_FOLDERS_SOURCE = "config/app/lib/launcher_folders.sh"
 _LAUNCHER_FOLDERS_TARGET = "/usr/local/lib/x86-64-setup/launcher_folders.sh"
 _LAUNCHER_RECORDS_SOURCE = "config/app/lib/launcher_records.py"
 _LAUNCHER_RECORDS_TARGET = "/usr/local/lib/x86-64-setup/launcher-records"
+_SWITCH_CONTROLLERS_SOURCE = "config/app/lib/switch_controllers.py"
+_SWITCH_CONTROLLERS_TARGET = "/usr/local/lib/x86-64-setup/switch-controllers"
 
 
 def make_app_scripts_executable() -> None:
@@ -61,6 +63,12 @@ def install_app_wrappers() -> None:
     write_file(
         build_path(_LAUNCHER_RECORDS_TARGET),
         (PROJECT_ROOT / _LAUNCHER_RECORDS_SOURCE).read_text(),
+        mode=0o755,
+    )
+    # Eden's and Lichii's players: every controller connected bound before the emulator starts
+    write_file(
+        build_path(_SWITCH_CONTROLLERS_TARGET),
+        (PROJECT_ROOT / _SWITCH_CONTROLLERS_SOURCE).read_text(),
         mode=0o755,
     )
     for command, relative_source in app_wrappers().items():

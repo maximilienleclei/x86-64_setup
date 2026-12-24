@@ -115,8 +115,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Every controller plays the same**: buttons go by their position, as on an Xbox controller, whatever is printed
   on them; the community's controller database, newest at each build, knows the ones SDL itself doesn't.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
-- **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more.
-- **One player order everywhere**: the order set above Play is the players' order in every game, emulated or Windows.
+- **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more; in
+  Switch games too (each one bound at launch, Switch A on the bottom button) and PS4 games, up to 4. PS5 games: one.
+- **One player order everywhere**: the players' order above Play is the order in every game, emulated or Windows.
 - **Pointer hidden in games** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
 - **Steam button opens the game library (deck)**.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.

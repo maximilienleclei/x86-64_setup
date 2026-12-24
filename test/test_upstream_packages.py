@@ -104,7 +104,9 @@ class ReleaseTests(unittest.TestCase):
                  "digest": None, "browser_download_url": "https://example.org/l.zip"},
             ]},
         ]
-        spec = tomllib.loads((recipe("shadps4-qtlauncher") / "upstream.toml").read_text())
+        spec = {"github": "o/launcher", "prerelease": True,
+                "version": r"-qt-(?P<version>[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]+)\.zip$",
+                "files": {"launcher.zip": {"asset": r"^shadPS4QtLauncher-linux-qt-.*\.zip$"}}}
         with patch.object(upstream, "_json", return_value=releases):
             release = upstream._release(spec)
         self.assertEqual(release.version, "2026.11.19.1c35b9b")

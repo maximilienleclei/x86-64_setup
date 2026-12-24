@@ -51,7 +51,7 @@ class Standalone:
                         # wrapper binds them there: config/app/lib/standalone_emulator.sh, config/app/RetroArch/RetroArch.sh)
 
 
-SHADPS4 = Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}", "ShadPS4")
+SHADPS4 = Standalone("x86-64-setup-shadps4", "shadps4", "-f true -g {content}", "ShadPS4")
 SHARPEMU = Standalone("x86-64-setup-sharpemu", "sharpemu", "--window-mode=borderless {content}", "SharpEmu")
 
 # Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages").

@@ -1,0 +1,9 @@
+# shadPS4's newest release (build/he_upstream_packages.py): the emulator itself, its Linux AppImage
+# (SDL build), unpacked under /opt/shadPS4. Its Qt launcher only downloads this same AppImage
+# into a version folder of its own, and isn't needed to play: the Digital Play Interface starts a
+# game with it directly (-g), and its own menu entry opens its game list (-b, Big Picture Mode).
+github = "shadps4-emu/shadPS4"
+version = '^shadps4-linux-sdl-(?P<version>[0-9.]+)\.zip$'
+
+[files]
+"shadps4.zip" = { asset = '^shadps4-linux-sdl-[0-9.]+\.zip$' }
