@@ -35,4 +35,6 @@ def test_only_games_played_online_and_behind_count(tmp_path, monkeypatch):
     assert steam_updates.behind(games) == {"dota 2"}  # Rocket League up to date; Stardew Valley offline
     assert asked == [[570, 252950]]  # Only the games played online that are here
     assert steam_updates.behind(games) == {"dota 2"}
-    assert asked == [[570, 252950]]  # Asked of Steam once a day, not at each look
+    assert asked == [[570, 252950]]  # Not asked again at each look: its answer is minutes old at most
+    assert steam_updates.behind(games, max_age=-1) == {"dota 2"}
+    assert asked == [[570, 252950], [570, 252950]]  # Older than max_age: asked again

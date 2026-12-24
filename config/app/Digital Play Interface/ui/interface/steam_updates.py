@@ -1,64 +1,58 @@
-"""Runs play.steam_updates off the UI thread: when the interface opens, once a day while it stays open (Steam
-itself is asked of a game at most once a day; nothing here says when it has an update), and when asked (a game
-set to play online, an update done). checked(set of normalized titles): the games played online whose copy here
-is behind Steam (their Play reads Update)."""
+"""Runs play.steam_updates off the UI thread, for one game at a time: when its page is shown, when it is set to
+play online and when a job of its ends (an update done, a copy moved). Nothing is checked on a timer: Steam is
+asked when the game is looked at (unless it was in the last minutes: steam_updates.PAGE_MAX_AGE).
+checked(normalized title, behind): whether that game, played online, has its copy here behind Steam (its Play
+reads Update)."""
 
 import logging
 import threading
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal
 
-from library import get_all_games
 from play import steam_updates
+from play.online import plays_online
 
 log = logging.getLogger("ui.interface.steam_updates")
 
-EVERY_MS = 24 * 3600_000
-
 
 class UpdateChecker(QObject):
-    checked = pyqtSignal(object)  # set[str]
+    checked = pyqtSignal(str, bool)  # normalized title, behind Steam
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._lock = threading.Lock()
-        self._running = self._again = self._stopped = False
-        self._timer = QTimer(self, interval=EVERY_MS)
-        self._timer.timeout.connect(self.request)
-
-    def start(self):
-        self._timer.start()
-        self.request()
+        self._wanted: dict[str, tuple] = {}  # normalized title: (game, max_age), waiting for the thread
+        self._running = self._stopped = False
 
     def stop(self):
         self._stopped = True
-        self._timer.stop()
 
-    def request(self):
-        """A look, in the background (after the one running, if any)."""
-        if self._stopped:
+    def request(self, game, max_age: float = steam_updates.PAGE_MAX_AGE):
+        """A look at one game, in the background (after the one running, if any). Only a Steam game played online
+        can be behind."""
+        if self._stopped or not game.steam_app_id or not plays_online(game):
             return
         with self._lock:
+            self._wanted[game.normalized_title] = (game, max_age)
             if self._running:
-                self._again = True
                 return
             self._running = True
         threading.Thread(target=self._run, name="SteamUpdates", daemon=True).start()
 
     def _run(self):
         while True:
-            try:
-                found = steam_updates.behind(get_all_games())
-            except Exception:  # Never a crash for it: Play just doesn't say Update
-                log.exception("Looking for Steam updates failed")
-                found = None
-            if found is not None and not self._stopped:
-                try:
-                    self.checked.emit(found)
-                except RuntimeError:  # Deleted (quitting)
-                    return
             with self._lock:
-                if not self._again or self._stopped:
+                if not self._wanted or self._stopped:
                     self._running = False
                     return
-                self._again = False
+                title, (game, max_age) = self._wanted.popitem()
+            try:
+                behind = title in steam_updates.behind([game], max_age)
+            except Exception:  # Never a crash for it: Play just doesn't say Update
+                log.exception(f"Looking for {title}'s Steam update failed")
+                continue
+            if not self._stopped:
+                try:
+                    self.checked.emit(title, behind)
+                except RuntimeError:  # Deleted (quitting)
+                    return

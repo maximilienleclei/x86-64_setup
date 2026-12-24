@@ -245,8 +245,9 @@ class MainWindow(QMainWindow):
         self._behind: set[str] = set()
         self.update_checker = UpdateChecker(self)
         self.update_checker.checked.connect(self._on_updates_checked)
-        self.storage_service.finished.connect(lambda *_: self.update_checker.request())  # (An update done, a copy moved)
-        self.update_checker.start()
+        # An update done, a copy moved: its game looked at again (Steam's answer as it is: not asked again for it)
+        self.storage_service.finished.connect(
+            lambda job, *_: self.update_checker.request(job.game, max_age=float("inf")))
         # A Proton build a game is given, installed; the players' suggestions, kept up to date
         self.proton_service = ProtonService(self)
         self.proton_service.installed.connect(lambda *_: self.game_detail.refresh_proton())
@@ -464,6 +465,7 @@ class MainWindow(QMainWindow):
         self.game_detail.set_game(game)
         self.sidebar.show_current(game)  # Its console marked in the platforms' column
         self._refresh_play_button()
+        self.update_checker.request(game)  # Behind Steam? Play reads Update once that's known
 
         # Hero and logo: decoded in the background (-> _on_page_art_loaded); the
         # previous game's stay up meanwhile
@@ -715,13 +717,14 @@ class MainWindow(QMainWindow):
             update=bool(game.steam_app_id) and game.normalized_title in self._behind and plays_online(game),
         )
 
-    def _on_updates_checked(self, behind: set):
-        self._behind = set(behind)
-        self._refresh_play_button()
+    def _on_updates_checked(self, title: str, behind: bool):
+        (self._behind.add if behind else self._behind.discard)(title)
+        if self._selected_game and self._selected_game.normalized_title == title:
+            self._refresh_play_button()
 
     def _on_online_changed(self, game: Game, online: bool):
         set_online(game.normalized_title, online)
-        self.update_checker.request()  # Set online: is it behind Steam?
+        self.update_checker.request(game)  # Set online: is it behind Steam?
         self._refresh_play_button()
 
     def _on_update(self, game: Game):
