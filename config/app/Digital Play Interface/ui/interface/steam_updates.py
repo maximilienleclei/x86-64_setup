@@ -1,6 +1,7 @@
-"""Runs play.steam_updates off the UI thread: when the interface opens, every hour (Steam itself is asked of a
-game at most once a day), and when asked (a game set to play online, an update done). checked(set of normalized
-titles): the games played online whose copy here is behind Steam (their Play reads Update)."""
+"""Runs play.steam_updates off the UI thread: when the interface opens, once a day while it stays open (Steam
+itself is asked of a game at most once a day; nothing here says when it has an update), and when asked (a game
+set to play online, an update done). checked(set of normalized titles): the games played online whose copy here
+is behind Steam (their Play reads Update)."""
 
 import logging
 import threading
@@ -12,7 +13,7 @@ from play import steam_updates
 
 log = logging.getLogger("ui.interface.steam_updates")
 
-EVERY_MS = 3600_000
+EVERY_MS = 24 * 3600_000
 
 
 class UpdateChecker(QObject):
