@@ -388,14 +388,12 @@ if SDL2_AVAILABLE:
         sdl2.SDL_CONTROLLER_BUTTON_GUIDE: "GUIDE", sdl2.SDL_CONTROLLER_BUTTON_MISC1: "SHARE",
         sdl2.SDL_CONTROLLER_BUTTON_TOUCHPAD: "TOUCHPAD",
     }
-    # The presses that make a controller P1 (by place, as _BUTTON_NAMES): up, top, down, bottom, left, left,
-    # right, right; P1 takes its place
+    # The presses that make a controller P1 (by place, as _BUTTON_NAMES): the face buttons top, bottom, left,
+    # right, three times over; P1 takes its place
     TO_P1_COMBO = (
-        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, sdl2.SDL_CONTROLLER_BUTTON_Y,
-        sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, sdl2.SDL_CONTROLLER_BUTTON_A,
-        sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_X,
-        sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, sdl2.SDL_CONTROLLER_BUTTON_B,
-    )
+        sdl2.SDL_CONTROLLER_BUTTON_Y, sdl2.SDL_CONTROLLER_BUTTON_A,
+        sdl2.SDL_CONTROLLER_BUTTON_X, sdl2.SDL_CONTROLLER_BUTTON_B,
+    ) * 3
     _DPAD_WALK = (sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN,
                   sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
     _TRIGGER_NAMES = {sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: "LT", sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: "RT"}
