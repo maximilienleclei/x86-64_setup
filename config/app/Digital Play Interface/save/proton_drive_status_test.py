@@ -43,3 +43,31 @@ def test_each_status_sent_is_reported_and_a_lost_stream_is_unknown(monkeypatch):
 
 def test_nothing_is_asked_on_a_timer():
     assert not hasattr(StatusPoller, "set_poll_interval")
+
+
+def test_a_daemon_without_the_stream_is_asked_every_second_as_before(monkeypatch):
+    """A machine not rebuilt yet: its daemon has no GET /api/status/stream (404)."""
+    done = threading.Event()
+    answers = [{"state": "idle", "loggedIn": True}, {"state": "syncing", "loggedIn": True}]
+
+    def no_stream(poller):
+        raise proton_drive.NoStatusStream("the status stream answered 404")
+        yield  # (a generator, as the real one)
+
+    def answer():
+        if not answers:
+            done.set()
+            raise proton_drive.ProtonDriveError("no more")
+        return answers.pop(0)
+
+    waits = []
+    monkeypatch.setattr(proton_drive, "_status_stream", no_stream)
+    monkeypatch.setattr(proton_drive, "_status_answer", answer)
+    statuses = []
+    poller = StatusPoller(statuses.append)
+    monkeypatch.setattr(poller._stop, "wait", lambda seconds: waits.append(seconds) or done.is_set())
+    poller.start()
+    assert done.wait(5)
+    poller.stop()
+    assert statuses[:2] == [SyncStatus.OK, SyncStatus.SYNC]
+    assert waits[:2] == [proton_drive.OLD_DAEMON_POLL_SECONDS] * 2

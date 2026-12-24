@@ -34,6 +34,13 @@ SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "
 STATUS_URL = "http://127.0.0.1:49152/api/status"  # The daemon's status, as `proton_drive status` asks it
 STATUS_STREAM = "/api/status/stream"  # The same, a line each time it changes (StatusPoller, as the tray follows it)
 STREAM_RETRY_SECONDS = (1, 2, 4, 8, 15, 30)  # While the daemon can't be reached, tried again ever later
+# A daemon older than the stream (a machine not rebuilt since): asked as before, this often. To go once every machine
+# has been rebuilt with it.
+OLD_DAEMON_POLL_SECONDS = 1.0
+
+
+class NoStatusStream(OSError):
+    """The daemon has no status stream (404): one older than it."""
 
 
 class SyncStatus(Enum):
@@ -342,6 +349,8 @@ def _status_stream(poller: "StatusPoller"):
     try:
         conn.request("GET", STATUS_STREAM)
         response = conn.getresponse()
+        if response.status == 404:
+            raise NoStatusStream("the status stream answered 404")
         if response.status != 200:
             raise OSError(f"the status stream answered {response.status}")
         conn.sock.settimeout(None)
@@ -399,6 +408,9 @@ class StatusPoller:
                     attempt = 0
                     if line.strip():
                         self._report(json.loads(line))
+            except NoStatusStream:
+                self._ask_old_daemon()
+                continue
             except (OSError, ValueError, http.client.HTTPException, ProtonDriveError):
                 pass
             if self._stop.is_set():
@@ -406,6 +418,16 @@ class StatusPoller:
             self._report(None)  # Lost or refused: offline until it answers again
             self._stop.wait(STREAM_RETRY_SECONDS[min(attempt, len(STREAM_RETRY_SECONDS) - 1)])
             attempt += 1
+
+    def _ask_old_daemon(self):
+        """A daemon older than the stream: asked once, then again OLD_DAEMON_POLL_SECONDS later (the stream tried
+        first each time, so a daemon restarted newer is followed at once)."""
+        try:
+            answer = _status_answer()
+        except ProtonDriveError:
+            answer = None
+        self._report(answer)
+        self._stop.wait(OLD_DAEMON_POLL_SECONDS)
 
     def _report(self, answer: dict | None):
         status = _parse_status(answer)
