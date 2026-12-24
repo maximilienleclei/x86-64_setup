@@ -97,6 +97,43 @@ sandbox_nvidia_binds() {
     )
 }
 
+# Sets input_binds: the input devices (/dev/input), the controllers numbered in the players' order. A game reads
+# controllers through SDL (the emulators, and Wine's driver under Proton), which, scanning /dev/input itself, takes
+# them in the order of their numbers: with two controllers or more in X86_64_SETUP_CONTROLLERS (their devices, P1's
+# first: the Digital Play Interface's play/controller_order.py), the sandbox gets its own /dev/input, those first
+# (event0, event1, ...), every other device after them, and SDL is told to scan it itself. Fewer: the real one,
+# where a controller turned on during the game appears (the renumbered one shows only those there at the start).
+# Goes after --dev /dev.
+sandbox_input_binds() {
+    local wanted=() device n=0 listed
+    input_binds=()
+    [ -d /dev/input ] || return 0
+    IFS=: read -r -a wanted <<<"${X86_64_SETUP_CONTROLLERS:-}"
+    local ordered=()
+    for device in "${wanted[@]}"; do
+        [[ "$device" == /dev/input/event* && -c "$device" ]] && ordered+=("$device")
+    done
+    if [ "${#ordered[@]}" -lt 2 ]; then
+        input_binds=(--dev-bind /dev/input /dev/input)
+        return 0
+    fi
+    input_binds=(--tmpfs /dev/input --setenv SDL_JOYSTICK_DISABLE_UDEV 1)
+    for device in "${ordered[@]}"; do
+        input_binds+=(--dev-bind "$device" "/dev/input/event$n")
+        n=$((n + 1))
+    done
+    for device in /dev/input/event*; do
+        listed=" ${ordered[*]} "
+        [[ "$listed" == *" $device "* ]] && continue
+        input_binds+=(--dev-bind "$device" "/dev/input/event$n")
+        n=$((n + 1))
+    done
+    for device in /dev/input/js* /dev/input/mouse* /dev/input/mice; do
+        [ -c "$device" ] && input_binds+=(--dev-bind "$device" "$device")
+    done
+    return 0
+}
+
 # Sets hide_binds: empty directories mounted over unrelated host runtimes so
 # they are not visible through the read-only /usr/lib view.
 sandbox_hide_binds() {

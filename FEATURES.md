@@ -112,6 +112,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   on them.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
 - **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more.
+- **One player order everywhere**: the order set above Play is the players' order in every game, emulated or Windows.
 - **Pointer hidden in games** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
 - **Steam button opens the game library (deck)**.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.

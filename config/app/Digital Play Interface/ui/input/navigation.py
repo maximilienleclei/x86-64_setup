@@ -74,7 +74,7 @@ class NavigationManager(QObject):
     focus_changed = pyqtSignal(FocusPanel)
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
-    players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller)] (ControllerBar)
+    players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller, device)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
     battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
 

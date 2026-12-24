@@ -79,7 +79,7 @@ def test_a_new_order_applies_in_the_reading_thread_and_says_so(reader, monkeypat
     r._apply_order()
     assert (p1.player, p2.player, p3.player) == (3, 2, 1)
     assert p1.held is None  # P1 became P3: what it held lets go
-    assert seen["players"][-1] == [(1, "xbox", 12), (2, "playstation", 11), (3, "xbox", 10)]
+    assert seen["players"][-1] == [(1, "xbox", 12, ""), (2, "playstation", 11, ""), (3, "xbox", 10, "")]
     r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # No longer navigates
     r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # Now does
     assert seen["actions"] == [GamepadAction.SELECT]

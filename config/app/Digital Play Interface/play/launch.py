@@ -1,6 +1,7 @@
 """Game launching: the game runs as a child process, the interface stays open."""
 
 import logging
+import os
 import shutil
 import subprocess
 from datetime import datetime
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import paths
 
-from . import crt, hooks
+from . import controller_order, crt, hooks
 from .config import LaunchConfig, LaunchType, game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
@@ -46,10 +47,11 @@ def game_command(normalized_title: str, online: bool = False, steam: bool = Fals
     return crt.command_for(normalized_title, command, screen)
 
 
-def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
+def start(command: str, log_path: Path | None = None, controllers: list[str] = ()) -> subprocess.Popen:
     """Run a game's shell command in its own session (process group), so it
     outlives the interface if that closes.
-    log_path: where all it prints goes (replaced each run; log_files.game_log())."""
+    log_path: where all it prints goes (replaced each run; log_files.game_log()).
+    controllers: the controllers' devices in the players' order (play.controller_order: the game sees them so)."""
     log.info(f"Starting game: {command}" + (f" (output: {log_path})" if log_path else ""))
     output = None
     if log_path is not None:
@@ -67,6 +69,7 @@ def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
     try:
         process = subprocess.Popen(
             argv,
+            env={**os.environ, **controller_order.environment(list(controllers))} if controllers else None,
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=output,

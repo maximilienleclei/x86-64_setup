@@ -76,9 +76,11 @@ if [ -n "${DISPLAY:-}" ]; then
 fi
 
 device_binds=()
-for device_dir in /dev/dri /dev/input /dev/snd; do
+for device_dir in /dev/dri /dev/snd; do
   [ -d "$device_dir" ] && device_binds+=(--dev-bind "$device_dir" "$device_dir")
 done
+sandbox_input_binds  # The controllers in the players' order
+device_binds+=("${input_binds[@]}")
 
 sandbox_nvidia_binds
 

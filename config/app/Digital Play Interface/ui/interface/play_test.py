@@ -44,3 +44,10 @@ def test_runs_and_reports_exit(runner):
 def test_unconfigured_game_errors(runner):
     assert runner.start("no such game") == "Game not configured"
     assert runner.running_title is None
+
+
+def test_the_runner_keeps_the_controllers_in_the_players_order(app):
+    from ui.interface.play import GameRunner
+    runner = GameRunner()
+    runner.set_controllers([(2, "xbox", 8, "/dev/input/event9"), (1, "playstation", 7, "/dev/hidraw3"), (3, "xbox", 9, "")])
+    assert runner._controllers == ["/dev/hidraw3", "/dev/input/event9"]  # P1's first; one without a device left out

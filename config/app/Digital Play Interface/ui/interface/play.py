@@ -35,9 +35,15 @@ class GameRunner(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._process: subprocess.Popen | None = None
+        self._controllers: list[str] = []  # Their devices, P1's first: the game sees them in that order
         self._title: str | None = None
         self._pidfd: int | None = None
         self._exit: QSocketNotifier | None = None
+
+    def set_controllers(self, players: list):
+        """The controllers connected ((player, kind, controller, device), the reader's): a game started next sees
+        them in the players' order (play.controller_order)."""
+        self._controllers = [p[3] for p in sorted(players) if len(p) > 3 and p[3]]
 
     @property
     def running_title(self) -> str | None:
@@ -53,7 +59,7 @@ class GameRunner(QObject):
         try:
             if command is None:
                 command = launch.game_command(normalized_title, online, steam, config, _screen_size())
-            self._process = launch.start(command, game_log(normalized_title))
+            self._process = launch.start(command, game_log(normalized_title), self._controllers)
         except (ValueError, OSError) as e:
             return str(e)
         self._title = normalized_title

@@ -336,6 +336,7 @@ class MainWindow(QMainWindow):
         self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
         # The controllers connected and their presses, on top of Play (only P1 and P2 navigate)
         self.navigation.players_changed.connect(self.game_detail.set_controllers)
+        self.navigation.players_changed.connect(self.game_runner.set_controllers)  # The games' player order too
         self.navigation.button_pressed.connect(self.game_detail.controller_bar.press)
         self.game_detail.controller_bar.order_changed.connect(self.navigation.set_controller_order)
         self.navigation.battery_changed.connect(self.game_detail.controller_bar.set_battery)

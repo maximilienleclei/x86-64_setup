@@ -39,6 +39,15 @@ class SandboxLibraryUsageTests(unittest.TestCase):
                 # --dev mounts a new /dev over what was bound there before it.
                 self.assertLess(text.index("--dev /dev "), text.index('"${nvidia_binds[@]}"'))
 
+    def test_games_see_the_controllers_in_the_players_order(self) -> None:
+        for launcher in ("Proton/Proton.sh", "RetroArch/RetroArch.sh", "lib/standalone_emulator.sh"):
+            with self.subTest(launcher=launcher):
+                text = (PROJECT_ROOT / "config/app" / launcher).read_text()
+                self.assertIn("\nsandbox_input_binds", text)
+                self.assertIn('device_binds+=("${input_binds[@]}")', text)
+                self.assertNotIn("/dev/dri /dev/input", text)  # (/dev/input no longer bound as it is)
+                self.assertLess(text.index("--dev /dev "), text.index('"${device_binds[@]}"'))
+
     def test_launchers_only_call_functions_the_library_defines(self) -> None:
         import re
 
@@ -360,3 +369,40 @@ class SessionBusRuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(BASH, "bash is required")
+class InputBindsTests(unittest.TestCase):
+    """sandbox_input_binds on this machine's own /dev/input."""
+
+    def _binds(self, controllers: str | None) -> list[str]:
+        env = {"PATH": "/usr/bin:/bin"}
+        if controllers is not None:
+            env["X86_64_SETUP_CONTROLLERS"] = controllers
+        result = subprocess.run(
+            [BASH, "-c", f'set -euo pipefail\nsource "{LIBRARY}"\nsandbox_input_binds\nprintf "%s\\n" "${{input_binds[@]}}"'],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.split("\n")[:-1]
+
+    def setUp(self) -> None:
+        self.events = sorted(Path("/dev/input").glob("event*"), key=lambda p: int(p.name[5:]))
+        if len(self.events) < 2:
+            self.skipTest("two input devices are needed")
+
+    def test_fewer_than_two_controllers_get_the_real_input_devices(self) -> None:
+        self.assertEqual(self._binds(None), ["--dev-bind", "/dev/input", "/dev/input"])
+        self.assertEqual(self._binds(str(self.events[0])), ["--dev-bind", "/dev/input", "/dev/input"])
+        self.assertEqual(self._binds("/dev/input/event9999:/not/a/device"), ["--dev-bind", "/dev/input", "/dev/input"])
+
+    def test_two_controllers_come_first_in_the_players_order_every_other_device_after(self) -> None:
+        first, second = str(self.events[1]), str(self.events[0])  # P1 is the higher numbered one
+        binds = self._binds(f"{first}:{second}")
+        self.assertEqual(binds[:2], ["--tmpfs", "/dev/input"])
+        self.assertIn("SDL_JOYSTICK_DISABLE_UDEV", binds)
+        pairs = {binds[i + 2]: binds[i + 1] for i, word in enumerate(binds) if word == "--dev-bind"}
+        self.assertEqual((pairs["/dev/input/event0"], pairs["/dev/input/event1"]), (first, second))
+        renumbered = sorted(src for dest, src in pairs.items() if dest.startswith("/dev/input/event"))
+        self.assertEqual(renumbered, sorted(map(str, self.events)))  # Every device, each once
+        self.assertEqual(len([d for d in pairs if d.startswith("/dev/input/event")]), len(self.events))

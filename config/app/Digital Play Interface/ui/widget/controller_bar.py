@@ -211,10 +211,11 @@ class ControllerBar(QWidget):
 
     # --- what it shows ---
 
-    def set_players(self, players: list[tuple[int, str, int]]):
-        """The controllers connected: (player, kind, controller), any order. Whatever was being moved is put back."""
-        numbered = [c for _, _, c in sorted(players)]
-        kinds = {c: kind for _, kind, c in players}
+    def set_players(self, players: list[tuple]):
+        """The controllers connected: (player, kind, controller, ...), any order. Whatever was being moved is put
+        back."""
+        numbered = [p[2] for p in sorted(players)]
+        kinds = {p[2]: p[1] for p in players}
         if numbered == self._numbered and kinds == self._kinds:
             return
         self._numbered, self._kinds = numbered, kinds

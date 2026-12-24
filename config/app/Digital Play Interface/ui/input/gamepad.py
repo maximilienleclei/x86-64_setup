@@ -84,10 +84,11 @@ def _kind(controller) -> str:
 class _Pad:
     """One open controller: its player, glyphs, and what of it is held (directions repeat while held)."""
 
-    def __init__(self, handle, player: int, kind: str):
+    def __init__(self, handle, player: int, kind: str, path: str = ""):
         self.handle = handle
         self.player = player
         self.kind = kind
+        self.path = path  # Its device, as SDL names it (play.controller_order passes it on to the games)
         self.axes: dict[int, int] = {}
         self.dpad: dict[int, bool] = {}
         self.held: GamepadAction | None = None
@@ -103,7 +104,8 @@ class GamepadReader(QThread):
     direction_released = pyqtSignal()
     controller_connected = pyqtSignal(str)
     controller_disconnected = pyqtSignal()
-    players_changed = pyqtSignal(list)  # [(player, kind, controller)], by player (controller: its SDL instance id)
+    players_changed = pyqtSignal(list)  # [(player, kind, controller, device)], by player (controller: its SDL
+    # instance id; device: its device as SDL names it)
     button_pressed = pyqtSignal(int, str)  # player, button (ControllerBar's names: "A", "UP", "LB", "LT", "START"...)
     battery_changed = pyqtSignal(int, str)  # controller, its charge: BATTERY_LEVELS' (SDL says when it changes)
 
@@ -157,7 +159,8 @@ class GamepadReader(QThread):
             return
         player = self._players.add(instance)
         sdl2.SDL_GameControllerSetPlayerIndex(handle, player - 1)  # Its lights say so, on those that have them
-        self._pads[instance] = _Pad(handle, player, _kind(handle))
+        path = sdl2.SDL_GameControllerPath(handle)
+        self._pads[instance] = _Pad(handle, player, _kind(handle), path.decode() if path else "")
         name = sdl2.SDL_GameControllerName(handle)
         name_str = name.decode("utf-8") if name else "Unknown"
         log.info(f"Controller connected: {name_str} (P{player})")
@@ -201,7 +204,8 @@ class GamepadReader(QThread):
         self.battery_changed.emit(instance, BATTERY_LEVELS.get(level, "unknown"))
 
     def _players_changed(self):
-        self.players_changed.emit(sorted((pad.player, pad.kind, instance) for instance, pad in self._pads.items()))
+        self.players_changed.emit(sorted((pad.player, pad.kind, instance, pad.path)
+                                         for instance, pad in self._pads.items()))
 
     def _handle_event(self, event):
         if event.type == sdl2.SDL_CONTROLLERDEVICEADDED:
