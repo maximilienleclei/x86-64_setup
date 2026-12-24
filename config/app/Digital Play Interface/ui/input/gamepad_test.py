@@ -69,22 +69,26 @@ def test_the_players_numbered_anew_in_the_order_given():
     assert [players.player(c) for c in (10, 11, 12)] == [2, 3, 1]
 
 
-def test_a_new_order_applies_in_the_reading_thread_and_says_so(reader, monkeypatch):
+def test_a_player_but_p1_walks_its_label_with_the_d_pad_or_the_left_stick(reader):
     r, (p1, p2, p3), seen = reader
-    monkeypatch.setattr(sdl2, "SDL_GameControllerSetPlayerIndex", lambda handle, index: None)
+    walks = []
+    r.walked.connect(lambda controller, x, y: walks.append((controller, x, y)))
     for instance, pad in zip((10, 11, 12), (p1, p2, p3)):
-        r._pads[instance] = pad
-        r._players.add(instance)
-    p1.held = GamepadAction.DOWN
-    r.set_order([12, 11, 10])
-    r._apply_order()
-    assert (p1.player, p2.player, p3.player) == (3, 2, 1)
-    assert p1.held is None  # P1 became P3: what it held lets go
-    assert seen["players"][-1] == [(1, "xbox", 12, ""), (2, "playstation", 11, ""), (3, "xbox", 10, "")]
-    r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # No longer navigates
-    r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # Now does
-    assert seen["actions"] == [GamepadAction.SELECT]
-
+        pad.instance = instance
+    r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, True)  # P1: moves through the interface
+    assert walks == [] and seen["actions"] == [GamepadAction.RIGHT]
+    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, True)
+    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, True)  # Both: diagonally, no faster
+    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, False)
+    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, False)
+    assert walks == [(11, 1.0, 0.0), (11, 0.7, -0.7), (11, 0.0, -1.0), (11, 0.0, 0.0)]
+    walks.clear()
+    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTX, 3000)  # Within the dead zone: nothing
+    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTX, -16384)  # Half way left: half speed
+    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTX, -16500)  # (The same tenth: not again)
+    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTX, 0)
+    assert walks == [(12, -0.5, 0.0), (12, 0.0, 0.0)]
+    assert seen["actions"] == [GamepadAction.RIGHT]  # None of theirs navigates
 
 def test_a_controllers_charge_is_said_when_it_changes(reader):
     r, (p1, _, _), _ = reader

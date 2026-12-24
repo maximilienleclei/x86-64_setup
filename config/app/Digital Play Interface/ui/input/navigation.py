@@ -77,6 +77,7 @@ class NavigationManager(QObject):
     players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller, device)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
     battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
+    walked = pyqtSignal(int, float, float)  # A player not navigating walks its label: controller, direction
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -133,6 +134,7 @@ class NavigationManager(QObject):
             self._gamepad.players_changed.connect(self.players_changed)
             self._gamepad.button_pressed.connect(self.button_pressed)
             self._gamepad.battery_changed.connect(self.battery_changed)
+            self._gamepad.walked.connect(self._on_walked)
 
     # --- public setup ---
 
@@ -159,10 +161,9 @@ class NavigationManager(QObject):
         if self._gamepad:
             self._gamepad.start()
 
-    def set_controller_order(self, controllers: list[int]):
-        """The players reordered (ControllerBar.order_changed): these controllers are P1, P2, ..."""
-        if self._gamepad:
-            self._gamepad.set_order(controllers)
+    def _on_walked(self, controller: int, x: float, y: float):
+        """A label walked, except while a game runs (it stands then: nothing animates behind the game)."""
+        self.walked.emit(controller, *((0.0, 0.0) if self._suspended else (x, y)))
 
     def stop(self):
         self._stop_scroll_to_end()

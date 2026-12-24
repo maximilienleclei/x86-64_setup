@@ -66,6 +66,13 @@ def slot_color(slot: str) -> str:
     return host_color(slot.removeprefix("home:")) if slot.startswith("home:") else STORAGE_COLORS.get(slot, TEXT)
 
 
+# Each player's colour, P1 first (its label above Play: ui/widget/controller_stage.py): Smash Bros. Ultimate's
+# eight, then eight more apart from them; P17 starts over
+PLAYER_COLORS = (
+    "#e8312f", "#2f7de8", "#f2c21b", "#2fb84a", "#f28a1b", "#2fc8d8", "#f06bb0", "#8e5bd8",  # Smash's
+    "#8e1f2f", "#24358f", "#9bd12a", "#8a5a2e", "#c4248f", "#138a7e", "#8c929c", "#d9b77e",
+)
+
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"

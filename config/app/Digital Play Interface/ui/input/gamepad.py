@@ -1,6 +1,7 @@
 """SDL2-based gamepad controller for UI navigation."""
 
 import logging
+import math
 import threading
 from enum import Enum, auto
 
@@ -35,8 +36,11 @@ TRIGGER_THRESHOLD = 16000  # A trigger pulled this far is a press (its glyph sho
 REPEAT_DELAY = 100
 REPEAT_DELAY_INITIAL = 300
 
-# The players whose controller moves through the interface; the others' presses only show (ControllerBar)
+# The players whose controller moves through the interface; the others' presses only show (ControllerBar), and
+# their d-pad or left stick walks their label about (walked)
 NAVIGATING_PLAYERS = (1,)
+WALK_DEADZONE = 0.25  # The left stick pushed less than this far (of its reach): the d-pad's direction instead
+WALK_STEPS = 10  # The stick's direction sent in tenths: not again for every small move of it
 
 
 class Players:
@@ -96,6 +100,8 @@ class _Pad:
         self.held_since = 0
         self.last_repeat = 0
         self.combo = 0  # How many of TO_P1_COMBO's presses it has made in a row
+        self.instance: int | None = None  # Its SDL instance id
+        self.walk = (0.0, 0.0)  # The direction it walks its label in (walked), as last sent
 
 
 class GamepadReader(QThread):
@@ -110,14 +116,14 @@ class GamepadReader(QThread):
     # instance id; device: its device as SDL names it)
     button_pressed = pyqtSignal(int, str)  # player, button (ControllerBar's names: "A", "UP", "LB", "LT", "START"...)
     battery_changed = pyqtSignal(int, str)  # controller, its charge: BATTERY_LEVELS' (SDL says when it changes)
+    walked = pyqtSignal(int, float, float)  # controller, the direction a player not navigating walks its label in
+    # (x, y: -1 .. 1, down positive; 0, 0: it stands), each time it changes
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._stop_event = threading.Event()
         self._pads: dict[int, _Pad] = {}  # SDL instance id -> its controller
         self._players = Players()
-        self._order_lock = threading.Lock()
-        self._new_order: list[int] | None = None  # set_order()'s, applied by the reading thread
 
     def run(self):
         if not SDL2_AVAILABLE:
@@ -135,7 +141,6 @@ class GamepadReader(QThread):
         while not self._stop_event.is_set():
             while sdl2.SDL_PollEvent(event):
                 self._handle_event(event)
-            self._apply_order()
             for pad in self._pads.values():
                 self._handle_repeat(pad)
             sdl2.SDL_Delay(16)
@@ -163,6 +168,7 @@ class GamepadReader(QThread):
         sdl2.SDL_GameControllerSetPlayerIndex(handle, player - 1)  # Its lights say so, on those that have them
         path = sdl2.SDL_GameControllerPath(handle)
         self._pads[instance] = _Pad(handle, player, _kind(handle), path.decode() if path else "")
+        self._pads[instance].instance = instance
         name = sdl2.SDL_GameControllerName(handle)
         name_str = name.decode("utf-8") if name else "Unknown"
         log.info(f"Controller connected: {name_str} (P{player})")
@@ -180,19 +186,6 @@ class GamepadReader(QThread):
         if pad.held:
             self.direction_released.emit()
         self.controller_disconnected.emit()
-        self._renumber()
-
-    def set_order(self, controllers: list[int]):
-        """The players reordered (ControllerBar): these controllers are P1, P2, ... From any thread."""
-        with self._order_lock:
-            self._new_order = list(controllers)
-
-    def _apply_order(self):
-        with self._order_lock:
-            order, self._new_order = self._new_order, None
-        if order is None:
-            return
-        self._players.reorder(order)
         self._renumber()
 
     def _renumber(self):
@@ -240,11 +233,13 @@ class GamepadReader(QThread):
             self.button_pressed.emit(pad.player, _BUTTON_NAMES[button])
         if pressed:
             self._follow_combo(pad, button)
+        if button in _DPAD_WALK:
+            pad.dpad[button] = pressed
+            self._walk(pad)
         if not self._navigates(pad) or button not in _BUTTON_ACTIONS:
             return
         action, is_directional = _BUTTON_ACTIONS[button]
         if is_directional:
-            pad.dpad[button] = pressed
             if pressed:
                 self.action_triggered.emit(action)
                 pad.held = action
@@ -254,6 +249,25 @@ class GamepadReader(QThread):
                 self._update_held_state(pad)
         elif pressed:
             self.action_triggered.emit(action)
+
+    def _walk(self, pad: _Pad):
+        """A player not navigating: the direction its left stick points (pushed past WALK_DEADZONE), else its
+        d-pad's; walked when it changes."""
+        if self._navigates(pad):
+            return
+        x = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_LEFTX, 0) / 32767
+        y = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_LEFTY, 0) / 32767
+        if math.hypot(x, y) < WALK_DEADZONE:
+            held = {d for d, down in pad.dpad.items() if down}
+            x = (sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT in held) - (sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT in held)
+            y = (sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN in held) - (sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP in held)
+        length = math.hypot(x, y)
+        if length > 1:
+            x, y = x / length, y / length
+        walk = (round(x * WALK_STEPS) / WALK_STEPS, round(y * WALK_STEPS) / WALK_STEPS)
+        if walk != pad.walk:
+            pad.walk = walk
+            self.walked.emit(pad.instance, *walk)
 
     def _follow_combo(self, pad: _Pad, button: int):
         """TO_P1_COMBO's presses in a row, any other button starting over: that controller is P1, P1 takes
@@ -287,6 +301,8 @@ class GamepadReader(QThread):
         is_active = abs(value) >= AXIS_THRESHOLD
         if is_active and not was_active and axis in _STICK_NAMES:
             self.button_pressed.emit(pad.player, _STICK_NAMES[axis])
+        if axis in (sdl2.SDL_CONTROLLER_AXIS_LEFTX, sdl2.SDL_CONTROLLER_AXIS_LEFTY):
+            self._walk(pad)
         if not self._navigates(pad) or axis not in (sdl2.SDL_CONTROLLER_AXIS_LEFTY, sdl2.SDL_CONTROLLER_AXIS_LEFTX):
             return
 
@@ -380,6 +396,8 @@ if SDL2_AVAILABLE:
         sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_X,
         sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT, sdl2.SDL_CONTROLLER_BUTTON_B,
     )
+    _DPAD_WALK = (sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+                  sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
     _TRIGGER_NAMES = {sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: "LT", sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: "RT"}
     _STICK_NAMES = {sdl2.SDL_CONTROLLER_AXIS_LEFTX: "LS", sdl2.SDL_CONTROLLER_AXIS_LEFTY: "LS",
                     sdl2.SDL_CONTROLLER_AXIS_RIGHTX: "RS", sdl2.SDL_CONTROLLER_AXIS_RIGHTY: "RS"}
@@ -394,6 +412,7 @@ class GamepadManager(QObject):
     players_changed = pyqtSignal(list)  # GamepadReader's
     button_pressed = pyqtSignal(int, str)
     battery_changed = pyqtSignal(int, str)
+    walked = pyqtSignal(int, float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -412,6 +431,7 @@ class GamepadManager(QObject):
         self._reader.players_changed.connect(self.players_changed)
         self._reader.button_pressed.connect(self.button_pressed)
         self._reader.battery_changed.connect(self.battery_changed)
+        self._reader.walked.connect(self.walked)
         self._reader.controller_connected.connect(lambda n: self.controller_status_changed.emit(True, n))
         self._reader.controller_disconnected.connect(lambda: self.controller_status_changed.emit(False, ""))
         self._reader.start()
@@ -423,11 +443,6 @@ class GamepadManager(QObject):
             self._reader.stop()
             self._reader = None
         self._enabled = False
-
-    def set_order(self, controllers: list[int]):
-        """These controllers are P1, P2, ... (GamepadReader.set_order)."""
-        if self._reader:
-            self._reader.set_order(controllers)
 
     @property
     def is_enabled(self) -> bool:

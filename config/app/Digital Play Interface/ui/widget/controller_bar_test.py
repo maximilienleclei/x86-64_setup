@@ -1,4 +1,4 @@
-"""The controllers above Play: P1, P2, ... and each one's last press, fading."""
+"""The controllers above Play: P1, P2, ... in their colours, each one's last press fading, the others than P1 walking."""
 
 import os
 
@@ -80,84 +80,86 @@ def _bar(app, n=3):
     bar.follow(play)
     bar.set_players([(i, "xbox", 20 + i) for i in range(1, n + 1)])
     page.show()
-    orders = []
-    bar.order_changed.connect(orders.append)
-    return page, bar, orders
+    return page, bar
 
 
-def test_a_label_picked_up_swaps_along_the_row_until_put_down(app):
-    page, bar, orders = _bar(app)
-    bar.enter()
-    assert bar.step(1) and bar.picked() is None  # The focus on P2
-    bar.activate()  # P2's controller picked up: it stands on its legs
-    assert bar.picked() == 22 and bar._stage.mode == "held"
-    assert bar.step(1) and bar.order() == [21, 23, 22]  # Swapped with P3
-    assert not bar.step(1)  # The row's end
-    assert bar.step(-1) and bar.step(-1) and bar.order() == [22, 21, 23]  # On to P1's place
-    assert orders == []  # Nothing renumbered while it moves
-    bar.activate()  # Put down: the players are numbered so
-    assert bar.picked() is None and bar._stage.mode is None
-    assert orders == [[22, 21, 23]] and bar.label_of(22) == "P1"
-    bar.set_players([(1, "xbox", 22), (2, "xbox", 21), (3, "xbox", 23)])  # The reader's answer: nothing changes
-    assert bar.order() == [22, 21, 23]
-    page.close()
-
-
-def test_a_controller_plugged_while_one_is_picked_up_puts_it_back(app):
-    page, bar, orders = _bar(app)
-    bar.enter()
-    bar.activate()
-    bar.step(1)
-    bar.set_players([(1, "xbox", 21), (2, "xbox", 22), (3, "xbox", 23), (4, "xbox", 24)])
-    assert bar.picked() is None and bar.order() == [21, 22, 23, 24] and orders == []
-    page.close()
-
-
-def test_a_press_shows_over_its_controller_wherever_it_stands(app):
-    page, bar, _ = _bar(app)
-    bar.enter()
-    bar.activate()
-    bar.step(1)  # P1's controller now in P2's place (not put down: still the reader's P1)
-    bar.press(1, "A")
-    assert bar.shown_glyphs() == {2: "A"}
-    page.close()
-
-
-def test_a_label_dragged_onto_the_row_takes_that_place(app):
-    from PyQt6.QtCore import QPoint, Qt
-    from PyQt6.QtTest import QTest
-    page, bar, orders = _bar(app)
-    start = bar.slot_center(21).toPoint()
-    QTest.mousePress(bar, Qt.MouseButton.LeftButton, pos=start)
-    QTest.mouseMove(bar, start + QPoint(10, -30))
-    assert bar._stage.mode == "drag"
-    QTest.mouseRelease(bar, Qt.MouseButton.LeftButton, pos=bar.slot_center(23).toPoint())
-    assert bar.order() == [22, 23, 21] and orders == [[22, 23, 21]] and bar._stage.mode is None
-    page.close()
-
-
-def test_a_label_let_go_away_from_the_row_runs_back_collecting_rings(app, monkeypatch):
-    from PyQt6.QtCore import QPoint, Qt
-    from PyQt6.QtTest import QTest
-    page, bar, orders = _bar(app)
-    start = bar.slot_center(22).toPoint()
-    QTest.mousePress(bar, Qt.MouseButton.LeftButton, pos=start)
-    QTest.mouseMove(bar, start + QPoint(-5, -120))
-    QTest.mouseMove(bar, start + QPoint(-90, -200))
-    QTest.mouseRelease(bar, Qt.MouseButton.LeftButton, pos=start + QPoint(-90, -200))
-    stage = bar._stage
-    assert stage.mode == "run" and stage.rings_left() >= 4 and orders == []
+def _later(monkeypatch, stage, ms):
+    """The stage's clock ms on, and a tick."""
     now = stage._clock.elapsed()
-    monkeypatch.setattr(stage._clock, "elapsed", lambda: now + 200)  # Partway: some rings collected
+    monkeypatch.setattr(stage._clock, "elapsed", lambda: now + ms)
     stage._tick()
-    assert 0 < stage.rings_left() < len(stage._run.rings)
-    home = []
-    stage.on_home = home.append
-    monkeypatch.setattr(stage._clock, "elapsed", lambda: now + 5000)
-    stage._tick()  # There
-    monkeypatch.setattr(stage._clock, "elapsed", lambda: now + 6000)
-    stage._tick()  # Upright: back in its row
-    assert home == [22] and stage.mode is None and bar.order() == [21, 22, 23]
+
+
+def test_a_player_but_p1_walks_its_label_and_it_stays_where_left(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.walk(21, 1.0, 0.0)  # P1: moves through the interface, never walks
+    assert not bar.walking(21) and bar._stage is None
+    bar.walk(22, 0.0, 0.0)  # Standing: stays in its row
+    assert not bar.walking(22)
+    bar.walk(22, 1.0, 0.0)  # P2 off to the right
+    stage = bar.stage()
+    home = stage._home(22)
+    assert bar.walking(22) and stage.position(22) == home and stage._timer.isActive()
+    _later(monkeypatch, stage, 500)
+    at = stage.position(22)
+    assert at.x() == pytest.approx(home.x() + 0.5 * 260, abs=1) and at.y() == home.y()
+    bar.walk(22, 0.0, 0.0)  # Let go: it stays there, nothing ticks
+    _later(monkeypatch, stage, 100)
+    assert stage.position(22) == at and not stage._timer.isActive() and bar.walking(22)
+    page.close()
+
+
+def test_a_walking_label_stays_on_the_page(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.walk(23, -1.0, -1.0)
+    stage = bar.stage()
+    _later(monkeypatch, stage, 60_000)  # Long enough to be far off it
+    at = stage.position(23)
+    assert at.x() == controller_bar.LABEL_WIDTH / 2 and at.y() == controller_bar.LABEL_HEIGHT / 2
+    assert stage._walkers[23].mirrored  # Facing left
+    page.close()
+
+
+def test_a_label_that_becomes_p1_runs_back_collecting_rings(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.walk(22, -0.6, -0.8)
+    stage = bar.stage()
+    _later(monkeypatch, stage, 1000)
+    bar.walk(22, 0.0, 0.0)
+    bar.set_players([(1, "xbox", 22), (2, "xbox", 21), (3, "xbox", 23)])  # The combo: P2's controller is P1
+    assert stage.rings_left(22) >= 4
+    _later(monkeypatch, stage, 200)  # Partway: some rings collected
+    assert 0 < stage.rings_left(22) < len(stage._walkers[22].run.rings)
+    _later(monkeypatch, stage, 5000)  # There
+    _later(monkeypatch, stage, 6000)  # Upright: back in its row
+    assert not bar.walking(22) and bar.order() == [22, 21, 23]
+    page.close()
+
+
+def test_an_unplugged_controllers_label_is_gone_even_walking(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.walk(23, 0.0, 1.0)
+    stage = bar.stage()
+    bar.set_players([(1, "xbox", 21), (2, "xbox", 22)])
+    assert not bar.walking(23) and stage.isHidden() and not stage._timer.isActive()
+    page.close()
+
+
+def test_a_press_shows_over_a_label_wherever_it_stands(app, monkeypatch):
+    from PyQt6.QtGui import QImage, QPainter
+    page, bar = _bar(app)
+    bar.walk(22, 0.0, -1.0)
+    stage = bar.stage()
+    _later(monkeypatch, stage, 400)
+    bar.press(2, "A")
+    assert bar.shown_glyphs() == {2: "A"}
+    image = QImage(stage.size(), QImage.Format.Format_ARGB32)
+    image.fill(0)
+    p = QPainter(image)
+    at = stage.position(22)
+    bar.paint_glyph_over(p, 22, at)
+    p.end()
+    assert image.pixel(int(at.x()), int(at.y() - controller_bar.GLYPH / 2)) >> 24  # Over where it stands
     page.close()
 
 
@@ -177,17 +179,23 @@ def test_a_runner_leans_along_its_way_legs_under_it():
 
 
 def test_each_controllers_charge_shows_on_its_label_wherever_it_stands(app):
-    page, bar, _ = _bar(app)
+    page, bar = _bar(app)
     bar.set_battery(21, "low")
     bar.set_battery(23, "wired")
     assert (bar.battery(21), bar.battery(22), bar.battery(23)) == ("low", None, "wired")
-    bar.enter()
-    bar.activate()
-    bar.step(1)  # P1's controller moved: its charge goes with it
-    assert bar.battery(21) == "low"
+    bar.walk(23, 1.0, 0.0)  # Walking: its charge goes with it
+    assert bar.battery(23) == "wired"
     bar.set_players([(1, "xbox", 22), (2, "xbox", 23)])  # 21 unplugged: forgotten
     assert bar.battery(21) is None and bar.battery(23) == "wired"
     page.close()
+
+
+def test_each_player_has_its_colour_and_the_seventeenth_starts_over():
+    from ui.theme import PLAYER_COLORS
+    from ui.widget.controller_stage import player_color
+    assert len(PLAYER_COLORS) == len(set(PLAYER_COLORS)) == 16
+    assert player_color(1).name() == "#e8312f" and player_color(2).name() == "#2f7de8"  # Red, blue
+    assert player_color(17) == player_color(1)
 
 
 def test_a_label_draws_its_charge_and_none_unsaid(app):
@@ -199,7 +207,7 @@ def test_a_label_draws_its_charge_and_none_unsaid(app):
         image = QImage(28, 18, QImage.Format.Format_ARGB32)
         image.fill(0)
         p = QPainter(image)
-        paint_label(p, QRectF(0, 0, 28, 18), "P1", battery=battery)
+        paint_label(p, QRectF(0, 0, 28, 18), 1, battery=battery)
         p.end()
         return [QColor(image.pixel(x, 15)).name() for x in range(5, 23)]
     assert "#6cc04a" in bottom_row("full")
