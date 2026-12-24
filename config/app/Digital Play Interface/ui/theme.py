@@ -13,6 +13,8 @@ BACKGROUND_SELECTED = "#585858"
 BACKGROUND_SELECTED_UNFOCUSED = "#404040"
 TEXT = "#e0e0e0"
 TEXT_SECONDARY = "#909090"
+# A game not on this machine but on another one's Home or drive: muted, near the grey, a little blue
+TEXT_ELSEWHERE = "#93a5bf"
 ACCENT = "#a0a0a0"
 BORDER = "#383838"
 

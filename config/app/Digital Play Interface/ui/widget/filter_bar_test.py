@@ -42,7 +42,7 @@ def test_a_click_moves_the_cursor_there(app):
 
 def test_the_mouse_over_a_cell_outlines_it_as_the_cursor(app):
     bar = FilterBar()
-    bar.resize(300, 60)
+    bar.resize(400, 60)  # Room beyond the last cell
     bar.show()
     bar.set_choices()
     app.processEvents()

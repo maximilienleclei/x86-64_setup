@@ -28,6 +28,7 @@ from ..theme import TEXT, TEXT_SECONDARY
 
 FILTER_SIZE = "__size__"
 FILTER_UPDATING = "__updating__"
+FILTER_CLOUD = "__cloud__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
 # The first line: (label, key); None: the games on most sources first
@@ -37,6 +38,7 @@ ORDERS = [
     ("# Sources", None),
     ("Size", FILTER_SIZE),
     ("Updating", FILTER_UPDATING),
+    ("Cloud", FILTER_CLOUD),
 ]
 
 RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")
@@ -74,7 +76,7 @@ WINDOWS_ICON = "Windows"
 
 ORDER_HEIGHT = 20  # The first line's buttons
 ORDER_FONT_PX = 11
-ORDER_PADDING = 8  # Between a button's label and its edges
+ORDER_PADDING = 6  # Between a button's label and its edges (the six orders fit the sidebar)
 PLATFORM_CELL = 34  # A platform's height at most (its logo, or icon in a square, PLATFORM_PADDING of it from its edges)
 PLATFORM_PADDING = 0.12
 SPACING = 3  # Between two cells of a line

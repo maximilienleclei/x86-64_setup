@@ -141,3 +141,36 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
     finally:
         sidebar.deleteLater()
         app.processEvents()
+
+
+def test_a_game_only_on_another_machine_is_grey_blue_and_in_the_cloud_order(app, monkeypatch):
+    from library.registry import Game
+    from play import scan
+    from ui.widget import sidebar as sidebar_module
+    from ui.widget.filter_bar import FILTER_CLOUD
+    from ui.widget.game_row import ELSEWHERE_ROLE
+    monkeypatch.setattr(scan, "_platform_dates", {"Windows": "19851120"})
+    games = [Game(id=i, title=t, name=t, normalized_title=t.lower(), system="Windows", release_date=d)
+             for i, (t, d) in enumerate([("Okami", "2006-04-20"), ("Hades", "2020-09-17"), ("Celeste", "2018-01-25")], 1)]
+    sidebar = sidebar_module.Sidebar()
+    try:
+        sidebar.set_games(games)
+
+        def shown():
+            return [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
+
+        def elsewhere():
+            return {sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())
+                    if sidebar.game_list.item(r).data(ELSEWHERE_ROLE)}
+        sidebar.set_installed_games({"celeste": ["main"]})
+        sidebar.set_remote_places({"hades": {"home:legion"}, "celeste": {"home:deck"}, "okami": {"ssd480"}})
+        assert elsewhere() == {"Okami", "Hades"}  # Celeste is here: white
+        sidebar.filter_bar.choose("order", FILTER_CLOUD)
+        assert shown() == ["Okami", "Hades"]  # Oldest first
+        sidebar.set_game_installed("hades", ["main"])  # Downloaded here: it leaves the list
+        assert shown() == ["Okami"]
+        sidebar.set_remote_places({})  # Gone from the other machines too
+        assert shown() == []
+    finally:
+        sidebar.deleteLater()
+        app.processEvents()

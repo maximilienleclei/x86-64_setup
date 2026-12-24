@@ -20,10 +20,12 @@ from play.storage import this_host
 from ..input.input_mode import focus_shown, mode as input_mode
 from ..theme import HOME_LABELS, home_slot, set_style
 from .block_scrollbar import BlockScrollBar
-from .filter_bar import FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_DATE, FILTER_SIZE, FILTER_UPDATING, PLATFORM_COLUMN
+from .filter_bar import (
+    FilterBar, PlatformBar, FILTER_ALPHABETICAL, FILTER_CLOUD, FILTER_DATE, FILTER_SIZE, FILTER_UPDATING, PLATFORM_COLUMN,
+)
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
-    INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE,
+    INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE, ELSEWHERE_ROLE,
 )
 
 SCROLL_DEBOUNCE_MS = 150
@@ -242,6 +244,9 @@ class Sidebar(QFrame):
         if f.order == FILTER_UPDATING:  # Only those with a storage job: running ones first, then in the queue's order
             place = {title: i for i, title in enumerate(self._job_titles)}
             return sorted((g for g in games if g.normalized_title in place), key=lambda g: place[g.normalized_title])
+        if f.order == FILTER_CLOUD:  # Only those another machine has and this one doesn't, oldest first
+            games = [g for g in games if self._elsewhere(g.normalized_title)]
+            return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
         if f.order == FILTER_SIZE:  # Biggest first; those whose size isn't known yet last
             return sorted(games, key=lambda g: (-self._game_sizes.get(g.normalized_title, -1), g.name.lower()))
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
@@ -287,6 +292,10 @@ class Sidebar(QFrame):
         local = {self._home if label in HOME_LABELS else label for label in self._game_storages.get(title, ())}
         return frozenset(local | self._remote_places.get(title, set())) or None
 
+    def _elsewhere(self, title: str) -> bool:
+        """Not on this machine, on another machine's Home or drive (its name grey-blue; the Cloud order)."""
+        return bool(self._remote_places.get(title)) and title not in self._installed_games and title not in self._windows_games
+
     # --- the place whose games are shown (a storage row opened) ---
 
     def _is_there(self, game: Game) -> bool:
@@ -304,8 +313,10 @@ class Sidebar(QFrame):
             self.place_changed.emit(place)
 
     def _refresh_places(self):
-        """Where the games are changed: the ovals, and the list if it shows one place's and they aren't the same."""
-        if self.place is not None and {g.id for g in self._shown_games()} != self.listed_ids():
+        """Where the games are changed: the ovals, and the list if it shows one place's (or the Cloud order) and they
+        aren't the same."""
+        follows = self.place is not None or self.filter_bar.order == FILTER_CLOUD
+        if follows and {g.id for g in self._shown_games()} != self.listed_ids():
             at = self.game_list.verticalScrollBar().value()
             self._rebuild_list()
             self.game_list.verticalScrollBar().setValue(at)
@@ -325,7 +336,7 @@ class Sidebar(QFrame):
         else:
             self._installed_games.discard(normalized_title)
             self._game_storages.pop(normalized_title, None)
-        self._refresh_item_roles()
+        self._refresh_places()
 
     def _set_item_roles(self, item: QListWidgetItem, game: Game):
         """What the row's colour and storage ovals are drawn from (GameItemDelegate)."""
@@ -333,6 +344,7 @@ class Sidebar(QFrame):
         item.setData(INSTALLED_ROLE, title in self._installed_games or title in self._windows_games)
         item.setData(STORAGES_ROLE, self._places(title))
         item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
+        item.setData(ELSEWHERE_ROLE, self._elsewhere(title))
 
     def _refresh_item_roles(self):
         for item in self._game_items.values():
