@@ -11319,16 +11319,6 @@
       }
     ]
   },
-  "monster hunter 2": {
-    "display_title": "Monster Hunter 2",
-    "collections": [
-      {
-        "source": "wikipedia_franchise_sales",
-        "curr_rank": 20,
-        "prev_rank": 20
-      }
-    ]
-  },
   "monster hunter 3 ultimate": {
     "display_title": "Monster Hunter 3 Ultimate",
     "collections": [
@@ -11369,8 +11359,8 @@
       }
     ]
   },
-  "monster hunter generations": {
-    "display_title": "Monster Hunter Generations",
+  "monster hunter generations ultimate": {
+    "display_title": "Monster Hunter Generations Ultimate",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",

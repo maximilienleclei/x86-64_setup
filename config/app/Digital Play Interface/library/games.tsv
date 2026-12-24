@@ -365,7 +365,6 @@ Animal Crossing	Animal Crossing: Wild World	melonDS DS	Nintendo DS	2005-11-23
 	Tales of the Abyss	PCSX2	PlayStation 2	2005-12-15
 Kingdom Hearts: Chain of Memories	Kingdom Hearts II	PCSX2	PlayStation 2	2005-12-22
 Shin Megami Tensei: Digital Devil Saga	Shin Megami Tensei: Digital Devil Saga 2	PCSX2	PlayStation 2	2006-01-26
-Monster Hunter Freedom	Monster Hunter 2	PCSX2	PlayStation 2	2006-02-16
 STAR WARS Battlefront II	STAR WARS: Empire at War	Windows	Windows	2006-02-16
 The Legend of Heroes: Trails in the Sky FC	The Legend of Heroes: Trails in the Sky SC	Windows	Windows	2006-03-09
 Final Fantasy X-2	Final Fantasy XII	PCSX2	PlayStation 2	2006-03-16
@@ -428,7 +427,7 @@ Professor Layton and the Curious Village	Professor Layton and the Diabolical Box
 Super Smash Bros. Melee	Super Smash Bros. Brawl	Dolphin	Nintendo Wii	2008-01-31
 Devil May Cry 3: Dante's Awakening	Devil May Cry 4	Windows	Windows	2008-01-31
 Command & Conquer 3: Tiberium Wars	Command & Conquer 3: Kane's Wrath	Windows	Windows	2008-03-24
-Monster Hunter 2	Monster Hunter Freedom Unite	PPSSPP	PlayStation Portable	2008-03-27
+Monster Hunter Freedom	Monster Hunter Freedom Unite	PPSSPP	PlayStation Portable	2008-03-27
 Mario Kart DS	Mario Kart Wii	Dolphin	Nintendo Wii	2008-04-10
 Grand Theft Auto: San Andreas	Grand Theft Auto IV	Windows	Windows	2008-04-29
 Ninja Gaiden	Ninja Gaiden II	Xenia	Xbox 360	2008-06-03
@@ -551,7 +550,7 @@ Call of Duty: Black Ops	Call of Duty: Modern Warfare 3	Windows	Windows	2011-11-0
 	Saints Row: The Third	Windows	Windows	2011-11-15
 The Legend of Zelda: Spirit Tracks	The Legend of Zelda: Skyward Sword	Dolphin	Nintendo Wii	2011-11-23
 Mario Kart Wii	Mario Kart 7	Azahar	Nintendo 3DS	2011-12-01
-Monster Hunter Portable 3rd	Monster Hunter 3 Ultimate	Azahar	Nintendo 3DS	2011-12-10
+Monster Hunter Portable 3rd	Monster Hunter 3 Ultimate	Cemu	Nintendo Wii U	2011-12-10
 FINAL FANTASY XIV Online	Final Fantasy XIII-2	Windows	Windows	2011-12-15
 LEGO Star Wars: The Complete Saga	STAR WARS: The Old Republic	Windows	Windows	2011-12-20
 	Crusader Kings II	Windows	Windows	2012-02-14
@@ -723,7 +722,6 @@ The Room Two	The Room Three	Windows	Windows	2015-11-04
 Call of Duty: Advanced Warfare	Call of Duty: Black Ops III	Windows	Windows	2015-11-06
 Fallout Shelter	Fallout 4	Windows	Windows	2015-11-10
 Tomb Raider	Rise of the Tomb Raider	Windows	Windows	2015-11-10
-Monster Hunter 4 Ultimate	Monster Hunter Generations	Azahar	Nintendo 3DS	2015-11-28
 	Just Cause 3	Windows	Windows	2015-12-01
 	Tom Clancy's Rainbow Six Siege	Windows	Windows	2015-12-01
 	RISK: Global Domination	Windows	Windows	2015-12-03
@@ -795,6 +793,7 @@ Resident Evil 6	Resident Evil 7: Biohazard	Windows	Windows	2017-01-24
 The Legend of Zelda: Tri Force Heroes	The Legend of Zelda: Breath of the Wild	Cemu	Nintendo Wii U	2017-03-03
 	Tom Clancy's Ghost Recon Wildlands	Windows	Windows	2017-03-06
 	Streets of Rogue	Windows	Windows	2017-03-10
+Monster Hunter 4 Ultimate	Monster Hunter Generations Ultimate	Eden	Nintendo Switch	2017-03-18
 	PUBG BATTLEGROUNDS	Windows	Windows	2017-03-23
 	Rain World	Windows	Windows	2017-03-28
 	What Remains of Edith Finch	Windows	Windows	2017-04-25
@@ -837,7 +836,7 @@ To the Moon	Finding Paradise	Windows	Windows	2017-12-14
 	SCP: Secret Laboratory	Windows	Windows	2017-12-29
 The Room Three	The Room 4: Old Sins	Windows	Windows	2018-01-25
 	Celeste	Windows	Windows	2018-01-25
-Monster Hunter Generations	Monster Hunter: World	Windows	Windows	2018-01-26
+Monster Hunter Generations Ultimate	Monster Hunter: World	Windows	Windows	2018-01-26
 	NGU IDLE	Windows	Windows	2018-02-03
 	Aimlabs	Windows	Windows	2018-02-07
 	Kingdom Come: Deliverance	Windows	Windows	2018-02-13
