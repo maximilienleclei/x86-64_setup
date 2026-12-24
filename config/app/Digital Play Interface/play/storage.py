@@ -453,7 +453,9 @@ class SizeCache:
 STEAM_SIZES = SizeCache(paths.STEAM_SIZES)
 STEAM_BUILDS = SizeCache(paths.STEAM_BUILDS)  # (A build id and when it was asked, as a size is kept)
 STEAMCMD_LOCK = threading.Lock()  # One steamcmd at a time (install, login, size): they share its home
-_VDF_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
+# A string: with escapes, on one line; else up to the line's next quote (steamcmd prints a Windows folder
+# unescaped: "workingdir" "x64\", whose \" would otherwise swallow all that follows); a brace
+_VDF_TOKEN = re.compile(r'"((?:[^"\\\n]|\\[^\n])*)"|"([^"\n]*)"|([{}])')
 
 
 def _parse_vdf(text: str) -> dict:
@@ -461,7 +463,8 @@ def _parse_vdf(text: str) -> dict:
     root: dict = {}
     stack, key = [root], None
     for m in _VDF_TOKEN.finditer(text):
-        string, brace = m.groups()
+        escaped, plain, brace = m.groups()
+        string = escaped if escaped is not None else plain
         if brace == "{":
             child: dict = {}
             stack[-1][key] = child
@@ -479,16 +482,19 @@ def _parse_vdf(text: str) -> dict:
     return root
 
 
-def steam_app_size(info: str, app_id: int) -> int | None:
-    """A game's download size from steamcmd's `app_info_print` output: its Windows depots'
-    current (public) manifests, without other languages, low-violence versions or DLC
-    (None: no such depot listed)."""
+def steam_app_size(info: str, app_id: int, owned: set[int] | None = None) -> int | None:
+    """A game's size once installed from steamcmd's `app_info_print` output: its Windows depots'
+    current (public) manifests, without other languages, low-violence versions, DLC or Steam China's
+    (another realm). owned: the depots the account has (fetch_owned_depots()): a depot it hasn't, about as big
+    as one it has (COPY_SIZE), is the game's copy for another package (Once Human's, Where Winds Meet's): left
+    out. Not any other it hasn't: a license can be older than the game's depots (Dota 2's lists its old ones,
+    the game still gets the new ones). None: no such depot listed."""
     m = re.search(rf'^"{app_id}"\s*$', info, re.MULTILINE)
     if m is None:
         return None
     app = _parse_vdf(info[m.start():]).get(str(app_id), {})
     depots = app.get("depots", {}) if isinstance(app, dict) else {}
-    total, found = 0, False
+    sizes = {}
     for depot_id, depot in depots.items():
         if not depot_id.isdigit() or not isinstance(depot, dict) or depot.get("dlcappid"):
             continue
@@ -497,12 +503,68 @@ def steam_app_size(info: str, app_id: int) -> int | None:
             continue
         if config.get("language", "english") not in ("", "english") or config.get("lowviolence") == "1":
             continue
+        if config.get("realm", "steamglobal") != "steamglobal":
+            continue
         public = depot.get("manifests", {}).get("public") if isinstance(depot.get("manifests"), dict) else None
         size = public.get("size") if isinstance(public, dict) else depot.get("maxsize") if public else None
         if size and str(size).isdigit():
-            total += int(size)
-            found = True
-    return total if found else None
+            sizes[int(depot_id)] = int(size)
+    if owned:
+        mine = [size for d, size in sizes.items() if d in owned]
+        sizes = {d: size for d, size in sizes.items()
+                 if d in owned or not any(abs(size - m) <= COPY_SIZE * m for m in mine)}
+    return sum(sizes.values()) if sizes else None
+
+
+COPY_SIZE = 0.1  # A copy of an owned depot (steam_app_size()): within this share of its size
+
+
+_LICENSE = re.compile(r"^License packageID (\d+):", re.MULTILINE)
+_LICENSE_DEPOTS = re.compile(r"^ - Depots\s*:(.*)$", re.MULTILINE)
+
+
+def license_depots(text: str) -> tuple[set[int], list[int]] | None:
+    """steamcmd's `licenses_print` output -> (the depots its packages list, the packages whose list it cuts
+    short: "..."). None: no license listed (not logged in)."""
+    starts = [m for m in _LICENSE.finditer(text)]
+    if not starts:
+        return None
+    depots, cut = set(), []
+    for m, end in zip(starts, [*(n.start() for n in starts[1:]), len(text)]):
+        listed = _LICENSE_DEPOTS.search(text, m.end(), end)
+        if listed is None:
+            continue
+        line = listed.group(1).split("(")[0]
+        depots.update(int(d) for d in re.findall(r"\d+", line))
+        if "..." in line:
+            cut.append(int(m.group(1)))
+    return depots, cut
+
+
+def package_depots(text: str, package_ids: list[int]) -> set[int]:
+    """The depots of these packages, from steamcmd's `package_info_print` output (its whole lists)."""
+    depots = set()
+    for package_id in package_ids:
+        m = re.search(rf'^"{package_id}"\s*$', text, re.MULTILINE)
+        package = _parse_vdf(text[m.start():]).get(str(package_id), {}) if m else {}
+        listed = package.get("depotids", {}) if isinstance(package, dict) else {}
+        depots.update(int(d) for d in listed.values() if isinstance(d, str) and d.isdigit())
+    return depots
+
+
+def fetch_owned_depots(account: str) -> set[int] | None:
+    """The depots the account has (its `licenses_print`; the packages that cuts short asked whole: one more
+    steamcmd). None: unknown (no login kept for it)."""
+    listed = license_depots(_steamcmd(account, ["+licenses_print"]) or "")
+    if listed is None:
+        return None
+    depots, cut = listed
+    if cut:
+        info = _steamcmd(account, [arg for package_id in cut for arg in ("+package_info_print", str(package_id))])
+        if info is None:
+            return None
+        depots |= package_depots(info, cut)
+    return depots
 
 
 def steam_app_build(info: str, app_id: int) -> int | None:
@@ -520,21 +582,28 @@ def steam_app_build(info: str, app_id: int) -> int | None:
 
 def _app_info(app_ids: list[int], account: str | None) -> str | None:
     """steamcmd's `app_info_print` of these games, through one steamcmd (a few seconds, more for many games or
-    when steamcmd updates itself): off the UI thread. Anonymous (no account), or as an account steamcmd keeps a
-    login of (Steam hides some games' depots from anonymous): never asking for its password, so one without a
-    login kept just answers nothing. None: no steamcmd, or it failed."""
-    exe = steamcmd()
-    if not exe or not app_ids:
+    when steamcmd updates itself): _steamcmd()."""
+    if not app_ids:
         return None
     printing = [arg for app_id in app_ids for arg in ("+app_info_print", str(app_id))]
+    return _steamcmd(account, ["+app_info_update", "1", *printing])
+
+
+def _steamcmd(account: str | None, commands: list[str]) -> str | None:
+    """What steamcmd prints running these commands: off the UI thread. Anonymous (no account), or as an account
+    steamcmd keeps a login of (Steam hides some games' depots from anonymous): never asking for its password, so
+    one without a login kept just answers nothing. None: no steamcmd, or it failed."""
+    exe = steamcmd()
+    if not exe:
+        return None
     login = ["+@NoPromptForPassword", "1", "+login", account] if account else ["+login", "anonymous"]
     try:
         with STEAMCMD_LOCK:
-            result = subprocess.run([exe, *login, "+app_info_update", "1", *printing, "+quit"],
+            result = subprocess.run([exe, *login, *commands, "+quit"],
                                     env=steamcmd_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                    errors="replace", timeout=300 + 10 * len(app_ids))
+                                    errors="replace", timeout=300 + 10 * len(commands))
     except (OSError, subprocess.TimeoutExpired) as e:
-        log.warning(f"steamcmd app info for {len(app_ids)} game(s): {e}")
+        log.warning(f"steamcmd {' '.join(commands[:2])}...: {e}")
         return None
     return result.stdout
 
@@ -564,14 +633,15 @@ def installed_build(folder: Path, app_id: int) -> int | None:
     return int(build) if build and str(build).isdigit() else None
 
 
-def fetch_steam_sizes(app_ids: list[int], account: str | None = None) -> dict[int, int]:
-    """Steam games' sizes (_app_info()). Kept in STEAM_SIZES. Those it couldn't find are left out."""
+def fetch_steam_sizes(app_ids: list[int], account: str | None = None, owned: set[int] | None = None) -> dict[int, int]:
+    """Steam games' sizes (_app_info()); owned: the depots the account has (fetch_owned_depots()), the only
+    ones counted. Kept in STEAM_SIZES. Those it couldn't find are left out."""
     info = _app_info(app_ids, account)
     if info is None:
         return {}
     sizes = {}
     for app_id in app_ids:
-        size = steam_app_size(info, app_id)
+        size = steam_app_size(info, app_id, owned)
         if size is None:
             log.warning(f"No Windows depot size for Steam app {app_id}")
         else:

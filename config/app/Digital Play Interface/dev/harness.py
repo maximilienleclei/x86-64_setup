@@ -64,7 +64,8 @@ def _stub_side_effects():
         raise proton_drive.ProtonDriveError("Not from the dev tools")
     proton_drive.protondrive = proton_drive.control = proton_drive._index = proton_drive._status_answer = no_proton
     proton_drive._status_stream = no_proton
-    storage.fetch_steam_sizes = lambda app_ids: {}  # No steamcmd (Download's size: none known)
+    storage.fetch_steam_sizes = lambda app_ids, account=None, owned=None: {}  # No steamcmd (Download's size: none known)
+    storage.fetch_owned_depots = lambda account: None
     storage.fetch_steam_builds = lambda app_ids, account=None: {}  # Nor its versions
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
     from play import proton_sync

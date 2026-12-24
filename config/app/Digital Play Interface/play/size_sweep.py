@@ -81,7 +81,7 @@ def missing(games) -> tuple[list[Path] | None, list[int]]:
 def sweep(games, on_size: Callable[[], None] = lambda: None,
           stop: Callable[[], bool] = lambda: False) -> bool:
     """Finds the size of each game not known yet, Proton Drive's first (seconds each), then
-    Steam's (a few steamcmd: anonymous, then as the account for those it hides). on_size: after each size found. Returns whether Proton Drive was
+    Steam's (a few steamcmd: as each game's account, then anonymous for those it didn't answer). on_size: after each size found. Returns whether Proton Drive was
     asked (False: it isn't ready yet, so its games wait for another sweep)."""
     SWEEPING.set()
     try:
@@ -95,18 +95,22 @@ def sweep(games, on_size: Callable[[], None] = lambda: None,
                 on_size()
         if steam:
             log.info(f"Finding the size of {len(steam)} Steam game(s)")
-        for start in range(0, len(steam), STEAM_BATCH):
-            if stop():
-                break
-            if storage.fetch_steam_sizes(steam[start:start + STEAM_BATCH]):
-                on_size()
-        # Steam hides some games' depots from anonymous: asked again as the account that has them
-        for account, ids in _by_account(games, [i for i in steam if not storage.STEAM_SIZES.known(str(i))]).items():
+        # As the account that has them: only its depots count (a game can list the same files for other
+        # packages too), and Steam hides some games' depots from anonymous
+        for account, ids in _by_account(games, steam).items():
+            owned = storage.fetch_owned_depots(account) if not stop() else None
             for start in range(0, len(ids), STEAM_BATCH):
                 if stop():
                     break
-                if storage.fetch_steam_sizes(ids[start:start + STEAM_BATCH], account):
+                if storage.fetch_steam_sizes(ids[start:start + STEAM_BATCH], account, owned):
                     on_size()
+        # Those an account didn't answer (no login kept for it here): anonymously
+        rest = [i for i in steam if not storage.STEAM_SIZES.known(str(i))]
+        for start in range(0, len(rest), STEAM_BATCH):
+            if stop():
+                break
+            if storage.fetch_steam_sizes(rest[start:start + STEAM_BATCH]):
+                on_size()
         torrents = [h for h in torrent_hashes(games) if not qbittorrent.SIZES.known(h)]
         if torrents and not stop():
             log.info(f"Finding the size of {len(torrents)} torrent(s)")

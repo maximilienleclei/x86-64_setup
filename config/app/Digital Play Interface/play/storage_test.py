@@ -394,6 +394,74 @@ def test_steam_size_skips_other_languages_and_dlc():
     assert storage.steam_app_size(info, 5) == 130
 
 
+def test_steam_size_leaves_out_copies_for_packages_the_account_hasn_t_and_steam_china_s():
+    """Once Human's three copies of the game (two packages, and Steam China's); a family's game: none owned."""
+    info = '''"5"
+{
+	"depots"
+	{
+		"6" { "config" { "realm" "steamglobal" } "manifests" { "public" { "size" "100" } } }
+		"7" { "config" { "realm" "steamglobal" } "manifests" { "public" { "size" "100" } } }
+		"8" { "config" { "realm" "steamchina" } "manifests" { "public" { "size" "100" } } }
+		"9" { "manifests" { "public" { "size" "1" } } }
+	}
+}'''
+    assert storage.steam_app_size(info, 5) == 201  # Ownership unknown: Steam China's left out only
+    assert storage.steam_app_size(info, 5, {6, 8, 9}) == 101  # 7: a copy of 6 for another package
+    assert storage.steam_app_size(info, 5, {6}) == 101  # 9 not owned, but no copy: kept (an old license)
+    assert storage.steam_app_size(info, 5, {42}) == 201  # None of its depots owned: all of them
+
+
+def test_owned_depots_from_licenses_and_the_packages_they_cut_short(monkeypatch):
+    licenses = """Logging in user 'alice'...
+License packageID 0:
+ - State   : Active (flags 0x0) - Purchased : Thu Jan  1 00:00:00 1970 in "US", Complimentary
+ - Apps\t: 5, 7, 8, ... (900 in total)
+ - Depots   : 1, 2, 3, ... (900 in total)
+License packageID 765319:
+ - State   : Active (flags 0x200) - Purchased : Thu Mar 27 20:31:48 2025 in "CN", Complimentary
+ - Apps\t: 2139460,  (1 in total)
+ - Depots   : 2139461, 2139463,  (2 in total)
+License packageID 9:
+ - Depots   :  (0 in total)
+"""
+    assert storage.license_depots(licenses) == ({1, 2, 3, 2139461, 2139463}, [0])
+    assert storage.license_depots("Login Failure") is None
+    package = '''"0"
+{
+	"packageid"		"0"
+	"depotids"
+	{
+		"0"		"4"
+		"1"		"5"
+	}
+}'''
+    runs = []
+    monkeypatch.setattr(storage, "_steamcmd", lambda account, commands: runs.append(commands)
+                        or (licenses if commands == ["+licenses_print"] else package))
+    assert storage.fetch_owned_depots("alice") == {1, 2, 3, 4, 5, 2139461, 2139463}
+    assert runs == [["+licenses_print"], ["+package_info_print", "0"]]
+    monkeypatch.setattr(storage, "_steamcmd", lambda account, commands: None)
+    assert storage.fetch_owned_depots("alice") is None
+
+
+def test_steam_size_past_a_windows_folder_printed_unescaped():
+    """Hades: steamcmd prints its launch options' "workingdir" "x64\\", which must not swallow its depots."""
+    info = '''"5"
+{
+	"config" { "launch" { "0" { "workingdir"		"x64\\" } "1" { "description" "say \\"hi\\"" } } }
+	"depots"
+	{
+		"6" { "manifests" { "public" { "size" "100" } } }
+	}
+}
+"7"
+{
+	"depots" { "8" { "manifests" { "public" { "size" "3" } } } }
+}'''
+    assert storage.steam_app_size(info, 5) == 100 and storage.steam_app_size(info, 7) == 3
+
+
 def test_size_cache_kept_across_restarts(tmp_path):
     cache = storage.SizeCache(tmp_path / "sizes.json")
     cache.set("a", 5)

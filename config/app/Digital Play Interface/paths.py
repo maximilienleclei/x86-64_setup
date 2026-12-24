@@ -109,7 +109,7 @@ ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online
 # Sizes of the games Download could get (play/size_sweep.py), found once and kept for good: here, as
 # data/ outlives a reboot and is the same on every machine (Proton Drive syncs it)
 PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
-STEAM_SIZES = INTERFACE_DATA / "steam_sizes.json"
+STEAM_SIZES = INTERFACE_DATA / "steam_installed_sizes.json"  # (Its owned depots only: steam_sizes.json counted them all)
 STEAM_BUILDS = INTERFACE_DATA / "steam_builds.json"  # Steam games' current versions, with when asked (play/steam_updates.py)
 TORRENT_SIZES = INTERFACE_DATA / "torrent_sizes.json"  # What a torrent's Download gets (play/qbittorrent.py), by infohash
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
