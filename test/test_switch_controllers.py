@@ -63,5 +63,10 @@ class IniTests(unittest.TestCase):
         self.assertEqual(switch.update_ini("[UI]\nx=1\n", "Controls", {"a": "1"}), "[UI]\nx=1\n\n[Controls]\na=1\n")
 
 
+class StopTests(unittest.TestCase):
+    def test_stopping_a_game_never_asks_once_it_has_run(self) -> None:
+        text = switch.update_ini("[UI]\nconfirmStop\\default=true\nconfirmStop=0\n", "UI", switch.UI_SETTINGS)
+        self.assertIn("confirmStop\\default=false\nconfirmStop=2\n", text)
+
 if __name__ == "__main__":
     unittest.main()

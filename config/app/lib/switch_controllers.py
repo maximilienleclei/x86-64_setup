@@ -18,6 +18,9 @@ Switch A is the bottom face button, B the right one, X the left one and Y the to
 letters (RetroArch's Nintendo games are played so too: config/app/RetroArch/shared/remaps/); ZL and ZR the
 triggers; SL and SR (a Joy-Con held sideways) the shoulders; + and - Start and Back; Home and Capture the guide
 and share buttons. The players without a controller are left unplugged. With none connected nothing is written.
+
+Also, every time: stopping the game never asks "are you sure?" (UI_SETTINGS): a game closed from a controller
+(Start + Select: x86-64_setup's controller_close) would otherwise wait for a mouse click on that question.
 """
 
 import ctypes
@@ -64,6 +67,8 @@ BUTTONS = {
 STICKS = {"lstick": (LEFTX, LEFTY), "rstick": (RIGHTX, RIGHTY)}
 EMPTY = "[empty]"  # The emulator's word for nothing bound
 HAT_DIRECTIONS = {1: "up", 2: "right", 4: "down", 8: "left"}
+# [UI]: confirmStop 2, "Never ask" (Eden's ConfirmStop: Ask_Always, Ask_Based_On_Game, Ask_Never)
+UI_SETTINGS = {"confirmStop\\default": "false", "confirmStop": "2"}
 
 
 class _GUID(ctypes.Structure):
@@ -209,12 +214,13 @@ def main(argv: list[str]) -> None:
         sys.exit("switch-controllers eden|lichii <qt-config.ini> -- <emulator> <arguments>...")
     try:
         found = connected_controllers(emulator)[:PLAYERS]
+        path = Path(config)
+        text = update_ini(path.read_text() if path.exists() else "", "UI", UI_SETTINGS)
         if found:
-            path = Path(config)
-            text = path.read_text() if path.exists() else ""
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(update_ini(text, "Controls", controls(found)))
+            text = update_ini(text, "Controls", controls(found))
             print(f"switch-controllers: {len(found)} controller(s) bound, P1 first", file=sys.stderr)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
     except (OSError, ValueError) as error:  # The game starts anyway, with the bindings it had
         print(f"switch-controllers: {error}", file=sys.stderr)
     os.execv(command[0], command)
