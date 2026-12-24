@@ -286,6 +286,23 @@ def test_remote_works_on_its_drives_games_too(drives, monkeypatch, capsys):
     assert remote.main(["delete", str(nvme)]) == 1
 
 
+def test_remote_updates_a_steam_copy_only_when_behind_and_installed_by_steamcmd(home, monkeypatch, capsys):
+    monkeypatch.setattr(remote.devices, "status", lambda: None)
+    windows = paths.CLOUD_CONTENT / WINDOWS
+    _put(windows / "Dota 2/steamapps/appmanifest_570.acf", '"AppState"\n{\n\t"buildid"\t\t"5"\n}\n')
+    (windows / "Celeste").mkdir()
+    updated = []
+    monkeypatch.setattr(storage, "steam_install", lambda app_id, dest, account, p, c, update=False:
+                        updated.append((app_id, dest.name, account, update)))
+    assert remote.main(["steam-update", "570", "user", str(windows / "Dota 2"), "5"]) == 0
+    assert updated == []  # Up to date
+    assert remote.main(["steam-update", "570", "user", str(windows / "Dota 2"), "6"]) == 0
+    assert updated == [(570, "Dota 2", "user", True)]
+    assert remote.main(["steam-update", "570", "user", str(windows / "Celeste"), "6"]) == 0
+    assert len(updated) == 1  # No appmanifest: never downloaded whole again
+    assert remote.main(["steam-update", "570", "user", str(home), "6"]) == 1  # Not a game
+
+
 def _game(key, name, system):
     from library.registry import Game
     return Game(id=0, title=name, normalized_title=key, name=name, system=system, release_date="1996-01-01")

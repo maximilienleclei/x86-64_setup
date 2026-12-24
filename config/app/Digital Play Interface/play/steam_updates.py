@@ -7,6 +7,9 @@ play/online.py), and the copy it plays here (the first of play.config.get_instal
 is older than the caller's max_age (play.storage.STEAM_BUILDS keeps it, with when), as its account, else
 anonymously.
 
+Update brings every copy of the game to Steam's version, not only the one played here (copies()): this machine's
+other drives, the other machines' Homes and drives (play.devices, those answering).
+
 Blocking (steamcmd, files on drives): off the UI thread (ui/interface/steam_updates.py).
 """
 
@@ -14,9 +17,11 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 
-from play import storage
+import paths
+from play import devices, storage
 from play.config import get_install_locations
 from play.online import plays_online
+from save import proton_drive
 
 log = logging.getLogger("play.steam_updates")
 
@@ -54,3 +59,59 @@ def behind(games, max_age: float = PAGE_MAX_AGE) -> set[str]:
     if found:
         log.info(f"Behind Steam, played online: {', '.join(sorted(found))}")
     return found
+
+
+def _in_cloud(library_copy: Path) -> bool:
+    """A copy in a machine's library (its path as this machine names it) that Proton Drive has: every machine
+    keeping it gets a change made to it on one. Proton Drive's index unreadable: taken as so (never two
+    machines writing it at once)."""
+    try:
+        return proton_drive.in_cloud(proton_drive.rel(library_copy))
+    except proton_drive.ProtonDriveError:
+        return True
+
+
+def places(game) -> tuple[list[Path], list[tuple["devices.RemoteLocation", Path]]]:
+    """Where a game's copies are, from what is known already (nothing read on a drive: the UI thread's, for a
+    job's slots): this machine's (its paths), the other machines' answering (their place, its path there)."""
+    located = get_install_locations(game.normalized_title)
+    local = [Path(p) for _, p in located]
+    platform = storage.game_platform(game.system, located)
+    if not paths.HOME_IS_PROTON_DRIVE or platform is None:  # The layout before: no other machine's place is reachable
+        return local, []
+    names = {c.name for c in local} | {game.name.replace("/", "-")}
+    names |= devices.matched_names().get(game.normalized_title, set())
+    remote = []
+    for loc in devices.locations(platform, storage.locations(platform)):
+        if isinstance(loc, devices.RemoteLocation) and loc.available and loc.holds:
+            name = next((n for n in sorted(names) if loc.size(n) is not None), None)
+            if name is not None:
+                remote.append((loc, loc.path / name))
+    return local, remote
+
+
+def copies(game) -> tuple[list[Path], list[tuple["devices.RemoteLocation", Path]]]:
+    """The copies of a Steam game Update brings to Steam's version (places(); blocking): this machine's that
+    steamcmd installed (an appmanifest: a copy without one would be downloaded whole again; another machine's
+    is looked at there, play/remote.py). A copy in the library that Proton Drive has is updated on one machine
+    only, the first that keeps it (this one first): Proton Drive takes the change to the others, and two of
+    them writing it at once would clash."""
+    here, there = places(game)
+    cloud_done = False
+    local = []
+    for copy in here:
+        if not copy.is_dir() or storage.installed_build(copy, game.steam_app_id) is None:
+            continue
+        if paths.HOME_IS_PROTON_DRIVE and copy.is_relative_to(paths.CLOUD_CONTENT) and _in_cloud(copy):
+            if cloud_done:
+                continue
+            cloud_done = True
+        local.append(copy)
+    remote = []
+    for loc, path in there:
+        if loc.drive is None and _in_cloud(paths.CLOUD_CONTENT / loc.platform / path.name):
+            if cloud_done:
+                continue  # Kept by a machine updated already: Proton Drive brings it there
+            cloud_done = True
+        remote.append((loc, path))
+    return local, remote

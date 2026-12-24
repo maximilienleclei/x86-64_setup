@@ -22,7 +22,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import devices, launchers, proton_sync, qbittorrent, scan, storage
+from play import devices, launchers, proton_sync, qbittorrent, scan, steam_updates, storage
 from play.config import get_install_locations
 from save import proton_drive
 
@@ -155,21 +155,65 @@ class StorageService(QObject):
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}",
                            slots=[internet_slot(), place_slot(loc)])
 
-    def steam_update(self, game: Game, folder: Path) -> bool:
-        """A Steam game's copy here (folder) brought to Steam's current version (play/steam_updates.py): only what
-        changed downloads. Not logged in to its account: the login terminal opens, then the update goes on."""
-        account = game.steam_account
+    def steam_update(self, game: Game) -> bool:
+        """Every copy of a Steam game brought to Steam's current version (play/steam_updates.py copies()):
+        this machine's (local: its paths), then the other machines' (remote: (their place, its path there)), one
+        after the other, only what changed downloading. One not logged in to its account: the login terminal opens
+        (here, ssh -t there), then its update goes on. One that fails doesn't stop the others: the job fails at the
+        end, naming them."""
+        account, app_id = game.steam_account, game.steam_app_id
+        build = None  # Steam's current version (play.storage.STEAM_BUILDS), read in the job's thread
+        local, remote = steam_updates.places(game)  # (For its slots: those copies() keeps are among them)
 
-        def run(p, c):
+        def update_here(folder, p, c):
+            if storage.installed_build(folder, app_id) == build and build is not None:
+                return  # (Up to date already)
             try:
-                storage.steam_install(game.steam_app_id, folder, account, p, c, update=True)
+                storage.steam_install(app_id, folder, account, p, c, update=True)
             except storage.NotLoggedIn:
                 storage.steam_login(account, p, c)
                 try:
-                    storage.steam_install(game.steam_app_id, folder, account, p, c, update=True)
+                    storage.steam_install(app_id, folder, account, p, c, update=True)
                 except storage.NotLoggedIn as e:
                     raise storage.JobError(f"{e}: Update again to log in")
-        return self._start(game, "Updating", run, done="Up to date", slots=[internet_slot(), path_slot(folder)])
+
+        def update_there(loc, path, p, c):
+            args = ["steam-update", str(app_id), account, str(path), str(build or 0)]
+            try:
+                devices.remote(loc.host, args, p, c)
+            except devices.NotLoggedIn:
+                devices.login(loc.host, account, p, c)
+                try:
+                    devices.remote(loc.host, args, p, c)
+                except devices.NotLoggedIn as e:
+                    raise storage.JobError(f"{e}: Update again to log in")
+
+        def run(p, c):
+            nonlocal build
+            build = storage.STEAM_BUILDS.get(str(app_id))
+            local, remote = steam_updates.copies(game)
+            steps = [(self._place_name(folder), lambda p, c, f=folder: update_here(f, p, c)) for folder in local]
+            steps += [(f"{storage.host_title(loc.host)}'s {loc.name}" if loc.drive is not None else loc.name,
+                       lambda p, c, loc=loc, path=path: update_there(loc, path, p, c)) for loc, path in remote]
+            failed = []
+            for where, step in steps:
+                try:
+                    step(lambda fraction, text, w=where: p(fraction, f"{w}: {text}" if len(steps) > 1 else text), c)
+                except storage.Cancelled:
+                    raise
+                except storage.JobError as e:
+                    log.warning(f"Updating {game.name} on {where} failed: {e}")
+                    failed.append(f"{where}: {e}")
+            if failed:
+                raise storage.JobError("; ".join(failed))
+        slots = {internet_slot(), *(path_slot(f) for f in local)}
+        slots |= {s for loc, _ in remote for s in (internet_slot(loc.host), place_slot(loc))}
+        return self._start(game, "Updating", run, done="Up to date", remote=bool(remote), slots=slots)
+
+    @staticmethod
+    def _place_name(folder: Path) -> str:
+        loc = storage.location_of(folder)
+        return loc.name if loc else str(folder.parent)
 
     def launcher_install(self, game: Game, loc: storage.Location) -> bool:
         """A game that comes with its publisher's launcher (play/launchers.py): its folder there, and the

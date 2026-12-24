@@ -4,6 +4,7 @@ the others wait their turn, in order."""
 import os
 import threading
 import time
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -165,3 +166,29 @@ def test_a_steam_install_and_a_copy_on_other_drives_run_at_once(service, monkeyp
     assert installing.wait(2) and copying.wait(2)
     release.set()
     assert _wait_until(lambda: not service.jobs)
+
+
+def test_a_steam_update_takes_every_copy_one_failing_not_stopping_the_others(service, monkeypatch, tmp_path):
+    from play import devices, steam_updates
+    nvme, sata = scan.MNT / "NVMe_SSD_1000GB/W/S", scan.MNT / "SATA_SSD_240GB/W/S"
+    deck = devices.RemoteLocation("Deck", "remote", Path("/home/max/lib/W"), Path("/"), True, "deck", None, None, "W")
+    monkeypatch.setattr(steam_updates, "places", lambda game: ([nvme, sata], [(deck, deck.path / "S")]))
+    monkeypatch.setattr(steam_updates, "copies", lambda game: ([nvme, sata], [(deck, deck.path / "S")]))
+    monkeypatch.setattr(storage, "STEAM_BUILDS", storage.SizeCache(tmp_path / "builds.json"))
+    storage.STEAM_BUILDS.set("10", 7)
+    monkeypatch.setattr(storage, "installed_build", lambda folder, app_id: 7 if folder == sata else 6)
+    done = []
+
+    def steam_install(app_id, dest, account, p, c, update=False):
+        done.append(("here", dest, update))
+        raise storage.JobError("No space")
+    monkeypatch.setattr(storage, "steam_install", steam_install)
+    monkeypatch.setattr(devices, "remote", lambda host, args, p, c: done.append((host, args)))
+    finished = []
+    service.finished.connect(lambda job, ok, message: finished.append((ok, message)))
+    steam = Game(id=1, title="S", normalized_title="s", system="Windows", source="Steam (10, user)")
+    assert service.steam_update(steam)
+    assert _wait_until(lambda: finished)
+    assert done == [("here", nvme, True),  # (sata: up to date already)
+                    ("deck", ["steam-update", "10", "user", "/home/max/lib/W/S", "7"])]
+    assert finished[0][0] is False and "NVMe_SSD_1000GB" in finished[0][1] and "No space" in finished[0][1]

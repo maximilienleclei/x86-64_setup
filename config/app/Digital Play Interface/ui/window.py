@@ -736,10 +736,10 @@ class MainWindow(QMainWindow):
         self._refresh_play_button()
 
     def _on_update(self, game: Game):
-        """Play reading Update: the copy this machine plays, brought to Steam's current version (a queued job)."""
-        copies = get_install_locations(game.normalized_title)
-        if copies and game.steam_app_id and self.storage_service.job_for(game.normalized_title) is None:
-            self.storage_service.steam_update(game, Path(copies[0][1]))
+        """Play reading Update: every copy of the game, here and on the other machines, brought to Steam's current
+        version (a queued job: StorageService.steam_update)."""
+        if game.steam_app_id and self.storage_service.job_for(game.normalized_title) is None:
+            self.storage_service.steam_update(game)
 
     def _on_download_chosen(self, game: Game, index: int):
         panel = self.game_detail.storage_panel

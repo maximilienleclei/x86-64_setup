@@ -11,6 +11,8 @@ before, a game put in the library would be uploaded).
 Actions:
   download <path>                Keep a game of Proton Drive here (play.proton_sync.download; library only)
   steam <app id> <account> <path>   Install a Steam game there (steamcmd)
+  steam-update <app id> <account> <path> <build>   Bring a copy steamcmd installed to Steam's version (build): only
+                                 what changed; nothing done if it has that version or no appmanifest
   unsync <path>                  Take a game of Proton Drive off this machine (it stays in Proton Drive; library only)
   delete <path>                  Delete a game (never one Proton Drive has)
   prepare <folder>               Make a hidden folder a copy goes in (play.devices.copy_to)
@@ -84,6 +86,15 @@ def run(args: list[str]) -> str:
         dest = _game(rest[2])
         storage.steam_install(app_id, dest, account, progress, cancel)
         return str(dest)
+    if action == "steam-update":
+        app_id, account, build = int(rest[0]), rest[1], int(rest[3])
+        game = _game(rest[2])
+        have = storage.installed_build(game, app_id) if game.is_dir() else None
+        if have is None:
+            return f"{game.name}: not installed by steamcmd, left as it is"
+        if have != build:
+            storage.steam_install(app_id, game, account, progress, cancel, update=True)
+        return str(game)
     if action == "unsync":
         game = _game(rest[0], library=True)
         proton_sync.unsync(game, progress, cancel)
