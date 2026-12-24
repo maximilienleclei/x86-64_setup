@@ -136,6 +136,17 @@ def test_series_links_follow_latest_same_named_game_before_it():
     assert doom.previous is None and eternal.next_titles == []
 
 
+def test_each_game_of_the_list_has_one_next_title_at_most():
+    """A series is one line: two games following the same one would hide the second from Next."""
+    import paths
+    from library.registry import _read_tsv, link_series
+    games = build_games(_read_tsv(paths.GAMES_FILE), {}, {})
+    link_series(games)
+    branched = {f"{g.name} ({g.release_date})": [n.name for n in g.next_titles]
+                for g in games if len(g.next_titles) > 1}
+    assert not branched, branched
+
+
 def test_steam_source():
     from library.registry import Game
     steam = Game(id=1, title="DOOM", normalized_title="doom", source="Steam (2280, account_b)")
