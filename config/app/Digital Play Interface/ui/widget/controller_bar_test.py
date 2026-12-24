@@ -97,7 +97,7 @@ def test_a_label_picked_up_swaps_along_the_row_until_put_down(app):
     assert orders == []  # Nothing renumbered while it moves
     bar.activate()  # Put down: the players are numbered so
     assert bar.picked() is None and bar._stage.mode is None
-    assert orders == [[22, 21, 23]] and bar.label_of(22) == ("P1", True)
+    assert orders == [[22, 21, 23]] and bar.label_of(22) == "P1"
     bar.set_players([(1, "xbox", 22), (2, "xbox", 21), (3, "xbox", 23)])  # The reader's answer: nothing changes
     assert bar.order() == [22, 21, 23]
     page.close()
@@ -199,7 +199,7 @@ def test_a_label_draws_its_charge_and_none_unsaid(app):
         image = QImage(28, 18, QImage.Format.Format_ARGB32)
         image.fill(0)
         p = QPainter(image)
-        paint_label(p, QRectF(0, 0, 28, 18), "P1", True, battery=battery)
+        paint_label(p, QRectF(0, 0, 28, 18), "P1", battery=battery)
         p.end()
         return [QColor(image.pixel(x, 15)).name() for x in range(5, 23)]
     assert "#6cc04a" in bottom_row("full")

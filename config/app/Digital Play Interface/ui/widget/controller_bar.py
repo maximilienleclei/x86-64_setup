@@ -3,8 +3,7 @@ the glyph of the button its player last pressed, popping up and fading away over
 
 Fed by the controller reader (ui/input/gamepad.py, through NavigationManager): set_players() with who is connected,
 press() for each press. Painted (no graphics effect: they break in the scaled interface), and ticking only while a
-glyph is fading. Only P1 moves through the interface (gamepad.NAVIGATING_PLAYERS): its label is white,
-the others' grey.
+glyph is fading. Only P1 moves through the interface (gamepad.NAVIGATING_PLAYERS); every label is white.
 
 The players are reordered here (order_changed: the controllers, P1 first; the reader numbers them so). With a
 controller or the keys (GameDetail's focus: Up from Play): Left / Right along the labels, A picks one up (it stands on
@@ -17,7 +16,7 @@ from PyQt6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
-from ..input.gamepad import KIND_NINTENDO, KIND_PLAYSTATION, NAVIGATING_PLAYERS
+from ..input.gamepad import KIND_NINTENDO, KIND_PLAYSTATION
 from ..input.input_mode import focus_shown
 from ..theme import FONT_FAMILY
 from .controller_stage import LABEL_HEIGHT, LABEL_WIDTH, ControllerStage, paint_label
@@ -259,10 +258,9 @@ class ControllerBar(QWidget):
         return {self._order.index(c) + 1: button for c, (button, at) in self._pressed.items()
                 if c in self._order and glyph_opacity(now - at) > 0}
 
-    def label_of(self, controller: int) -> tuple[str, bool]:
-        """Its label's text where it stands now, and whether that player moves through the interface."""
-        n = self._order.index(controller) + 1
-        return f"P{n}", n in NAVIGATING_PLAYERS
+    def label_of(self, controller: int) -> str:
+        """Its label's text where it stands now."""
+        return f"P{self._order.index(controller) + 1}"
 
     def slot_center(self, controller: int) -> QPointF:
         """The middle of its label's place in the row."""
@@ -445,7 +443,7 @@ class ControllerBar(QWidget):
             x = MARGIN + i * (LABEL_WIDTH + SPACING)
             if controller != off_row:
                 rect = QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT)
-                paint_label(p, rect, f"P{i + 1}", i + 1 in NAVIGATING_PLAYERS,
+                paint_label(p, rect, f"P{i + 1}",
                             focused=self._focused and focus_shown() and i == self._cursor,
                             battery=self._batteries.get(controller))
             pressed = self._pressed.get(controller)
