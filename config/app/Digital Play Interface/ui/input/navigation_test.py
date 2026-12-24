@@ -503,6 +503,26 @@ def test_escape_while_typing_clears_the_text_first_then_the_filters(ui):
     assert sidebar.game_list.hasFocus()
 
 
+def test_typing_anywhere_starts_a_new_search(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.search_box.setText("old")
+    nav.set_focus(FocusPanel.DETAIL)
+    for key in (Qt.Key.Key_B, Qt.Key.Key_C):  # From the game's page: the old text replaced
+        _key(win, key)
+    assert sidebar.search_box.text() == "bc" and sidebar.search_box.hasFocus()
+    assert nav.current_focus == FocusPanel.SIDEBAR and nav._sidebar_zone == SidebarZone.SEARCH
+    _key(win, Qt.Key.Key_Return)  # Done typing: the results
+    assert nav._sidebar_zone == SidebarZone.LIST
+    QTest.keyClick(QApplication.focusWidget() or win, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(QApplication.focusWidget() or win, Qt.Key.Key_Space)
+    QApplication.processEvents()
+    assert nav._sidebar_zone == SidebarZone.LIST and sidebar.search_box.text() == "bc"  # (No shortcut, no space)
+    sidebar.search_box.clear()
+
+
 def test_an_empty_list_still_leads_up_and_takes_the_keys_back(ui):
     """No game listed (an empty list widget is falsy): Up still goes to the sorting row; leaving the search box
     still gives the keys back to the list."""

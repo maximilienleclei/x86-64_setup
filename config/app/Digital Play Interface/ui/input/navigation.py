@@ -62,6 +62,8 @@ class NavigationManager(QObject):
     Mouse:   a click moves the focus to what it clicked (its panel, zone, button or cell): one focus.
              The last input used shows (input_mode): an action hides the pointer and the hover, the
              mouse moved, clicked or scrolled hides the focus.
+    Typing:  a letter, digit or sign typed outside a text field starts a new search with it (the search
+             box focused, its old text replaced).
     Global:  B returns to SIDEBAR list and clears the platform, the source and the search (not the
              order; not when it backs out of something in the detail panel; typing in the search box with
              text in it: only that text, the next B the rest), shoulders cycle the filter's platforms. No controller combo quits the
@@ -217,6 +219,8 @@ class NavigationManager(QObject):
             self._follow_click(obj)  # (Before the widget handles it: a filter's cell moves its cursor after)
         if etype not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return super().eventFilter(obj, event)
+        if etype == QEvent.Type.KeyPress and self._type_into_search(event):
+            return True
         key = event.key()
         action = self._KEY_ACTIONS.get(key)
         if action is None or event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
@@ -236,6 +240,31 @@ class NavigationManager(QObject):
             if key == self._held_key:
                 self._stop_key_repeat()
             self._on_direction_released()
+        return True
+
+    def _type_into_search(self, event) -> bool:
+        """A letter, a digit or a sign typed anywhere in the main window but in a text field: a new search,
+        as A on the search box (its text selected, so replaced), with that character in it."""
+        text = event.text()
+        if (self._suspended or self._sidebar is None or not text or not text.isprintable() or text.isspace()
+                or event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+                                        | Qt.KeyboardModifier.MetaModifier)):
+            return False
+        app = QApplication.instance()
+        if (app.activeModalWidget() is not None or app.activePopupWidget() is not None
+                or app.activeWindow() is not self.parent()):
+            return False
+        if isinstance(focus_widget(), (QLineEdit, QAbstractSpinBox)):
+            return False  # Already typing (the search box itself included)
+        self._stop_key_repeat()
+        self._stop_scroll_to_end()
+        input_mode.use_keys()
+        self.set_focus(FocusPanel.SIDEBAR)
+        self._set_sidebar_zone(SidebarZone.SEARCH)
+        box = self._sidebar.search_box
+        box.setFocus()
+        box.selectAll()
+        box.insert(text)
         return True
 
     def _on_key_repeat(self):

@@ -114,7 +114,7 @@ def _stub_side_effects():
             self.checked = self._signals.checked
         def start(self): pass
         def stop(self): pass
-        def request(self): pass
+        def request(self, game, max_age=None): return False
     window.UpdateChecker = NoChecker
 
 
