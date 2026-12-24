@@ -1,0 +1,60 @@
+"""Several controllers: each a player, every press shown, only P1 and P2 navigating."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication
+
+from ui.input import gamepad
+from ui.input.gamepad import GamepadAction, Players
+
+sdl2 = pytest.importorskip("sdl2")
+
+
+def test_each_controller_is_the_lowest_player_free_and_keeps_it():
+    players = Players()
+    assert [players.add(c) for c in (10, 11, 12)] == [1, 2, 3]
+    assert players.add(11) == 2  # Said again: the same
+    players.remove(11)  # P2 unplugs: the others keep theirs, the next one fills the gap
+    assert (players.player(10), players.player(12), players.add(13)) == (1, 3, 2)
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def reader(app):
+    r = gamepad.GamepadReader()
+    seen = {"actions": [], "presses": [], "players": []}
+    r.action_triggered.connect(seen["actions"].append)
+    r.button_pressed.connect(lambda player, button: seen["presses"].append((player, button)))
+    r.players_changed.connect(seen["players"].append)
+    pads = [gamepad._Pad(None, n, kind) for n, kind in ((1, "xbox"), (2, "playstation"), (3, "xbox"))]
+    return r, pads, seen
+
+
+def test_every_players_presses_show_but_only_p1_and_p2_navigate(reader):
+    r, (p1, p2, p3), seen = reader
+    for pad in (p1, p2, p3):
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_A, True)
+        r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_A, False)
+    assert seen["presses"] == [(1, "A"), (2, "A"), (3, "A")]
+    assert seen["actions"] == [GamepadAction.SELECT, GamepadAction.SELECT]  # Not P3's
+    r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
+    r._handle_axis(p3, sdl2.SDL_CONTROLLER_AXIS_LEFTY, 30000)
+    assert seen["actions"] == [GamepadAction.SELECT, GamepadAction.SELECT] and p3.held is None
+    r._handle_button(p2, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN, True)
+    assert seen["actions"][-1] == GamepadAction.DOWN and p2.held == GamepadAction.DOWN
+
+
+def test_triggers_and_sticks_show_once_each_time_they_are_pushed(reader):
+    r, (p1, _, _), seen = reader
+    for value in (5000, 20000, 32000, 1000, 25000):
+        r._handle_axis(p1, sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT, value)
+    r._handle_axis(p1, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, -30000)
+    assert seen["presses"] == [(1, "RT"), (1, "RT"), (1, "RS")]
+    assert seen["actions"] == []  # Neither moves through the interface

@@ -37,6 +37,7 @@ from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
+from .controller_bar import ControllerBar
 from .download_label import DownloadLabel, download_width
 from .restart_label import RestartLabel
 from .icon import (
@@ -187,6 +188,9 @@ class GameDetail(QScrollArea):
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
         self.play_btn.installEventFilter(self._play_hover_filter)
+        # The controllers connected, P1, P2, ... on top of Play, each with its last press fading over it
+        self.controller_bar = ControllerBar(self.container)
+        self.controller_bar.follow(self.play_btn)
         self.change_cover_btn = self._make_button("Change Art", SVG_PAINTBRUSH, self._on_change_cover_clicked)
         for btn in (self.play_btn, self.change_cover_btn):
             btn_row.addWidget(btn)

@@ -74,6 +74,8 @@ class NavigationManager(QObject):
     focus_changed = pyqtSignal(FocusPanel)
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
+    players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind)] (ControllerBar)
+    button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -127,6 +129,8 @@ class NavigationManager(QObject):
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
             self._gamepad.direction_released.connect(self._on_direction_released)
+            self._gamepad.players_changed.connect(self.players_changed)
+            self._gamepad.button_pressed.connect(self.button_pressed)
 
     # --- public setup ---
 

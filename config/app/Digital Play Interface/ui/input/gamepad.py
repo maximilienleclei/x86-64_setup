@@ -29,29 +29,81 @@ class GamepadAction(Enum):
 
 
 AXIS_THRESHOLD = 16000
+TRIGGER_THRESHOLD = 16000  # A trigger pulled this far is a press (its glyph shows)
 # Holding a direction: one step on press, then (after REPEAT_DELAY_INITIAL) one per
 # REPEAT_DELAY. (The keyboard uses the same timing, see ui/input/navigation.py.)
 REPEAT_DELAY = 100
 REPEAT_DELAY_INITIAL = 300
 
+# The players whose controller moves through the interface; the others' presses only show (ControllerBar)
+NAVIGATING_PLAYERS = (1, 2)
+
+
+class Players:
+    """Which player each controller is (by its SDL instance id): the lowest number free when it connects, kept while
+    it stays connected (a player who unplugs leaves a gap the next controller fills)."""
+
+    def __init__(self):
+        self._of: dict[int, int] = {}
+
+    def add(self, controller: int) -> int:
+        if controller not in self._of:
+            taken = set(self._of.values())
+            self._of[controller] = next(n for n in range(1, len(taken) + 2) if n not in taken)
+        return self._of[controller]
+
+    def remove(self, controller: int):
+        self._of.pop(controller, None)
+
+    def player(self, controller: int) -> int | None:
+        return self._of.get(controller)
+
+
+# Its glyphs (ControllerBar): PlayStation's shapes, a Nintendo controller's letters, else Xbox's (a Steam Deck too)
+KIND_XBOX, KIND_PLAYSTATION, KIND_NINTENDO = "xbox", "playstation", "nintendo"
+
+
+def _kind(controller) -> str:
+    sdl_type = sdl2.SDL_GameControllerGetType(controller)
+    if sdl_type in (sdl2.SDL_CONTROLLER_TYPE_PS3, sdl2.SDL_CONTROLLER_TYPE_PS4, sdl2.SDL_CONTROLLER_TYPE_PS5):
+        return KIND_PLAYSTATION
+    nintendo = [getattr(sdl2, name) for name in (
+        "SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO", "SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT",
+        "SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT", "SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR")
+        if hasattr(sdl2, name)]
+    return KIND_NINTENDO if sdl_type in nintendo else KIND_XBOX
+
+
+class _Pad:
+    """One open controller: its player, glyphs, and what of it is held (directions repeat while held)."""
+
+    def __init__(self, handle, player: int, kind: str):
+        self.handle = handle
+        self.player = player
+        self.kind = kind
+        self.axes: dict[int, int] = {}
+        self.dpad: dict[int, bool] = {}
+        self.held: GamepadAction | None = None
+        self.held_since = 0
+        self.last_repeat = 0
+
 
 class GamepadReader(QThread):
-    """Background thread that reads gamepad input."""
+    """Background thread that reads every controller: all of them show their presses (button_pressed), only
+    NAVIGATING_PLAYERS' move through the interface (action_triggered)."""
 
     action_triggered = pyqtSignal(GamepadAction)
     direction_released = pyqtSignal()
     controller_connected = pyqtSignal(str)
     controller_disconnected = pyqtSignal()
+    players_changed = pyqtSignal(list)  # [(player, kind)], by player
+    button_pressed = pyqtSignal(int, str)  # player, button (ControllerBar's names: "A", "UP", "LB", "LT", "START"...)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._stop_event = threading.Event()
-        self._controller = None
-        self._axis_states = {}
-        self._dpad_states = {}
-        self._held_action = None
-        self._held_since = 0
-        self._last_repeat = 0
+        self._pads: dict[int, _Pad] = {}  # SDL instance id -> its controller
+        self._players = Players()
 
     def run(self):
         if not SDL2_AVAILABLE:
@@ -62,89 +114,108 @@ class GamepadReader(QThread):
             return
 
         self._stop_event.clear()
-        self._find_controller()
+        for i in range(sdl2.SDL_NumJoysticks()):
+            self._open(i)
 
         event = sdl2.SDL_Event()
         while not self._stop_event.is_set():
             while sdl2.SDL_PollEvent(event):
                 self._handle_event(event)
-            self._handle_repeat()
+            for pad in self._pads.values():
+                self._handle_repeat(pad)
             sdl2.SDL_Delay(16)
 
-        if self._controller:
-            sdl2.SDL_GameControllerClose(self._controller)
+        for pad in self._pads.values():
+            sdl2.SDL_GameControllerClose(pad.handle)
         sdl2.SDL_Quit()
 
     def stop(self):
         self._stop_event.set()
         self.wait(1000)
 
-    def _find_controller(self):
-        for i in range(sdl2.SDL_NumJoysticks()):
-            if sdl2.SDL_IsGameController(i):
-                self._controller = sdl2.SDL_GameControllerOpen(i)
-                if self._controller:
-                    name = sdl2.SDL_GameControllerName(self._controller)
-                    name_str = name.decode('utf-8') if name else "Unknown"
-                    log.info(f"Controller connected: {name_str}")
-                    self.controller_connected.emit(name_str)
-                    return
+    def _open(self, device_index: int):
+        """A controller plugged in (or there at the start; SDL says so again for each, once): it opens as the
+        lowest player number free."""
+        if not sdl2.SDL_IsGameController(device_index):
+            return
+        instance = sdl2.SDL_JoystickGetDeviceInstanceID(device_index)
+        if instance in self._pads:
+            return
+        handle = sdl2.SDL_GameControllerOpen(device_index)
+        if not handle:
+            return
+        player = self._players.add(instance)
+        sdl2.SDL_GameControllerSetPlayerIndex(handle, player - 1)  # Its lights say so, on those that have them
+        self._pads[instance] = _Pad(handle, player, _kind(handle))
+        name = sdl2.SDL_GameControllerName(handle)
+        name_str = name.decode("utf-8") if name else "Unknown"
+        log.info(f"Controller connected: {name_str} (P{player})")
+        self.controller_connected.emit(name_str)
+        self._players_changed()
+
+    def _close(self, instance: int):
+        pad = self._pads.pop(instance, None)
+        if pad is None:
+            return
+        sdl2.SDL_GameControllerClose(pad.handle)
+        self._players.remove(instance)
+        log.info(f"Controller disconnected (P{pad.player})")
+        if pad.held:
+            self.direction_released.emit()
+        self.controller_disconnected.emit()
+        self._players_changed()
+
+    def _players_changed(self):
+        self.players_changed.emit(sorted((pad.player, pad.kind) for pad in self._pads.values()))
 
     def _handle_event(self, event):
         if event.type == sdl2.SDL_CONTROLLERDEVICEADDED:
-            if not self._controller:
-                self._find_controller()
+            self._open(event.cdevice.which)  # (A device index)
         elif event.type == sdl2.SDL_CONTROLLERDEVICEREMOVED:
-            if self._controller:
-                sdl2.SDL_GameControllerClose(self._controller)
-                self._controller = None
-                self.controller_disconnected.emit()
-                self._find_controller()
-        elif event.type == sdl2.SDL_CONTROLLERBUTTONDOWN:
-            self._handle_button(event.cbutton.button, True)
-        elif event.type == sdl2.SDL_CONTROLLERBUTTONUP:
-            self._handle_button(event.cbutton.button, False)
+            self._close(event.cdevice.which)  # (An instance id)
+        elif event.type in (sdl2.SDL_CONTROLLERBUTTONDOWN, sdl2.SDL_CONTROLLERBUTTONUP):
+            pad = self._pads.get(event.cbutton.which)
+            if pad is not None:
+                self._handle_button(pad, event.cbutton.button, event.type == sdl2.SDL_CONTROLLERBUTTONDOWN)
         elif event.type == sdl2.SDL_CONTROLLERAXISMOTION:
-            self._handle_axis(event.caxis.axis, event.caxis.value)
+            pad = self._pads.get(event.caxis.which)
+            if pad is not None:
+                self._handle_axis(pad, event.caxis.axis, event.caxis.value)
 
-    def _handle_button(self, button: int, pressed: bool):
-        action = None
-        is_directional = False
+    def _navigates(self, pad: _Pad) -> bool:
+        return pad.player in NAVIGATING_PLAYERS
 
-        button_map = {
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: (GamepadAction.UP, True),
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: (GamepadAction.DOWN, True),
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: (GamepadAction.LEFT, True),
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: (GamepadAction.RIGHT, True),
-            sdl2.SDL_CONTROLLER_BUTTON_A: (GamepadAction.SELECT, False),
-            sdl2.SDL_CONTROLLER_BUTTON_B: (GamepadAction.BACK, False),
-            sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: (GamepadAction.SHOULDER_L, False),
-            sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: (GamepadAction.SHOULDER_R, False),
-        }
-
-        if button in button_map:
-            action, is_directional = button_map[button]
-
-        if not action:
+    def _handle_button(self, pad: _Pad, button: int, pressed: bool):
+        if pressed and button in _BUTTON_NAMES:
+            self.button_pressed.emit(pad.player, _BUTTON_NAMES[button])
+        if not self._navigates(pad) or button not in _BUTTON_ACTIONS:
             return
-
+        action, is_directional = _BUTTON_ACTIONS[button]
         if is_directional:
-            self._dpad_states[button] = pressed
+            pad.dpad[button] = pressed
             if pressed:
                 self.action_triggered.emit(action)
-                self._held_action = action
-                self._held_since = sdl2.SDL_GetTicks()
-                self._last_repeat = self._held_since
+                pad.held = action
+                pad.held_since = sdl2.SDL_GetTicks()
+                pad.last_repeat = pad.held_since
             else:
-                self._update_held_state()
+                self._update_held_state(pad)
         elif pressed:
             self.action_triggered.emit(action)
 
-    def _handle_axis(self, axis: int, value: int):
-        prev_state = self._axis_states.get(axis, 0)
-        self._axis_states[axis] = value
+    def _handle_axis(self, pad: _Pad, axis: int, value: int):
+        prev_state = pad.axes.get(axis, 0)
+        pad.axes[axis] = value
 
-        if axis not in (sdl2.SDL_CONTROLLER_AXIS_LEFTY, sdl2.SDL_CONTROLLER_AXIS_LEFTX):
+        if axis in _TRIGGER_NAMES:
+            if value >= TRIGGER_THRESHOLD > prev_state:
+                self.button_pressed.emit(pad.player, _TRIGGER_NAMES[axis])
+            return
+        was_active = abs(prev_state) >= AXIS_THRESHOLD
+        is_active = abs(value) >= AXIS_THRESHOLD
+        if is_active and not was_active and axis in _STICK_NAMES:
+            self.button_pressed.emit(pad.player, _STICK_NAMES[axis])
+        if not self._navigates(pad) or axis not in (sdl2.SDL_CONTROLLER_AXIS_LEFTY, sdl2.SDL_CONTROLLER_AXIS_LEFTX):
             return
 
         action = None
@@ -159,56 +230,73 @@ class GamepadReader(QThread):
             elif value > AXIS_THRESHOLD:
                 action = GamepadAction.RIGHT
 
-        was_active = abs(prev_state) >= AXIS_THRESHOLD
-        is_active = abs(value) >= AXIS_THRESHOLD
-
         if action and is_active and not was_active:
             self.action_triggered.emit(action)
-            self._held_action = action
-            self._held_since = sdl2.SDL_GetTicks()
-            self._last_repeat = self._held_since
+            pad.held = action
+            pad.held_since = sdl2.SDL_GetTicks()
+            pad.last_repeat = pad.held_since
         elif was_active and not is_active:
-            self._update_held_state()
+            self._update_held_state(pad)
 
-    def _update_held_state(self):
-        # Check d-pad
-        dpad_map = {
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: GamepadAction.UP,
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: GamepadAction.DOWN,
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: GamepadAction.LEFT,
-            sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: GamepadAction.RIGHT,
-        }
-        for btn, action in dpad_map.items():
-            if self._dpad_states.get(btn):
-                self._held_action = action
+    def _update_held_state(self, pad: _Pad):
+        for btn, (action, is_directional) in _BUTTON_ACTIONS.items():
+            if is_directional and pad.dpad.get(btn):
+                pad.held = action
                 return
 
-        # Check analog
-        y = self._axis_states.get(sdl2.SDL_CONTROLLER_AXIS_LEFTY, 0)
-        x = self._axis_states.get(sdl2.SDL_CONTROLLER_AXIS_LEFTX, 0)
-
-        prev = self._held_action
+        y = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_LEFTY, 0)
+        x = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_LEFTX, 0)
+        prev = pad.held
         if y < -AXIS_THRESHOLD:
-            self._held_action = GamepadAction.UP
+            pad.held = GamepadAction.UP
         elif y > AXIS_THRESHOLD:
-            self._held_action = GamepadAction.DOWN
+            pad.held = GamepadAction.DOWN
         elif x < -AXIS_THRESHOLD:
-            self._held_action = GamepadAction.LEFT
+            pad.held = GamepadAction.LEFT
         elif x > AXIS_THRESHOLD:
-            self._held_action = GamepadAction.RIGHT
+            pad.held = GamepadAction.RIGHT
         else:
-            self._held_action = None
+            pad.held = None
             if prev:
                 self.direction_released.emit()
 
-    def _handle_repeat(self):
-        if not self._held_action:
+    def _handle_repeat(self, pad: _Pad):
+        if not pad.held:
             return
         now = sdl2.SDL_GetTicks()
-        if now - self._held_since >= REPEAT_DELAY_INITIAL:
-            if now - self._last_repeat >= REPEAT_DELAY:
-                self.action_triggered.emit(self._held_action)
-                self._last_repeat = now
+        if now - pad.held_since >= REPEAT_DELAY_INITIAL:
+            if now - pad.last_repeat >= REPEAT_DELAY:
+                self.action_triggered.emit(pad.held)
+                pad.last_repeat = now
+
+
+if SDL2_AVAILABLE:
+    # A button -> (its action, a direction: repeats while held)
+    _BUTTON_ACTIONS = {
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: (GamepadAction.UP, True),
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: (GamepadAction.DOWN, True),
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: (GamepadAction.LEFT, True),
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: (GamepadAction.RIGHT, True),
+        sdl2.SDL_CONTROLLER_BUTTON_A: (GamepadAction.SELECT, False),
+        sdl2.SDL_CONTROLLER_BUTTON_B: (GamepadAction.BACK, False),
+        sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: (GamepadAction.SHOULDER_L, False),
+        sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: (GamepadAction.SHOULDER_R, False),
+    }
+    # Every button's glyph name (by its place: SDL's A is the bottom face button, whatever it's labelled)
+    _BUTTON_NAMES = {
+        sdl2.SDL_CONTROLLER_BUTTON_A: "A", sdl2.SDL_CONTROLLER_BUTTON_B: "B",
+        sdl2.SDL_CONTROLLER_BUTTON_X: "X", sdl2.SDL_CONTROLLER_BUTTON_Y: "Y",
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: "UP", sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: "DOWN",
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: "LEFT", sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: "RIGHT",
+        sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: "LB", sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: "RB",
+        sdl2.SDL_CONTROLLER_BUTTON_LEFTSTICK: "LS", sdl2.SDL_CONTROLLER_BUTTON_RIGHTSTICK: "RS",
+        sdl2.SDL_CONTROLLER_BUTTON_START: "START", sdl2.SDL_CONTROLLER_BUTTON_BACK: "BACK",
+        sdl2.SDL_CONTROLLER_BUTTON_GUIDE: "GUIDE", sdl2.SDL_CONTROLLER_BUTTON_MISC1: "SHARE",
+        sdl2.SDL_CONTROLLER_BUTTON_TOUCHPAD: "TOUCHPAD",
+    }
+    _TRIGGER_NAMES = {sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: "LT", sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: "RT"}
+    _STICK_NAMES = {sdl2.SDL_CONTROLLER_AXIS_LEFTX: "LS", sdl2.SDL_CONTROLLER_AXIS_LEFTY: "LS",
+                    sdl2.SDL_CONTROLLER_AXIS_RIGHTX: "RS", sdl2.SDL_CONTROLLER_AXIS_RIGHTY: "RS"}
 
 
 class GamepadManager(QObject):
@@ -217,6 +305,8 @@ class GamepadManager(QObject):
     action_triggered = pyqtSignal(GamepadAction)
     direction_released = pyqtSignal()
     controller_status_changed = pyqtSignal(bool, str)
+    players_changed = pyqtSignal(list)  # GamepadReader's
+    button_pressed = pyqtSignal(int, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -232,6 +322,8 @@ class GamepadManager(QObject):
         self._reader = GamepadReader()
         self._reader.action_triggered.connect(self.action_triggered)
         self._reader.direction_released.connect(self.direction_released)
+        self._reader.players_changed.connect(self.players_changed)
+        self._reader.button_pressed.connect(self.button_pressed)
         self._reader.controller_connected.connect(lambda n: self.controller_status_changed.emit(True, n))
         self._reader.controller_disconnected.connect(lambda: self.controller_status_changed.emit(False, ""))
         self._reader.start()
