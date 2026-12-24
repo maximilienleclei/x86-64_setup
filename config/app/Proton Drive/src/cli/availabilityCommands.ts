@@ -53,6 +53,12 @@ function isWithin(rel: string): boolean {
     return true;
 }
 
+/**
+ * A request to the daemon's control socket. No timeout: a pin answers once all it keeps is downloaded, which can take
+ * far longer than Bun's default of 5 minutes, after which the CLI said the daemon wasn't running while it downloaded on.
+ */
+type DaemonRequest = RequestInit & { unix: string; timeout: false };
+
 interface AvailabilityReply {
     state?: string;
     kept?: string[];
@@ -85,7 +91,7 @@ export async function runAvailabilityCommand(
 
     let res: Response;
     try {
-        const init: RequestInit & { unix: string } = { unix: socketPath };
+        const init: DaemonRequest = { unix: socketPath, timeout: false };
         if (action === 'status') {
             res = await fetch(`http://localhost/availability?path=${encodeURIComponent(relPath)}`, init);
         } else {
@@ -157,7 +163,8 @@ export async function runPublishCommand(
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ path: relPath }),
-        } as RequestInit & { unix: string });
+            timeout: false,
+        } as DaemonRequest);
     } catch {
         console.error(DAEMON_NOT_RUNNING_MESSAGE);
         return 2;

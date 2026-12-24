@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-HOME = Path("/home/max")
+HOME = Path.home()  # Runs as the user
 LIST = Path("/etc/x86-64-setup/proton-drive-unsnapshotted")
 CLIENT = "proton_drive.service"
 ASIDE = ".unsnapshot-old"  # Beside the synced folders in /persist, never seen by the client

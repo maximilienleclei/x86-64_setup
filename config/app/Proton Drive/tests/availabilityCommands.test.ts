@@ -177,6 +177,27 @@ describe('runAvailabilityCommand', () => {
     });
 });
 
+describe("the daemon's answer is waited for however long it takes", () => {
+    // A pin answers once all it keeps is downloaded: Bun's fetch gives up after 5 minutes by default, and the
+    // CLI then said the daemon wasn't running while it went on downloading
+    test('no request of the CLI to the daemon times out', async () => {
+        const { socketPath } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        capture();
+        const inits: Array<RequestInit & { timeout?: boolean }> = [];
+        const real = globalThis.fetch;
+        const spy = spyOn(globalThis, 'fetch').mockImplementation(((url: string, init?: RequestInit) => {
+            inits.push(init ?? {});
+            return real(url, init);
+        }) as typeof fetch);
+        cleanups.push(() => spy.mockRestore());
+        expect(await runAvailabilityCommand('pin', 'Docs', SYNC, socketPath)).toBe(0);
+        expect(await runAvailabilityCommand('status', 'Docs', SYNC, socketPath)).toBe(0);
+        expect(await runPublishCommand(`${SYNC}/Games/Portal`, SYNC, socketPath)).toBe(0);
+        expect(inits.length).toBe(3);
+        expect(inits.map((init) => init.timeout)).toEqual([false, false, false]);
+    });
+});
+
 describe('runPublishCommand', () => {
     test('publishes an entry named by its path, absolute or from the working directory, and prints what happens', async () => {
         const { socketPath, calls } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
