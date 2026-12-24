@@ -13,12 +13,12 @@ from ui.input.gamepad import GamepadAction, Players
 sdl2 = pytest.importorskip("sdl2")
 
 
-def test_each_controller_is_the_lowest_player_free_and_keeps_it():
+def test_each_controller_is_the_next_player_and_those_after_one_unplugged_move_up():
     players = Players()
-    assert [players.add(c) for c in (10, 11, 12)] == [1, 2, 3]
+    assert [players.add(c) for c in (10, 11, 12, 13)] == [1, 2, 3, 4]
     assert players.add(11) == 2  # Said again: the same
-    players.remove(11)  # P2 unplugs: the others keep theirs, the next one fills the gap
-    assert (players.player(10), players.player(12), players.add(13)) == (1, 3, 2)
+    players.remove(11)  # P2 unplugs: P3 and P4 become P2 and P3, the next one P4
+    assert [players.player(c) for c in (10, 12, 13)] == [1, 2, 3] and players.add(14) == 4
 
 
 @pytest.fixture(scope="module")
@@ -100,3 +100,16 @@ def test_a_controllers_charge_is_said_when_it_changes(reader):
     event.jbattery.which, event.jbattery.level = 10, sdl2.SDL_JOYSTICK_POWER_UNKNOWN
     r._handle_event(event)
     assert said == [(10, "low"), (10, "unknown")]
+
+
+def test_a_controller_unplugged_moves_the_ones_after_it_up(reader, monkeypatch):
+    r, (p1, p2, p3), seen = reader
+    lights = []
+    monkeypatch.setattr(sdl2, "SDL_GameControllerSetPlayerIndex", lambda handle, index: lights.append(index))
+    monkeypatch.setattr(sdl2, "SDL_GameControllerClose", lambda handle: None)
+    for instance, pad in zip((10, 11, 12), (p1, p2, p3)):
+        r._pads[instance] = pad
+        r._players.add(instance)
+    r._close(11)  # P2 gone: P3 is P2, its lights say so, the ControllerBar too
+    assert (p1.player, p3.player) == (1, 2) and lights == [1]
+    assert seen["players"][-1] == [(1, "xbox", 10, ""), (2, "xbox", 12, "")]

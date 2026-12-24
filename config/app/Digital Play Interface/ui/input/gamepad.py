@@ -40,8 +40,8 @@ NAVIGATING_PLAYERS = (1, 2)
 
 
 class Players:
-    """Which player each controller is (by its SDL instance id): the lowest number free when it connects, kept while
-    it stays connected (a player who unplugs leaves a gap the next controller fills)."""
+    """Which player each controller is (by its SDL instance id): the next number when it connects; a player who
+    unplugs leaves no gap, the ones after it move up (P3 becomes P2)."""
 
     def __init__(self):
         self._of: dict[int, int] = {}
@@ -54,6 +54,7 @@ class Players:
 
     def remove(self, controller: int):
         self._of.pop(controller, None)
+        self.reorder([])
 
     def player(self, controller: int) -> int | None:
         return self._of.get(controller)
@@ -178,7 +179,7 @@ class GamepadReader(QThread):
         if pad.held:
             self.direction_released.emit()
         self.controller_disconnected.emit()
-        self._players_changed()
+        self._renumber()
 
     def set_order(self, controllers: list[int]):
         """The players reordered (ControllerBar): these controllers are P1, P2, ... From any thread."""
@@ -191,13 +192,19 @@ class GamepadReader(QThread):
         if order is None:
             return
         self._players.reorder(order)
+        self._renumber()
+
+    def _renumber(self):
+        """Each pad given its player anew (Players): its lights, what it held and the ControllerBar follow."""
         for instance, pad in self._pads.items():
             if pad.held and self._players.player(instance) not in NAVIGATING_PLAYERS:
                 pad.held = None  # No longer navigating: what it held lets go
                 self.direction_released.emit()
+            if pad.player == self._players.player(instance):
+                continue
             pad.player = self._players.player(instance)
             sdl2.SDL_GameControllerSetPlayerIndex(pad.handle, pad.player - 1)
-        log.info("Players reordered: " + ", ".join(f"P{pad.player}" for pad in self._pads.values()))
+        log.info("Players: " + ", ".join(f"P{pad.player}" for pad in self._pads.values()))
         self._players_changed()
 
     def _battery_changed(self, instance: int, level: int):
