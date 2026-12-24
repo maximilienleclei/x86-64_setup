@@ -102,6 +102,7 @@ class _Pad:
         self.combo = 0  # How many of TO_P1_COMBO's presses it has made in a row
         self.instance: int | None = None  # Its SDL instance id
         self.walk = (0.0, 0.0)  # The direction it walks its label in (walked), as last sent
+        self.aim = (0.0, 0.0)  # Where its right stick turns its label (aimed), as last sent
 
 
 class GamepadReader(QThread):
@@ -118,6 +119,8 @@ class GamepadReader(QThread):
     battery_changed = pyqtSignal(int, str)  # controller, its charge: BATTERY_LEVELS' (SDL says when it changes)
     walked = pyqtSignal(int, float, float)  # controller, the direction a player not navigating walks its label in
     # (x, y: -1 .. 1, down positive; 0, 0: it stands), each time it changes
+    aimed = pyqtSignal(int, float, float)  # controller, where such a player's right stick points (its label faces
+    # and leans that way; 0, 0: let go), each time it changes
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -269,6 +272,23 @@ class GamepadReader(QThread):
             pad.walk = walk
             self.walked.emit(pad.instance, *walk)
 
+    def _aim(self, pad: _Pad):
+        """A player not navigating: where its right stick points (pushed past WALK_DEADZONE; else 0, 0); aimed
+        when it changes."""
+        if self._navigates(pad):
+            return
+        x = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_RIGHTX, 0) / 32767
+        y = pad.axes.get(sdl2.SDL_CONTROLLER_AXIS_RIGHTY, 0) / 32767
+        length = math.hypot(x, y)
+        if length < WALK_DEADZONE:
+            x = y = 0.0
+        elif length > 1:
+            x, y = x / length, y / length
+        aim = (round(x * WALK_STEPS) / WALK_STEPS, round(y * WALK_STEPS) / WALK_STEPS)
+        if aim != pad.aim:
+            pad.aim = aim
+            self.aimed.emit(pad.instance, *aim)
+
     def _follow_combo(self, pad: _Pad, button: int):
         """TO_P1_COMBO's presses in a row, any other button starting over: that controller is P1, P1 takes
         its place."""
@@ -303,6 +323,8 @@ class GamepadReader(QThread):
             self.button_pressed.emit(pad.player, _STICK_NAMES[axis])
         if axis in (sdl2.SDL_CONTROLLER_AXIS_LEFTX, sdl2.SDL_CONTROLLER_AXIS_LEFTY):
             self._walk(pad)
+        elif axis in (sdl2.SDL_CONTROLLER_AXIS_RIGHTX, sdl2.SDL_CONTROLLER_AXIS_RIGHTY):
+            self._aim(pad)
         if not self._navigates(pad) or axis not in (sdl2.SDL_CONTROLLER_AXIS_LEFTY, sdl2.SDL_CONTROLLER_AXIS_LEFTX):
             return
 
@@ -411,6 +433,7 @@ class GamepadManager(QObject):
     button_pressed = pyqtSignal(int, str)
     battery_changed = pyqtSignal(int, str)
     walked = pyqtSignal(int, float, float)
+    aimed = pyqtSignal(int, float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -430,6 +453,7 @@ class GamepadManager(QObject):
         self._reader.button_pressed.connect(self.button_pressed)
         self._reader.battery_changed.connect(self.battery_changed)
         self._reader.walked.connect(self.walked)
+        self._reader.aimed.connect(self.aimed)
         self._reader.controller_connected.connect(lambda n: self.controller_status_changed.emit(True, n))
         self._reader.controller_disconnected.connect(lambda: self.controller_status_changed.emit(False, ""))
         self._reader.start()

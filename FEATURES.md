@@ -65,7 +65,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   more), with its battery and, but for P1's, its last button press popping up and fading, as games show it (Xbox's and PlayStation's
   looks side by side, whatever controller pressed it; Nintendo's names for the shoulders and menu buttons); one unplugged, the players after it move up.
 - **The other players walk their label about** while P1 picks a game: their d-pad or left stick takes it anywhere on
-  the page on little legs, where it stays; one that becomes P1 runs back collecting rings, the last one on its place.
+  the page on little legs, where it stays, their right stick turning it (facing and leaning where it points); one
+  that becomes P1 runs back collecting rings, the last one on its place.
 - **A secret combo to become P1**, on any controller: the face buttons top, bottom, left, right, three times over
   (by place); P1 takes its place.
 - **Type to search**: typing a letter anywhere in the interface searches the game list for it.

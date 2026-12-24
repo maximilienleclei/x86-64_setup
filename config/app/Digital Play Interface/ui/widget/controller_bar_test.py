@@ -125,6 +125,24 @@ def test_a_player_but_p1_walks_its_label_and_it_stays_where_left(app, monkeypatc
     page.close()
 
 
+def test_the_right_stick_turns_a_label_left_or_right_and_leans_it(app, monkeypatch):
+    page, bar = _bar(app)
+    bar.aim(21, 1.0, 0.0)  # P1: never
+    assert not bar.walking(21)
+    bar.aim(22, -1.0, 0.0)  # Off its place, facing left, upright
+    stage = bar.stage()
+    assert bar.walking(22) and stage._walkers[22].mirrored and stage.lean(22) == 0
+    bar.aim(22, 0.7, 0.7)  # Down to the right: faces right, leaning down
+    assert not stage._walkers[22].mirrored and stage.lean(22) == pytest.approx(45)
+    bar.aim(22, 0.0, -1.0)  # Straight up: as far as it leans
+    assert stage.lean(22) == -60 and not stage._walkers[22].mirrored  # (Still facing right)
+    bar.walk(22, -1.0, 0.0)  # Walking left while turned: it keeps facing where its right stick points
+    assert not stage._walkers[22].mirrored
+    bar.aim(22, 0.0, 0.0)  # Let go: upright, where it was
+    assert stage.lean(22) == 0
+    page.close()
+
+
 def test_a_walking_label_stays_on_the_page(app, monkeypatch):
     page, bar = _bar(app)
     bar.walk(23, -1.0, -1.0)

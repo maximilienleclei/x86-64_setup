@@ -281,6 +281,14 @@ class ControllerBar(QWidget):
         self._stage_for().walk(controller, x, y)
         self.update()
 
+    def aim(self, controller: int, x: float, y: float):
+        """A player's right stick (the reader's aimed): its label faces and leans that way (ControllerStage).
+        P1's never."""
+        if controller not in self._order[1:]:
+            return
+        self._stage_for().aim(controller, x, y)
+        self.update()
+
     def players(self) -> list[int]:
         return list(range(1, len(self._order) + 1))
 

@@ -333,6 +333,7 @@ class MainWindow(QMainWindow):
         self.navigation.players_changed.connect(self.game_runner.set_controllers)  # The games' player order too
         self.navigation.button_pressed.connect(self.game_detail.controller_bar.press)
         self.navigation.walked.connect(self.game_detail.controller_bar.walk)
+        self.navigation.aimed.connect(self.game_detail.controller_bar.aim)
         self.navigation.battery_changed.connect(self.game_detail.controller_bar.set_battery)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 

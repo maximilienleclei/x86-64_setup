@@ -140,3 +140,17 @@ def test_the_combo_makes_a_controller_p1_and_p1_takes_its_place(reader, monkeypa
     assert seen["players"][-1] == [(1, "xbox", 12, ""), (2, "playstation", 11, ""), (3, "xbox", 10, "")]
     press(p3, combo)  # Already P1: stays
     assert p3.player == 1
+
+
+def test_a_player_but_p1_turns_its_label_with_the_right_stick(reader):
+    r, (p1, p2, _), seen = reader
+    aims = []
+    r.aimed.connect(lambda controller, x, y: aims.append((controller, x, y)))
+    p1.instance, p2.instance = 10, 11
+    r._handle_axis(p1, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, 32767)  # P1: nothing
+    r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, 2000)  # Within the dead zone: nothing
+    r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, -32767)
+    r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTY, 32767)  # Down and left: no further than all the way
+    r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, 0)
+    r._handle_axis(p2, sdl2.SDL_CONTROLLER_AXIS_RIGHTY, 0)
+    assert aims == [(11, -1.0, 0.0), (11, -0.7, 0.7), (11, 0.0, 1.0), (11, 0.0, 0.0)]
