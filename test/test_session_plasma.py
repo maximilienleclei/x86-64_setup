@@ -66,6 +66,20 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', notification_script)
         self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', notification_script)
 
+    def test_keeps_bluetooth_visible_in_tray(self) -> None:
+        with fake_build() as build:
+            build_root = build.root
+            plasma_settings.setup_kde_settings("max", "desktop")
+
+            bluetooth_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/keep_bluetooth_visible.js"
+            ).read_text()
+
+        self.assertIn('const bluetoothWidget = "org.kde.plasma.bluetooth";', bluetooth_script)
+        self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', bluetooth_script)
+        self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', bluetooth_script)
+
     def test_keeps_power_management_visible_in_tray(self) -> None:
         with fake_build() as build:
             build_root = build.root

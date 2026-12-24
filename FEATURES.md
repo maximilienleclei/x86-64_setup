@@ -173,6 +173,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Translucent KDE apps, panel and menus**, with text and icons kept solid; less so over another window or maximized, with what is behind blurred (solid then on **macbook**).
 - **Flat application launcher**, modified from KDE's.
 - **Panel repair**: the taskbar is put back if lost, and stays on the right screen.
+- **Tray icons stay put**: Bluetooth, notifications, network and battery stay in the tray when off or idle, not behind its arrow.
 - **Dark theme**, in the sandboxed Qt apps too.
 - **Night Light** from sunset to sunrise, computed offline.
 - **French accented letters on the numpad**.

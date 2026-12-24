@@ -39,6 +39,11 @@ def install_plasma_update_scripts(hostname: HostName) -> None:
     # arrow, bringing the arrow back after notifications are cleared.
     install_plasma_update("keep_notifications_visible.js")
 
+    # Keep the Bluetooth icon in the main tray when Bluetooth is off too.
+    # Plasma marks the applet passive while it is off and moves it behind the
+    # overflow arrow; pinning it to shownItems keeps it in place.
+    install_plasma_update("keep_bluetooth_visible.js")
+
     # Keep the power-control icon in the main tray instead of the overflow.
     install_plasma_update("keep_power_management_visible.js")
 
