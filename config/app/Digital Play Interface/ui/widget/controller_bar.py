@@ -70,8 +70,8 @@ def paint_glyph(p: QPainter, center: QPointF, size: float, button: str):
     """A button's glyph as games show it, whatever controller pressed it (they read every one by its buttons'
     places, as an Xbox controller's: gamepad.py): a face button as Xbox's coloured letter and PlayStation's shape side
     by side, each in a dark circle (the bottom one: A, cross; Nintendo's games too go by the Xbox letters); the menu buttons
-    each way they look; the shoulders, triggers and sticks as their names in one pill (LB, L1, L); the d-pad as an
-    arrow."""
+    each way they look; a shoulder, trigger or stick as each kind names it, one glyph each, side by side: a bumper
+    (LB, L1, L), a trigger (LT, L2, ZL), a stick (LS, L3); the d-pad as an arrow."""
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     r = size / 2
     if button in DPAD:
@@ -92,15 +92,12 @@ def paint_glyph(p: QPainter, center: QPointF, size: float, button: str):
         for i, kind in enumerate(kinds):
             _paint_cell(p, QPointF(left + i * (cell + gap), center.y()), cell, button, kind)
         return
-    text = _glyph_names(button)
-    font = _font(size * 0.42)
-    height = size * 0.78
-    width = QFontMetricsF(font).horizontalAdvance(text) + height
-    rect = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
-    p.setPen(QPen(GLYPH_EDGE, 1))
-    p.setBrush(GLYPH_BACK)
-    p.drawRoundedRect(rect, height / 2, height / 2)
-    _paint_text(p, rect, text, size * 0.42, GLYPH_LIGHT)
+    names = _glyph_names(button)
+    widths = [_named_width(size, button, name) for name in names]
+    x = center.x() - (sum(widths) + (len(names) - 1) * size * CELL_GAP) / 2
+    for name, width in zip(names, widths):
+        _paint_named(p, QPointF(x + width / 2, center.y()), size, button, name)
+        x += width + size * CELL_GAP
 
 
 def glyph_width(size: float, button: str) -> float:
@@ -110,17 +107,64 @@ def glyph_width(size: float, button: str) -> float:
     if button in FACE or button in ICONS:
         n = len(ICON_KINDS.get(button, FACE_KINDS))
         return n * size * CELL + (n - 1) * size * CELL_GAP
-    return QFontMetricsF(_font(size * 0.42)).horizontalAdvance(_glyph_names(button)) + size * 0.78
+    names = _glyph_names(button)
+    return sum(_named_width(size, button, name) for name in names) + (len(names) - 1) * size * CELL_GAP
 
 
-def _glyph_names(button: str) -> str:
-    """A shoulder's, trigger's or stick's names, each kind's once: "LB · L1 · L"."""
+def _glyph_names(button: str) -> list[str]:
+    """A shoulder's, trigger's or stick's names, each kind's once: LB, L1, L."""
     names = []
     for kind in KINDS:
         name = LABELS[kind].get(button, button)
         if name not in names:
             names.append(name)
-    return " · ".join(names)
+    return names
+
+
+STICKS = ("LS", "RS")
+TRIGGERS = ("LT", "RT")
+
+
+def _named_width(size: float, button: str, name: str) -> float:
+    """A bumper's, trigger's or stick's glyph's width: a stick a circle, the others as wide as their name."""
+    if button in STICKS:
+        return size * CELL
+    text = QFontMetricsF(_font(size * 0.42)).horizontalAdvance(name)
+    return max(size * (0.95 if button in TRIGGERS else 1.05), text + size * 0.5)
+
+
+def _paint_named(p: QPainter, center: QPointF, size: float, button: str, name: str):
+    """One kind's glyph of a shoulder (a bumper: a wide pill), a trigger (rounded on top, flatter below, as its
+    shape on the controller) or a stick's click (a stick: a circle, a ring inside), its name on it."""
+    width = _named_width(size, button, name)
+    p.setPen(QPen(GLYPH_EDGE, 1))
+    p.setBrush(GLYPH_BACK)
+    if button in STICKS:
+        r = width / 2
+        p.drawEllipse(center, r, r)
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(center, r * 0.72, r * 0.72)
+        rect = QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r)
+        _paint_text(p, rect, name, size * 0.36, GLYPH_LIGHT)
+        return
+    height = size * (0.86 if button in TRIGGERS else 0.62)
+    rect = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
+    if button in TRIGGERS:
+        top, bottom = height * 0.5, height * 0.18
+        path = QPainterPath(QPointF(rect.left(), rect.bottom() - bottom))
+        path.lineTo(rect.left(), rect.top() + top)
+        path.quadTo(rect.left(), rect.top(), rect.left() + top, rect.top())
+        path.lineTo(rect.right() - top, rect.top())
+        path.quadTo(rect.right(), rect.top(), rect.right(), rect.top() + top)
+        path.lineTo(rect.right(), rect.bottom() - bottom)
+        path.quadTo(rect.right(), rect.bottom(), rect.right() - bottom, rect.bottom())
+        path.lineTo(rect.left() + bottom, rect.bottom())
+        path.quadTo(rect.left(), rect.bottom(), rect.left(), rect.bottom() - bottom)
+        p.drawPath(path)
+    else:
+        p.drawRoundedRect(rect, height / 2, height / 2)
+    _paint_text(p, rect, name, size * 0.42, GLYPH_LIGHT)
 
 
 def _paint_cell(p: QPainter, center: QPointF, size: float, button: str, kind: str):
