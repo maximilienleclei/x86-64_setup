@@ -72,9 +72,8 @@ PROTON_DRIVE_CHOSEN = HOME / "app/Proton Drive/selection"
 # The sizes of this machine's games as last measured (play/devices.py), its own only: beside its venv
 # (run.sh), as ~/app outlives a reboot; never synced nor read by another machine
 GAME_SIZES = STATE_DIR.parent / "game_sizes.json"
-# The Steam updates this machine started that a machine or drive missed, being off or unplugged (play/steam_updates.py):
-# its own, beside GAME_SIZES, never synced (each machine sees to the updates it started)
-STEAM_UPDATES_PENDING = STATE_DIR.parent / "steam_updates_pending.json"
+# The copies the steam-updates service brought to a request's build (play/steam_catchup.py): this machine's own, never synced
+STEAM_UPDATES_DONE = STATE_DIR.parent / "steam_updates_done.json"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # The process ID of the game running now (play/launch.py start()), for the
@@ -111,6 +110,10 @@ ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online
 PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
 STEAM_SIZES = INTERFACE_DATA / "steam_installed_sizes.json"  # (Its owned depots only: steam_sizes.json counted them all)
 STEAM_BUILDS = INTERFACE_DATA / "steam_builds.json"  # Steam games' current versions, with when asked (play/steam_updates.py)
+# A Steam game's Update, for every machine: its build each copy is brought to, wherever it is, by each machine's own
+# x86-64-setup-steam-updates service (play/steam_catchup.py), the interface open or not. One file a game, beside the rest
+# of data/ (Proton Drive takes it to every machine): steam_update.<app id>.json
+STEAM_UPDATE_REQUESTS = INTERFACE_DATA
 TORRENT_SIZES = INTERFACE_DATA / "torrent_sizes.json"  # What a torrent's Download gets (play/qbittorrent.py), by infohash
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
 STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)

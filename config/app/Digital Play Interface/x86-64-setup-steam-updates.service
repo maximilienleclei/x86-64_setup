@@ -1,0 +1,21 @@
+# This machine's copies of the Steam games an Update was asked for, on any machine, brought to that build: at login,
+# when a request comes (Proton Drive brings it), a drive is plugged in or the running game ends; the Digital Play
+# Interface open or not (its play/steam_catchup.py, run from the checkout). No schedule.
+[Unit]
+Description=Steam games' updates asked for on any machine, done on this one's copies
+After=x86-64-setup-proton-drive-ready.service network-online.target
+# Its requests' folder (data/, synced): not here yet, nothing to do (the next login looks again)
+ConditionPathIsDirectory=/home/max/produce/x86-64_setup/config/app/Digital Play Interface/data
+
+[Service]
+WorkingDirectory=/home/max/produce/x86-64_setup/config/app/Digital Play Interface
+# No bytecode in the checkout: Proton Drive would sync it
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python -m play.steam_catchup
+Restart=on-failure
+RestartSec=60
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

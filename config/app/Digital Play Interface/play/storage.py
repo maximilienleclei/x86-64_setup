@@ -16,6 +16,7 @@ A move only deletes the original once the copy is verified (same size and file
 count).
 """
 
+import fcntl
 import logging
 import os
 import pty
@@ -452,7 +453,38 @@ class SizeCache:
 
 STEAM_SIZES = SizeCache(paths.STEAM_SIZES)
 STEAM_BUILDS = SizeCache(paths.STEAM_BUILDS)  # (A build id and when it was asked, as a size is kept)
-STEAMCMD_LOCK = threading.Lock()  # One steamcmd at a time (install, login, size): they share its home
+
+
+class _SteamcmdLock:
+    """One steamcmd at a time (install, login, size, update): they share its home. Across processes too (a lock
+    file in its home): the interface, a job another machine runs here (play/remote.py) and the steam-updates
+    service (play/steam_catchup.py). Waits while another one runs."""
+
+    def __init__(self):
+        self._thread = threading.Lock()
+        self._file = None
+
+    def __enter__(self):
+        self._thread.acquire()
+        try:
+            paths.STEAMCMD_HOME.mkdir(parents=True, exist_ok=True)
+            self._file = open(paths.STEAMCMD_HOME / ".digital-play-interface.lock", "a")
+            fcntl.flock(self._file, fcntl.LOCK_EX)
+        except OSError as e:  # (Not lockable: this process's steamcmds still go one at a time)
+            log.warning(f"steamcmd's lock file: {e}")
+            if self._file is not None:
+                self._file.close()
+                self._file = None
+        return self
+
+    def __exit__(self, *_):
+        if self._file is not None:
+            self._file.close()  # (Releases the flock)
+            self._file = None
+        self._thread.release()
+
+
+STEAMCMD_LOCK = _SteamcmdLock()
 # A string: with escapes, on one line; else up to the line's next quote (steamcmd prints a Windows folder
 # unescaped: "workingdir" "x64\", whose \" would otherwise swallow all that follows); a brace
 _VDF_TOKEN = re.compile(r'"((?:[^"\\\n]|\\[^\n])*)"|"([^"\n]*)"|([{}])')
@@ -726,10 +758,11 @@ _STEAM_FAIL = re.compile(r"^(ERROR!.*|FAILED.*|.*Invalid Password.*|Login Failur
 
 
 def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, cancel: threading.Event,
-                  update: bool = False):
+                  update: bool = False, prompt: bool = True):
     """Download a Steam game (Windows build) into dest with steamcmd. update: one already there brought to Steam's
     current version (only what changed downloads; not validated: reading all of it again on a hard drive takes long),
-    and no after_install hook."""
+    and no after_install hook. prompt False: steamcmd never asks for the password (nobody to answer it: a service),
+    no login kept is NotLoggedIn at once."""
     exe = steamcmd()
     if not exe:
         raise JobError("steamcmd is not installed")
@@ -758,6 +791,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
 
     cmd = [
         exe, "+@sSteamCmdForcePlatformType", "windows", "+force_install_dir", str(target),
+        *([] if prompt else ["+@NoPromptForPassword", "1"]),
         "+login", account, "+app_update", str(app_id), *([] if update else ["validate"]), "+quit",
     ]
     try:

@@ -77,54 +77,12 @@ def test_update_takes_every_copy_on_every_machine_the_library_one_once(tmp_path,
                                      "desktop", desktop, usb, windows)]
     monkeypatch.setattr(devices, "locations", lambda platform, here: places)
     game = _game("Dota 2", 570)
-    local, remote, cloud_done = steam_updates.copies(game)
-    assert local == [home, nvme] and cloud_done
+    local, remote, cloud = steam_updates.copies(game)
+    assert local == [home, nvme] and cloud == home
     assert [(loc.host, path) for loc, path in remote] == [("desktop", Path(f"/mnt/usb/{windows}/Dota 2"))]
     # Without the library's copy here, the first machine keeping it updates it
     monkeypatch.setattr(steam_updates, "get_install_locations", lambda title: [(windows, str(nvme))])
-    local, remote, _ = steam_updates.copies(game)
-    assert local == [nvme]
+    local, remote, cloud = steam_updates.copies(game)
+    assert local == [nvme] and cloud == remote[0]
     assert [(loc.host, str(path)) for loc, path in remote] == [("deck", f"/home/max/lib/{windows}/Dota 2"),
                                                                ("desktop", f"/mnt/usb/{windows}/Dota 2")]
-
-
-def test_a_machine_off_and_a_drive_unplugged_get_the_update_once_back(tmp_path, monkeypatch):
-    from play import devices
-    import paths
-    windows = "19851120 Windows"
-    monkeypatch.setattr(paths, "HOME_IS_PROTON_DRIVE", True)
-    monkeypatch.setattr(steam_updates, "get_install_locations", lambda title: [])
-    monkeypatch.setattr(devices, "matched_names", lambda: {})
-    monkeypatch.setattr(storage, "locations", lambda platform: [])
-    monkeypatch.setattr(devices, "ONLINE", {"desktop"})
-    lib = Path(f"/home/max/lib/{windows}")
-    usb_out = devices.Drive("USB_HDD_2000GB", "ehdd")  # (Unplugged: nothing known of it)
-    desktop = devices.Device("desktop", devices.LAYOUT, "", 1, 1, {}, (usb_out,))
-    deck = devices.Device("deck", devices.LAYOUT, "", 1, 1, {f"{windows}/Dota 2": 9})
-    macbook = devices.Device("macbook", devices.LAYOUT, "", 1, 1, {})
-
-    def rows(usb_drive):
-        return [devices.RemoteLocation("Deck", "remote", lib, lib, True, "deck", deck, None, windows),
-                devices.RemoteLocation("Macbook", "remote", lib, lib, True, "macbook", macbook, None, windows),
-                devices.RemoteLocation("USB_HDD_2000GB", "ehdd", Path("/mnt/usb"), Path("/mnt/usb"), True, "desktop",
-                                       desktop, usb_drive, windows)]
-    monkeypatch.setattr(devices, "locations", lambda platform, here: rows(usb_out))
-    game = _game("Dota 2", 570)
-    missed = steam_updates.unreached(game)
-    assert missed == {"home:deck", "home:macbook", "USB_HDD_2000GB"}
-    steam_updates.remember(game.normalized_title, missed, cloud=False)
-    assert steam_updates.due(game) == set()  # Nothing back yet
-
-    steam_updates._pending = None  # (Kept on disk: the interface started again)
-    devices.ONLINE.update({"deck", "macbook"})  # Both answer: the deck has a copy, the macbook none
-    assert steam_updates.due(game) == {"home:deck"}
-    assert steam_updates.pending()[game.normalized_title]["places"] == ["USB_HDD_2000GB", "home:deck"]
-    steam_updates.reached(game.normalized_title, {"home:deck"}, False)  # (The job, once done there)
-
-    usb_in = devices.Drive("USB_HDD_2000GB", "ehdd", True, 1, 1, "/mnt/usb", {windows: "/mnt/usb"}, False,
-                           {f"{windows}/Dota 2": 9})
-    monkeypatch.setattr(devices, "locations", lambda platform, here: rows(usb_in))  # Plugged in again
-    assert steam_updates.due(game) == {"USB_HDD_2000GB"}
-    steam_updates.reached(game.normalized_title, {"USB_HDD_2000GB"}, False)
-    assert steam_updates.pending() == {}
-    assert paths.STEAM_UPDATES_PENDING.read_text().strip() == "{}"

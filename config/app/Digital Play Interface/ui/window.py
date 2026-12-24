@@ -31,7 +31,7 @@ from play.emulator import (
     uses_setup, saves_folders as emulator_saves_folders,
 )
 import log_files
-from play import crash_log, devices, launchers, other_system, proton, steam_updates, scan as install_scan
+from play import crash_log, devices, launchers, other_system, proton, scan as install_scan
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -250,10 +250,6 @@ class MainWindow(QMainWindow):
         # An update done, a copy moved: its game looked at again (Steam's answer as it is: not asked again for it)
         self.storage_service.finished.connect(
             lambda job, *_: self.update_checker.request(job.game, max_age=float("inf")))
-        # An update a machine or drive missed (off, unplugged): done there once it answers or is plugged in
-        self.storage_service.devices_changed.connect(self._resume_steam_updates)
-        self.install_watcher.updated.connect(lambda *_: self._resume_steam_updates())
-        self.storage_service.finished.connect(lambda *_: self._resume_steam_updates())
         # A Proton build a game is given, installed; the players' suggestions, kept up to date
         self.proton_service = ProtonService(self)
         self.proton_service.installed.connect(lambda *_: self.game_detail.refresh_proton())
@@ -758,18 +754,6 @@ class MainWindow(QMainWindow):
         version (a queued job: StorageService.steam_update)."""
         if game.steam_app_id and self.storage_service.job_for(game.normalized_title) is None:
             self.storage_service.steam_update(game)
-
-    def _resume_steam_updates(self):
-        """The Steam updates a machine or drive missed (play/steam_updates.py due()), where they can be done now."""
-        pending = steam_updates.pending()
-        if not pending:
-            return
-        for game in self.games:
-            if game.normalized_title in pending and game.steam_app_id \
-                    and self.storage_service.job_for(game.normalized_title) is None:
-                only = steam_updates.due(game)
-                if only:
-                    self.storage_service.steam_update(game, only)
 
     def _on_download_chosen(self, game: Game, index: int):
         panel = self.game_detail.storage_panel

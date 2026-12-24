@@ -385,6 +385,14 @@ def setup_qbittorrent_moves() -> None:
     enable_unit(build_path("/etc/systemd/user"), "default.target", "x86-64-setup-qbittorrent-moves.path")
 
 
+def setup_steam_updates() -> None:
+    """Each machine brings its own copies of a Steam game to the build an Update asked for on any machine, the Digital
+    Play Interface open or not (its play/steam_catchup.py, from the checkout)."""
+    unit = "x86-64-setup-steam-updates.service"
+    copy_project_file(f"config/app/Digital Play Interface/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
+
+
 def setup_qbittorrent_speed() -> None:
     """qBittorrent's speeds follow the disks: nothing moves while the hard drives' upkeep works or Jellyfin
     plays, otherwise 8 MB/s up and downloads unlimited (config/app/qBittorrent/transfer_speed.py)."""
