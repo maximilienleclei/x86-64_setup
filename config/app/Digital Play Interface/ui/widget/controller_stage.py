@@ -151,14 +151,15 @@ def paint_legs(p: QPainter, hips: QPointF, phase: float, kick: float = 0.0):
 def paint_figure(p: QPainter, center: QPointF, player: int, phase: float,
                  angle: float = 0.0, mirrored: bool = False, battery: str | None = None, kick: float = 0.0):
     """A label on its legs: centered on center, leaning by angle (degrees, clockwise), mirrored running left;
-    kick: its front leg out (paint_legs)."""
+    kick: its front leg out (paint_legs). P1's has none: it doesn't walk (it's kicked about: the ball)."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.translate(center)
     if mirrored:
         p.scale(-1, 1)
     p.rotate(angle)
-    paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase, kick)
+    if player != 1:
+        paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase, kick)
     paint_label(p, QRectF(-LABEL_WIDTH / 2, -LABEL_HEIGHT / 2, LABEL_WIDTH, LABEL_HEIGHT), player,
                 mirrored=mirrored, battery=battery)
     p.restore()

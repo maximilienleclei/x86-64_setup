@@ -314,3 +314,18 @@ def test_a_label_draws_its_charge_and_none_unsaid(app):
     assert "#6cc04a" not in bottom_row("unknown") and "#e0533d" not in bottom_row(None)
     low = bottom_row("low")
     assert low.count("#e0533d") < bottom_row("full").count("#6cc04a")  # Less of the edge
+
+
+def test_p1s_label_has_no_legs_off_its_row(app):
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QColor, QImage, QPainter
+    from ui.widget.controller_stage import SHOE_COLOR, paint_figure
+
+    def shoes(player):
+        image = QImage(60, 60, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        p = QPainter(image)
+        paint_figure(p, QPointF(30, 20), player, 0.0)
+        p.end()
+        return sum(QColor(image.pixel(x, y)).name() == SHOE_COLOR.name() for x in range(60) for y in range(60))
+    assert shoes(2) > 0 and shoes(1) == 0

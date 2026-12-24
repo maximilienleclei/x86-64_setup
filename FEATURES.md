@@ -66,7 +66,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   looks side by side, whatever controller pressed it; Nintendo's names for the shoulders and menu buttons); one unplugged, the players after it move up.
 - **The other players walk their label about** while P1 picks a game: their d-pad or left stick takes it anywhere on
   the page on little legs, where it stays, their right stick turning it all the way round (it keeps the angle); L1 + R1 dashes forward collecting the rings laid ahead,
-  L2 + R2 kicks the label it faces and touches, P1's too: it flies off, bounces off the edges and lands inside them; one
+  L2 + R2 kicks the label it faces and touches, P1's too (the ball: no legs): it flies off, bounces off the edges and lands inside them; one
   that becomes P1 runs back collecting rings, the last one on its place.
 - **A secret combo to become P1**, on any controller: the face buttons top, bottom, left, right, three times over
   (by place); P1 takes its place.
