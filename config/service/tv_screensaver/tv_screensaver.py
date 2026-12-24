@@ -19,6 +19,8 @@ Commons can't be reached). Each picture is downloaded scaled to MIN_WIDTH just
 before it is shown, a few ahead; CACHE_KEEP of them stay, shown while the list is
 being made (minutes) or can't be. Offline, the round stops at its first picture and
 starts again a minute later: one line in the log, not one for each of 13,000 names.
+Nothing is polled: the TV is looked for at each DRM hotplug event (udevadm monitor), PowerDevil's
+inhibitions read when they change (its ActiveInhibitions property's PropertiesChanged) or idle starts.
 Read its log with journalctl --user -t x86-64-setup-tv-screensaver.
 """
 
@@ -39,8 +41,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from PyQt6.QtCore import QEasingCurve, QMetaType, QObject, QProcess, QRectF, Qt, QTimer, QVariantAnimation, pyqtSignal
-from PyQt6.QtDBus import QDBusArgument, QDBusConnection, QDBusInterface
+from PyQt6.QtCore import (QEasingCurve, QMetaType, QObject, QProcess, QRectF, Qt, QTimer, QVariantAnimation, pyqtSignal,
+                          pyqtSlot)
+from PyQt6.QtDBus import QDBusArgument, QDBusConnection, QDBusInterface, QDBusMessage
 from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
@@ -48,7 +51,7 @@ APP_ID = "x86-64-setup-tv-screensaver"  # Wayland app_id: the KWin rule (build/o
 IDLE_SECONDS = 600  # Idle time before the pictures: PowerDevil's own screen-off delay
 SLIDE_SECONDS = 10
 FADE_MS = 1200
-CHECK_MS = 5000  # TV plugged in, other inhibitions: checked this often
+SETTLE_MS = 1000  # A burst of DRM events (the TV coming, its input format changing): one check after it
 AHEAD = 3  # Pictures downloaded ahead of the one shown
 CACHE_KEEP = 20
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / APP_ID
@@ -393,9 +396,14 @@ class Screensaver(QObject):
         self.advance.timeout.connect(self.next_image)
         self.waiting: list[QImage] = []
         self.due = True  # The next image is to show as soon as it is downloaded
-        self.check_timer = QTimer(self, interval=CHECK_MS)
-        self.check_timer.timeout.connect(self.check)
-        self.check_timer.start()
+        self.settle = QTimer(self, interval=SETTLE_MS, singleShot=True)
+        self.settle.timeout.connect(self.check)
+        self.hotplug = QProcess(self)
+        self.hotplug.readyReadStandardOutput.connect(self.hotplugged)
+        self.hotplug.finished.connect(lambda *_: QTimer.singleShot(10_000, self.start_hotplug))
+        self.start_hotplug()
+        QDBusConnection.sessionBus().connect(AGENT[0], AGENT[1], "org.freedesktop.DBus.Properties",
+                                             "PropertiesChanged", self.inhibitions_changed)
         self.idle_seconds = idle_seconds
         self.swayidle = QProcess(self)
         self.swayidle.readyReadStandardOutput.connect(self.idle_events)
@@ -405,6 +413,18 @@ class Screensaver(QObject):
         self.start_swayidle()
         threading.Thread(target=picture_names, daemon=True).start()  # Ready before the first idle
         self.check()
+
+    def start_hotplug(self) -> None:
+        self.hotplug.start("udevadm", ["monitor", "--udev", "--subsystem-match=drm"])
+
+    def hotplugged(self) -> None:
+        self.hotplug.readAllStandardOutput()
+        self.settle.start()  # Restarted by each event of a burst
+
+    @pyqtSlot(QDBusMessage)
+    def inhibitions_changed(self, message: QDBusMessage) -> None:
+        if self.idle and self.tv:
+            self.check()
 
     def start_swayidle(self) -> None:
         self.swayidle.start("swayidle", ["-w", "timeout", str(self.idle_seconds), "echo idle",

@@ -2,7 +2,9 @@ import importlib.machinery
 import os
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -310,3 +312,44 @@ class RetroArchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class WatchTests(unittest.TestCase):
+    """--watch waits for events: what it is told of wakes it, SETTLE_SECONDS after; nothing else does."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.marker, self.config = root / "game.pid", root / "kwinoutputconfig.json"
+        self.events = profile.Events(files=(self.marker, self.config), marker=self.marker)
+        self.events._udev_fd = lambda: None  # udev: no events in a test
+        self.addCleanup(os.close, self.events.inotify)
+
+    def waited(self, timeout):
+        start = time.monotonic()
+        self.events.wait(timeout=timeout)
+        return time.monotonic() - start
+
+    def test_kwin_writing_its_output_config_wakes_it(self):
+        self.config.write_text("{}")
+        self.assertLess(self.waited(10), 3)
+
+    def test_another_file_in_the_folder_does_not(self):
+        (Path(self.tmp.name) / "other").write_text("x")
+        self.assertLess(self.waited(0.3), 0.8)  # Only the timeout ended it: no settling
+
+    def test_the_game_ending_wakes_it_once(self):
+        game = subprocess.Popen(["setsid", "sleep", "3"])
+        self.addCleanup(game.wait)
+        time.sleep(0.1)
+        self.marker.write_text(f"{game.pid}\n")
+        self.assertLess(self.waited(10), 3)  # The marker written
+        self.assertLess(self.waited(10), 5)  # The game's end
+        self.assertLess(self.waited(0.3), 0.8)  # Its zombie wakes nothing more
+
+    def test_inotify_events_are_read_with_their_names(self):
+        data = profile.INOTIFY_EVENT.pack(1, 8, 0, 16) + b"game.pid".ljust(16, b"\0") \
+            + profile.INOTIFY_EVENT.pack(2, 8, 0, 0)
+        self.assertEqual(profile.inotify_names(data), [(1, "game.pid"), (2, "")])

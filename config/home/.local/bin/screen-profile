@@ -5,7 +5,7 @@ The Sony TV: KWin saves display settings per EDID, and the TV reports a differen
 EDID product ID for each HDMI input format: a new one makes KWin treat it as a new
 screen with default settings. Identify the TV by its EDID monitor name rather
 than its product ID or connector name, and set the whole profile on it
-ourselves, at login and every few seconds after.
+ourselves, at login and each time something it goes by changes.
 
 The game screens (GAME_SCREENS: the desktop's AOC, legion's own panel), known by their
 EDID's maker and product: only HDR, wide color and VRR are theirs to set, and their
@@ -23,10 +23,17 @@ a screen appears, so a mode or setting chosen by hand afterwards stays until the
 appearance.
 
 --retroarch (config/app/RetroArch/RetroArch.sh, at each launch): the screens set at
-once for the game it starts (the interface's: the profile's pass would come up to 5 s
-later, after RetroArch has chosen), in HDR unless --sdr (a core without a shader), then
+once for the game it starts (the interface's: the watcher's pass would come after
+RetroArch has chosen), in HDR unless --sdr (a core without a shader), then
 RetroArch's settings for the main screen printed: HDR where it is on, VRR (Sync to
 Exact Content Framerate) where the profile turned it on.
+
+--watch polls nothing: it waits (select) for a DRM or power-supply udev event (a screen comes,
+goes or changes its EDID; mains comes or goes), the game marker written or removed (inotify), the
+game's process ending (its pidfd), or KWin writing kwinoutputconfig.json (any output setting
+changed, by hand or by KWin itself). A burst of them is one pass, SETTLE_SECONDS after the last;
+after a udev event, one more pass FOLLOW_UP_SECONDS later, for the settings KWin gives a screen
+it has just found a moment after it appears.
 
 While a game runs, the pointer hides after a few seconds without the mouse moving
 (KWin's Hide Cursor effect, loaded for the game only: build/oea_configure_plasma_basics.py
@@ -34,14 +41,16 @@ sets its delay).
 """
 
 import argparse
+import ctypes
 from dataclasses import dataclass
 import hashlib
 import json
 import logging
 import os
 from pathlib import Path
+import select
+import struct
 import subprocess
-import time
 
 
 DRM_ROOT = Path("/sys/class/drm")
@@ -60,6 +69,12 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 # The game that draws in HDR: its session, as RUNNING_GAME names it (written by --retroarch)
 HDR_GAME = RUNNING_GAME.with_name("screen-profile-hdr-game")
 HIDE_CURSOR_EFFECT = "hidecursor"
+KWIN_OUTPUT_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "kwinoutputconfig.json"
+SETTLE_SECONDS = 1
+FOLLOW_UP_SECONDS = 5
+IN_CLOSE_WRITE, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x8, 0x80, 0x100, 0x200
+UDEV_EVENT = b"UDEV  ["  # udevadm monitor's event lines: "UDEV  [123.456] change /devices/... (drm)"
+INOTIFY_EVENT = struct.Struct("iIII")  # wd, mask, cookie, len: then the name, len bytes
 MAX_BPC = 10
 PEAK_BRIGHTNESS = 1950  # nits
 COLOR_POWER_TRADEOFF = "preferAccuracy"
@@ -400,6 +415,113 @@ def retroarch(sdr=False):
     return 0
 
 
+def inotify_names(data):
+    """(watch descriptor, file name) of each event in data, inotify's read."""
+    events, offset = [], 0
+    while offset + INOTIFY_EVENT.size <= len(data):
+        wd, _mask, _cookie, length = INOTIFY_EVENT.unpack_from(data, offset)
+        offset += INOTIFY_EVENT.size
+        events.append((wd, data[offset:offset + length].rstrip(b"\0").decode(errors="replace")))
+        offset += length
+    return events
+
+
+class Events:
+    """What --watch waits for (the module's docstring): wait() blocks until one comes."""
+
+    def __init__(self, files=(RUNNING_GAME, HDR_GAME, KWIN_OUTPUT_CONFIG), marker=RUNNING_GAME):
+        self.marker = marker
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.inotify = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if self.inotify < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self.files = {}  # watch descriptor: the names watched in its folder
+        for path in files:
+            wd = self.libc.inotify_add_watch(self.inotify, os.fsencode(path.parent),
+                                             IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE)
+            if wd < 0:
+                logging.warning("Could not watch %s: %s", path.parent, os.strerror(ctypes.get_errno()))
+                continue
+            self.files.setdefault(wd, set()).add(path.name)
+        self.udev = None
+        self.game = None  # (pid, pidfd) of the game running
+        self.ended = None  # The game whose end was seen: not watched again (a zombie's pidfd stays readable)
+
+    def _udev_fd(self):
+        if self.udev is None or self.udev.poll() is not None:
+            try:
+                self.udev = subprocess.Popen(
+                    ["udevadm", "monitor", "--udev", "--subsystem-match=drm", "--subsystem-match=power_supply"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            except OSError as error:
+                logging.warning("Could not follow udev's events: %s", error)
+                self.udev = None
+                return None
+        return self.udev.stdout.fileno()
+
+    def _game_fd(self):
+        try:
+            pid = int(self.marker.read_text()) if game_running(self.marker) else None
+        except (OSError, ValueError):
+            pid = None
+        if self.game and self.game[0] != pid:
+            os.close(self.game[1])
+            self.game = None
+        if pid is not None and pid != self.ended and self.game is None:
+            try:
+                self.game = (pid, os.pidfd_open(pid))
+            except OSError:
+                return None
+        return self.game[1] if self.game else None
+
+    def _read(self, fds):
+        """Read what the ready fds hold: (relevant, from udev)."""
+        relevant = from_udev = False
+        for fd in fds:
+            if fd == self.inotify:
+                try:
+                    data = os.read(self.inotify, 65536)
+                except BlockingIOError:
+                    continue
+                relevant |= any(name in self.files.get(wd, ()) for wd, name in inotify_names(data))
+            elif self.game and fd == self.game[1]:
+                os.close(self.game[1])
+                self.ended, self.game = self.game[0], None
+                relevant = True
+            else:
+                data = os.read(fd, 65536)
+                if not data:  # udevadm ended: started again on the next wait
+                    self.udev.wait()
+                elif UDEV_EVENT in data:  # Not its header
+                    relevant = from_udev = True
+        return relevant, from_udev
+
+    def wait(self, timeout=None):
+        """Block until a relevant event (or timeout), then until SETTLE_SECONDS pass without one.
+        Return whether udev's were among them."""
+        settling, from_udev = False, False
+        while True:
+            fds = [fd for fd in (self.inotify, self._udev_fd(), self._game_fd()) if fd is not None]
+            ready, _, _ = select.select(fds, [], [], SETTLE_SECONDS if settling else timeout)
+            if not ready:
+                return from_udev
+            relevant, udev = self._read(ready)
+            settling |= relevant
+            from_udev |= udev
+
+
+def watch():
+    """Keep the screens on their profile: a pass now, then one after each burst of events."""
+    seen, events, timeout = set(), Events(), None
+    while True:
+        hide_cursor(game_running())
+        try:
+            apply_profile(seen)
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+            logging.warning("Could not apply the screen profile: %s", error)
+        timeout = FOLLOW_UP_SECONDS if events.wait(timeout) else None
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -409,18 +531,15 @@ def main():
     args = parser.parse_args()
     if args.retroarch:
         return retroarch(args.sdr)
-    seen = set()
-    while True:
-        hide_cursor(game_running())
-        try:
-            apply_profile(seen)
-        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
-            logging.warning("Could not apply the screen profile: %s", error)
-            if not args.watch:
-                return 1
-        if not args.watch:
-            return 0
-        time.sleep(5)
+    if args.watch:
+        watch()
+    hide_cursor(game_running())
+    try:
+        apply_profile(set())
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+        logging.warning("Could not apply the screen profile: %s", error)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

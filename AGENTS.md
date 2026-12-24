@@ -131,6 +131,11 @@ Read these two files before changing anything non-trivial:
    its group, with the machines in bold when not all have it. `README.md` changes only when what it says
    does: the machines' hardware, how the system works, the paths it points to, what a fork must replace.
    Both are public and read first: no bank, employer or account names.
+14. **Watchers, not pollers.** Nothing checks on a schedule but a daily job: a service that must
+   notice a change waits for the event that says so (udev: `udevadm monitor`; files: inotify;
+   a process ending: its pidfd; D-Bus: the service's signal, `PropertiesChanged` for a property;
+   the kernel's messages: `journalctl --follow`). A one-off delay for a burst to settle is fine;
+   a loop that wakes every few seconds or minutes, or a timer more often than daily, is not.
 
 ## Pending
 
