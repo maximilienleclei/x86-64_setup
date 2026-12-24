@@ -335,8 +335,9 @@ class MainWindow(QMainWindow):
         self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
         self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
         # The controllers connected and their presses, on top of Play (only P1 and P2 navigate)
-        self.navigation.players_changed.connect(self.game_detail.controller_bar.set_players)
+        self.navigation.players_changed.connect(self.game_detail.set_controllers)
         self.navigation.button_pressed.connect(self.game_detail.controller_bar.press)
+        self.game_detail.controller_bar.order_changed.connect(self.navigation.set_controller_order)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):

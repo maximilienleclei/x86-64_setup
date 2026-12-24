@@ -74,7 +74,7 @@ class NavigationManager(QObject):
     focus_changed = pyqtSignal(FocusPanel)
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
-    players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind)] (ControllerBar)
+    players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
 
     def __init__(self, parent=None):
@@ -156,6 +156,11 @@ class NavigationManager(QObject):
         QApplication.instance().installEventFilter(self)
         if self._gamepad:
             self._gamepad.start()
+
+    def set_controller_order(self, controllers: list[int]):
+        """The players reordered (ControllerBar.order_changed): these controllers are P1, P2, ..."""
+        if self._gamepad:
+            self._gamepad.set_order(controllers)
 
     def stop(self):
         self._stop_scroll_to_end()

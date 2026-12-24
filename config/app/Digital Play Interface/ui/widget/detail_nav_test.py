@@ -702,3 +702,34 @@ def test_a_game_played_online_and_behind_steam_reads_update_and_updates(detail):
     assert played == [game] and updated == [game]
     d.set_game_playable(True, running=True, update=True)  # Being played: Playing, never Update
     assert d.play_btn.text() == "Playing"
+
+
+def test_up_from_play_reaches_the_controllers_and_reorders_them(detail):
+    d = detail
+    _start(d, _games()[3])
+    d.set_controllers([(1, "xbox", 30), (2, "playstation", 31)])
+    orders = []
+    d.controller_bar.order_changed.connect(orders.append)
+    d._set_focus_button(d.play_btn)
+    d.focus_up()
+    assert d._focused_btn is d.controller_bar
+    d.activate_focused()  # P1 picked up
+    assert d.focus_next_button() and d.controller_bar.order() == [31, 30]
+    d.focus_down()  # Picked up: Down does nothing
+    assert d._focused_btn is d.controller_bar
+    assert d.handle_back() and d.controller_bar.picked() is None and orders == [[31, 30]]  # B puts it down
+    assert d.focus_prev_button() and d._focused_btn is d.controller_bar  # (Left stays in the row)
+    d.focus_down()
+    assert d._focused_btn is d.play_btn
+    d.focus_up()
+    d.set_controllers([])  # Unplugged: back to Play
+    assert d._focused_btn is d.play_btn
+
+
+def test_up_from_play_without_controllers_is_minimize_as_before(detail):
+    d = detail
+    _start(d, _games()[3])
+    d.set_controllers([])
+    d._set_focus_button(d.play_btn)
+    d.focus_up()
+    assert d._focused_btn is d.window_btns[0]

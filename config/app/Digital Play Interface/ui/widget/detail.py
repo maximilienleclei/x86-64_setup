@@ -753,6 +753,15 @@ class GameDetail(QScrollArea):
     def _in_storage_panel(self) -> bool:
         return self._focused_btn is self.storage_panel
 
+    def _in_controller_bar(self) -> bool:
+        return self._focused_btn is self.controller_bar
+
+    def set_controllers(self, players: list):
+        """The controllers connected (ControllerBar.set_players); the focus leaves their row once there's none."""
+        self.controller_bar.set_players(players)
+        self._ensure_focus_valid()
+        self._update_button_highlight()
+
     def window_row_focused(self) -> bool:
         return self._focused_btn in self._window_buttons
 
@@ -782,9 +791,13 @@ class GameDetail(QScrollArea):
         self._set_focus_button(target)
 
     def _set_focus_button(self, btn):
-        """Focus a button or the storage panel."""
+        """Focus a button, the storage panel or the controllers' row."""
         if btn is not self.play_btn:
             self.storage_panel.reset_confirm()  # Delete asks again
+        if btn is self.controller_bar:
+            self.controller_bar.enter()
+        elif self._in_controller_bar():
+            self.controller_bar.leave()  # (A label picked up is put down where it is)
         self._focused_btn = btn
         if btn in self._main_buttons():
             self._last_main_btn = btn
@@ -792,6 +805,7 @@ class GameDetail(QScrollArea):
 
     def _update_button_highlight(self):
         self.storage_panel.set_focused(self._in_storage_panel() and self._buttons_active)
+        self.controller_bar.set_focus_shown(self._in_controller_bar() and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active and focus_shown()
             if btn in self._extra_button_styles:
@@ -842,6 +856,8 @@ class GameDetail(QScrollArea):
         self._set_focus_button(self._first_main_button())
 
     def clear_button_focus(self):
+        if self._in_controller_bar():
+            self.controller_bar.leave()
         self._buttons_active = False
         self._focused_btn = self._first_main_button()
         self._last_main_btn = self._focused_btn
@@ -850,7 +866,10 @@ class GameDetail(QScrollArea):
     def _ensure_focus_valid(self):
         """Don't sit on a button that got greyed out (new game, install state changed)."""
         btn = self._focused_btn
-        if self._in_storage_panel():
+        if self._in_controller_bar():
+            if not self.controller_bar.has_players():  # The last controller unplugged
+                self._set_focus_button(self._first_main_button())
+        elif self._in_storage_panel():
             if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
         elif btn in self._series_buttons() and not (btn.isVisible() and btn.isEnabled()):
@@ -865,6 +884,9 @@ class GameDetail(QScrollArea):
     def focus_next_button(self) -> bool:
         """Move focus right; from a storage row to Play; from the end of the main or series row to Minimize (the
         tables right of them are never focused). Returns False if already at the end (Close)."""
+        if self._in_controller_bar():
+            self.controller_bar.step(1)  # (Its last label: stays)
+            return True
         if self._in_storage_panel():
             if self.storage_panel.selected_row() >= 0 and self._focusable(self.play_btn):
                 self._set_focus_button(self.play_btn)  # On to what Play does on that row
@@ -885,6 +907,9 @@ class GameDetail(QScrollArea):
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge
         of a row."""
+        if self._in_controller_bar():
+            self.controller_bar.step(-1)  # (Its first label: stays)
+            return True
         if self._in_storage_panel():
             if self.storage_panel.nav_left():
                 return True
@@ -901,8 +926,11 @@ class GameDetail(QScrollArea):
 
     def activate_focused(self):
         """A / Enter: press the focused button; on a storage row: the first time on to Play (what it does on that
-        row), again (B from Play comes back to it) the row opened (Play greyed out: opened at once)."""
-        if self._in_storage_panel():
+        row), again (B from Play comes back to it) the row opened (Play greyed out: opened at once); on the
+        controllers' row: its label picked up, or put down."""
+        if self._in_controller_bar():
+            self.controller_bar.activate()
+        elif self._in_storage_panel():
             if self.storage_panel.first_press() and self._focusable(self.play_btn):
                 self._set_focus_button(self.play_btn)
             else:
@@ -928,6 +956,12 @@ class GameDetail(QScrollArea):
         panel's selected row (its Download / Delete): back to that row. False: not handled, back to the game list."""
         if not self._buttons_active or self._focused_btn in self._window_buttons:
             return False
+        if self._in_controller_bar():
+            if self.controller_bar.picked() is not None:
+                self.controller_bar.put_down()
+            else:
+                self._set_focus_button(self.play_btn)
+            return True
         if self._focused_btn is self.play_btn:
             if self.storage_panel.is_active() and self.storage_panel.selected_row() >= 0:
                 self._set_focus_button(self.storage_panel)
@@ -944,7 +978,11 @@ class GameDetail(QScrollArea):
         return self._game_playable and not self._install and self._delete is None and self._focusable(self.play_btn)
 
     def focus_down(self) -> bool:
-        """Window row -> main row -> series row -> storage panel."""
+        """Controllers' row -> Play; window row -> main row -> series row -> storage panel."""
+        if self._in_controller_bar():
+            if self.controller_bar.picked() is None:
+                self._set_focus_button(self.play_btn)
+            return True
         if self._in_storage_panel():
             return self.storage_panel.nav_down()
         window, main, series = self._rows()
@@ -966,10 +1004,14 @@ class GameDetail(QScrollArea):
         return False
 
     def focus_up(self) -> bool:
-        """Storage panel -> series row -> main row -> window row."""
+        """Storage panel -> series row -> main row -> window row; Play -> the controllers' row (any connected)."""
         window, main, series = self._rows()
         btn = self._focused_btn
-        if self._in_storage_panel():
+        if self._in_controller_bar():
+            return True  # (Its top: stays)
+        if btn is self.play_btn and self.controller_bar.has_players():
+            self._set_focus_button(self.controller_bar)
+        elif self._in_storage_panel():
             if not self.storage_panel.nav_up():
                 # Top row: up to the series row (else the main row), the row no longer selected
                 self.storage_panel.unselect()

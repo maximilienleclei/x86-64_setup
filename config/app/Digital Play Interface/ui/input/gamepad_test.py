@@ -58,3 +58,28 @@ def test_triggers_and_sticks_show_once_each_time_they_are_pushed(reader):
     r._handle_axis(p1, sdl2.SDL_CONTROLLER_AXIS_RIGHTX, -30000)
     assert seen["presses"] == [(1, "RT"), (1, "RT"), (1, "RS")]
     assert seen["actions"] == []  # Neither moves through the interface
+
+
+def test_the_players_numbered_anew_in_the_order_given():
+    players = Players()
+    for c in (10, 11, 12):
+        players.add(c)
+    players.reorder([12, 10])  # 11 not named: after them
+    assert [players.player(c) for c in (10, 11, 12)] == [2, 3, 1]
+
+
+def test_a_new_order_applies_in_the_reading_thread_and_says_so(reader, monkeypatch):
+    r, (p1, p2, p3), seen = reader
+    monkeypatch.setattr(sdl2, "SDL_GameControllerSetPlayerIndex", lambda handle, index: None)
+    for instance, pad in zip((10, 11, 12), (p1, p2, p3)):
+        r._pads[instance] = pad
+        r._players.add(instance)
+    p1.held = GamepadAction.DOWN
+    r.set_order([12, 11, 10])
+    r._apply_order()
+    assert (p1.player, p2.player, p3.player) == (3, 2, 1)
+    assert p1.held is None  # P1 became P3: what it held lets go
+    assert seen["players"][-1] == [(1, "xbox", 12), (2, "playstation", 11), (3, "xbox", 10)]
+    r._handle_button(p1, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # No longer navigates
+    r._handle_button(p3, sdl2.SDL_CONTROLLER_BUTTON_A, True)  # Now does
+    assert seen["actions"] == [GamepadAction.SELECT]

@@ -62,6 +62,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **One library for every game**: Windows, emulated and arcade, with artwork.
 - **Full controller support**, beside keyboard and mouse; only players 1 and 2 move through the interface.
 - **The controllers connected**, P1, P2, ... above Play, with each one's last button press popping up and fading.
+- **Players reordered** from that row: picked up with A and moved with the d-pad (it stands on little legs), or dragged
+  with the mouse; let go elsewhere, it runs back collecting rings.
 - **Type to search**: typing a letter anywhere in the interface searches the game list for it.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
 - **Games that only run in Windows**: Play restarts into the plugged-in USB SSD's Windows, once it has asked; Fortnite's into the Easy Anti-Cheat boot entry **(desktop, legion)**.

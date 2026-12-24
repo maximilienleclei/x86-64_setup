@@ -5,17 +5,23 @@ Fed by the controller reader (ui/input/gamepad.py, through NavigationManager): s
 press() for each press. Painted (no graphics effect: they break in the scaled interface), and ticking only while a
 glyph is fading. Only P1 and P2 move through the interface (gamepad.NAVIGATING_PLAYERS): their labels are white,
 the others' grey.
+
+The players are reordered here (order_changed: the controllers, P1 first; the reader numbers them so). With a
+controller or the keys (GameDetail's focus: Up from Play): Left / Right along the labels, A picks one up (it stands on
+little legs, wiggling: ControllerStage), Left / Right then swap it with the next, A again (or B, or the focus
+leaving) puts it down. With the mouse: a label pressed and dragged follows the pointer anywhere; let go on the row it
+takes that place, elsewhere it runs back to its own (ControllerStage).
 """
 
-from PyQt6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QElapsedTimer, QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
 from ..input.gamepad import KIND_NINTENDO, KIND_PLAYSTATION, NAVIGATING_PLAYERS
-from ..theme import BACKGROUND_LIGHT, FONT_FAMILY, TEXT, TEXT_SECONDARY
+from ..input.input_mode import focus_shown
+from ..theme import FONT_FAMILY
+from .controller_stage import LABEL_HEIGHT, LABEL_WIDTH, ControllerStage, paint_label
 
-LABEL_WIDTH = 28
-LABEL_HEIGHT = 18
 SPACING = 6  # Between two labels
 GLYPH = 22  # A glyph's size at rest
 GLYPH_GAP = 4  # Between a glyph and its label
@@ -25,6 +31,8 @@ POP_SCALE = 1.35  # A glyph's size when it appears, shrinking to 1 over POP_MS
 POP_MS = 180
 FADE_MS = 3000  # From fully there to gone
 FRAME_MS = 16
+DRAG_START = 4  # The mouse moved this far with a label pressed: it is dragged
+DROP_REACH = 14  # Let go this near the row: it takes a place in it
 HEIGHT = LABEL_HEIGHT + GLYPH_GAP + round(GLYPH * POP_SCALE)
 
 GLYPH_BACK = QColor(30, 30, 30, 235)
@@ -176,13 +184,22 @@ def _paint_shape(p: QPainter, c: QPointF, r: float, button: str, color: QColor):
 
 
 class ControllerBar(QWidget):
-    """P1, P2, ... above the Play button, each with its player's last press fading over it."""
+    """P1, P2, ... above the Play button, each with its controller's last press fading over it; the players reordered
+    from here (see the module's docstring): order_changed with the controllers, P1 first."""
+
+    order_changed = pyqtSignal(list)
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._players: list[tuple[int, str]] = []  # (player, kind), by player
-        self._pressed: dict[int, tuple[str, int]] = {}  # player -> (button, when: the clock's ms)
+        self._order: list[int] = []  # The controllers (SDL instance ids), as shown: P1 first
+        self._kinds: dict[int, str] = {}  # Controller -> its glyphs' kind
+        self._numbered: list[int] = []  # The controllers as the reader numbers them, P1 first
+        self._pressed: dict[int, tuple[str, int]] = {}  # Controller -> (button, when: the clock's ms)
+        self._focused = False  # The controller's / keyboard's focus is on the row
+        self._cursor = 0  # On which label
+        self._picked: int | None = None  # The label picked up (A), moved by Left / Right until A again
+        self._mouse: tuple[int, QPointF] | None = None  # Pressed on: (its controller, where)
+        self._stage: ControllerStage | None = None
         self._clock = QElapsedTimer()
         self._clock.start()
         self._timer = QTimer(self)
@@ -193,33 +210,180 @@ class ControllerBar(QWidget):
 
     # --- what it shows ---
 
-    def set_players(self, players: list[tuple[int, str]]):
-        """The controllers connected: (player, kind), any order."""
-        players = sorted((int(n), kind) for n, kind in players)
-        if players == self._players:
+    def set_players(self, players: list[tuple[int, str, int]]):
+        """The controllers connected: (player, kind, controller), any order. Whatever was being moved is put back."""
+        numbered = [c for _, _, c in sorted(players)]
+        kinds = {c: kind for _, kind, c in players}
+        if numbered == self._numbered and kinds == self._kinds:
             return
-        self._players = players
-        connected = {n for n, _ in players}
-        self._pressed = {n: press for n, press in self._pressed.items() if n in connected}
+        self._numbered, self._kinds = numbered, kinds
+        self._order = list(numbered)
+        self._picked, self._mouse = None, None
+        if self._stage is not None:
+            self._stage.clear()
+        self._pressed = {c: press for c, press in self._pressed.items() if c in kinds}
+        self._cursor = min(self._cursor, max(0, len(numbered) - 1))
         self._fit()
         self.update()
 
     def press(self, player: int, button: str):
-        """A button its player pressed: its glyph pops up over the player's label, fading out over FADE_MS."""
-        if player not in {n for n, _ in self._players}:
+        """A button its player pressed: its glyph pops up over the controller's label, fading out over FADE_MS."""
+        if not 1 <= player <= len(self._numbered):
             return
-        self._pressed[player] = (button, self._clock.elapsed())
+        self._pressed[self._numbered[player - 1]] = (button, self._clock.elapsed())
         if not self._timer.isActive():
             self._timer.start()
         self.update()
 
     def players(self) -> list[int]:
-        return [n for n, _ in self._players]
+        return list(range(1, len(self._order) + 1))
+
+    def order(self) -> list[int]:
+        return list(self._order)
 
     def shown_glyphs(self) -> dict[int, str]:
-        """The glyphs still showing: player -> button."""
+        """The glyphs still showing: player (as shown) -> button."""
         now = self._clock.elapsed()
-        return {n: button for n, (button, at) in self._pressed.items() if glyph_opacity(now - at) > 0}
+        return {self._order.index(c) + 1: button for c, (button, at) in self._pressed.items()
+                if c in self._order and glyph_opacity(now - at) > 0}
+
+    def label_of(self, controller: int) -> tuple[str, bool]:
+        """Its label's text where it stands now, and whether that player moves through the interface."""
+        n = self._order.index(controller) + 1
+        return f"P{n}", n in NAVIGATING_PLAYERS
+
+    def slot_center(self, controller: int) -> QPointF:
+        """The middle of its label's place in the row."""
+        i = self._order.index(controller)
+        return QPointF(MARGIN + i * (LABEL_WIDTH + SPACING) + LABEL_WIDTH / 2, HEIGHT - LABEL_HEIGHT / 2)
+
+    # --- the controller's and keyboard's focus: Up from Play, Left / Right along it, A picks one up ---
+
+    def has_players(self) -> bool:
+        return bool(self._order)
+
+    def enter(self):
+        self._focused = True
+        self._cursor = min(self._cursor, max(0, len(self._order) - 1))
+        self.update()
+
+    def leave(self):
+        """The focus elsewhere: a label picked up is put down where it is."""
+        if self._picked is not None:
+            self.put_down()
+        self._focused = False
+        self.update()
+
+    def set_focus_shown(self, shown: bool):
+        if shown != self._focused:
+            self._focused = shown
+            self.update()
+
+    def picked(self) -> int | None:
+        return self._picked
+
+    def step(self, by: int) -> bool:
+        """Left (-1) / Right (+1): the focus to the next label; one picked up swaps with the next instead."""
+        i = self._cursor + by
+        if not 0 <= i < len(self._order):
+            return False
+        if self._picked is not None:
+            self._order[self._cursor], self._order[i] = self._order[i], self._order[self._cursor]
+        self._cursor = i
+        self.update()
+        return True
+
+    def activate(self):
+        """A: pick up the label under the focus (it stands on its legs), or put down the one picked up."""
+        if self._picked is not None:
+            self.put_down()
+        elif self._order:
+            self._picked = self._order[self._cursor]
+            self._stage_for().hold(self._picked)
+            self.update()
+
+    def put_down(self):
+        """The label picked up stays where it is now: the players are numbered so."""
+        self._picked = None
+        if self._stage is not None:
+            self._stage.clear()
+        self._order_settled()
+        self.update()
+
+    def _order_settled(self):
+        if self._order != self._numbered:
+            self._numbered = list(self._order)
+            self.order_changed.emit(list(self._order))
+
+    # --- the mouse: a label dragged anywhere; let go on the row it goes there, elsewhere it runs back ---
+
+    def _label_at(self, x: float, y: float) -> int | None:
+        top = HEIGHT - LABEL_HEIGHT
+        for i in range(len(self._order)):
+            left = MARGIN + i * (LABEL_WIDTH + SPACING)
+            if left <= x <= left + LABEL_WIDTH and top <= y <= HEIGHT:
+                return i
+        return None
+
+    def drop_index(self, x: float, y: float) -> int | None:
+        """The place a label let go at (x, y) takes in the row; None: away from it (it runs back)."""
+        n = len(self._order)
+        top = HEIGHT - LABEL_HEIGHT
+        if not (top - DROP_REACH <= y <= HEIGHT + DROP_REACH and MARGIN - DROP_REACH <= x
+                <= MARGIN + n * LABEL_WIDTH + (n - 1) * SPACING + DROP_REACH):
+            return None
+        return max(0, min(n - 1, round((x - MARGIN - LABEL_WIDTH / 2) / (LABEL_WIDTH + SPACING))))
+
+    def mousePressEvent(self, event):
+        i = self._label_at(event.position().x(), event.position().y())
+        if i is None or event.button() != Qt.MouseButton.LeftButton or self._picked is not None:
+            event.ignore()
+            return
+        if self._stage is not None and self._stage.mode == "run":
+            self._stage.clear()  # Running back: caught
+        self._mouse = (self._order[i], event.position())
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._mouse is None:
+            return
+        controller, at = self._mouse
+        stage = self._stage_for()
+        where = QPointF(self.mapTo(stage.parentWidget(), event.position().toPoint()))
+        if stage.mode == "drag":
+            stage.drag_to(where)
+        elif (event.position() - at).manhattanLength() >= DRAG_START:
+            stage.drag(controller, where)
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._mouse is None:
+            return
+        controller, _ = self._mouse
+        self._mouse = None
+        stage = self._stage_for()
+        if stage.mode != "drag":
+            return  # A click: nothing
+        i = self.drop_index(event.position().x(), event.position().y())
+        if i is None:
+            stage.run_home()
+            return
+        stage.clear()
+        self._order.remove(controller)
+        self._order.insert(i, controller)
+        self._order_settled()
+        self.update()
+
+    def _stage_for(self) -> ControllerStage:
+        if self._stage is None:
+            self._stage = ControllerStage(self.window(), self)
+            self._stage.on_home = lambda controller: self.update()
+        return self._stage
+
+    def _off_row(self) -> int | None:
+        """The label drawn off its row (picked up, dragged, running back): its place is left empty."""
+        stage = self._stage
+        return stage.controller if stage is not None and stage.mode is not None else None
 
     # --- where it is: on top of the Play button, from its left edge ---
 
@@ -243,7 +407,7 @@ class ControllerBar(QWidget):
         self.raise_()
 
     def _fit(self):
-        n = len(self._players)
+        n = len(self._order)
         width = n * LABEL_WIDTH + max(0, n - 1) * SPACING + 2 * MARGIN
         self.setFixedSize(max(1, width), HEIGHT)
         self.setVisible(n > 0)
@@ -258,23 +422,20 @@ class ControllerBar(QWidget):
     # --- painting ---
 
     def paintEvent(self, event):
-        if not self._players:
+        if not self._order:
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = self._clock.elapsed()
         label_top = HEIGHT - LABEL_HEIGHT
-        for i, (player, kind) in enumerate(self._players):
+        off_row = self._off_row()
+        for i, controller in enumerate(self._order):
             x = MARGIN + i * (LABEL_WIDTH + SPACING)
-            rect = QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT)
-            back = QColor(BACKGROUND_LIGHT)
-            back.setAlpha(225)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(back)
-            p.drawRoundedRect(rect, 4, 4)
-            color = QColor(TEXT if player in NAVIGATING_PLAYERS else TEXT_SECONDARY)
-            _paint_text(p, rect, f"P{player}", 11, color)
-            pressed = self._pressed.get(player)
+            if controller != off_row:
+                rect = QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT)
+                paint_label(p, rect, f"P{i + 1}", i + 1 in NAVIGATING_PLAYERS,
+                            focused=self._focused and focus_shown() and i == self._cursor)
+            pressed = self._pressed.get(controller)
             if pressed is None:
                 continue
             button, at = pressed
@@ -285,6 +446,6 @@ class ControllerBar(QWidget):
             center = QPointF(x + LABEL_WIDTH / 2, label_top - GLYPH_GAP - GLYPH / 2)
             p.save()
             p.setOpacity(opacity)
-            paint_glyph(p, center, size, button, kind)
+            paint_glyph(p, center, size, button, self._kinds.get(controller, "xbox"))
             p.restore()
         p.end()

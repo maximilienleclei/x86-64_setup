@@ -58,6 +58,13 @@ class Players:
     def player(self, controller: int) -> int | None:
         return self._of.get(controller)
 
+    def reorder(self, controllers: list[int]):
+        """The players numbered anew: the controllers given are P1, P2, ... in that order; any other connected one
+        after them, in the order it was."""
+        known = [c for c in controllers if c in self._of]
+        rest = sorted((c for c in self._of if c not in known), key=self._of.get)
+        self._of = {c: n for n, c in enumerate(known + rest, 1)}
+
 
 # Its glyphs (ControllerBar): PlayStation's shapes, a Nintendo controller's letters, else Xbox's (a Steam Deck too)
 KIND_XBOX, KIND_PLAYSTATION, KIND_NINTENDO = "xbox", "playstation", "nintendo"
@@ -96,7 +103,7 @@ class GamepadReader(QThread):
     direction_released = pyqtSignal()
     controller_connected = pyqtSignal(str)
     controller_disconnected = pyqtSignal()
-    players_changed = pyqtSignal(list)  # [(player, kind)], by player
+    players_changed = pyqtSignal(list)  # [(player, kind, controller)], by player (controller: its SDL instance id)
     button_pressed = pyqtSignal(int, str)  # player, button (ControllerBar's names: "A", "UP", "LB", "LT", "START"...)
 
     def __init__(self, parent=None):
@@ -104,6 +111,8 @@ class GamepadReader(QThread):
         self._stop_event = threading.Event()
         self._pads: dict[int, _Pad] = {}  # SDL instance id -> its controller
         self._players = Players()
+        self._order_lock = threading.Lock()
+        self._new_order: list[int] | None = None  # set_order()'s, applied by the reading thread
 
     def run(self):
         if not SDL2_AVAILABLE:
@@ -121,6 +130,7 @@ class GamepadReader(QThread):
         while not self._stop_event.is_set():
             while sdl2.SDL_PollEvent(event):
                 self._handle_event(event)
+            self._apply_order()
             for pad in self._pads.values():
                 self._handle_repeat(pad)
             sdl2.SDL_Delay(16)
@@ -165,8 +175,28 @@ class GamepadReader(QThread):
         self.controller_disconnected.emit()
         self._players_changed()
 
+    def set_order(self, controllers: list[int]):
+        """The players reordered (ControllerBar): these controllers are P1, P2, ... From any thread."""
+        with self._order_lock:
+            self._new_order = list(controllers)
+
+    def _apply_order(self):
+        with self._order_lock:
+            order, self._new_order = self._new_order, None
+        if order is None:
+            return
+        self._players.reorder(order)
+        for instance, pad in self._pads.items():
+            if pad.held and self._players.player(instance) not in NAVIGATING_PLAYERS:
+                pad.held = None  # No longer navigating: what it held lets go
+                self.direction_released.emit()
+            pad.player = self._players.player(instance)
+            sdl2.SDL_GameControllerSetPlayerIndex(pad.handle, pad.player - 1)
+        log.info("Players reordered: " + ", ".join(f"P{pad.player}" for pad in self._pads.values()))
+        self._players_changed()
+
     def _players_changed(self):
-        self.players_changed.emit(sorted((pad.player, pad.kind) for pad in self._pads.values()))
+        self.players_changed.emit(sorted((pad.player, pad.kind, instance) for instance, pad in self._pads.items()))
 
     def _handle_event(self, event):
         if event.type == sdl2.SDL_CONTROLLERDEVICEADDED:
@@ -335,6 +365,11 @@ class GamepadManager(QObject):
             self._reader.stop()
             self._reader = None
         self._enabled = False
+
+    def set_order(self, controllers: list[int]):
+        """These controllers are P1, P2, ... (GamepadReader.set_order)."""
+        if self._reader:
+            self._reader.set_order(controllers)
 
     @property
     def is_enabled(self) -> bool:
