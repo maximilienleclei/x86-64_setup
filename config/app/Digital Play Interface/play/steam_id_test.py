@@ -30,3 +30,23 @@ def test_else_by_name_from_ludusavis_manifest_if_steams_launch_entries_confirm_i
     (game / "steamshim.exe").write_bytes(b"x")
     assert steam_id.of(["OneShot"], [str(game)], INDEX) == (420530, None)  # Its program there: it
     assert steam_id.of(["Mafia"], [str(game)], INDEX) == (None, None)
+
+
+def test_a_game_steam_sells_under_another_name_the_edition_its_folder_has(tmp_path, monkeypatch):
+    from play import steam_launch
+    monkeypatch.setattr(steam_launch.paths, "STEAM_LAUNCHES", tmp_path / "steam_launch.json")
+    (tmp_path / "steam_launch.json").write_text(
+        '{"211420": [{"executable": "DATA/DARKSOULS.exe"}], "570940": [{"executable": "DarkSoulsRemastered.exe"}]}')
+    assert steam_id.candidates(["Dark Souls"], INDEX) == [211420, 570940]  # (library/steam_names.tsv)
+    game = tmp_path / "Dark Souls"
+    game.mkdir()
+    (game / "DarkSoulsRemastered.exe").write_bytes(b"x")
+    assert steam_id.of(["Dark Souls"], [str(game)], INDEX) == (570940, None)
+
+
+def test_every_game_steam_sells_under_another_name_is_one_of_the_library():
+    import csv
+    import paths
+    with open(paths.GAMES_FILE, encoding="utf-8", newline="") as f:
+        names = {row["Game"] for row in csv.DictReader(f, delimiter="\t")}
+    assert set(steam_id._other_names()) <= names

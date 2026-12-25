@@ -168,9 +168,7 @@ if __name__ == "__main__":  # Every Windows Steam game of the library asked now:
             continue
         if game.steam_app_id:
             by_account[game.steam_account or None].add(game.steam_app_id)
-        else:  # A Steam game not bought there (Proton Drive, a torrent...): Ludusavi's ID for it
-            found = steam_id.by_name([game.name, game.title], index)
-            if found:
-                by_account[None].add(found)
+        else:  # A Steam game not bought there (Proton Drive, a torrent...): the IDs it may have
+            by_account[None].update(steam_id.candidates([game.name, game.title], index))
     total = sum(fetch_all(sorted(ids), account) for account, ids in by_account.items())
     print(f"{total} of {sum(map(len, by_account.values()))} Steam games kept")

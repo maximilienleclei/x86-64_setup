@@ -89,6 +89,7 @@ RUNNING_GAME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"
 GAMES_FILE = Path(__file__).parent / "library/games.tsv"
 # The games of it drawn for a CRT, with the resolution they draw at (play/crt.py), public too
 CRT_FILE = Path(__file__).parent / "library/crt.tsv"
+STEAM_NAMES = Path(__file__).parent / "library/steam_names.tsv"  # Games Steam sells under another name (play/steam_id.py)
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
