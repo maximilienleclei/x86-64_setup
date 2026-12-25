@@ -2,12 +2,17 @@
 
 import logging
 import math
+import os
 import threading
 from enum import Enum, auto
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 log = logging.getLogger("ui.input.gamepad")
+
+# The system's SDL (sdl2-compat, on SDL 3), not the one pysdl2-dll bundles (in a venv made before it left
+# requirements.txt): that one saw no controller at all on the Steam Deck, its own or a Joy-Con
+os.environ.setdefault("PYSDL2_DLL_PATH", "system")
 
 try:
     import sdl2
