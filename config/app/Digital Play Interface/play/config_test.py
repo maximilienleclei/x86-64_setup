@@ -149,6 +149,19 @@ def test_offline_with_a_steam_home_starts_proton_as_steam_would_without_steam(tm
     assert saved.steam_home == cfg.steam_home
 
 
+def test_a_steam_home_for_the_app_id_is_found_at_each_start(tmp_path, monkeypatch):
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
+    monkeypatch.setattr(config, "STEAM_HOMES", tmp_path / "homes")
+    folder = str(tmp_path / AWKWARD)
+    assert config.PROTON_STEAM_HOME not in cfg.get_command(folder)  # None yet
+    client = tmp_path / "homes/42/.steam/sdk64/steamclient.so"
+    client.parent.mkdir(parents=True)
+    client.write_bytes(b"")
+    command = cfg.get_command(folder)
+    assert config.PROTON_STEAM_HOME in command and f"X86_64_SETUP_STEAM_HOME={tmp_path}/homes/42" in command
+    assert config.PROTON_STEAM_HOME not in cfg.get_command(folder, online=True)
+
+
 def test_old_steam_client_configs_are_emptied(tmp_path, monkeypatch):
     """Configs that started a game through the Steam client: gone, so Play makes a new one."""
     file = tmp_path / "launch.json"

@@ -48,6 +48,9 @@ PROTON_VERSIONS = PROTON / "version"        # One folder per Proton build, each 
 PROTON_PREFIXES = PROTON / "prefix"         # One Proton prefix per game, named after it (Game.title)
 PLAYER_SUGGESTIONS = PROTON / "player_suggestions.json"  # play/player_suggestions.py: boiled down from ProtonDB
 PROTON_GAMES = PROTON / "games.json"        # Which build each game plays with, which worked (play/proton.py)
+# A Steam game's Steam home, if it has one: <app id>/, laid out as Steam's (.steam/sdk64/steamclient.so,
+# .local/share/Steam), whose Steam client it gets offline (play/config.py; made by whatever sets one up)
+STEAM_HOMES = PROTON / "steam-home"
 
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---
 # steamcmd's home (its own files, cached logins, app info): in ~/app, kept across reboots

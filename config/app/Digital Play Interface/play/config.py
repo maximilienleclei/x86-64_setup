@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS
+from paths import HOME, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_HOMES
 from play import crash_log, player_suggestions, proton, proton_options
 
 
@@ -138,7 +138,7 @@ class LaunchConfig:
                 install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
                 if online and steam:
                     return f'{cd}{env}{prepare}{install}{self._through_steam(folder, proton_path, exe, logged)}'
-                if not online and self.steam_home:
+                if not online and self.steam_home_now():
                     return f'{cd}{env}{prepare}{install}{self._through_steam_home(folder, proton_path, exe, logged)}'
                 return f'{cd}{env}{prepare}{install}{logged}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
@@ -175,6 +175,17 @@ class LaunchConfig:
                 f'STEAM_COMPAT_INSTALL_PATH={_q(folder)} STEAM_COMPAT_APP_ID={app_id} '
                 f'SteamAppId={app_id} SteamGameId={app_id} && ')
 
+    def steam_home_now(self) -> str | None:
+        """Its Steam home: the one its launch config names, else paths.STEAM_HOMES/<app id> if it has a Steam
+        client there now (looked at for each start: a launch config is loaded once)."""
+        if self.steam_home:
+            return self.steam_home
+        if self.steam_app_id:
+            home = STEAM_HOMES / str(self.steam_app_id)
+            if (home / ".steam/sdk64/steamclient.so").is_file():
+                return str(home)
+        return None
+
     def _through_steam_home(self, folder: str, proton_path: str, exe: str, logged: str = "") -> str:
         """Offline, as Steam would start it, the game bridged to steam_home's Steam client (no Steam started)."""
         from play.emulator import which_wrapper
@@ -183,7 +194,7 @@ class LaunchConfig:
             raise ValueError("This game needs x86-64_setup's Proton sandbox for a Steam home (rebuild the system)")
         if not self.steam_app_id:
             raise ValueError("Steam app ID not set")
-        return (f'{self._steam_env(folder, STEAM_IN_SANDBOX)}export X86_64_SETUP_STEAM_HOME={_q(self.steam_home)} && '
+        return (f'{self._steam_env(folder, STEAM_IN_SANDBOX)}export X86_64_SETUP_STEAM_HOME={_q(self.steam_home_now())} && '
                 f'{logged}{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}')
 
     @staticmethod
