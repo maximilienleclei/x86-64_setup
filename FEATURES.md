@@ -107,6 +107,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Standalone emulators** for Switch **(desktop, legion, deck)**, and Switch 2, PS4 and PS5 **(desktop, legion)**.
 - **Authentic looks**: CRT and handheld shaders per platform, the CRT a flat screen with rounded corners, with a tool to measure their speed.
 - **Old Windows games on a CRT too**: those drawn for one play at their own resolution with RetroArch's CRT shader.
+- **Every Windows game full screen**; one that stays smaller starts again at once scaled to fill the screen (whole pixels
+  when it can, never sharpened), and always so from then on.
 - **RetroArch at each game's own frame rate** where the screen has VRR, **in HDR** with a CRT or handheld shader.
 - **Old games translated and fixed**: recipes with checksums, and patches, to build them from your own dumps.
 - **Same saves everywhere**: PCs through Proton Drive, Android devices through Syncthing.

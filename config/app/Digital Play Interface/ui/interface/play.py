@@ -3,17 +3,20 @@
 GameRunner starts one game at a time as a child process and watches for it to exit:
 its pidfd, which turns readable when it does, in the Qt event loop (nothing polled). A controller closes a game with Start + Select:
 RetroArch itself, x86-64_setup's controller_close service for every other window.
+restart_scaled(): a game that stays smaller than the screen (play/scaled.py) ended and started again at once, the
+same way, inside gamescope now.
 """
 
 import logging
 import os
+import signal
 import subprocess
 
-from PyQt6.QtCore import QObject, QSocketNotifier, pyqtSignal
+from PyQt6.QtCore import QObject, QSocketNotifier, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from log_files import game_log
-from play import launch
+from play import launch, scaled
 from play.config import LaunchConfig
 
 log = logging.getLogger("ui.interface.play")
@@ -39,6 +42,8 @@ class GameRunner(QObject):
         self._title: str | None = None
         self._pidfd: int | None = None
         self._exit: QSocketNotifier | None = None
+        self._started_with: tuple | None = None  # start()'s arguments, for restart_scaled()
+        self._restarting = False
 
     def set_controllers(self, players: list):
         """The controllers connected ((player, kind, controller, device), the reader's): a game started next sees
@@ -56,9 +61,12 @@ class GameRunner(QObject):
         instead of the saved one), or the given one (e.g. an emulator's). Returns an error message, or None once it's running."""
         if self._process is not None:
             return "Another game is already running"
+        self._started_with = (normalized_title, command, online, steam, config)
         try:
             if command is None:
                 command = launch.game_command(normalized_title, online, steam, config, _screen_size())
+            else:
+                command = scaled.command_for(normalized_title, command, _screen_size())
             self._process = launch.start(command, game_log(normalized_title), self._controllers)
         except (ValueError, OSError) as e:
             return str(e)
@@ -69,6 +77,27 @@ class GameRunner(QObject):
         self.started.emit(normalized_title)
         return None
 
+
+    def restart_scaled(self, normalized_title: str, width: int, height: int):
+        """The game running stays width x height pixels, smaller than the screen: remembered (play/scaled.py), the
+        game ended (its process group: TERM, then KILL after 5 s) and started again the same way, scaled now."""
+        if self._process is None or self._title != normalized_title or scaled.size(normalized_title):
+            return  # (Not ours, or scaled already: gamescope's own window is never reported)
+        scaled.remember(normalized_title, width, height)
+        self._restarting = True
+        pid = self._process.pid
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        QTimer.singleShot(5000, lambda: self._kill_if_still(pid))
+
+    def _kill_if_still(self, pid: int):
+        if self._process is not None and self._process.pid == pid:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
     def _exited(self):
         """The game's pidfd turned readable: it has ended (reaped here, at once)."""
@@ -81,4 +110,11 @@ class GameRunner(QObject):
         title = self._title
         self._process = None
         self._title = None
+        if self._restarting and self._started_with is not None:
+            self._restarting = False
+            log.info(f"Starting '{title}' again, scaled")
+            error = self.start(*self._started_with)
+            if error is None:
+                return  # (Still playing: not finished)
+            log.warning(f"'{title}' could not start again scaled: {error}")
         self.finished.emit(title)

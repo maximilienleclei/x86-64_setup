@@ -40,6 +40,7 @@ from save.backup import SyncState, machine_name
 
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
+from .interface.game_window import GameWindow
 from .interface.retroarch import RetroarchSavesService
 from .interface.save import NOT_ALL_HERE
 from .interface.save_watch import SaveWatcher
@@ -103,6 +104,11 @@ class MainWindow(QMainWindow):
         self.navigation = NavigationManager(self)
         # Games run as child processes; the interface stays open meanwhile
         self.game_runner = GameRunner(self)
+        # A game whose window stays smaller than the screen: started again, scaled (play/scaled.py)
+        self.game_window = GameWindow(self)
+        self.game_window.too_small.connect(
+            lambda _class, width, height: self.game_runner.running_title and self.game_runner.restart_scaled(
+                self.game_runner.running_title, width, height))
         # Install / copy / move / delete Windows games, one job at a time
         self.storage_service = StorageService(self)
         # Play on a Windows game without a usable launch config: one guessed first

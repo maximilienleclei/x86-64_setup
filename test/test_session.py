@@ -72,6 +72,25 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             build.chroot_commands,
         )
 
+    def test_the_game_fullscreen_script_is_installed_and_enabled(self) -> None:
+        script = "usr/share/kwin/scripts/x86-64-setup-game-fullscreen"
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+            root = build.root / script
+            self.assertIn('"Id": "x86-64-setup-game-fullscreen"', (root / "metadata.json").read_text())
+            main = (root / "contents/code/main.js").read_text()
+            self.assertIn("window.fullScreen = true;", main)
+            # A game that stays smaller: told to the interface, at its size in pixels (its ui/interface/game_window.py)
+            window = PROJECT_ROOT / "config/app/Digital Play Interface/ui/interface/game_window.py"
+            for name in ("org.x86_64_setup.DigitalPlayInterface", "/GameWindow", "org.x86_64_setup.GameWindow",
+                         "TooSmall"):
+                self.assertIn(name, main)
+                self.assertIn(name, window.read_text())
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwinrc --group Plugins --key x86-64-setup-game-fullscreenEnabled true",
+            build.chroot_commands,
+        )
+
     def test_the_translucent_windows_script_is_installed_and_enabled(self) -> None:
         script = "usr/share/kwin/scripts/x86-64-setup-translucent-windows"
         with fake_build() as build:

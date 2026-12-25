@@ -30,6 +30,7 @@ _TRANSLUCENT_PANEL_FILES = (
 # A KWin script: KDE's applications are translucent, less so over other windows
 # (config/system/Plasma/translucent_windows/).
 TRANSLUCENT_WINDOWS_SCRIPT = "x86-64-setup-translucent-windows"
+GAME_FULLSCREEN_SCRIPT = "x86-64-setup-game-fullscreen"
 
 # A KWin effect: only the background of those windows is translucent, not
 # their text and icons (config/system/Plasma/translucent_backgrounds/).
@@ -85,6 +86,7 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
 
     _install_translucent_panel_theme(username)
     _install_translucent_windows_script(username, hostname)
+    _install_game_fullscreen_script(username)
     _install_translucent_backgrounds_effect(username)
     # The blur behind the almost solid ones: 1 to 15, KWin's own being 15.
     chroot(
@@ -202,6 +204,19 @@ def _install_translucent_panel_theme(username: str) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasmarc "
         f"--group Theme --key name {TRANSLUCENT_PANEL_THEME}"
+    )
+
+
+def _install_game_fullscreen_script(username: str) -> None:
+    """Install the KWin script that makes Windows games full screen and tells the Digital Play Interface of one
+    that stays smaller (config/system/Plasma/game_fullscreen/), and enable it."""
+    script = build_path(f"/usr/share/kwin/scripts/{GAME_FULLSCREEN_SCRIPT}")
+    source = "config/system/Plasma/game_fullscreen"
+    copy_project_file(f"{source}/metadata.json", script / "metadata.json")
+    copy_project_file(f"{source}/main.js", script / "contents/code/main.js")
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwinrc "
+        f"--group Plugins --key {GAME_FULLSCREEN_SCRIPT}Enabled true"
     )
 
 

@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Description": "Windows games fill the screen; one that stays smaller is started again scaled (the Digital Play Interface)",
+        "Id": "x86-64-setup-game-fullscreen",
+        "License": "GPL",
+        "Name": "Games fullscreen"
+    },
+    "X-Plasma-API": "javascript"
+}

@@ -99,6 +99,7 @@ SOURCES_FILE = INTERFACE_DATA / "sources.tsv"
 ANDROID_SETUP = CLOUD_ROOT / "produce/AArch64_setup"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
+SCALED_GAMES = INTERFACE_DATA / "scaled.json"             # Games that stay smaller than the screen: their size (play/scaled.py)
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
 PLATFORM_LOGOS = INTERFACE_DATA / "platform_logos"         # A platform's logo (<platform>.svg; ui/widget/filter_bar.py)
 BRAND_LOGOS = INTERFACE_DATA / "brand_logos"               # A company's logo on a button (<name>.svg; ui/widget/detail.py)
