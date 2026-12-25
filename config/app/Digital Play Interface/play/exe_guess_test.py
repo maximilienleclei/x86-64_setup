@@ -96,3 +96,8 @@ def test_folders_named_in_the_private_skip_list_are_skipped(tmp_path, monkeypatc
 def test_an_xbox_one_game_starts_with_what_runs_it(tmp_path):
     folder = _files(tmp_path / "Some Racer 6", "runner.exe", "SR6/era.vbi", "SR6/Mount/some_racer_6.exe")
     assert guess_exe([folder], ["Some Racer 6"], None, INDEX) == str(folder / "runner.exe")
+
+
+def test_a_game_with_a_steamshim_beside_it_starts_from_the_shim(tmp_path):
+    _files(tmp_path, "oneshot.exe", "steamshim.exe", "_______.exe")
+    assert guess_exe([tmp_path], ["OneShot"], None, INDEX) == str(tmp_path / "steamshim.exe")

@@ -5,7 +5,9 @@ First what Ludusavi's manifest lists as the game's Windows launch file
 ("<base>/12 orbits.exe"), matched ignoring letter case (Windows does) and also
 found one folder level deeper or more; else the folder's most likely .exe:
 installers, crash reporters, redistributables... left out, the name closest to
-the game's first. Reads folders and a big file: never on the UI thread.
+the game's first. A game that talks to Steam through a steamshim.exe beside it (it connects to Steam, then
+starts the game, which can't without it) starts from that, as Steam starts it.
+Reads folders and a big file: never on the UI thread.
 """
 
 import difflib
@@ -215,8 +217,17 @@ def guess_exe(folders: list[str | Path], names: list[str], steam_id: int | None 
     for folder in folders:
         found = _guess_in(Path(folder), names, listed)
         if found:
-            return str(found)
+            return str(_through_shim(found))
     return None
+
+
+def _through_shim(exe: Path) -> Path:
+    """The steamshim.exe beside exe, if there's one (it starts the game: play/exe_guess.py's docstring), else exe."""
+    try:
+        shim = next((f for f in exe.parent.iterdir() if f.name.lower() == "steamshim.exe"), None)
+    except OSError:
+        shim = None
+    return shim or exe
 
 
 if __name__ == "__main__":  # load_index's other process: <manifest> <index file>
