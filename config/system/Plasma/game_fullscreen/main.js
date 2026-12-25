@@ -8,11 +8,13 @@
 const CHECK_MS = 3000;
 // Wine's own windows and Steam's: not games
 const NOT_GAMES = /^(explorer|steam|steamwebhelper|steamservice|winedevice|services|conhost|rundll32|wineconsole|start|umu|winecfg|regedit)\.exe$/i;
+// Games played in their window, which they move, shake or step out of (OneShot: its exe, its Steam app)
+const WINDOWED = /^(oneshot\.exe|steam_app_420530)$/i;
 const SERVICE = "org.x86_64_setup.DigitalPlayInterface";
 
 function isGame(window) {
     const name = String(window.resourceClass);
-    return window.normalWindow && (/^steam_app_\d+$/.test(name) || (/\.exe$/i.test(name) && !NOT_GAMES.test(name)));
+    return window.normalWindow && !WINDOWED.test(name) && (/^steam_app_\d+$/.test(name) || (/\.exe$/i.test(name) && !NOT_GAMES.test(name)));
 }
 
 function fillsScreen(window) {
