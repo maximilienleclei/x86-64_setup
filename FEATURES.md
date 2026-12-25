@@ -65,6 +65,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   more), with its battery and, but for P1's, its last button press popping up and fading, as games show it (Xbox's and PlayStation's
   looks side by side, whatever controller pressed it; the shoulders, triggers and sticks as each names them, Nintendo
   included, each glyph in its shape); one unplugged, the players after it move up.
+- **The Deck's own controls a player only alone**: another controller connected, they're none **(deck)**.
 - **The other players walk their label about** while P1 picks a game: their d-pad or left stick takes it anywhere on
   the page on little legs, where it stays, their right stick turning it all the way round (it keeps the angle); L1 + R1 dashes forward collecting the rings laid ahead,
   L2 + R2 kicks the label it faces and touches, P1's too (the ball: no legs): it flies off, bounces off the edges and lands inside them; one

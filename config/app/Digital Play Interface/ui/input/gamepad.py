@@ -46,6 +46,9 @@ REPEAT_DELAY_INITIAL = 300
 NAVIGATING_PLAYERS = (1,)
 WALK_DEADZONE = 0.25  # The left stick pushed less than this far (of its reach): the d-pad's direction instead
 WALK_STEPS = 10  # The stick's direction sent in tenths: not again for every small move of it
+# The Steam Deck's own controls (USB vendor, product): a controller only while no other is connected (they're
+# closed when one connects, as if unplugged, and opened again when the last one goes)
+BUILT_IN = (0x28DE, 0x1205)
 
 
 class Players:
@@ -109,6 +112,7 @@ class _Pad:
         self.walk = (0.0, 0.0)  # The direction it walks its label in (walked), as last sent
         self.aim = (0.0, 0.0)  # Where its right stick turns its label (aimed), as last sent
         self.shoulders: set[int] = set()  # Its shoulder buttons held (both: dashed)
+        self.built_in = False  # The Steam Deck's own controls (BUILT_IN)
 
 
 class GamepadReader(QThread):
@@ -172,14 +176,22 @@ class GamepadReader(QThread):
         instance = sdl2.SDL_JoystickGetDeviceInstanceID(device_index)
         if instance in self._pads:
             return
+        built_in = self._built_in(device_index)
+        if built_in and self._pads:
+            return  # Another controller is there: the Deck's own controls aren't one
         handle = sdl2.SDL_GameControllerOpen(device_index)
         if not handle:
             return
+        if not built_in:
+            for other in [i for i, pad in self._pads.items() if pad.built_in]:
+                log.info("Another controller: the Steam Deck's own controls aren't one now")
+                self._close(other)
         player = self._players.add(instance)
         sdl2.SDL_GameControllerSetPlayerIndex(handle, player - 1)  # Its lights say so, on those that have them
         path = sdl2.SDL_GameControllerPath(handle)
         self._pads[instance] = _Pad(handle, player, _kind(handle), path.decode() if path else "")
         self._pads[instance].instance = instance
+        self._pads[instance].built_in = built_in
         name = sdl2.SDL_GameControllerName(handle)
         name_str = name.decode("utf-8") if name else "Unknown"
         log.info(f"Controller connected: {name_str} (P{player})")
@@ -198,6 +210,19 @@ class GamepadReader(QThread):
             self.direction_released.emit()
         self.controller_disconnected.emit()
         self._renumber()
+        if not self._pads and not pad.built_in:
+            self._open_built_in()
+
+    @staticmethod
+    def _built_in(device_index: int) -> bool:
+        return (sdl2.SDL_JoystickGetDeviceVendor(device_index),
+                sdl2.SDL_JoystickGetDeviceProduct(device_index)) == BUILT_IN
+
+    def _open_built_in(self):
+        """The last other controller gone: the Deck's own controls are one again (P1)."""
+        for i in range(sdl2.SDL_NumJoysticks()):
+            if self._built_in(i):
+                self._open(i)
 
     def _renumber(self):
         """Each pad given its player anew (Players): its lights, what it held and the ControllerBar follow."""

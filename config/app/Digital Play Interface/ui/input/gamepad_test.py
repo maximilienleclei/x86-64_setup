@@ -171,3 +171,39 @@ def test_both_triggers_kick_and_both_shoulders_dash_but_not_p1s(reader):
         r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, False)
         r._handle_button(pad, sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, True)  # Again, the other still held
     assert kicks == [11] and dashes == [11, 11]
+
+
+def test_the_decks_own_controls_are_a_controller_only_while_no_other_is(reader, monkeypatch):
+    r, _, seen = reader
+    devices = {0: (gamepad.BUILT_IN, 20), 1: ((0x2DC8, 0x301C), 21), 2: ((0x057E, 0x2006), 22)}  # index: id, instance
+    connected = [0]
+    monkeypatch.setattr(sdl2, "SDL_NumJoysticks", lambda: len(connected))
+    monkeypatch.setattr(sdl2, "SDL_IsGameController", lambda i: True)
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceInstanceID", lambda i: devices[connected[i]][1])
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceVendor", lambda i: devices[connected[i]][0][0])
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceProduct", lambda i: devices[connected[i]][0][1])
+    monkeypatch.setattr(sdl2, "SDL_GameControllerOpen", lambda i: object())
+    monkeypatch.setattr(sdl2, "SDL_GameControllerClose", lambda handle: None)
+    for name in ("SDL_GameControllerSetPlayerIndex", "SDL_GameControllerPath", "SDL_GameControllerName",
+                 "SDL_JoystickCurrentPowerLevel", "SDL_GameControllerGetJoystick"):
+        monkeypatch.setattr(sdl2, name, lambda *args: None)
+    monkeypatch.setattr(gamepad, "_kind", lambda handle: "xbox")
+
+    def players():
+        return [instance for _, _, instance, _ in seen["players"][-1]]
+
+    r._open(0)  # Alone: the Deck is P1
+    assert players() == [20]
+    connected.append(1)
+    r._open(1)  # Another connects: the Deck is no controller, the other is P1
+    assert players() == [21] and r._pads[21].player == 1
+    r._open(0)  # SDL saying the Deck is there again: still not one
+    connected.append(2)
+    r._open(2)
+    assert players() == [21, 22]
+    connected.remove(1)
+    r._close(21)  # One other left: still not the Deck
+    assert players() == [22]
+    connected.remove(2)
+    r._close(22)  # None left: the Deck is P1 again
+    assert players() == [20] and r._pads[20].player == 1
