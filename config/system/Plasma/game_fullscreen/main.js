@@ -1,4 +1,5 @@
-// A Windows game's window (Wine's, through Proton: its class is the game's exe) is made full screen as it
+// A Windows game's window (Wine's, through Proton: its class is the game's exe, or steam_app_<id> when Proton
+// knows its Steam app) is made full screen as it
 // appears. A game that renders at a size of its own takes the screen's then (DXVK and most engines follow their
 // window); one that puts its window back to its size, or keeps it there, is told to the Digital Play Interface
 // (over D-Bus, with that size in pixels), which starts it again inside gamescope, scaled to fill the screen,
@@ -11,7 +12,7 @@ const SERVICE = "org.x86_64_setup.DigitalPlayInterface";
 
 function isGame(window) {
     const name = String(window.resourceClass);
-    return window.normalWindow && /\.exe$/i.test(name) && !NOT_GAMES.test(name);
+    return window.normalWindow && (/^steam_app_\d+$/.test(name) || (/\.exe$/i.test(name) && !NOT_GAMES.test(name)));
 }
 
 function fillsScreen(window) {
@@ -42,3 +43,5 @@ function handle(window) {
 }
 
 workspace.windowAdded.connect(handle);
+// Those open already (KWin restarted, or the script enabled with a game running)
+workspace.windowList().forEach(handle);

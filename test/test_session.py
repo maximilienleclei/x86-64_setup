@@ -80,6 +80,8 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             self.assertIn('"Id": "x86-64-setup-game-fullscreen"', (root / "metadata.json").read_text())
             main = (root / "contents/code/main.js").read_text()
             self.assertIn("window.fullScreen = true;", main)
+            # Proton names a game's window steam_app_<id> when it knows its Steam app, else after its exe
+            self.assertIn("/^steam_app_\\d+$/", main)
             # A game that stays smaller: told to the interface, at its size in pixels (its ui/interface/game_window.py)
             window = PROJECT_ROOT / "config/app/Digital Play Interface/ui/interface/game_window.py"
             for name in ("org.x86_64_setup.DigitalPlayInterface", "/GameWindow", "org.x86_64_setup.GameWindow",
