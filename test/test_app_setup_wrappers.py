@@ -80,6 +80,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("x86-64-setup-umu-online)   network_args=() ;;", wrapper)
         self.assertIn("x86-64-setup-proton-steam) network_args=(); steam=1 ;;", wrapper)
         self.assertIn("x86-64-setup-umu-apps)     network_args=(); several=1 ;;", wrapper)
+        self.assertIn("x86-64-setup-proton-steam-home) network_args=(--unshare-net); steam=1", wrapper)
         # A launcher's second start (a link it handles) reaches the running one: same /tmp and /dev/shm
         self.assertIn('tmp_args=(--bind "$shared/tmp" /tmp)', wrapper)
         self.assertIn('"${network_args[@]}"', wrapper)
@@ -87,6 +88,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             {c: s for c, s in registered_wrappers().items() if s == "config/app/Proton/Proton.sh"},
             {"x86-64-setup-umu": "config/app/Proton/Proton.sh", "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
              "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
+             "x86-64-setup-proton-steam-home": "config/app/Proton/Proton.sh",
              "x86-64-setup-umu-apps": "config/app/Proton/Proton.sh"},
         )
 

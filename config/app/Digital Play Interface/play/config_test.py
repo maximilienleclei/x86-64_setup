@@ -133,6 +133,22 @@ def test_online_through_steam_starts_steam_and_proton_as_steam_would(tmp_path, m
     assert cfg.get_command(folder, online=False, steam=True) == cfg.get_command(folder)  # Offline: never Steam
 
 
+def test_offline_with_a_steam_home_starts_proton_as_steam_would_without_steam(tmp_path, monkeypatch):
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
+    folder = str(tmp_path / AWKWARD)
+    plain = cfg.get_command(folder)
+    cfg.steam_home = str(tmp_path / "steam home")
+    command = cfg.get_command(folder)
+    assert config.PROTON_STEAM_HOME in command and "waitforexitandrun ./game.exe" in command
+    assert f"X86_64_SETUP_STEAM_HOME={shlex.quote(cfg.steam_home)}" in command
+    assert f"STEAM_COMPAT_CLIENT_INSTALL_PATH={config.STEAM_IN_SANDBOX}" in command and "SteamAppId=42" in command
+    assert str(config.STEAM_SESSION) not in command  # No Steam started
+    assert cfg.get_command(folder, online=True) != command  # Online: as before (umu, or through Steam)
+    assert plain != command
+    saved = LaunchConfig.from_dict(cfg.to_dict())
+    assert saved.steam_home == cfg.steam_home
+
+
 def test_old_steam_client_configs_are_emptied(tmp_path, monkeypatch):
     """Configs that started a game through the Steam client: gone, so Play makes a new one."""
     file = tmp_path / "launch.json"

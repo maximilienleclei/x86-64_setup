@@ -12,6 +12,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   x86-64-setup-umu          <game folder> <program> [args...]   no network
 #   x86-64-setup-umu-online   <game folder> <program> [args...]   with network
 #   x86-64-setup-proton-steam <game folder> <proton> waitforexitandrun <exe>
+#   x86-64-setup-proton-steam-home <game folder> <proton> waitforexitandrun <exe>   no network
 #   x86-64-setup-umu-apps     [<game folder>|drive:<drive>...] -- <program> [args...]  with network
 #
 # The third, with network, is for a game that plays online through the running
@@ -22,6 +23,11 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # Steam, as in its own sandbox), its ~/.steam (pid, registry), the real
 # /dev/shm (its shared memory) and the host's process list (it checks the
 # game's process). The caller sets STEAM_COMPAT_* and SteamAppId as Steam would.
+#
+# The fourth starts a game the same way, but offline and with the Steam client of another home
+# (X86_64_SETUP_STEAM_HOME, laid out as Steam's): its files, read-only, and its ~/.steam, whose
+# sdk64/steamclient.so Proton bridges the game's own steam_api to. No Steam runs: the game keeps its
+# private shared memory and process list, and Steam's save folder as without Steam.
 #
 # The game folder is the only part of the real home the game sees, read-write
 # (games write settings and saves next to themselves). Everything else of
@@ -37,10 +43,16 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # after it, in the one it is given: Battle.net), and its free space is the drive's.
 steam=0
 several=0
+steam_home=""
 case "$(basename "$0")" in
   x86-64-setup-umu)          network_args=(--unshare-net) ;;
   x86-64-setup-umu-online)   network_args=() ;;
   x86-64-setup-proton-steam) network_args=(); steam=1 ;;
+  # As Steam would start it, but offline, bridged to the Steam client of another home than the real Steam's
+  # (X86_64_SETUP_STEAM_HOME: laid out as Steam's, its .steam/sdk64/steamclient.so and .local/share/Steam): what
+  # that client gives the game is that home's affair
+  x86-64-setup-proton-steam-home) network_args=(--unshare-net); steam=1
+                                  steam_home="${X86_64_SETUP_STEAM_HOME:?X86_64_SETUP_STEAM_HOME: its Steam home}" ;;
   x86-64-setup-umu-apps)     network_args=(); several=1 ;;
   *)
     echo "Proton.sh must be started through one of its installed names," >&2
@@ -148,10 +160,14 @@ runner=(/usr/bin/umu-run)
 controller_env=(--setenv PROTON_EMULATE_STEAMINPUT 1 --setenv PROTON_SPOOF_STEAMINPUT_VIDPID 1)
 if [ "$steam" = 1 ]; then
   controller_env=()
-  steam_home="/home/max/app/Steam"
   mkdir -p "$app_home/.steam"
-  isolation_args=(--bind /dev/shm /dev/shm)
-  steam_binds=(
+  if [ -z "$steam_home" ]; then  # The real Steam: its shared memory and its view of the game's process
+    steam_home="/home/max/app/Steam"
+    isolation_args=(--bind /dev/shm /dev/shm)
+    steam_binds=()
+  fi
+  # (Another home's client keeps the private ones, and Steam's save folder: the same saves either way)
+  steam_binds+=(
     --ro-bind "$steam_home/.local/share/Steam" /home/max/.local/share/Steam
     --bind "$steam_home/.steam" "$app_home/.steam"
   )

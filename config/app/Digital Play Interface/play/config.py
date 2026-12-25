@@ -32,6 +32,7 @@ UMU_ONLINE = "x86-64-setup-umu-online"
 # The same sandbox for a game that plays online through the running Steam client:
 # <game folder> <proton> waitforexitandrun <exe> (Proton itself, not umu)
 PROTON_STEAM = "x86-64-setup-proton-steam"
+PROTON_STEAM_HOME = "x86-64-setup-proton-steam-home"  # Offline, as Steam would start it, with another home's Steam client
 STEAM_CLIENT = "x86-64-setup-steam"                    # x86-64_setup's sandboxed Steam (config/app/Steam/Steam.sh)
 STEAM_IN_SANDBOX = "/home/max/.local/share/Steam"      # Where Steam's files are, as its links name them
 
@@ -66,6 +67,9 @@ class LaunchConfig:
     proton_prefix: str | None = None
     proton_version: str | None = None
     custom_command: str | None = None
+    # A Steam home (laid out as Steam's: its .steam/sdk64/steamclient.so, .local/share/Steam) whose Steam client the
+    # game gets offline, started as Steam would start it (x86-64_setup's Proton.sh, x86-64-setup-proton-steam-home)
+    steam_home: str | None = None
     options: tuple[str, ...] = ()  # Players' launch options (play/proton_options.py), put in for one start: not saved
     logged: bool = False  # Proton says what goes wrong (play/crash_log.py); not saved either
 
@@ -74,7 +78,7 @@ class LaunchConfig:
         data["launch_type"] = self.launch_type.value
         del data["options"], data["logged"]
         result = {k: v for k, v in data.items() if v is not None}
-        for key in ("executable_path", "proton_prefix"):
+        for key in ("executable_path", "proton_prefix", "steam_home"):
             if key in result:
                 result[key] = _contract(result[key])
         return result
@@ -84,8 +88,9 @@ class LaunchConfig:
         data = data.copy()
         data["launch_type"] = LaunchType(data["launch_type"])
         # (An "offline" key of older files is dropped: online or not is play/online.py's, per game)
-        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command'}
-        for key in ("executable_path", "proton_prefix"):
+        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command',
+                   'steam_home'}
+        for key in ("executable_path", "proton_prefix", "steam_home"):
             if key in data:
                 data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
@@ -133,6 +138,8 @@ class LaunchConfig:
                 install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
                 if online and steam:
                     return f'{cd}{env}{prepare}{install}{self._through_steam(folder, proton_path, exe, logged)}'
+                if not online and self.steam_home:
+                    return f'{cd}{env}{prepare}{install}{self._through_steam_home(folder, proton_path, exe, logged)}'
                 return f'{cd}{env}{prepare}{install}{logged}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
 
@@ -153,16 +160,31 @@ class LaunchConfig:
                              " (rebuild the system) and its Steam")
         if not self.steam_app_id:
             raise ValueError("Steam app ID not set")
-        app_id = self.steam_app_id
         session = f'{_q(sys.executable)} {_q(str(STEAM_SESSION))} '
-        steam_env = (f'export STEAM_COMPAT_DATA_PATH={_q(self.proton_prefix)} '
-                     f'STEAM_COMPAT_SHADER_PATH={_q(str(Path(self.proton_prefix) / "shadercache"))} '
-                     f'STEAM_COMPAT_CLIENT_INSTALL_PATH={_q(STEAM_IN_SANDBOX)} '
-                     f'STEAM_COMPAT_INSTALL_PATH={_q(folder)} STEAM_COMPAT_APP_ID={app_id} '
-                     f'SteamAppId={app_id} SteamGameId={app_id} && ')
+        steam_env = self._steam_env(folder, STEAM_IN_SANDBOX)
         return (f'{session}start {_q(client)} && {steam_env}'
                 f'{logged}{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}; '
                 f'{session}stop {_q(client)}')
+
+    def _steam_env(self, folder: str, client_path: str) -> str:
+        """The variables Steam sets for a game it starts through Proton."""
+        app_id = self.steam_app_id
+        return (f'export STEAM_COMPAT_DATA_PATH={_q(self.proton_prefix)} '
+                f'STEAM_COMPAT_SHADER_PATH={_q(str(Path(self.proton_prefix) / "shadercache"))} '
+                f'STEAM_COMPAT_CLIENT_INSTALL_PATH={_q(client_path)} '
+                f'STEAM_COMPAT_INSTALL_PATH={_q(folder)} STEAM_COMPAT_APP_ID={app_id} '
+                f'SteamAppId={app_id} SteamGameId={app_id} && ')
+
+    def _through_steam_home(self, folder: str, proton_path: str, exe: str, logged: str = "") -> str:
+        """Offline, as Steam would start it, the game bridged to steam_home's Steam client (no Steam started)."""
+        from play.emulator import which_wrapper
+        sandbox = which_wrapper(PROTON_STEAM_HOME)
+        if not sandbox:
+            raise ValueError("This game needs x86-64_setup's Proton sandbox for a Steam home (rebuild the system)")
+        if not self.steam_app_id:
+            raise ValueError("Steam app ID not set")
+        return (f'{self._steam_env(folder, STEAM_IN_SANDBOX)}export X86_64_SETUP_STEAM_HOME={_q(self.steam_home)} && '
+                f'{logged}{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}')
 
     @staticmethod
     def _wrap_offline(command: str, online: bool) -> str:

@@ -205,6 +205,7 @@ APPS: tuple[App, ...] = (
             "x86-64-setup-umu": "config/app/Proton/Proton.sh",
             "x86-64-setup-umu-online": "config/app/Proton/Proton.sh",
             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
+            "x86-64-setup-proton-steam-home": "config/app/Proton/Proton.sh",
             "x86-64-setup-umu-apps": "config/app/Proton/Proton.sh",
         },
     ),
