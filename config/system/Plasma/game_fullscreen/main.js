@@ -8,14 +8,29 @@
 const CHECK_MS = 3000;
 // Wine's own windows and Steam's: not games
 const NOT_GAMES = /^(explorer|steam|steamwebhelper|steamservice|winedevice|services|conhost|rundll32|wineconsole|start|umu|winecfg|regedit)\.exe$/i;
-// Games played in their window, which they move, shake or step out of (OneShot), or which sit on the desktop
-// beside what is done meanwhile (Rusty's Retirement): their exe, their Steam app
-const WINDOWED = /^(oneshot\.exe|steam_app_420530|rusty'?s ?retirement\.exe|steam_app_2666510)$/i;
+// Games played in their window: their exe (Wine's window class), their Steam app (Proton's: steam_app_<id>)
+const WINDOWED = [
+    // They move, shake or step out of their window
+    "oneshot.exe", "steam_app_420530",  // OneShot
+    // They sit on the desktop, beside what is done meanwhile
+    "rusty's retirement.exe", "rustys retirement.exe", "steam_app_2666510",  // Rusty's Retirement
+    "cookie clicker.exe", "steam_app_1454400",  // Cookie Clicker
+    "clicker heroes.exe", "steam_app_363970",  // Clicker Heroes
+    "adventure-capitalist.exe", "steam_app_346900",  // AdVenture Capitalist
+    "ngu idle.exe", "steam_app_1147690",  // NGU IDLE
+    "legendsofidleon.exe", "steam_app_1476970",  // IdleOn
+    // Windows' own, made for a window between other things (Minesweeper's is the board's size)
+    "winmine.exe", "minesweeper.exe",  // Minesweeper
+    "sol.exe", "solitaire.exe",  // Microsoft Solitaire
+    "pinball.exe",  // 3D Pinball
+    // Not a game: an editor, beside its references
+    "aseprite.exe", "steam_app_431730",  // Aseprite
+];
 const SERVICE = "org.x86_64_setup.DigitalPlayInterface";
 
 function isGame(window) {
     const name = String(window.resourceClass);
-    return window.normalWindow && !WINDOWED.test(name) && (/^steam_app_\d+$/.test(name) || (/\.exe$/i.test(name) && !NOT_GAMES.test(name)));
+    return window.normalWindow && !WINDOWED.includes(name.toLowerCase()) && (/^steam_app_\d+$/.test(name) || (/\.exe$/i.test(name) && !NOT_GAMES.test(name)));
 }
 
 function fillsScreen(window) {
