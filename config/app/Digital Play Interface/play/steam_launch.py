@@ -20,14 +20,16 @@ import paths
 
 log = logging.getLogger("play.steam_launch")
 
-# Launch entries that aren't the game: Steam's own kinds of them
-NOT_THE_GAME = {"server", "editor", "manual", "vr", "safemode", "othervr", "openvr", "oculus", "osvr"}
+# Launch entries that aren't the game: Steam's own kinds of them; a VR one's last (a VR-only game has only such)
+NOT_THE_GAME = {"server", "editor", "manual", "safemode"}
+VR = {"vr", "othervr", "openvr", "oculus", "osvr"}
 BATCH = 50  # Games asked of one steamcmd
 
 
 def entries(info: str, app_id: int) -> list[dict] | None:
     """A game's Windows launch entries from steamcmd's `app_info_print` output, the likeliest first: the default one,
-    then an unnamed one, then the others; 64-bit before 32-bit; none for a beta branch only. Each:
+    then an unnamed one, then the others; 64-bit before 32-bit; one for the game's own branch (BetaKey "default" or
+    "public") first, then one for no branch, one for another branch last (some games list only such). Each:
     {"executable", "arguments", "workingdir"} (Windows paths, from the game's folder). None: the output hasn't the
     game."""
     from play.storage import _parse_vdf
@@ -45,9 +47,11 @@ def entries(info: str, app_id: int) -> list[dict] | None:
         config = entry.get("config") if isinstance(entry.get("config"), dict) else {}
         oslist = str(config.get("oslist", "windows")).lower()
         kind = str(entry.get("type", "default")).lower()
-        if "windows" not in oslist or config.get("BetaKey") or config.get("betakey") or kind in NOT_THE_GAME:
+        branch = str(config.get("BetaKey") or config.get("betakey") or "").lower()
+        if "windows" not in oslist or kind in NOT_THE_GAME:
             continue
-        rank = (0 if kind == "default" else 1 if kind == "none" else 2,
+        rank = (0 if branch in ("default", "public") else 1 if not branch else 2,
+                0 if kind == "default" else 1 if kind == "none" else 3 if kind in VR else 2,
                 0 if str(config.get("osarch", "64")) == "64" else 1,
                 int(key) if str(key).isdigit() else 99)
         found.append((rank, {"executable": _unescape(entry["executable"]),

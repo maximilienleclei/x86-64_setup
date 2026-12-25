@@ -109,3 +109,41 @@ def test_the_command_runs_in_its_folder_with_steams_arguments(tmp_path):
     assert f"cd {folder} && ./bin/game.exe -skiplauncher" in command
     saved = LaunchConfig.from_dict(config.to_dict())
     assert saved.arguments == "-skiplauncher" and saved.working_dir == str(folder)
+
+
+def test_an_entry_for_the_default_branch_first_and_a_betas_last():
+    info = '''
+"220"
+{
+	"config"
+	{
+		"launch"
+		{
+			"0"
+			{
+				"executable"		"hl2.exe"
+				"arguments"		"-steam -game hl2_complete"
+				"workingdir"		"bin"
+				"config"
+				{
+					"oslist"		"windows"
+					"BetaKey"		"default"
+				}
+			}
+			"3"
+			{
+				"executable"		"hl2.exe"
+				"arguments"		"-steam -game hl2"
+				"config"
+				{
+					"oslist"		"windows"
+					"BetaKey"		"steam_legacy"
+				}
+			}
+		}
+	}
+}
+'''
+    found = steam_launch.entries(info, 220)
+    assert found[0] == {"executable": "hl2.exe", "arguments": "-steam -game hl2_complete", "workingdir": "bin"}
+    assert found[1]["arguments"] == "-steam -game hl2"  # Another branch's: last (some games list only such)
