@@ -8,8 +8,9 @@
 const CHECK_MS = 3000;
 // Wine's own windows and Steam's: not games
 const NOT_GAMES = /^(explorer|steam|steamwebhelper|steamservice|winedevice|services|conhost|rundll32|wineconsole|start|umu|winecfg|regedit)\.exe$/i;
-// Games played in their window, which they move, shake or step out of (OneShot: its exe, its Steam app)
-const WINDOWED = /^(oneshot\.exe|steam_app_420530)$/i;
+// Games played in their window, which they move, shake or step out of (OneShot), or which sit on the desktop
+// beside what is done meanwhile (Rusty's Retirement): their exe, their Steam app
+const WINDOWED = /^(oneshot\.exe|steam_app_420530|rusty'?s ?retirement\.exe|steam_app_2666510)$/i;
 const SERVICE = "org.x86_64_setup.DigitalPlayInterface";
 
 function isGame(window) {
