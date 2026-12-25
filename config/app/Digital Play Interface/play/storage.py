@@ -647,6 +647,8 @@ def fetch_steam_builds(app_ids: list[int], account: str | None = None) -> dict[i
     for who in ([account, None] if account else [None]):
         missing = [i for i in app_ids if i not in builds]
         info = _app_info(missing, who) if missing else None
+        from play import steam_launch
+        steam_launch.remember(info, missing)  # (How Steam starts them: the same answer)
         for app_id in missing if info else []:
             build = steam_app_build(info, app_id)
             if build is not None:
@@ -671,6 +673,8 @@ def fetch_steam_sizes(app_ids: list[int], account: str | None = None, owned: set
     info = _app_info(app_ids, account)
     if info is None:
         return {}
+    from play import steam_launch
+    steam_launch.remember(info, app_ids)  # (How Steam starts them: the same answer)
     sizes = {}
     for app_id in app_ids:
         size = steam_app_size(info, app_id, owned)

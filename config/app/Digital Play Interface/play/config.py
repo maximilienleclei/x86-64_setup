@@ -1,6 +1,7 @@
 """Per-game launch configuration storage."""
 
 import json
+import os
 import shlex
 import sys
 from dataclasses import asdict, dataclass, replace
@@ -8,7 +9,7 @@ from enum import Enum
 from pathlib import Path
 
 from paths import HOME, LAUNCH_CONFIGS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_HOMES
-from play import crash_log, player_suggestions, proton, proton_options
+from play import crash_log, player_suggestions, proton, proton_options, steam_launch
 
 
 def _expand(path: str | None) -> str | None:
@@ -70,6 +71,9 @@ class LaunchConfig:
     # A Steam home (laid out as Steam's: its .steam/sdk64/steamclient.so, .local/share/Steam) whose Steam client the
     # game gets offline, started as Steam would start it (x86-64_setup's Proton.sh, x86-64-setup-proton-steam-home)
     steam_home: str | None = None
+    # As Steam starts it (play/steam_launch.py): the program's arguments, the folder it runs in (else its own)
+    arguments: str | None = None
+    working_dir: str | None = None
     options: tuple[str, ...] = ()  # Players' launch options (play/proton_options.py), put in for one start: not saved
     logged: bool = False  # Proton says what goes wrong (play/crash_log.py); not saved either
 
@@ -78,7 +82,7 @@ class LaunchConfig:
         data["launch_type"] = self.launch_type.value
         del data["options"], data["logged"]
         result = {k: v for k, v in data.items() if v is not None}
-        for key in ("executable_path", "proton_prefix", "steam_home"):
+        for key in ("executable_path", "proton_prefix", "steam_home", "working_dir"):
             if key in result:
                 result[key] = _contract(result[key])
         return result
@@ -89,8 +93,8 @@ class LaunchConfig:
         data["launch_type"] = LaunchType(data["launch_type"])
         # (An "offline" key of older files is dropped: online or not is play/online.py's, per game)
         allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command',
-                   'steam_home'}
-        for key in ("executable_path", "proton_prefix", "steam_home"):
+                   'steam_home', 'arguments', 'working_dir'}
+        for key in ("executable_path", "proton_prefix", "steam_home", "working_dir"):
             if key in data:
                 data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
@@ -107,8 +111,9 @@ class LaunchConfig:
 
             # Every path is shell-quoted: game folders have spaces, apostrophes, $...
             exe_path = Path(self.executable_path)
-            cd = f'cd {_q(str(exe_path.parent))} && '
-            exe = _q(f'./{exe_path.name}')
+            run_in = Path(self.working_dir) if self.working_dir else exe_path.parent
+            cd = f'cd {_q(str(run_in))} && '
+            exe = " ".join([_q(f'./{os.path.relpath(exe_path, run_in)}'), *map(_q, steam_launch.arguments(self.arguments))])
 
             if self.proton_prefix and self.proton_version:
                 # umu-launcher runs Proton in the Steam Linux Runtime, no Steam
@@ -317,12 +322,17 @@ def guessed_config(title: str, names: list[str], steam_id: int | None, folders: 
     (play.exe_guess), the newest Proton build, its prefix in ~/app/Proton/prefix
     (named after Game.title). None if no exe or no Proton build."""
     from play.exe_guess import guess_exe
-    exe = guess_exe(folders, names, steam_id, index)
     version = proton.newest()
-    if exe is None or version is None:
+    if version is None:
         return None
-    return LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=steam_id, executable_path=exe,
-                        proton_prefix=str(PROTON_PREFIXES / title), proton_version=version)
+    config = LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=steam_id, executable_path="",
+                          proton_prefix=str(PROTON_PREFIXES / title), proton_version=version)
+    # As Steam starts it, if Steam says how; else its exe guessed
+    started = steam_launch.apply(replace(config, executable_path=str(Path(folders[0]) / "?")), folders) if folders else config
+    if started.executable_path and Path(started.executable_path).is_file():
+        return started
+    exe = guess_exe(folders, names, steam_id, index)
+    return replace(config, executable_path=exe) if exe else None
 
 
 # --- Installation detection ---

@@ -1,5 +1,6 @@
 """Launch configs made on Play, without Setup: a Windows game without a usable
-config gets one from its guessed exe (play.config.guessed_config), in a
+config gets one as Steam starts it (play/steam_launch.py), else from its guessed exe (play.config.guessed_config); a
+Steam game's config is corrected to how Steam starts it; in a
 background thread (it looks at the game's folders, on drives that may be asleep)."""
 
 import logging
@@ -9,7 +10,7 @@ from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
 from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
-from play import launchers
+from play import launchers, steam_launch
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -37,9 +38,17 @@ class AutoConfigJob(BackgroundWorker):
         if launcher:  # Its publisher's launcher's app, whatever was set up before
             self.done.emit(game, launchers.config(launcher), True, False)
             return
-        config = config_to_play(get_config(game.normalized_title), self._folders)
+        saved = config_to_play(get_config(game.normalized_title), self._folders)
+        config = saved
+        try:
+            config = steam_launch.apply(saved, self._folders)  # As Steam starts it, if Steam says how
+        except Exception:  # (Never leave Play waiting on it)
+            log.exception(f"Starting '{game.name}' as Steam would failed")
         if is_usable(config):
-            self.done.emit(game, self._with_choice(config), False, self._through_steam(config))
+            if config != saved:
+                log.info(f"'{game.name}' started as Steam starts it: {config.executable_path} {config.arguments or ''}")
+            # (Changed: saved as a new one would be)
+            self.done.emit(game, self._with_choice(config), config != saved, self._through_steam(config))
             return
         made: LaunchConfig | None = None
         try:

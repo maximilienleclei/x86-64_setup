@@ -114,6 +114,7 @@ ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online
 PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
 STEAM_SIZES = INTERFACE_DATA / "steam_installed_sizes.json"  # (Its owned depots only: steam_sizes.json counted them all)
 STEAM_BUILDS = INTERFACE_DATA / "steam_builds.json"  # Steam games' current versions, with when asked (play/steam_updates.py)
+STEAM_LAUNCHES = INTERFACE_DATA / "steam_launch.json"  # How Steam starts each Steam game (play/steam_launch.py)
 # A Steam game's Update, for every machine: its build each copy is brought to, wherever it is, by each machine's own
 # x86-64-setup-steam-updates service (play/steam_catchup.py), the interface open or not. One file a game, beside the rest
 # of data/ (Proton Drive takes it to every machine): steam_update.<app id>.json
