@@ -10,7 +10,7 @@ from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
 from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
-from play import launchers, steam_launch
+from play import launchers, steam_id, steam_launch
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -40,8 +40,11 @@ class AutoConfigJob(BackgroundWorker):
             return
         saved = config_to_play(get_config(game.normalized_title), self._folders)
         config = saved
+        app_id = self._steam_id()
         try:
-            config = steam_launch.apply(saved, self._folders)  # As Steam starts it, if Steam says how
+            if config is not None and app_id and not config.steam_app_id:  # A Steam game not bought there
+                config = replace(config, steam_app_id=app_id)
+            config = steam_launch.apply(config, self._folders)  # As Steam starts it, if Steam says how
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Starting '{game.name}' as Steam would failed")
         if is_usable(config):
@@ -52,12 +55,30 @@ class AutoConfigJob(BackgroundWorker):
             return
         made: LaunchConfig | None = None
         try:
-            made = guessed_config(game.title, [game.name, game.title], game.steam_app_id, self._folders)
+            made = guessed_config(game.title, [game.name, game.title], app_id, self._folders)
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Guessing how to start '{game.name}' failed")
         log.info(f"Guessed launch config for '{game.name}': {made}")
         made = made and self._with_choice(made)
         self.done.emit(game, made, made is not None, self._through_steam(made))
+
+    def _steam_id(self) -> int | None:
+        """The game's Steam app ID: the library's, else its copy's or Ludusavi's (play/steam_id.py); one whose
+        launch entries aren't kept yet asked of Steam meanwhile, for its next start (play/steam_launch.py)."""
+        game = self._game
+        app_id, unconfirmed = game.steam_app_id, None
+        if not app_id:
+            try:
+                app_id, unconfirmed = steam_id.of([game.name, game.title], self._folders)
+            except Exception:  # (Never leave Play waiting on it)
+                log.exception(f"Finding '{game.name}''s Steam app ID failed")
+            if app_id:
+                log.info(f"'{game.name}' is Steam's app {app_id}")
+        ask = app_id if app_id and steam_launch.known(app_id) is None else unconfirmed
+        if ask:
+            import threading
+            threading.Thread(target=steam_launch.fetch_all, args=([ask],), daemon=True).start()
+        return app_id
 
     def _with_choice(self, config: LaunchConfig) -> LaunchConfig:
         """With the game's Proton build here: the newest, or the one chosen for it (launch.json's: any machine's, long

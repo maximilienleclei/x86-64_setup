@@ -115,6 +115,14 @@ def _find(folder: Path, windows_path: str) -> Path | None:
     return current
 
 
+def confirms(app_id: int, folders: list[str]) -> bool | None:
+    """The game in folders is Steam's app_id: a program its launch entries name is there. None: not known yet."""
+    found = known(app_id)
+    if found is None:
+        return None
+    return any((p := _find(Path(f), e["executable"])) is not None and p.is_file() for e in found for f in folders)
+
+
 def apply(config, folders: list[str]):
     """config started as Steam starts the game, if Steam lists how and the program is in one of folders (the copy
     to play first): its program, arguments and folder. A program picked by hand elsewhere, or a game Steam doesn't
@@ -147,9 +155,18 @@ if __name__ == "__main__":  # Every Windows Steam game of the library asked now:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     from collections import defaultdict
     from library.registry import get_all_games
+    from play import steam_id
+    from play.exe_guess import load_index
+    index = load_index()
     by_account = defaultdict(set)
     for game in get_all_games():
-        if game.steam_app_id and game.platform == "Windows":
+        if game.platform != "Windows":
+            continue
+        if game.steam_app_id:
             by_account[game.steam_account or None].add(game.steam_app_id)
+        else:  # A Steam game not bought there (Proton Drive, a torrent...): Ludusavi's ID for it
+            found = steam_id.by_name([game.name, game.title], index)
+            if found:
+                by_account[None].add(found)
     total = sum(fetch_all(sorted(ids), account) for account, ids in by_account.items())
     print(f"{total} of {sum(map(len, by_account.values()))} Steam games kept")

@@ -64,7 +64,7 @@ def test_index_rebuilt_only_when_the_manifest_changes(tmp_path, monkeypatch):
     assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
     assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
     assert len(runs) == 1
-    assert load_index(tmp_path / "missing.yaml", index_file) == {"steam": {}, "name": {}}
+    assert load_index(tmp_path / "missing.yaml", index_file) == {"steam": {}, "name": {}, "ids": {}}
 
 
 def test_the_index_is_built_in_another_process(tmp_path, monkeypatch):

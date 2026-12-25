@@ -18,6 +18,13 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(autouse=True)
+def no_steam(monkeypatch):
+    """No Steam app ID found by name, no launch entries asked of Steam (the machine's own files and network)."""
+    monkeypatch.setattr(auto_config.steam_id, "of", lambda names, folders, index=None: (None, None))
+    monkeypatch.setattr(auto_config.steam_launch, "known", lambda app_id: [])
+
+
 def _result(app, game, folders=()):
     results = []
     job = auto_config.AutoConfigJob(game, list(folders))
@@ -71,3 +78,13 @@ def test_an_online_steam_game_is_told_to_go_through_steam(app, monkeypatch):
     assert asked == [(42, ["/x"])]
     monkeypatch.setattr(auto_config, "plays_online", lambda game: False)
     assert _result(app, GAME, ["/x"]) == (GAME, kept, False, False)
+
+
+def test_a_steam_game_not_bought_there_gets_its_app_id(app, tmp_path, monkeypatch):
+    exe = tmp_path / "game.exe"
+    exe.write_text("")
+    kept = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe))
+    monkeypatch.setattr(auto_config, "get_config", lambda title: kept)
+    monkeypatch.setattr(auto_config.steam_id, "of", lambda names, folders, index=None: (529950, None))
+    game, config, made, _ = _result(app, GAME)
+    assert config.steam_app_id == 529950 and made  # (Saved with it)

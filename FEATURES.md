@@ -73,7 +73,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   (by place); the two dash to each other's place, collecting rings, wherever they are (P1 kicked out there included).
 - **Type to search**: typing a letter anywhere in the interface searches the game list for it.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder, each started as Steam
-  starts it (its program, arguments and folder, kept for offline), a guess only for a game Steam doesn't know.
+  starts it (its program, arguments and folder, kept for offline), even one not bought on Steam (its Steam app found
+  in its folder, or by name and confirmed), a guess only for a game Steam doesn't know.
 - **Games that only run in Windows**: Play restarts into the plugged-in USB SSD's Windows, once it has asked; Fortnite's into the Easy Anti-Cheat boot entry **(desktop, legion)**.
 - **The newest Proton with each build**, and a button per game to go back to the last one that worked, saves kept.
 - **What other players suggest** for a Windows game that won't run well (ProtonDB): a Proton version and launch options, to pick and combine; a dot on the button says there are some. And, for one that won't start, the fixes single players found, why it closed and what's worth a try.

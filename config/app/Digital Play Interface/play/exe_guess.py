@@ -63,11 +63,15 @@ def _windows_launch_paths(entry: dict) -> list[str]:
 
 def build_index(manifest: dict) -> dict:
     """{"steam": {APPID: [paths]}, "name": {normalized name: [paths]}} of every
-    manifest game with a Windows launch path."""
-    index = {"steam": {}, "name": {}}
+    manifest game with a Windows launch path; "ids": {normalized name: APPID} of every one on Steam
+    (play/steam_id.py)."""
+    index = {"steam": {}, "name": {}, "ids": {}}
     for name, entry in manifest.items():
         if not isinstance(entry, dict):
             continue
+        steam_id = (entry.get("steam") or {}).get("id")
+        if steam_id:
+            index["ids"].setdefault(_norm(name), int(steam_id))
         paths = _windows_launch_paths(entry)
         if not paths:
             continue
@@ -86,7 +90,7 @@ def load_index(manifest_file: Path = LUDUSAVI_MANIFEST, index_file: Path = INDEX
     try:
         stamp = manifest_file.stat().st_mtime
     except OSError:
-        return {"steam": {}, "name": {}}
+        return {"steam": {}, "name": {}, "ids": {}}
     cached = _cached(index_file, stamp)
     if cached is not None:
         return cached
@@ -108,7 +112,7 @@ def _cached(index_file: Path, stamp: float) -> dict | None:
         cached = json.loads(index_file.read_text())
     except (OSError, ValueError):
         return None
-    return cached if cached.get("manifest_mtime") == stamp else None
+    return cached if cached.get("manifest_mtime") == stamp and "ids" in cached else None
 
 
 def _write_index(manifest_file: Path, index_file: Path) -> dict:
