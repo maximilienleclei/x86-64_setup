@@ -289,16 +289,20 @@ class ControllerBar(QWidget):
         if order == self._order:
             return
         before = self._order[0] if self._order else None
+        swapping = bool(order) and order[0] != before and before in order and order[0] in self._order
+        if swapping:  # The combo: where the two stand now, before the row is renumbered
+            stage = self._stage_for()
+            was = {c: (stage.position(c) or stage._home(c), stage.off_row(c)) for c in (before, order[0])}
         self._order = order
         self._pressed = {c: press for c, press in self._pressed.items() if c in order}
         self._batteries = {c: level for c, level in self._batteries.items() if c in order}
         if self._stage is not None:
             self._stage.keep(set(order))
-            if order and order[0] != before:
-                if before in order:
-                    self._stage.swap(before, order[0])  # The combo
-                else:
-                    self._stage.run_home(order[0])
+            if swapping:
+                (a_was, a_off), (b_was, b_off) = was[before], was[order[0]]
+                self._stage.swap(before, order[0], a_was, b_was, a_off, b_off)
+            elif order and order[0] != before:
+                self._stage.run_home(order[0])  # P1 unplugged: the next one back to the row
         self._fit()
         self.update()
 

@@ -70,7 +70,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   L2 + R2 kicks the label it faces and touches, P1's too (the ball: no legs): it flies off, bounces off the edges and lands inside them; one
   that becomes P1 runs back collecting rings, the last one on its place.
 - **A secret combo to become P1**, on any controller: the face buttons top, bottom, left, right, three times over
-  (by place); the two swap places, wherever they are (P1 kicked out there included).
+  (by place); the two dash to each other's place, collecting rings, wherever they are (P1 kicked out there included).
 - **Type to search**: typing a letter anywhere in the interface searches the game list for it.
 - **Windows games without the Steam client**: Proton in a sandbox that sees only the game's folder.
 - **Games that only run in Windows**: Play restarts into the plugged-in USB SSD's Windows, once it has asked; Fortnite's into the Easy Anti-Cheat boot entry **(desktop, legion)**.

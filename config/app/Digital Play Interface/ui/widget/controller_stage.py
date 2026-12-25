@@ -248,6 +248,7 @@ class _Run:
     rings: list[float] = field(default_factory=list)  # Distances along the way
     collected: dict[float, int] = field(default_factory=dict)  # Ring -> when (ms)
     arrived: int | None = None  # When it got there (ms)
+    stays: bool = False  # There, it stays on the page (its place in the row is elsewhere) instead of being back in it
 
     @property
     def length(self) -> float:
@@ -456,20 +457,21 @@ class ControllerStage(QWidget):
         self._wake()
         self._bar.update()
 
-    def swap(self, a: int, b: int):
-        """Two labels trade places (the combo: one became P1, the other took its number): each where the other
-        was, in its row or on the page, as it was there (flying, dashing, turned)."""
-        first, second = self._walkers.pop(a, None), self._walkers.pop(b, None)
-        if first is not None:
-            self._walkers[b] = first
-        if second is not None:
-            self._walkers[a] = second
-        if self._walkers:
-            self._wake()
-        else:
-            self._timer.stop()
-            self.hide()
-        self.update()
+    def swap(self, a: int, b: int, a_was: QPointF, b_was: QPointF, a_off_row: bool, b_off_row: bool):
+        """Two labels trade places (the combo: one became P1, the other took its number): each dashes to where the
+        other was (a_was, b_was: where they stood), collecting the rings along its way (a dash's), and is there:
+        back in its row if the other stood in its row (whose place it takes), else standing on the page there."""
+        now = self._clock.elapsed()
+        for me, start, end, ends_off_row in ((a, a_was, b_was, b_off_row), (b, b_was, a_was, a_off_row)):
+            old = self._walkers.get(me)
+            walker = _Walker(QPointF(start))
+            if old is not None:
+                walker.angle, walker.mirrored = old.angle, old.mirrored
+            walker.run = _Run(QPointF(start), QPointF(end), now, stays=ends_off_row)
+            walker.run.rings = ring_distances(walker.run.length, DASH_RING_SPACING, DASH_RING_CLEAR)
+            self._walkers[me] = walker
+        self._wake()
+        self._bar.update()
 
     def keep(self, controllers):
         """Only these controllers' labels: the others' (unplugged) are gone at once."""
@@ -563,7 +565,10 @@ class ControllerStage(QWidget):
                 if traveled >= run.length and run.arrived is None:
                     run.arrived = now
                 if run.arrived is not None and now - run.arrived >= max(SETTLE_MS, SPARKLE_MS):
-                    del self._walkers[controller]  # Back in its row
+                    if run.stays:  # Where the other stood on the page: it stays there
+                        walker.at, walker.run = QPointF(run.end), None
+                    else:
+                        del self._walkers[controller]  # Back in its row
                     self._bar.update()
             elif walker.direction != (0.0, 0.0):
                 busy = True

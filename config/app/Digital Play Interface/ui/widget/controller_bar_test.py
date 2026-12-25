@@ -224,16 +224,22 @@ def test_a_walking_label_stays_on_the_page(app, monkeypatch):
     page.close()
 
 
-def test_the_combo_swaps_p1_and_the_new_p1_wherever_they_are(app, monkeypatch):
+def test_the_combo_dashes_p1_and_the_new_p1_to_each_others_place(app, monkeypatch):
     page, bar = _bar(app)
     stage = bar.stage()
     bar.walk(23, -0.6, -0.8)  # P3 off on the page
     _later(monkeypatch, stage, 1000)
     bar.walk(23, 0.0, 0.0)
-    p3_was = stage.position(23)
+    p3_was, p1_was = stage.position(23), stage._home(21)
     bar.set_players([(1, "xbox", 23), (2, "xbox", 22), (3, "xbox", 21)])  # The combo: P3's controller is P1
-    assert stage.position(21) == p3_was  # The old P1 where P3 stood
-    assert not bar.walking(23)  # The new P1 in P1's place in the row, where the old P1 was
+    for c in (21, 23):  # Both dashing, rings ahead
+        assert stage._walkers[c].run is not None and stage.rings_left(c) >= 3
+    _later(monkeypatch, stage, 200)
+    assert 0 < stage.rings_left(21) < len(stage._walkers[21].run.rings)  # Some collected on the way
+    _later(monkeypatch, stage, 5000)  # There
+    _later(monkeypatch, stage, 6000)  # Settled
+    assert stage.position(21) == p3_was and not stage._walkers[21].run  # The old P1 where P3 stood
+    assert not bar.walking(23) and stage._home(23) == p1_was  # The new P1 in P1's place in the row
     page.close()
 
 
@@ -243,9 +249,12 @@ def test_a_kicked_p1_swapped_by_the_combo_hands_its_spot_over(app, monkeypatch):
     page, bar = _bar(app)
     stage = bar.stage()
     stage._walkers[21] = cs._Walker(QPointF(300, 150))  # P1 kicked out there (the ball)
+    p2_was = stage._home(22)
     bar.set_players([(1, "xbox", 22), (2, "xbox", 21), (3, "xbox", 23)])  # P2 does the combo, from its row
+    _later(monkeypatch, stage, 5000)
+    _later(monkeypatch, stage, 6000)
     assert stage.position(22) == QPointF(300, 150)  # The new P1 (the ball now) where the old one lay
-    assert not bar.walking(21)  # The old P1 in P2's place in the row
+    assert not bar.walking(21) and stage._home(21) == p2_was  # The old P1 in P2's place in the row
     page.close()
 
 
