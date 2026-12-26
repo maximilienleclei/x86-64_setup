@@ -36,6 +36,27 @@ class ControllerCloseTests(unittest.TestCase):
         combo.press(EV_KEY, START, 1)
         self.assertFalse(combo.press(EV_KEY, START, 2))  # Held: closed once, on the press
 
+    def test_each_controller_has_its_own_start_and_select(self) -> None:
+        combo = controller_close.Combo(select_code=0x138, start_code=0x139)  # A HORIPAD's − and +
+        self.assertFalse(combo.press(EV_KEY, SELECT, 1))
+        self.assertFalse(combo.press(EV_KEY, START, 1))
+        self.assertFalse(combo.press(EV_KEY, 0x138, 1))
+        self.assertTrue(combo.press(EV_KEY, 0x139, 1))
+
+    def test_buttons_in_sdls_order(self) -> None:
+        # The joystick's buttons first (BTN_JOYSTICK, 0x120, and up), then those below: a key 0x2 and
+        # 0x130-0x13d (a HORIPAD's 14 buttons), the highest word first as sysfs writes it
+        self.assertEqual(controller_close.buttons("3fff000000000000 0 0 0 4"), [*range(0x130, 0x13E), 0x2])
+
+    def test_start_and_select_from_sdls_mapping(self) -> None:
+        horipad = list(range(0x130, 0x13E))
+        mapping = "030000000d0f0000c100000011010000,Horipad,a:b1,b:b2,back:b8,start:b9,leftx:a0,platform:Linux,"
+        self.assertEqual(controller_close.combo_codes(mapping, horipad), (0x138, 0x139))
+        # No mapping, or one that names neither as a button: evdev's own Select and Start
+        self.assertEqual(controller_close.combo_codes(None, horipad), (SELECT, START))
+        self.assertEqual(controller_close.combo_codes("0300,Pad,back:+a2,start:b40,", horipad), (SELECT, START))
+        self.assertEqual(controller_close.combo_codes("0300,Pad,feedback:b1,a:b0,", horipad), (SELECT, START))
+
     def test_joysticks_but_the_decks_own_controller(self) -> None:
         with tempfile.TemporaryDirectory() as sysfs:
             def device(event: str, vendor: str, product: str, joystick: bool = True) -> None:
