@@ -2,6 +2,8 @@
 
 Under the search box, a line:
     [Date] [A-Z] [# Sources] [Size] [Updating]   what to list, in what order: one always chosen
+                                                 (Date, A-Z and Size chosen again: the other way round;
+                                                 again: back)
 Down the window's left edge, a column (PlatformBar):
     (icon)                                a platform: its games only (none chosen: all)
     (icon)
@@ -40,6 +42,7 @@ ORDERS = [
     ("Updating", FILTER_UPDATING),
     ("Cloud", FILTER_CLOUD),
 ]
+REVERSIBLE = {FILTER_DATE, FILTER_ALPHABETICAL, FILTER_SIZE}  # Chosen again: the other way round
 
 RETROARCH_ICONS = Path("/usr/share/retroarch/assets/xmb/monochrome/png")
 # A platform (its library folder's name, without the date) -> its RetroArch icon, and its number, drawn on it
@@ -103,6 +106,7 @@ class FilterBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.order: str | None = None
+        self.reversed = False  # The order the other way round (REVERSIBLE ones only)
         self.platform: str | None = None
         self._platforms: list[str] = []
         self._icons: dict[str, QPixmap | None] = {}
@@ -127,9 +131,10 @@ class FilterBar(QWidget):
 
     def reset(self) -> bool:
         """Back to every game, most sources first (True: it changed)."""
-        if (self.order, self.platform) == (None, None):
+        if (self.order, self.platform, self.reversed) == (None, None, False):
             return False
         self.order = self.platform = None
+        self.reversed = False
         self.update()
         self.changed.emit()
         return True
@@ -143,8 +148,10 @@ class FilterBar(QWidget):
         self.changed.emit()
 
     def choose(self, kind: str, value: str | None):
-        """A click: an order is chosen; a platform toggles."""
+        """A click: an order is chosen (the chosen one again: the other way round, if REVERSIBLE); a platform
+        toggles."""
         if kind == "order":
+            self.reversed = value == self.order and value in REVERSIBLE and not self.reversed
             self.order = value
         else:
             self.platform = None if self.platform == value else value

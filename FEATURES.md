@@ -85,6 +85,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   offline, and through the real client when they need it online.
 - **Rankings** merged from many sources: the list sorts by how many rank a game.
 - **Sort by size**: the list's biggest games first, by what their download takes.
+- **Sort either way**: Date, A-Z or Size pressed again sorts the other way round; once more, back.
 - **Updating**: a list of only the games being downloaded, copied, moved, updated or deleted, the running ones first.
 - **Cloud**: a list of only the games another machine has and this one doesn't; their names are grey-blue in every list.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.

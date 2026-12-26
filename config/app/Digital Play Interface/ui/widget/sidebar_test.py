@@ -94,6 +94,8 @@ def test_the_platform_filter_follows_games_tsvs_platform_then_the_copies_then_th
         sidebar.filter_bar.choose("order", sidebar_module.FILTER_DATE)  # Its games by release
         shown = [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())]
         assert shown == ["F-Zero GX", "Wii Play"]
+        sidebar.filter_bar.choose("order", sidebar_module.FILTER_DATE)  # Again: newest first
+        assert [sidebar.game_list.item(r).text() for r in range(sidebar.game_list.count())] == ["Wii Play", "F-Zero GX"]
         sidebar.platform_bar.choose("platform", "Nintendo Wii")  # Chosen again: every platform
         assert sidebar.game_list.count() == 4
     finally:
@@ -105,7 +107,7 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
     from library.registry import Game, Ranking
     from play import scan
     from ui.widget import sidebar as sidebar_module
-    from ui.widget.filter_bar import FILTER_SIZE, FILTER_UPDATING
+    from ui.widget.filter_bar import FILTER_ALPHABETICAL, FILTER_SIZE, FILTER_UPDATING
     monkeypatch.setattr(scan, "_platform_dates", {"PlayStation 2": "20000304", "Windows": "19851120"})
 
     def game(i, title, system, ranks):
@@ -133,6 +135,19 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
         assert shown() == ["Celeste", "Hades", "Okami", "Shadow of the Colossus"]  # No size known yet: A-Z
         sidebar.set_game_sizes({"okami": 5, "hades": 9, "shadow of the colossus": 7})
         assert shown() == ["Hades", "Shadow of the Colossus", "Okami", "Celeste"]  # Biggest first, unknown last
+        f.choose("order", FILTER_SIZE)  # Again: the other way round, unknown last still
+        assert f.reversed and shown() == ["Okami", "Shadow of the Colossus", "Hades", "Celeste"]
+        f.choose("order", FILTER_SIZE)  # Again: back
+        assert not f.reversed and shown() == ["Hades", "Shadow of the Colossus", "Okami", "Celeste"]
+        f.choose("order", FILTER_SIZE)
+        f.choose("order", FILTER_ALPHABETICAL)  # Another order: its own way first
+        assert not f.reversed and shown() == ["Celeste", "Hades", "Okami", "Shadow of the Colossus"]
+        f.choose("order", FILTER_ALPHABETICAL)
+        assert shown() == ["Shadow of the Colossus", "Okami", "Hades", "Celeste"]
+        f.choose("order", FILTER_UPDATING)
+        f.choose("order", FILTER_UPDATING)  # Not one that turns round
+        assert not f.reversed
+        f.choose("order", FILTER_SIZE)
         sidebar.platform_bar.choose("platform", "PlayStation 2")
         assert shown() == ["Shadow of the Colossus", "Okami"]
         sidebar.reveal_game(games[3])  # Not shown: the filter lets everything through again

@@ -237,18 +237,23 @@ class Sidebar(QFrame):
             games = [g for g in games if platform in self._platforms(g)]
         if self.place is not None:
             games = [g for g in games if self._is_there(g)]
-        if f.order == FILTER_ALPHABETICAL:
-            return sorted(games, key=lambda g: g.name.lower())
-        if f.order == FILTER_DATE:  # Oldest first; undated games last
-            return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
+        if f.order == FILTER_ALPHABETICAL:  # Reversed: Z-A
+            return sorted(games, key=lambda g: g.name.lower(), reverse=f.reversed)
+        by_name = sorted(games, key=lambda g: g.name.lower())  # (Python's sort is stable, reverse= too: ties stay A-Z)
+        if f.order == FILTER_DATE:  # Oldest first (reversed: newest); undated games last either way
+            dated = sorted((g for g in by_name if g.release_date), key=lambda g: g.release_date, reverse=f.reversed)
+            return dated + [g for g in by_name if not g.release_date]
         if f.order == FILTER_UPDATING:  # Only those with a storage job: running ones first, then in the queue's order
             place = {title: i for i, title in enumerate(self._job_titles)}
             return sorted((g for g in games if g.normalized_title in place), key=lambda g: place[g.normalized_title])
         if f.order == FILTER_CLOUD:  # Only those another machine has and this one doesn't, oldest first
             games = [g for g in games if self._elsewhere(g.normalized_title)]
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
-        if f.order == FILTER_SIZE:  # Biggest first; those whose size isn't known yet last
-            return sorted(games, key=lambda g: (-self._game_sizes.get(g.normalized_title, -1), g.name.lower()))
+        if f.order == FILTER_SIZE:  # Biggest first (reversed: smallest); those whose size isn't known yet last
+            sizes = self._game_sizes
+            known = sorted((g for g in by_name if g.normalized_title in sizes), key=lambda g: sizes[g.normalized_title],
+                           reverse=not f.reversed)
+            return known + [g for g in by_name if g.normalized_title not in sizes]
         return sorted(games, key=lambda g: (-g.source_count, g.name.lower()))
 
     def set_storage_jobs(self, titles: list[str]):
