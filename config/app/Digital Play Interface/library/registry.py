@@ -96,6 +96,16 @@ class Game:
         return source if _TORRENT_SOURCE.fullmatch(source) else None
 
     @property
+    def steam_download(self) -> bool:
+        """Downloadable from Steam (steamcmd): a Windows game with an app id and the account it's on."""
+        return self.steam_app_id is not None and bool(self.steam_account) and self.system == "Windows"
+
+    @property
+    def torrent_download(self) -> bool:
+        """Downloadable with qBittorrent: its torrent, the game not Windows-only."""
+        return bool(self.torrent_hash) and not self.windows_only
+
+    @property
     def windows_only(self) -> bool:
         """sources.tsv Source "Windows Steam (APPID)", or in incompatible.json: doesn't run on Linux
         (played in Windows where there is one: play/other_system.py)."""

@@ -411,11 +411,10 @@ class StoragePanel(QWidget):
         return "launcher" if self.game and launchers.of(self.game.source) else None
 
     def _steam(self) -> bool:
-        return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
-                    and self.game.system == "Windows")
+        return bool(self.game and self.game.steam_download)
 
     def _torrent(self) -> bool:
-        return bool(self.game and self.game.torrent_hash and not self.game.windows_only)
+        return bool(self.game and self.game.torrent_download)
 
     def install_location(self) -> "storage.Location | None":
         """Where Download puts the game: the selected row, if it can hold it and hasn't it (the game on this

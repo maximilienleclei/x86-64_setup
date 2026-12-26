@@ -158,7 +158,7 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
         app.processEvents()
 
 
-def test_a_game_only_on_another_machine_is_grey_blue_and_one_on_none_in_the_cloud_order(app, monkeypatch):
+def test_a_game_only_on_another_machine_is_grey_blue_and_one_to_download_on_none_in_the_cloud_order(app, monkeypatch):
     from pathlib import Path
     from library.registry import Game
     from play import proton_sync, scan
@@ -166,10 +166,13 @@ def test_a_game_only_on_another_machine_is_grey_blue_and_one_on_none_in_the_clou
     from ui.widget.filter_bar import FILTER_CLOUD
     from ui.widget.game_row import ELSEWHERE_ROLE
     monkeypatch.setattr(scan, "_platform_dates", {"Windows": "19851120"})
-    titles = [("Okami", "2006-04-20"), ("Hades", "2020-09-17"), ("Celeste", "2018-01-25"), ("Braid", "2008-08-06")]
-    games = [Game(id=i, title=t, name=t, normalized_title=t.lower(), system="Windows", release_date=d)
-             for i, (t, d) in enumerate(titles, 1)]
-    # In Proton Drive, not kept here: all but Celeste (here) and Braid (not in Proton Drive: on a drive elsewhere)
+    titles = [("Okami", "2006-04-20", ""), ("Hades", "2020-09-17", ""), ("Celeste", "2018-01-25", ""),
+              ("Braid", "2008-08-06", ""), ("Fez", "2012-04-13", "Steam (224760, someone)"),
+              ("Limbo", "2010-07-21", "a" * 40), ("Inside", "2016-06-29", "")]
+    games = [Game(id=i, title=t, name=t, normalized_title=t.lower(), system="Windows", release_date=d, source=s)
+             for i, (t, d, s) in enumerate(titles, 1)]
+    # In Proton Drive, not kept here: Okami and Hades (Celeste: here; Braid: on a drive elsewhere; Fez: Steam;
+    # Limbo: a torrent; Inside: from nowhere)
     monkeypatch.setattr(proton_sync, "_cloud_only", {t: Path("/cloud") / t for t in ("okami", "hades")})
     sidebar = sidebar_module.Sidebar()
     try:
@@ -185,11 +188,11 @@ def test_a_game_only_on_another_machine_is_grey_blue_and_one_on_none_in_the_clou
         sidebar.set_remote_places({"hades": {"home:legion"}, "celeste": {"home:deck"}, "braid": {"ssd480"}})
         assert elsewhere() == {"Hades", "Braid"}  # Celeste is here: white
         sidebar.filter_bar.choose("order", FILTER_CLOUD)
-        assert shown() == ["Okami"]  # Hades is on legion, Braid on a drive, Celeste here
-        sidebar.set_remote_places({"celeste": {"home:deck"}, "braid": {"ssd480"}})  # Hades gone from legion
-        assert shown() == ["Okami", "Hades"]  # Oldest first
-        sidebar.set_game_installed("hades", ["main"])  # Downloaded here: it leaves the list
-        assert shown() == ["Okami"]
+        assert shown() == ["Okami", "Limbo", "Fez"]  # Hades is on legion, Braid on a drive, Celeste here
+        sidebar.set_remote_places({"celeste": {"home:deck"}, "braid": {"ssd480"}, "fez": {"nvme"}})  # Hades gone
+        assert shown() == ["Okami", "Limbo", "Hades"]  # Oldest first
+        sidebar.set_game_installed("limbo", ["main"])  # Downloaded here: it leaves the list
+        assert shown() == ["Okami", "Hades"]
     finally:
         sidebar.deleteLater()
         app.processEvents()
