@@ -149,6 +149,8 @@ class ProtonDriveTests(unittest.TestCase):
             # Paused before its first start, so the first sync waits for the selection.
             self.assertIn("ExecStartPre=/usr/local/bin/x86-64-setup-proton-drive-first-run\n", dropin)
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)
+            # A swelling daemon is restarted before it makes the machine swap
+            self.assertIn("MemoryMax=3G\nMemorySwapMax=512M\n", dropin)
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-include"), "produce/x86-64_setup\nexist\n")
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-listed"), "consume/play/digital/content/*\n")
             # The game library out of the hourly snapshots (a subvolume of its own)
