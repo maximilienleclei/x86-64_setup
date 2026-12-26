@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
+from play import proton_sync
 from play.config import get_install_locations
 from play.scan import game_platforms, platform_dates
 from play.storage import this_host
@@ -246,8 +247,8 @@ class Sidebar(QFrame):
         if f.order == FILTER_UPDATING:  # Only those with a storage job: running ones first, then in the queue's order
             place = {title: i for i, title in enumerate(self._job_titles)}
             return sorted((g for g in games if g.normalized_title in place), key=lambda g: place[g.normalized_title])
-        if f.order == FILTER_CLOUD:  # Only those another machine has and this one doesn't, oldest first
-            games = [g for g in games if self._elsewhere(g.normalized_title)]
+        if f.order == FILTER_CLOUD:  # Only those in Proton Drive alone (no machine has them), oldest first
+            games = [g for g in games if self._cloud_only(g.normalized_title)]
             return sorted(games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
         if f.order == FILTER_SIZE:  # Biggest first (reversed: smallest); those whose size isn't known yet last
             sizes = self._game_sizes
@@ -298,8 +299,14 @@ class Sidebar(QFrame):
         return frozenset(local | self._remote_places.get(title, set())) or None
 
     def _elsewhere(self, title: str) -> bool:
-        """Not on this machine, on another machine's Home or drive (its name grey-blue; the Cloud order)."""
+        """Not on this machine, on another machine's Home or drive (its name grey-blue)."""
         return bool(self._remote_places.get(title)) and title not in self._installed_games and title not in self._windows_games
+
+    def _cloud_only(self, title: str) -> bool:
+        """In Proton Drive and kept by no machine: not here (play.proton_sync: cloud-only), on no other machine's
+        Home or plugged-in drive as they last said (the Cloud order)."""
+        return (proton_sync.cloud_path(title) is not None and not self._remote_places.get(title)
+                and title not in self._installed_games and title not in self._windows_games)
 
     # --- the place whose games are shown (a storage row opened) ---
 

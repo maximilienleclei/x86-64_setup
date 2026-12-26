@@ -87,7 +87,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Sort by size**: the list's biggest games first, by what their download takes.
 - **Sort either way**: Date, A-Z or Size pressed again sorts the other way round; once more, back.
 - **Updating**: a list of only the games being downloaded, copied, moved, updated or deleted, the running ones first.
-- **Cloud**: a list of only the games another machine has and this one doesn't; their names are grey-blue in every list.
+- **Cloud**: a list of only the games in Proton Drive that no machine keeps, in its home or on a drive.
+- **Games on another machine only** have grey-blue names in every list.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.
