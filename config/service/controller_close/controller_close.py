@@ -2,8 +2,9 @@
 """Start + Select on any controller closes the window in front, as Alt+F4 does, but never the Digital Play
 Interface (close_window.js, a KWin script run once per press).
 
-The one combo that closes a game, whatever started it: RetroArch quits on it itself too (its
-input_quit_gamepad_combo, on the Android devices as well), the other games and emulators close here.
+The one combo that closes a game, whatever started it, RetroArch's included: its own
+input_quit_gamepad_combo, which adds up all the controllers' buttons, is off on the PCs
+(config/app/RetroArch/pc-settings.cfg; the Android devices keep it).
 Read from every joystick's evdev node, which the session's user may read (uaccess), whatever else has
 the controller open (the game, SDL, Proton): only read, never grabbed. Each controller on its own: one
 player's Start and another's Select don't add up. The Steam Deck's own controls are left to
