@@ -158,6 +158,13 @@ runner=(/usr/bin/umu-run)
 # which then ignore it; a Switch Pro controller Proton renames by itself.
 # Through Steam, its own Steam Input does this.
 controller_env=(--setenv PROTON_EMULATE_STEAMINPUT 1 --setenv PROTON_SPOOF_STEAMINPUT_VIDPID 1)
+# The session's mappings of the controllers SDL doesn't know (SDL_GAMECONTROLLERCONFIG_FILE,
+# config/system/controllers) are in /usr, and umu's runtime has its own /usr: the host's is at
+# /run/host/usr there. Without them Wine's SDL guesses a HORIPAD S's buttons from their order,
+# its left one as A. (Proton's own launcher, below, runs on the host's /usr.)
+case "${SDL_GAMECONTROLLERCONFIG_FILE:-}" in
+  /usr/*) controller_env+=(--setenv SDL_GAMECONTROLLERCONFIG_FILE "/run/host$SDL_GAMECONTROLLERCONFIG_FILE") ;;
+esac
 if [ "$steam" = 1 ]; then
   controller_env=()
   mkdir -p "$app_home/.steam"
