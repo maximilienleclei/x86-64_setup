@@ -96,7 +96,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Games added to Proton Drive stay**: a game put in a machine's library is uploaded and stays kept on that machine.
 - **Hard drives kept from filling up**: a download or copy that would leave a hard drive under 5% free asks to confirm first.
 - **Downloads and copies at once**: one download per machine and one job per drive at a time, the rest queued until their turn.
-- **Downloads and copies pause while you play**: a game started from the interface has this machine's disks and connection to itself; its jobs go on once it ends.
+- **Downloads and copies pause while you play**: a game started from the interface has this machine's disks and connection to itself; its jobs, and the Steam updates done in the background, go on once it ends.
 - **Ankama Launcher**, its Windows build through Proton, seeing only its games' folders: Download in the library makes a Dofus game's folder and opens it, Play opens it.
 - **Battle.net**, Blizzard's Windows app through Proton, seeing only its games' folders: Download in the library makes a game's folder and opens it, Play opens it.
 - **Epic Games Launcher**, in a sandbox of its own with the games it runs, Fortnite too (its anti-cheat: **desktop, legion**): Download in the library makes a game's folder and opens it, Play opens it.

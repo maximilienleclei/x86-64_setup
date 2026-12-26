@@ -1,6 +1,8 @@
 """play.steam_catchup: each machine brings its own copies to the build an Update asked for."""
 
 import os
+import threading
+import time
 
 import pytest
 
@@ -87,12 +89,12 @@ def test_without_a_login_kept_it_is_left_for_later(machine):
 
 def test_a_request_coming_is_seen_another_file_is_not(tmp_path):
     notify = steam_catchup._Inotify(tmp_path)
-    assert not notify.requests_changed()
+    assert not notify.changed()
     (tmp_path / "online.json").write_text("{}")
-    assert not notify.requests_changed()
+    assert not notify.changed()
     (tmp_path / ".steam_update.570.json.tmp").write_text("{}")
     os.replace(tmp_path / ".steam_update.570.json.tmp", tmp_path / "steam_update.570.json")  # (As Proton Drive does)
-    assert notify.requests_changed()
+    assert notify.changed()
 
 
 def test_the_game_running_is_waited_for(tmp_path, monkeypatch):
@@ -114,3 +116,40 @@ def test_steamcmds_of_two_processes_go_one_at_a_time(tmp_path, monkeypatch):
                 fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
     with open(tmp_path / ".digital-play-interface.lock", "a") as other:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # Released
+
+
+def test_an_update_under_way_waits_for_a_game_started_meanwhile(machine):
+    library, drive, cloud, updated = machine
+    _copy(drive / "Dota 2", 1)
+    _copy(library / "Dota 2", 1)
+    steam_catchup.ask(570, "Dota 2", "user", 9, {"Dota 2"}, cloud=False)
+    control = storage.Control()
+    control.pause()  # (A game started while the first copy was being updated)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(steam_catchup.catch_up(control)), daemon=True)
+    thread.start()
+    time.sleep(0.2)
+    assert not updated  # Waits
+    control.resume()
+    thread.join(5)
+    assert result == [[library / "Dota 2", drive / "Dota 2"]]
+
+
+def test_a_cancelled_catch_up_stops_at_once(machine):
+    library, drive, cloud, updated = machine
+    _copy(drive / "Dota 2", 1)
+    steam_catchup.ask(570, "Dota 2", "user", 9, {"Dota 2"}, cloud=False)
+    control = storage.Control()
+    control.set()
+    with pytest.raises(storage.Cancelled):
+        steam_catchup.catch_up(control)
+    assert not updated
+
+
+def test_the_running_games_file_is_seen_when_written(tmp_path):
+    pid_file = tmp_path / "digital-play-interface-game.pid"
+    notify = steam_catchup._Inotify(tmp_path, lambda name: name == pid_file.name)
+    (tmp_path / "other.pid").write_text("1\n")
+    assert not notify.changed()
+    pid_file.write_text(f"{os.getpid()}\n")
+    assert notify.changed()

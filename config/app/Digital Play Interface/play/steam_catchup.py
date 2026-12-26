@@ -14,8 +14,9 @@ it if it keeps it ("cloud" false); else the first machine keeping it that sees t
     python -m play.steam_catchup    (x86-64-setup-steam-updates.service)
 
 It looks at its start, then when something says a copy may be due: a request comes or changes (inotify on data/), a
-drive is plugged in (/proc/self/mountinfo), a game the interface started ends (its pidfd: nothing is updated under a
-running game). No timer. steamcmd without a login of the account kept here is left for later (it never asks for the
+drive is plugged in (/proc/self/mountinfo), a game the interface started ends (its pidfd). Nothing is updated under a
+running game: none starts while one runs, and one under way when a game starts (paths.RUNNING_GAME written: inotify on
+its folder) is paused (play.storage.Control: steamcmd ended, started again once the game has ended). No timer. steamcmd without a login of the account kept here is left for later (it never asks for the
 password: nobody to answer it); the interface's Update then opens the login terminal.
 
 python -m play.steam_catchup once: one look, then out.
@@ -31,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -162,10 +164,13 @@ def catch_up(cancel: threading.Event | None = None) -> list[Path]:
             cloud = _in_cloud(copy)
             if cloud and not request["cloud"]:
                 continue  # Updated on another machine: Proton Drive brings it
+            storage.wait_resumed(cancel)  # (A game runs: after it)
             log.info(f"Updating {request['name']} in {copy} (build {have} to {build or 'current'})")
             try:
                 storage.steam_install(app_id, copy, request["account"], lambda f, t: log.debug(t), cancel,
                                       update=True, prompt=False)
+            except storage.Cancelled:
+                raise
             except storage.NotLoggedIn:
                 log.warning(f"{request['name']}: steamcmd has no login of {request['account']} here: "
                             "its Update in the interface logs in")
@@ -187,10 +192,16 @@ def catch_up(cancel: threading.Event | None = None) -> list[Path]:
 _IN_CLOSE_WRITE, _IN_MOVED_TO, _IN_CREATE = 0x8, 0x80, 0x100
 
 
-class _Inotify:
-    """inotify on one folder: whether a request file was written or came (Proton Drive renames it into place)."""
+def _is_request(name: str) -> bool:
+    return name.startswith(PREFIX) and name.endswith(SUFFIX)
 
-    def __init__(self, folder: Path):
+
+class _Inotify:
+    """inotify on one folder: whether a file of it that is wanted (a request file, by default) was written or came
+    (Proton Drive renames a request into place)."""
+
+    def __init__(self, folder: Path, wanted: Callable[[str], bool] = _is_request):
+        self.wanted = wanted
         self._libc = ctypes.CDLL(None, use_errno=True)
         self.fd = self._libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
         if self.fd < 0:
@@ -199,8 +210,8 @@ class _Inotify:
             os.close(self.fd)
             raise OSError(ctypes.get_errno(), f"inotify_add_watch {folder}")
 
-    def requests_changed(self) -> bool:
-        """The events read (all there are): one of a request file among them."""
+    def changed(self) -> bool:
+        """The events read (all there are): one of a wanted file among them."""
         changed = False
         while True:
             try:
@@ -211,48 +222,102 @@ class _Inotify:
             while offset + 16 <= len(data):
                 length = int.from_bytes(data[offset + 12:offset + 16], sys.byteorder)
                 name = data[offset + 16:offset + 16 + length].rstrip(b"\0").decode(errors="replace")
-                changed = changed or (name.startswith(PREFIX) and name.endswith(SUFFIX))
+                changed = changed or self.wanted(name)
                 offset += 16 + length
 
 
+class _CatchUp:
+    """catch_up() in a thread of its own, which a game started meanwhile pauses; done: its pipe turns readable."""
+
+    def __init__(self):
+        self.control = storage.Control()
+        self._read, self._write = os.pipe()
+        self.fd = self._read
+        self._thread = threading.Thread(target=self._run, name="CatchUp", daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        try:
+            catch_up(self.control)
+        except storage.Cancelled:
+            pass
+        except Exception:  # (The service goes on: the next event looks again)
+            log.exception("Catching up failed")
+        finally:
+            os.write(self._write, b"x")
+
+    def join(self):
+        self._thread.join()
+        os.close(self._read)
+        os.close(self._write)
+
+    def stop(self, timeout: float = 10):
+        """Cancelled: its steamcmd ended (play.storage._run), its update taken up again at the next look."""
+        self.control.set()
+        self._thread.join(timeout)
+
+
 def watch():
-    """catch_up() now, then each time a request comes, a drive is plugged in or the running game ends."""
+    """catch_up() now, then each time a request comes, a drive is plugged in or the running game ends; paused while a
+    game the interface started runs."""
     notify = _Inotify(paths.STEAM_UPDATE_REQUESTS)  # (Its unit starts only once data/ is here)
+    started = _Inotify(paths.RUNNING_GAME.parent, lambda name: name == paths.RUNNING_GAME.name)
     mounts = open("/proc/self/mountinfo")
     poller = select.poll()
     poller.register(notify.fd, select.POLLIN)
+    poller.register(started.fd, select.POLLIN)
     poller.register(mounts.fileno(), select.POLLPRI | select.POLLERR)
-    game = None
+    game = game_running()
+    if game is not None:
+        poller.register(game, select.POLLIN)
+    job: _CatchUp | None = None
     due = True
-    while True:
-        if due and game is None:
-            game = game_running()
-            if game is not None:
+    try:
+        while True:
+            if due and game is not None and job is None:
                 log.info("A game runs: its update waits for it to end")
-                poller.register(game, select.POLLIN)
-            else:
-                catch_up()
+            if due and game is None and job is None:
+                job = _CatchUp()
+                poller.register(job.fd, select.POLLIN)
                 due = False
-        for fd, _ in poller.poll():
-            if fd == notify.fd:
-                due = notify.requests_changed() or due
-            elif fd == mounts.fileno():
-                mounts.seek(0)
-                mounts.read()  # (Read again: the next change is reported)
-                due = True
-            elif fd == game:
-                poller.unregister(game)
-                os.close(game)
-                game = None
-                due = True
-        if due:
-            time.sleep(SETTLE_S)
+            for fd, _ in poller.poll():
+                if fd == notify.fd:
+                    due = notify.changed() or due
+                elif fd == started.fd:
+                    if started.changed() and game is None:
+                        game = game_running()
+                        if game is not None:
+                            poller.register(game, select.POLLIN)
+                            if job is not None:
+                                log.info("A game started: the update under way waits for it to end")
+                                job.control.pause()
+                elif fd == mounts.fileno():
+                    mounts.seek(0)
+                    mounts.read()  # (Read again: the next change is reported)
+                    due = True
+                elif fd == game:
+                    poller.unregister(game)
+                    os.close(game)
+                    game = None
+                    if job is not None and job.control.paused:
+                        log.info("The game ended: the update goes on")
+                        job.control.resume()
+                    due = True
+                elif job is not None and fd == job.fd:
+                    poller.unregister(job.fd)
+                    job.join()
+                    job = None
+            if due:
+                time.sleep(SETTLE_S)
+    finally:
+        if job is not None:  # (Stopped: logout, shutdown)
+            job.stop()
 
 
 def main(args: list[str]) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    # Stopped (logout, shutdown): out at once; a steamcmd running is stopped with it (play.storage._run), its update
-    # taken up again from where it was at the next start
+    # Stopped (logout, shutdown): out at once; a steamcmd running is stopped with it (watch(): its catch-up
+    # cancelled, play.storage._run), its update taken up again from where it was at the next start
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if args[:1] == ["once"]:
         catch_up()
