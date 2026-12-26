@@ -27,7 +27,7 @@ import {
 import { APP_PACKAGE_VERSION } from '../version';
 import { runHoldCommand } from './holdCommands';
 import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand, runPublishCommand } from './availabilityCommands';
-import { tellDaemonSignedIn } from './daemonSession';
+import { askDaemonToSaveSession, sessionFromDaemon, tellDaemonSignedIn, tellDaemonSignedOut } from './daemonSession';
 import { controlSocketDirProblem, daemonRunning, filesUnavailable, syncPassError } from './daemonProbe';
 import { defaultControlSocketPath } from '../daemon/controlServer';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
@@ -126,7 +126,12 @@ export function standaloneRuntimeOptions(verbose: boolean) {
 }
 
 async function createStandaloneRuntime(verbose = false) {
-    return await initSdkRuntime(standaloneRuntimeOptions(verbose));
+    const runtime = await initSdkRuntime(standaloneRuntimeOptions(verbose));
+    // The keyring lost the session a running daemon still syncs with: it saves it again, and this command uses it
+    if (await sessionFromDaemon(runtime.auth, () => askDaemonToSaveSession(defaultControlSocketPath()))) {
+        console.error('The saved session was missing: the running daemon saved its own again.');
+    }
+    return runtime;
 }
 
 // The line under "Account:" saying where the session is kept; nothing when signed out or unknown
@@ -498,9 +503,10 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
                 return;
             }
             if (sub === 'logout') {
+                const daemonToo = await tellDaemonSignedOut(defaultControlSocketPath());
                 await runtime.auth.logout();
                 await runtime.clearCaches();
-                console.log('Signed out and cleared local caches.');
+                console.log(daemonToo ? 'Signed out, the running daemon too, and cleared local caches.' : 'Signed out and cleared local caches.');
                 return;
             }
             throw new Error(`Unknown auth subcommand: ${sub}`);

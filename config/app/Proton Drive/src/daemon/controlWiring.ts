@@ -24,6 +24,7 @@ export function controlServerOptions(deps: {
     signIn: NonNullable<ControlServerOptions['login']>;
     signOut: NonNullable<ControlServerOptions['logout']>;
     reloadSession?: ControlServerOptions['reloadSession'];
+    saveSession?: ControlServerOptions['saveSession'];
     makeRemoteFolder: NonNullable<ControlServerOptions['remoteMkdir']>;
     space?: ControlServerOptions['space'];
     share?: ControlServerOptions['share'];
@@ -47,6 +48,7 @@ export function controlServerOptions(deps: {
         login: deps.signIn,
         logout: deps.signOut,
         reloadSession: deps.reloadSession,
+        saveSession: deps.saveSession,
         resolveConflict: (id, choice) => engine.resolveConflictManually(id, choice),
         // Then the first sync with this account, as a fresh install's (#35)
         startFresh: async () => {

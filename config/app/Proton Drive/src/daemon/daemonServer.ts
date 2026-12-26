@@ -578,6 +578,7 @@ export async function startSyncDaemon(options: {
                 signIn,
                 signOut,
                 reloadSession,
+                saveSession: async () => ({ saved: await runtime.credentials.saveAgain() }),
                 makeRemoteFolder,
                 onChanged: () => statusChanges.changed(),
                 share: createShareService({

@@ -81,6 +81,8 @@ export interface ControlServerOptions {
     logout?: () => Promise<void>;
     // Read the saved session again (see sessionReloader), once `proton_drive auth login` saved one in another process
     reloadSession?: () => Promise<{ loggedIn: boolean }>;
+    // Save the session the daemon holds again, for a CLI that found none saved (see Credentials.saveAgain)
+    saveSession?: () => Promise<{ saved: boolean }>;
     // Resolve a conflict by hand (see ProtonDriveSyncEngine.resolveConflictManually); throws ConflictRefusedError for an
     // unknown or already resolved one
     resolveConflict?: (id: number, choice: 'keep-both' | 'keep-local' | 'keep-remote') => Promise<ConflictRecord>;
@@ -273,10 +275,18 @@ async function remoteMkdirRoute(req: Request, remoteMkdir: ControlServerOptions[
 // POST /auth/login: starts the sign-in in the browser; 200 { ok: true, signInUrl, disclosure } (signInUrl is '' when the
 // sign-in page was not ready in time). POST /auth/logout: signs out and clears the caches; 200 { ok: true }. Signing in
 // or out is never reachable from the TCP API; 500 { error } when it fails. POST /auth/reload: reads the saved session
-// again, as `proton_drive auth login` asks once it signed in; 200 { ok: true, loggedIn }.
+// again, as `proton_drive auth login` asks once it signed in; 200 { ok: true, loggedIn }. POST /auth/save: saves the
+// session the daemon holds again, as a CLI that found none saved asks; 200 { ok: true, saved }.
 async function authRoute(req: Request, route: string, opts: ControlServerOptions): Promise<Response> {
     if (req.method !== 'POST') return jsonError('Method not allowed', 405);
-    const action = route === '/auth/login' ? opts.login : route === '/auth/reload' ? opts.reloadSession : opts.logout;
+    const action =
+        route === '/auth/login'
+            ? opts.login
+            : route === '/auth/reload'
+              ? opts.reloadSession
+              : route === '/auth/save'
+                ? opts.saveSession
+                : opts.logout;
     if (!action) return jsonError('Not found', 404);
     try {
         const result = await action();
@@ -384,7 +394,7 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
             if (url.pathname === '/drive/move') {
                 return folderMoveRoute(req, opts.folderMove);
             }
-            if (url.pathname === '/auth/login' || url.pathname === '/auth/logout' || url.pathname === '/auth/reload') {
+            if (url.pathname === '/auth/login' || url.pathname === '/auth/logout' || url.pathname === '/auth/reload' || url.pathname === '/auth/save') {
                 return authRoute(req, url.pathname, opts);
             }
             if (url.pathname === '/conflicts/resolve') {

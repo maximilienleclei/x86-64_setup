@@ -95,6 +95,16 @@ export class Credentials implements SessionCredentials {
         await this.persistCredentials();
     }
 
+    // Saves the session held in memory where it is kept, again: the keyring can lose it while this process still has
+    // it (KWallet rewrote its file without it once), and every other process is then signed out. False when signed out.
+    async saveAgain(): Promise<boolean> {
+        if (!this.isLoggedIn()) {
+            return false;
+        }
+        await this.persistCredentials();
+        return true;
+    }
+
     async signOut(): Promise<void> {
         this.logger.debug(`Signing out`);
         this.userKeyPassword = undefined;
