@@ -314,42 +314,12 @@ def test_a_runner_leans_along_its_way_legs_under_it():
     assert ring_distances(30) == [30]  # A short way: just the one on its place
 
 
-def test_each_controllers_charge_shows_on_its_label_wherever_it_stands(app):
-    page, bar = _bar(app)
-    bar.set_battery(21, "low")
-    bar.set_battery(23, "wired")
-    assert (bar.battery(21), bar.battery(22), bar.battery(23)) == ("low", None, "wired")
-    bar.walk(23, 1.0, 0.0)  # Walking: its charge goes with it
-    assert bar.battery(23) == "wired"
-    bar.set_players([(1, "xbox", 22), (2, "xbox", 23)])  # 21 unplugged: forgotten
-    assert bar.battery(21) is None and bar.battery(23) == "wired"
-    page.close()
-
-
 def test_each_player_has_its_colour_and_the_seventeenth_starts_over():
     from ui.theme import PLAYER_COLORS
     from ui.widget.controller_stage import player_color
     assert len(PLAYER_COLORS) == len(set(PLAYER_COLORS)) == 16
     assert player_color(1).name() == "#e8312f" and player_color(2).name() == "#2f7de8"  # Red, blue
     assert player_color(17) == player_color(1)
-
-
-def test_a_label_draws_its_charge_and_none_unsaid(app):
-    from PyQt6.QtCore import QRectF
-    from PyQt6.QtGui import QColor, QImage, QPainter
-    from ui.widget.controller_stage import paint_label
-
-    def bottom_row(battery):
-        image = QImage(28, 18, QImage.Format.Format_ARGB32)
-        image.fill(0)
-        p = QPainter(image)
-        paint_label(p, QRectF(0, 0, 28, 18), 1, battery=battery)
-        p.end()
-        return [QColor(image.pixel(x, 15)).name() for x in range(5, 23)]
-    assert "#6cc04a" in bottom_row("full")
-    assert "#6cc04a" not in bottom_row("unknown") and "#e0533d" not in bottom_row(None)
-    low = bottom_row("low")
-    assert low.count("#e0533d") < bottom_row("full").count("#6cc04a")  # Less of the edge
 
 
 def test_p1s_label_has_no_legs_off_its_row(app):

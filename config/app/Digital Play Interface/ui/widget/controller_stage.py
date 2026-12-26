@@ -68,20 +68,14 @@ DASH_RING_CLEAR = 10
 STAR_COLOR = QColor("#ffe066")
 
 
-# A controller's charge (gamepad.BATTERY_LEVELS): how much of its label's bottom edge it fills, and its colour
-BATTERY_BARS = {"empty": (0.12, "#e0533d"), "low": (0.33, "#e0533d"), "medium": (0.66, "#f0c330"),
-                "full": (1.0, "#6cc04a"), "wired": (1.0, "#7fb2e6")}
-
-
 def player_color(player: int) -> QColor:
     """Its colour (theme.PLAYER_COLORS: P1 first, starting over after the last)."""
     return QColor(PLAYER_COLORS[(player - 1) % len(PLAYER_COLORS)])
 
 
-def paint_label(p: QPainter, rect: QRectF, player: int, mirrored: bool = False, battery: str | None = None):
+def paint_label(p: QPainter, rect: QRectF, player: int, mirrored: bool = False):
     """A player's label: P1, P2, ... on its colour (its text dark on the light ones). mirrored: drawn in a mirrored
-    frame (the text is turned back, so it still reads). battery: its controller's charge, a thin bar along its
-    bottom on a dark strip (none when it says nothing of it)."""
+    frame (the text is turned back, so it still reads)."""
     color = player_color(player)
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(color)
@@ -92,24 +86,14 @@ def paint_label(p: QPainter, rect: QRectF, player: int, mirrored: bool = False, 
     p.setFont(font)
     light = 0.299 * color.redF() + 0.587 * color.greenF() + 0.114 * color.blueF() > 0.6
     p.setPen(QColor(BACKGROUND) if light else QColor("#ffffff"))
-    bar = BATTERY_BARS.get(battery)
-    text_rect = rect.adjusted(0, 0, 0, -2) if bar else rect  # (Up a little, clear of the bar)
     if mirrored:
         p.save()
         p.translate(rect.center())
         p.scale(-1, 1)
         p.translate(-rect.center())
-    p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, f"P{player}")
+    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, f"P{player}")
     if mirrored:
         p.restore()
-    if bar:
-        share, bar_color = bar
-        track = QRectF(rect.left() + 4, rect.bottom() - 4, rect.width() - 8, 2.5)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 0, 0, 120))
-        p.drawRoundedRect(track.adjusted(-0.75, -0.75, 0.75, 0.75), 1.5, 1.5)
-        p.setBrush(QColor(bar_color))
-        p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * share, track.height()), 1, 1)
 
 
 def shoe_path(foot: QPointF) -> QPainterPath:
@@ -151,7 +135,7 @@ def paint_legs(p: QPainter, hips: QPointF, phase: float, kick: float = 0.0):
 
 
 def paint_figure(p: QPainter, center: QPointF, player: int, phase: float,
-                 angle: float = 0.0, mirrored: bool = False, battery: str | None = None, kick: float = 0.0):
+                 angle: float = 0.0, mirrored: bool = False, kick: float = 0.0):
     """A label on its legs: centered on center, leaning by angle (degrees, clockwise), mirrored running left;
     kick: its front leg out (paint_legs). P1's has none: it doesn't walk (it's kicked about: the ball)."""
     p.save()
@@ -163,7 +147,7 @@ def paint_figure(p: QPainter, center: QPointF, player: int, phase: float,
     if player != 1:
         paint_legs(p, QPointF(0, LABEL_HEIGHT / 2 - 1), phase, kick)
     paint_label(p, QRectF(-LABEL_WIDTH / 2, -LABEL_HEIGHT / 2, LABEL_WIDTH, LABEL_HEIGHT), player,
-                mirrored=mirrored, battery=battery)
+                mirrored=mirrored)
     p.restore()
 
 
@@ -596,7 +580,6 @@ class ControllerStage(QWidget):
             paint_sparkle(p, at, (now - t) / SPARKLE_MS)
         for controller, walker in self._walkers.items():
             player = self._bar.player_of(controller)
-            battery = self._bar.battery(controller)
             run = walker.run
             if walker.flight is not None:
                 f = walker.flight
@@ -604,7 +587,7 @@ class ControllerStage(QWidget):
                 if now - f.began < IMPACT_MS:
                     paint_impact(p, f.impact, (now - f.began) / IMPACT_MS)
                 at = f.at(k) - QPointF(0, math.sin(math.pi * k) * HOP)
-                paint_figure(p, at, player, 0.0, self.angle(controller) + f.spin * 360 * k, walker.mirrored, battery)
+                paint_figure(p, at, player, 0.0, self.angle(controller) + f.spin * 360 * k, walker.mirrored)
             elif walker.dashing is not None:
                 dash = walker.dashing
                 for d in dash.rings:
@@ -615,7 +598,7 @@ class ControllerStage(QWidget):
                 at = self.position(controller)
                 moving = now - dash.began < DASH_MS
                 paint_figure(p, at, player, walker.stride * 2 * math.pi if moving else 0.0, self.angle(controller),
-                             walker.mirrored, battery)
+                             walker.mirrored)
             elif run is None:
                 phase = walker.stride * 2 * math.pi if walker.direction != (0.0, 0.0) else 0.0
                 at = walker.at
@@ -623,7 +606,7 @@ class ControllerStage(QWidget):
                 if walker.kicking is not None and now - walker.kicking < KICK_MS:
                     kick = math.sin(math.pi * (now - walker.kicking) / KICK_MS)
                     phase = 0.0
-                paint_figure(p, at, player, phase, self.angle(controller), walker.mirrored, battery, kick)
+                paint_figure(p, at, player, phase, self.angle(controller), walker.mirrored, kick=kick)
             else:
                 for d in run.rings:
                     if d not in run.collected:
@@ -637,6 +620,6 @@ class ControllerStage(QWidget):
                     k = min(1.0, (now - run.arrived) / SETTLE_MS)
                     angle *= 1 - k
                     phase = 0.0
-                paint_figure(p, at, player, phase, angle, mirrored, battery)
+                paint_figure(p, at, player, phase, angle, mirrored)
             self._bar.paint_glyph_over(p, controller, QPointF(at.x(), at.y() - LABEL_HEIGHT / 2 - GLYPH_ABOVE))
         p.end()

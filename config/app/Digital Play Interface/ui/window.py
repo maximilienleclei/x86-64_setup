@@ -342,7 +342,6 @@ class MainWindow(QMainWindow):
         self.navigation.aimed.connect(self.game_detail.controller_bar.aim)
         self.navigation.kicked.connect(self.game_detail.controller_bar.kick)
         self.navigation.dashed.connect(self.game_detail.controller_bar.dash)
-        self.navigation.battery_changed.connect(self.game_detail.controller_bar.set_battery)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):

@@ -74,7 +74,6 @@ class NavigationManager(QObject):
     focus_changed = pyqtSignal(FocusPanel)
     players_changed = pyqtSignal(list)  # The controllers connected: [(player, kind, controller, device)] (ControllerBar)
     button_pressed = pyqtSignal(int, str)  # A press on any of them: player, button
-    battery_changed = pyqtSignal(int, str)  # A controller's charge: controller, level (gamepad.BATTERY_LEVELS)
     walked = pyqtSignal(int, float, float)  # A player not navigating walks its label: controller, direction
     aimed = pyqtSignal(int, float, float)  # ... and turns it with its right stick: controller, where it points
     kicked = pyqtSignal(int)  # ... kicks with it (both triggers): controller
@@ -134,7 +133,6 @@ class NavigationManager(QObject):
             self._gamepad.direction_released.connect(self._on_direction_released)
             self._gamepad.players_changed.connect(self.players_changed)
             self._gamepad.button_pressed.connect(self.button_pressed)
-            self._gamepad.battery_changed.connect(self.battery_changed)
             self._gamepad.walked.connect(self._on_walked)
             self._gamepad.aimed.connect(self._on_aimed)
             self._gamepad.kicked.connect(lambda controller: self._suspended or self.kicked.emit(controller))

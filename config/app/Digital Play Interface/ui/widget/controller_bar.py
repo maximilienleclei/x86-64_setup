@@ -267,7 +267,6 @@ class ControllerBar(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._order: list[int] = []  # The controllers (SDL instance ids), as the reader numbers them: P1 first
-        self._batteries: dict[int, str] = {}  # Controller -> its charge (set_battery)
         self._pressed: dict[int, tuple[str, int]] = {}  # Controller -> (button, when: the clock's ms)
         self._stage: ControllerStage | None = None
         self._clock = QElapsedTimer()
@@ -295,7 +294,6 @@ class ControllerBar(QWidget):
             was = {c: (stage.position(c) or stage._home(c), stage.off_row(c)) for c in (before, order[0])}
         self._order = order
         self._pressed = {c: press for c, press in self._pressed.items() if c in order}
-        self._batteries = {c: level for c, level in self._batteries.items() if c in order}
         if self._stage is not None:
             self._stage.keep(set(order))
             if swapping:
@@ -305,17 +303,6 @@ class ControllerBar(QWidget):
                 self._stage.run_home(order[0])  # P1 unplugged: the next one back to the row
         self._fit()
         self.update()
-
-    def set_battery(self, controller: int, level: str):
-        """A controller's charge (gamepad.BATTERY_LEVELS, or "unknown"): a thin bar along its label's bottom."""
-        if self._batteries.get(controller) != level:
-            self._batteries[controller] = level
-            self.update()
-            if self._stage is not None:
-                self._stage.update()
-
-    def battery(self, controller: int) -> str | None:
-        return self._batteries.get(controller)
 
     def press(self, player: int, button: str):
         """A button its player pressed: its glyph pops up over the controller's label, fading out over FADE_MS.
@@ -461,8 +448,7 @@ class ControllerBar(QWidget):
             if self.walking(controller):
                 continue  # Drawn where it is (ControllerStage), its place left empty
             x = MARGIN + i * (LABEL_WIDTH + SPACING)
-            paint_label(p, QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT), i + 1,
-                        battery=self._batteries.get(controller))
+            paint_label(p, QRectF(x, label_top, LABEL_WIDTH, LABEL_HEIGHT), i + 1)
             pressed = self._pressed.get(controller)
             if pressed is None:
                 continue

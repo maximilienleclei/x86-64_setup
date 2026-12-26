@@ -90,23 +90,6 @@ def test_a_player_but_p1_walks_its_label_with_the_d_pad_or_the_left_stick(reader
     assert walks == [(12, -0.5, 0.0), (12, 0.0, 0.0)]
     assert seen["actions"] == [GamepadAction.RIGHT]  # None of theirs navigates
 
-def test_a_controllers_charge_is_said_when_it_changes(reader):
-    r, (p1, _, _), _ = reader
-    said = []
-    r.battery_changed.connect(lambda controller, level: said.append((controller, level)))
-    r._pads[10] = p1
-    event = sdl2.SDL_Event()
-    event.type = sdl2.SDL_JOYBATTERYUPDATED
-    event.jbattery.which = 10
-    event.jbattery.level = sdl2.SDL_JOYSTICK_POWER_LOW
-    r._handle_event(event)
-    event.jbattery.which = 99  # Not one of its controllers
-    r._handle_event(event)
-    event.jbattery.which, event.jbattery.level = 10, sdl2.SDL_JOYSTICK_POWER_UNKNOWN
-    r._handle_event(event)
-    assert said == [(10, "low"), (10, "unknown")]
-
-
 def test_a_controller_unplugged_moves_the_ones_after_it_up(reader, monkeypatch):
     r, (p1, p2, p3), seen = reader
     lights = []
