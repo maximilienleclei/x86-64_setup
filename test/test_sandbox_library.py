@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -375,8 +376,11 @@ if __name__ == "__main__":
 class InputBindsTests(unittest.TestCase):
     """sandbox_input_binds on this machine's own /dev/input."""
 
-    def _binds(self, controllers: str | None) -> list[str]:
-        env = {"PATH": "/usr/bin:/bin"}
+    def _binds(self, controllers: str | None, pairs: str = "") -> list[str]:
+        """pairs: the Joy-Con pairs' list's lines (none: no pair, whatever this machine has)."""
+        listing = Path(self.enterContext(tempfile.TemporaryDirectory())) / "joycon-pairs"
+        listing.write_text(pairs)
+        env = {"PATH": "/usr/bin:/bin", "SANDBOX_JOYCON_PAIRS": str(listing)}
         if controllers is not None:
             env["X86_64_SETUP_CONTROLLERS"] = controllers
         result = subprocess.run(
@@ -406,3 +410,22 @@ class InputBindsTests(unittest.TestCase):
         renumbered = sorted(src for dest, src in pairs.items() if dest.startswith("/dev/input/event"))
         self.assertEqual(renumbered, sorted(map(str, self.events)))  # Every device, each once
         self.assertEqual(len([d for d in pairs if d.startswith("/dev/input/event")]), len(self.events))
+
+
+    def test_paired_joy_cons_are_hidden_their_pairs_controller_seen(self) -> None:
+        if len(self.events) < 3:
+            self.skipTest("three input devices are needed")
+        combined, left, right = map(str, self.events[:3])
+        pairs = f"{combined} {left} {right}\n"
+        binds = self._binds(None, pairs)  # The real /dev/input: /dev/null in the halves' place
+        self.assertEqual(binds[:3], ["--dev-bind", "/dev/input", "/dev/input"])
+        self.assertIn(["--dev-bind", "/dev/null", left], [binds[i:i + 3] for i in range(len(binds))])
+        self.assertIn(["--dev-bind", "/dev/null", right], [binds[i:i + 3] for i in range(len(binds))])
+        others = [str(e) for e in self.events if str(e) not in (left, right)]
+        if len(others) < 2:
+            return
+        binds = self._binds(f"{combined}:{others[1]}", pairs)  # Renumbered: the halves left out
+        sources = [binds[i + 1] for i, word in enumerate(binds) if word == "--dev-bind"]
+        self.assertNotIn(left, sources)
+        self.assertNotIn(right, sources)
+        self.assertEqual(sources[0], combined)

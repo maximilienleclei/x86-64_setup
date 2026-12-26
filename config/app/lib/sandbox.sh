@@ -103,11 +103,26 @@ sandbox_nvidia_binds() {
 # first: the Digital Play Interface's play/controller_order.py), the sandbox gets its own /dev/input, those first
 # (event0, event1, ...), every other device after them, and SDL is told to scan it itself. Fewer: the real one,
 # where a controller turned on during the game appears (the renumbered one shows only those there at the start).
-# Goes after --dev /dev.
+# The Joy-Cons paired into one controller (config/system/controllers/joycon_pairs.py, its list in
+# SANDBOX_JOYCON_PAIRS) are hidden: the game sees their pair's controller, not them (in the real /dev/input, /dev/null
+# stands in for them). Goes after --dev /dev.
+SANDBOX_JOYCON_PAIRS=${SANDBOX_JOYCON_PAIRS:-/run/x86-64-setup/joycon-pairs}  # (Tests give their own)
 sandbox_input_binds() {
-    local wanted=() device n=0 listed
+    local wanted=() device n=0 listed hidden=() _combined left right js
     input_binds=()
     [ -d /dev/input ] || return 0
+    if [ -r "$SANDBOX_JOYCON_PAIRS" ]; then
+        while read -r _combined left right; do
+            for device in "$left" "$right"; do
+                [ -c "$device" ] || continue
+                hidden+=("$device")
+                for js in /sys/class/input/"${device##*/}"/device/js*; do
+                    [ -e "$js" ] && hidden+=("/dev/input/${js##*/}")
+                done
+            done
+        done <"$SANDBOX_JOYCON_PAIRS"
+    fi
+    local unseen=" ${hidden[*]} "
     IFS=: read -r -a wanted <<<"${X86_64_SETUP_CONTROLLERS:-}"
     local ordered=()
     for device in "${wanted[@]}"; do
@@ -115,6 +130,9 @@ sandbox_input_binds() {
     done
     if [ "${#ordered[@]}" -lt 2 ]; then
         input_binds=(--dev-bind /dev/input /dev/input)
+        for device in "${hidden[@]}"; do
+            input_binds+=(--dev-bind /dev/null "$device")
+        done
         return 0
     fi
     input_binds=(--tmpfs /dev/input --setenv SDL_JOYSTICK_DISABLE_UDEV 1)
@@ -124,11 +142,12 @@ sandbox_input_binds() {
     done
     for device in /dev/input/event*; do
         listed=" ${ordered[*]} "
-        [[ "$listed" == *" $device "* ]] && continue
+        [[ "$listed" == *" $device "* || "$unseen" == *" $device "* ]] && continue
         input_binds+=(--dev-bind "$device" "/dev/input/event$n")
         n=$((n + 1))
     done
     for device in /dev/input/js* /dev/input/mouse* /dev/input/mice; do
+        [[ "$unseen" == *" $device "* ]] && continue
         [ -c "$device" ] && input_binds+=(--dev-bind "$device" "$device")
     done
     return 0

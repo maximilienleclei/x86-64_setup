@@ -24,7 +24,7 @@ class DeckGpuMemoryTests(unittest.TestCase):
                     patch.multiple(hardware, desktop_io=unittest.mock.DEFAULT, keyboard=unittest.mock.DEFAULT,
                                    logind=unittest.mock.DEFAULT, battery=unittest.mock.DEFAULT,
                                    legion_gpu=unittest.mock.DEFAULT,
-                                   deck_steam_button=unittest.mock.DEFAULT):
+                                   deck_steam_button=unittest.mock.DEFAULT, joycon_pairs=unittest.mock.DEFAULT):
                 hardware.l_configure_hardware(host, kernel="linux")
                 self.assertEqual(setup.called, host == "deck")
 

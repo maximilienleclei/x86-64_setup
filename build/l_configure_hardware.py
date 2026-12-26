@@ -7,6 +7,7 @@ import build.ld_configure_logind as logind
 import build.le_configure_legion_gpu as legion_gpu
 import build.lf_configure_deck_gpu_memory as deck_gpu_memory
 import build.lg_watch_deck_steam_button as deck_steam_button
+import build.lh_pair_joycons as joycon_pairs
 from util.shell import HostName
 
 
@@ -16,6 +17,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     desktop_io.setup_ananicy_qbittorrent()
     keyboard.setup_numpad_xkb()
     desktop_io.setup_tailscale_proton_route()
+    joycon_pairs.setup_joycon_pairs()
 
     if hostname == "desktop":
         desktop_io.disable_internal_bt()

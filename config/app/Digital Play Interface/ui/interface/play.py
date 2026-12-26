@@ -16,7 +16,7 @@ from PyQt6.QtCore import QObject, QSocketNotifier, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from log_files import game_log
-from play import launch, scaled
+from play import controller_order, launch, scaled
 from play.config import LaunchConfig
 
 log = logging.getLogger("ui.interface.play")
@@ -48,7 +48,7 @@ class GameRunner(QObject):
     def set_controllers(self, players: list):
         """The controllers connected ((player, kind, controller, device), the reader's): a game started next sees
         them in the players' order (play.controller_order)."""
-        self._controllers = [p[3] for p in sorted(players) if len(p) > 3 and p[3]]
+        self._controllers = controller_order.player_devices(players)
 
     @property
     def running_title(self) -> str | None:

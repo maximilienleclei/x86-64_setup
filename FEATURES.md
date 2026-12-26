@@ -126,6 +126,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more; in
   Switch games too (each one bound at launch, Switch A on the bottom button) and PS4 games, up to 4. PS5 games: one.
 - **One player order everywhere**: the players' order above Play is the order in every game, emulated or Windows.
+- **Two Joy-Cons, one controller**: a left and a right pair as they connect, nothing to press, in the games as above Play.
 - **Pointer hidden in games** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
 - **Steam button opens the game library (deck)**.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.

@@ -207,3 +207,22 @@ def test_the_decks_own_controls_are_a_controller_only_while_no_other_is(reader, 
     connected.remove(2)
     r._close(22)  # None left: the Deck is P1 again
     assert players() == [20] and r._pads[20].player == 1
+
+
+def test_the_services_pair_of_joy_cons_is_no_controller_sdls_own_pair_is(reader, monkeypatch):
+    r, _, seen = reader
+    devices = [((0x057E, 0x2008), "/dev/input/event30", 40), ((0x057E, 0x2008), "nintendo_joycons_combined", 41)]
+    monkeypatch.setattr(sdl2, "SDL_IsGameController", lambda i: True)
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceInstanceID", lambda i: devices[i][2])
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceVendor", lambda i: devices[i][0][0])
+    monkeypatch.setattr(sdl2, "SDL_JoystickGetDeviceProduct", lambda i: devices[i][0][1])
+    monkeypatch.setattr(sdl2, "SDL_JoystickPathForIndex", lambda i: devices[i][1].encode())
+    monkeypatch.setattr(sdl2, "SDL_GameControllerOpen", lambda i: object())
+    for name in ("SDL_GameControllerSetPlayerIndex", "SDL_GameControllerPath", "SDL_GameControllerName",
+                 "SDL_JoystickCurrentPowerLevel", "SDL_GameControllerGetJoystick"):
+        monkeypatch.setattr(sdl2, name, lambda *args: None)
+    monkeypatch.setattr(gamepad, "_kind", lambda handle: "nintendo")
+    r._open(0)  # The service's, made for the games
+    assert 40 not in r._pads
+    r._open(1)  # SDL's
+    assert list(r._pads) == [41]

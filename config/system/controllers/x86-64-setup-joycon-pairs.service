@@ -1,0 +1,13 @@
+# A left and a right Joy-Con one controller in games, paired in the order they connect
+# (config/system/controllers/joycon_pairs.py). Root: it makes the controllers (/dev/uinput).
+[Unit]
+Description=Pairs of Joy-Cons as one controller each
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-joycon-pairs
+SyslogIdentifier=x86-64-setup-joycon-pairs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

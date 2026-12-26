@@ -49,6 +49,9 @@ WALK_STEPS = 10  # The stick's direction sent in tenths: not again for every sma
 # The Steam Deck's own controls (USB vendor, product): a controller only while no other is connected (they're
 # closed when one connects, as if unplugged, and opened again when the last one goes)
 BUILT_IN = (0x28DE, 0x1205)
+# A pair of Joy-Cons x86-64_setup's config/system/controllers/joycon_pairs.py makes one controller, for the games
+# (USB vendor, product: joycond's): not one here, where SDL pairs the Joy-Cons itself
+JOYCON_PAIR = (0x057E, 0x2008)
 
 
 class Players:
@@ -176,6 +179,8 @@ class GamepadReader(QThread):
         instance = sdl2.SDL_JoystickGetDeviceInstanceID(device_index)
         if instance in self._pads:
             return
+        if self._ids(device_index) == JOYCON_PAIR and self._device_path(device_index).startswith("/dev/input/"):
+            return  # The service's pair of Joy-Cons: SDL's own pair of them is the controller
         built_in = self._built_in(device_index)
         if built_in and self._pads:
             return  # Another controller is there: the Deck's own controls aren't one
@@ -214,9 +219,16 @@ class GamepadReader(QThread):
             self._open_built_in()
 
     @staticmethod
-    def _built_in(device_index: int) -> bool:
-        return (sdl2.SDL_JoystickGetDeviceVendor(device_index),
-                sdl2.SDL_JoystickGetDeviceProduct(device_index)) == BUILT_IN
+    def _ids(device_index: int) -> tuple[int, int]:
+        return sdl2.SDL_JoystickGetDeviceVendor(device_index), sdl2.SDL_JoystickGetDeviceProduct(device_index)
+
+    @staticmethod
+    def _device_path(device_index: int) -> str:
+        path = sdl2.SDL_JoystickPathForIndex(device_index)
+        return path.decode() if path else ""
+
+    def _built_in(self, device_index: int) -> bool:
+        return self._ids(device_index) == BUILT_IN
 
     def _open_built_in(self):
         """The last other controller gone: the Deck's own controls are one again (P1)."""

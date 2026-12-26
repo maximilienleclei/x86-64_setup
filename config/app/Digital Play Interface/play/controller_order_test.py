@@ -62,3 +62,17 @@ def test_a_launch_passes_the_order_on(monkeypatch, tmp_path):
     assert seen["env"][CONTROLLERS_ENV] == "/dev/input/event4:/dev/input/event2"
     launch.start("true")
     assert seen["env"] is None  # (Its own environment, as before)
+
+
+def test_a_pair_of_joy_cons_is_given_as_its_pairs_controller_the_first_sdl_made_the_first_pair(tmp_path):
+    pairs = tmp_path / "joycon-pairs"
+    pairs.write_text("/dev/input/event30 /dev/input/event22 /dev/input/event24\n"
+                     "/dev/input/event31 /dev/input/event25 /dev/input/event26\n")
+    combined = controller_order.COMBINED
+    players = [(1, "nintendo", 9, combined), (2, "xbox", 3, "/dev/input/event4"), (3, "nintendo", 7, combined)]
+    paths = controller_order.player_devices(players)  # P1's pair SDL made second (its number is the higher)
+    assert paths == [f"{combined}/1", "/dev/input/event4", f"{combined}/0"]
+    assert environment(paths, tmp_path, pairs) == {
+        CONTROLLERS_ENV: "/dev/input/event31:/dev/input/event4:/dev/input/event30"}
+    assert gamepad_device(f"{combined}/2", tmp_path, pairs) is None  # Not paired (yet) by the service
+    assert gamepad_device(f"{combined}/0", tmp_path, tmp_path / "none") is None  # No service
