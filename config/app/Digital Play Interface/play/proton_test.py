@@ -132,6 +132,14 @@ def test_going_back_stopped_halfway_is_done_again(tmp_path, monkeypatch):
     assert (kept / V19 / "system.reg").read_text() == "new"  # Not the half-made one
 
 
+def test_a_first_start_makes_the_prefix_folder(tmp_path, monkeypatch):
+    prefix = tmp_path / "prefix/G"
+    monkeypatch.setenv("WINEPREFIX", str(prefix))
+    monkeypatch.setenv("PROTONPATH", str(tmp_path / V19))
+    assert proton_prefix.main() == 0
+    assert prefix.is_dir() and not any(prefix.iterdir())
+
+
 def test_only_a_few_copies_are_kept(tmp_path):
     prefix, kept = tmp_path / "prefix/G", tmp_path / "prefix_kept/G"
     for n in range(1, 7):

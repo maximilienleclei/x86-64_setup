@@ -7,6 +7,8 @@ another build gets the prefix, Windows' own part of it (SYSTEM) is copied to ~/a
 going back to a build puts its copy back. Only that part, both ways: the user's folders, the programs and user.reg
 (where Unity games keep their progress) stay as they are, so going back never brings older saves with it.
 Copies share their blocks with the originals (btrfs reflinks): made at once, next to no room.
+A game's first start makes its (empty) prefix folder, as Steam makes a game's compatdata: Proton started without
+umu (a Steam game, play/config.py) fills it but won't make it.
 Standard library only: runs in the game's command. Whatever goes wrong, the game starts."""
 
 import os
@@ -83,6 +85,7 @@ def prepare(prefix: Path, version: str, kept_root: Path):
 def main() -> int:
     try:
         prefix, build = Path(os.environ["WINEPREFIX"]), Path(os.environ["PROTONPATH"])
+        prefix.mkdir(parents=True, exist_ok=True)
         prepare(prefix, build.name, prefix.parent.with_name("prefix_kept") / prefix.name)
     except Exception as e:  # noqa: BLE001 (Never keep the game from starting)
         print(f"Proton prefix: {e}", file=sys.stderr, flush=True)
