@@ -86,6 +86,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Rankings** merged from many sources: the list sorts by how many rank a game.
 - **Sort by size**: the list's biggest games first, by what their download takes.
 - **Sort either way**: Date, A-Z or Size pressed again sorts the other way round; once more, back.
+- **Back to the start**: B or Escape clears the platform, the drive and the search, and sorts by Date again.
 - **Updating**: a list of only the games being downloaded, copied, moved, updated or deleted, the running ones first.
 - **Cloud**: a list of only the games to download (Proton Drive, Steam, a torrent) that no machine has, in its home or on a drive.
 - **Games on another machine only** have grey-blue names in every list.

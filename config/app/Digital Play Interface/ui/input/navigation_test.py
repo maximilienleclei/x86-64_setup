@@ -10,6 +10,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QWidget
 
 from library.registry import Game, link_series
+from ui.widget.filter_bar import FILTER_ALPHABETICAL, FILTER_DATE
 
 
 @pytest.fixture(scope="module")
@@ -387,13 +388,13 @@ def test_escape_clears_platform_and_search(ui):
         pytest.skip("platform can't activate windows")
     sidebar.show_current(sidebar.games[1])
     sidebar.platform_bar.choose("platform", "Windows")
-    sidebar.filter_bar.choose("order", "release")
+    sidebar.filter_bar.choose("order", FILTER_ALPHABETICAL)
     sidebar.search_box.setText("zzz")
     assert sidebar.game_list.count() == 0
     _key(win, Qt.Key.Key_Escape)
     assert sidebar.platform_bar.platform is None
     assert sidebar.search_box.text() == ""
-    assert sidebar.filter_bar.order == "release"  # The order stays
+    assert sidebar.filter_bar.order == FILTER_DATE and not sidebar.filter_bar.reversed  # Back to Date
     assert sidebar.game_list.count() == 3
     assert sidebar.game_list.currentItem().data(Qt.ItemDataRole.UserRole) is sidebar.games[1]
 

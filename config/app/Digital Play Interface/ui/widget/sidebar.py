@@ -486,13 +486,14 @@ class Sidebar(QFrame):
     # --- filter ---
 
     def clear_filters(self) -> bool:
-        """B / Escape: every platform and place, nothing searched (the order stays), the detail
+        """B / Escape: every platform and place, nothing searched, sorted by Date (oldest first), the detail
         page's game selected again (True: something was cleared)."""
         widgets = (self.platform_bar, self.search_box)
         for w in widgets:
             w.blockSignals(True)
         try:
             changed = self.platform_bar.reset()
+            changed = self.filter_bar.set_order(FILTER_DATE) or changed
             if self.search_box.text():
                 self.search_box.clear()
                 changed = True

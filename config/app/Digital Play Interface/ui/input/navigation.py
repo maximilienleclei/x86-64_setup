@@ -64,8 +64,8 @@ class NavigationManager(QObject):
              mouse moved, clicked or scrolled hides the focus.
     Typing:  a letter, digit or sign typed outside a text field starts a new search with it (the search
              box focused, its old text replaced).
-    Global:  B returns to SIDEBAR list and clears the platform, the source and the search (not the
-             order; not when it backs out of something in the detail panel; typing in the search box with
+    Global:  B returns to SIDEBAR list and clears the platform, the source and the search, and sorts
+             by Date (not when it backs out of something in the detail panel; typing in the search box with
              text in it: only that text, the next B the rest); the shoulders do nothing here. No controller combo quits the
              interface: Start + Select closes games (x86-64_setup's controller_close), never this.
     """
@@ -719,7 +719,7 @@ class NavigationManager(QObject):
         elif self._search_has_focus():
             self._sidebar_list.setFocus()
         if self._sidebar:
-            self._sidebar.clear_filters()  # Every platform and place, nothing searched
+            self._sidebar.clear_filters()  # Every platform and place, nothing searched, by Date
 
     def _search_has_focus(self) -> bool:
         if self._sidebar is None:  # (Not "not self._sidebar_list": an empty list widget is falsy)

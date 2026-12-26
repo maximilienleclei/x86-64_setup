@@ -139,6 +139,15 @@ class FilterBar(QWidget):
         self.changed.emit()
         return True
 
+    def set_order(self, order: str | None) -> bool:
+        """That order, its usual way round, without the changed signal (True: it changed)."""
+        if (self.order, self.reversed) == (order, False):
+            return False
+        self.order = order
+        self.reversed = False
+        self.update()
+        return True
+
     def step_platform(self, delta: int):
         """The next (+1) / previous (-1) platform, none before the first and after the last."""
         choices = [None] + self._platforms
