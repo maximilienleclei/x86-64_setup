@@ -608,6 +608,8 @@ def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progre
     """qBittorrent's progress until every torrent is complete and its files moved into place."""
     reannounce = _Reannounce(client)
     while True:
+        if storage.paused(cancel):
+            _pause(client, hashes, on_progress, cancel)
         torrents = client.torrents(hashes)
         if len(torrents) < len(hashes):
             raise JobError("qBittorrent lost the torrent")
@@ -629,6 +631,14 @@ def _follow(client: Client, hashes: list[str], saves: dict[str, Path], on_progre
                         f"qBittorrent: {format_size(done)} / {format_size(total)} ({format_size(speed)}/s)")
         if cancel.wait(POLL_S):
             raise Cancelled()
+
+
+def _pause(client: Client, hashes: list[str], on_progress: Progress, cancel: threading.Event):
+    """The job paused (a game runs): its torrents stopped until it is resumed (Cancelled meanwhile: left stopped)."""
+    client.call("torrents/stop", hashes="|".join(hashes))
+    on_progress(None, "Paused while a game runs")
+    storage.wait_resumed(cancel)
+    client.call("torrents/start", hashes="|".join(hashes))
 
 
 def _cancel(client: Client, ported_hashes: list[str], present: list[str], saves: dict[str, Path]):

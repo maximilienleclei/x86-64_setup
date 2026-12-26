@@ -1,4 +1,5 @@
 import threading
+import time
 import zlib
 from pathlib import Path
 
@@ -599,3 +600,91 @@ def test_versions_are_asked_as_the_account_then_anonymously(monkeypatch, tmp_pat
     assert storage.fetch_steam_builds([570], "user") == {570: 25600001}
     assert asked == [([570], "user"), ([570], None)]
     assert storage.STEAM_BUILDS.get("570") == 25600001 and storage.STEAM_BUILDS.age("570") < 5
+
+
+def _ticks(path: Path) -> int:
+    return len(path.read_text().splitlines()) if path.exists() else 0
+
+
+def _run_in_thread(cmd, cancel, **kwargs):
+    result = {}
+
+    def run():
+        try:
+            result["code"] = storage._run(cmd, lambda line: None, cancel, **kwargs)
+        except Cancelled:
+            result["cancelled"] = True
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, result
+
+
+def _wait(condition, timeout=5.0):
+    end = time.monotonic() + timeout
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.02)
+    return condition()
+
+
+def test_a_paused_job_s_process_is_stopped_until_resumed(tmp_path):
+    ticks = tmp_path / "ticks"
+    cancel = storage.Control()
+    script = f"for i in $(seq 40); do echo $i >> {ticks}; sleep 0.02; done"
+    thread, result = _run_in_thread(["sh", "-c", script], cancel)
+    assert _wait(lambda: _ticks(ticks) >= 2)
+    cancel.pause()
+    time.sleep(0.1)
+    stopped_at = _ticks(ticks)
+    time.sleep(0.3)
+    assert _ticks(ticks) == stopped_at < 40  # Nothing while paused
+    cancel.resume()
+    thread.join(5)
+    assert result == {"code": 0} and _ticks(ticks) == 40  # Went on from where it was, once
+
+
+def test_a_process_started_while_paused_waits_too(tmp_path):
+    ticks = tmp_path / "ticks"
+    cancel = storage.Control()
+    cancel.pause()
+    thread, result = _run_in_thread(["sh", "-c", f"echo 1 >> {ticks}"], cancel)
+    time.sleep(0.3)
+    assert not result
+    cancel.resume()
+    thread.join(5)
+    assert result == {"code": 0} and _ticks(ticks) == 1
+
+
+def test_a_restartable_process_is_ended_while_paused_then_started_again(tmp_path):
+    starts = tmp_path / "starts"
+    cancel = storage.Control()
+    thread, result = _run_in_thread(["sh", "-c", f"echo s >> {starts}; sleep 0.5"], cancel, restart=True)
+    assert _wait(lambda: _ticks(starts) == 1)
+    cancel.pause()
+    time.sleep(0.8)
+    assert _ticks(starts) == 1 and not result  # Ended, not started again yet
+    cancel.resume()
+    thread.join(5)
+    assert result == {"code": 0} and _ticks(starts) == 2
+
+
+def test_a_paused_job_can_be_cancelled(tmp_path):
+    for restart in (False, True):
+        cancel = storage.Control()
+        thread, result = _run_in_thread(["sleep", "30"], cancel, restart=restart)
+        time.sleep(0.2)
+        cancel.pause()
+        time.sleep(0.3)
+        cancel.set()
+        thread.join(7)
+        assert not thread.is_alive() and result == {"cancelled": True}
+
+
+def test_the_login_terminal_waits_for_the_game_to_end(monkeypatch):
+    cancel = storage.Control()
+    cancel.pause()
+    opened = []
+    monkeypatch.setattr(storage.subprocess, "Popen", lambda *a, **k: opened.append(a))
+    cancel.set()
+    with pytest.raises(Cancelled):
+        storage.wait_for_terminal(["konsole"], "Log in...", lambda f, t: None, cancel)
+    assert not opened

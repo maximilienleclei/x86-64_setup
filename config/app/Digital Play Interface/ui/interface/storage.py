@@ -10,6 +10,11 @@ Each runs play.storage operations in a daemon thread of its own; progress and th
 signals (queued to the main thread). A job keeps running when another game is shown; quitting the
 interface cancels them (a cancelled copy or install removes what it wrote; a move never deletes an
 unverified original).
+
+While a game runs (pause(), resume() once it has ended), the jobs that use this machine (its disks, its internet)
+are paused (play.storage.Control: copies stopped, steamcmd started again afterwards, qBittorrent's torrents stopped)
+and those waiting for their turn wait for the game too; a job that is all on another machine goes on. Proton Drive's
+daemon downloads on its own (it syncs the saves too): its downloads go on.
 """
 
 import logging
@@ -36,10 +41,11 @@ class Job:
     fraction: float | None = None
     text: str = ""
     slots: frozenset[str] = frozenset()  # What it waits on ("SATA_SSD_240GB", "Desktop's Home", "Desktop's internet")
-    cancel: threading.Event = field(default_factory=threading.Event, repr=False)
+    cancel: storage.Control = field(default_factory=storage.Control, repr=False)  # Also pauses it
     run: Callable | None = field(default=None, repr=False)  # run(on_progress, cancel)
     done: str = ""      # Its message once done
     remote: bool = False  # On another machine (what it has now is said by the job: devices_changed)
+    here: bool = True  # Uses this machine (its disks, its internet): paused while a game runs
     thread: threading.Thread | None = field(default=None, repr=False)  # None: waiting (its slots are taken)
 
 
@@ -62,6 +68,7 @@ def path_slot(path: Path) -> str:
     return path.relative_to(scan.MNT).parts[0] if path.is_relative_to(scan.MNT) else home_slot("")
 
 
+PAUSED = "Paused while a game runs"
 ONLINE_CHECK_S = 60  # How often the other machines are asked what they have
 
 
@@ -79,6 +86,7 @@ class StorageService(QObject):
         self._rescan_drives = None
         self._watcher: threading.Thread | None = None  # Watches the other machines (watch_devices())
         self._stop_watching = threading.Event()
+        self._paused = False  # A game runs (pause())
 
     # --- the other machines ---
 
@@ -134,7 +142,8 @@ class StorageService(QObject):
         """The same with that machine's qBittorrent."""
         args = ["torrent", str(loc.path), *qbittorrent.group(game.torrent_hash)]
         return self._start(game, f"Downloading on {loc.name}", lambda p, c: devices.remote(loc.host, args, p, c),
-                           done=f"Downloaded on {loc.name}", remote=True, slots=[internet_slot(loc.host), place_slot(loc)])
+                           done=f"Downloaded on {loc.name}", remote=True, here=False,
+                           slots=[internet_slot(loc.host), place_slot(loc)])
 
     def install(self, game: Game, loc: storage.Location) -> bool:
         """With the game's Steam account (sources.tsv). Not logged in to it yet (no
@@ -286,7 +295,7 @@ class StorageService(QObject):
         """A game in Proton Drive kept on that machine (downloaded there by its own Proton Drive): its Home only."""
         there = devices.REMOTE_HOME / proton_drive.rel(cloud)
         return self._start(game, f"Downloading on {loc.name}", lambda p, c: devices.remote(
-            loc.host, ["download", str(there)], p, c), done=f"Downloaded on {loc.name}", remote=True,
+            loc.host, ["download", str(there)], p, c), done=f"Downloaded on {loc.name}", remote=True, here=False,
             slots=[internet_slot(loc.host), place_slot(loc)])
 
     def remote_install(self, game: Game, loc: "devices.RemoteLocation") -> bool:
@@ -305,7 +314,7 @@ class StorageService(QObject):
                 except devices.NotLoggedIn as e:
                     raise storage.JobError(f"{e}: Download again to log in")
         return self._start(game, f"Downloading on {loc.name}", run, done=f"Downloaded on {loc.name}", remote=True,
-                           slots=[internet_slot(loc.host), place_slot(loc)])
+                           here=False, slots=[internet_slot(loc.host), place_slot(loc)])
 
     def copy_to_device(self, game: Game, src: Path, loc: "devices.RemoteLocation") -> bool:
         return self._start(game, f"Copying to {loc.name}", lambda p, c: devices.copy_to(src, loc, p, c),
@@ -321,7 +330,7 @@ class StorageService(QObject):
         verb = "Unsyncing" if unsync else "Deleting"
         return self._start(game, f"{verb} from {loc.name}", lambda p, c: devices.remote(
             loc.host, [action, str(path)], p, c), done=f"{'Unsynced' if unsync else 'Deleted'} from {loc.name}",
-            remote=True, slots=[place_slot(loc)])
+            remote=True, here=False, slots=[place_slot(loc)])
 
     def copy_in(self, game: Game, src_loc: storage.Location, src: Path, dest_loc: storage.Location,
                 keep_in_proton: bool = False, adopt: list[str] | None = None) -> bool:
@@ -362,7 +371,8 @@ class StorageService(QObject):
                     qbittorrent.adopt(adopt, dest_loc.path, p, c)
             return there
         return self._start(game, f"Copying from {src_loc.name}", run, done=f"Copied to {dest_loc.name}",
-                           remote=src_remote or dest_remote, slots=[place_slot(src_loc), place_slot(dest_loc)])
+                           remote=src_remote or dest_remote, here=not (src_remote and dest_remote),
+                           slots=[place_slot(src_loc), place_slot(dest_loc)])
 
     def cancel(self, game: Game):
         """A game's job: a running one stops (cleaning up), a waiting one is dropped."""
@@ -379,6 +389,34 @@ class StorageService(QObject):
             self._emit_finished(job, False, "Cancelled")
             self._dispatch()
 
+    def pause(self):
+        """A game runs: the jobs here paused, those waiting wait for the game too (resume())."""
+        with self._lock:
+            if self._paused:
+                return
+            self._paused = True
+            running = [j for j in self._jobs if j.thread is not None and j.here]
+        for job in running:
+            job.cancel.pause()
+            job.text = PAUSED
+            log.info(f"{job.game.name}: {job.description}: {PAUSED}")
+            self._emit_progress(job)
+        self._dispatch()  # (What waits says why)
+
+    def resume(self):
+        """The game has ended: the paused jobs go on, those waiting start."""
+        with self._lock:
+            if not self._paused:
+                return
+            self._paused = False
+            running = [j for j in self._jobs if j.thread is not None and j.cancel.paused]
+        for job in running:
+            job.cancel.resume()
+            job.text = "Resuming..."
+            log.info(f"{job.game.name}: {job.description}: Resumed")
+            self._emit_progress(job)
+        self._dispatch()
+
     def shutdown(self, timeout: float = 10):
         """Quitting: cancel every job and give the running ones a moment to clean up."""
         self._stop_watching.set()
@@ -393,12 +431,13 @@ class StorageService(QObject):
 
     # --- plumbing ---
 
-    def _start(self, game: Game, description: str, run, done: str, remote: bool = False, slots=()) -> bool:
+    def _start(self, game: Game, description: str, run, done: str, remote: bool = False, here: bool = True,
+               slots=()) -> bool:
         """Runs it now if its slots are free, else once they are. False: the game has a job already."""
         with self._lock:
             if any(j.game.normalized_title == game.normalized_title for j in self._jobs):
                 return False
-            job = Job(game, description, slots=frozenset(slots), run=run, done=done, remote=remote)
+            job = Job(game, description, slots=frozenset(slots), run=run, done=done, remote=remote, here=here)
             self._jobs.append(job)
         self.started.emit(job)
         self._dispatch()
@@ -406,22 +445,26 @@ class StorageService(QObject):
 
     def _dispatch(self):
         """Starts every waiting job whose slots are free (in order: a waiting job keeps its slots from those
-        after it)."""
-        ready = []
+        after it); while a game runs, only those all on another machine."""
+        ready, waiting = [], []
         with self._lock:
             taken: set[str] = set()
             for job in self._jobs:
                 if job.thread is None:
-                    if job.slots & taken:
-                        text = f"Waiting for {', '.join(sorted(job.slots & taken))}"
+                    if (job.here and self._paused) or job.slots & taken:
+                        text = ("Waiting for the game to end" if job.here and self._paused else
+                                f"Waiting for {', '.join(sorted(job.slots & taken))}")
                         if text != job.text:
                             job.text = text
                             log.info(f"{job.game.name}: {job.description}: {text}")
+                            waiting.append(job)
                     else:
                         job.text = "Starting..."
                         job.thread = threading.Thread(target=self._run, args=(job,), name="StorageJob", daemon=True)
                         ready.append(job)
                 taken |= job.slots
+        for job in waiting:
+            self._emit_progress(job)
         for job in ready:
             self._emit_progress(job)
             job.thread.start()
@@ -429,6 +472,8 @@ class StorageService(QObject):
     def _run(self, job: Job):
         """A job's thread."""
         def on_progress(fraction, text):
+            if job.cancel.paused:  # (What it said just before it stopped, or qBittorrent's torrents stopped)
+                fraction, text = job.fraction if fraction is None else fraction, PAUSED
             job.fraction, job.text = fraction, text
             self._emit_progress(job)
 

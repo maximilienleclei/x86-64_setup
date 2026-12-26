@@ -874,11 +874,13 @@ class MainWindow(QMainWindow):
     def _on_game_started(self, normalized_title: str):
         # The controller is the game's now; nothing to repaint under it
         self.navigation.set_suspended(True)
+        self.storage_service.pause()  # Copies and downloads wait: the disks and the connection are the game's
         self._update_frame_pacer()
         self._refresh_play_button()
 
     def _on_game_finished(self, normalized_title: str):
         self.navigation.set_suspended(False)
+        self.storage_service.resume()
         self._update_frame_pacer()
         self._refresh_play_button()
         self.save_watcher.stop()

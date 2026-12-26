@@ -350,3 +350,21 @@ def test_a_torrent_only_the_desktop_has_is_found_over_ssh_where_its_folder_isnt_
     assert qbittorrent._holder("aa") == "desktop"
     assert "desktop" in asked[0] and asked[0][-3:] == ["test", "-f", str(devices.REMOTE_HOME / "consume/app/qBittorrent/desktop/aa.fastresume")]
     assert qbittorrent._holder("bb") is None
+
+
+def test_a_paused_download_stops_its_torrents_until_resumed(tmp_path, monkeypatch):
+    monkeypatch.setattr(qbittorrent, "POLL_S", 0)
+    place = tmp_path / "19851120 Windows"
+    client = FakeClient({H1: place})
+    cancel = storage.Control()
+    cancel.pause()
+    texts = []
+    thread = threading.Thread(target=qbittorrent._follow, args=(client, [H1], {H1: place},
+                                                                 lambda f, t: texts.append(t), cancel), daemon=True)
+    thread.start()
+    thread.join(0.3)
+    assert thread.is_alive() and client.calls == [("torrents/stop", {"hashes": H1})] and client.looks == 0
+    assert texts == ["Paused while a game runs"]
+    cancel.resume()
+    thread.join(5)
+    assert not thread.is_alive() and client.calls == [("torrents/stop", {"hashes": H1}), ("torrents/start", {"hashes": H1})]

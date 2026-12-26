@@ -54,6 +54,77 @@ class Cancelled(JobError):
         super().__init__("Cancelled")
 
 
+class Control(threading.Event):
+    """A job's cancel (set: cancelled), which can also pause it (the interface's, while a game runs): what it runs
+    in _run() is stopped (SIGSTOP) until resume() (SIGCONT), or, restart=True (steamcmd: Steam drops a connection
+    left silent long), ended and started again then; qBittorrent's torrents are stopped meanwhile
+    (play.qbittorrent). A plain threading.Event works wherever a Control does: it never pauses."""
+
+    def __init__(self):
+        super().__init__()
+        self._pause = threading.Condition()
+        self._paused = False
+        self._procs: set[subprocess.Popen] = set()
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    def pause(self):
+        with self._pause:
+            if not self._paused:
+                self._paused = True
+                for proc in self._procs:
+                    _signal_group(proc, signal.SIGSTOP)
+
+    def resume(self):
+        with self._pause:
+            if self._paused:
+                self._paused = False
+                for proc in self._procs:
+                    _signal_group(proc, signal.SIGCONT)
+                self._pause.notify_all()
+
+    def set(self):
+        super().set()
+        with self._pause:
+            self._pause.notify_all()  # (A paused job wakes up to be cancelled)
+
+    def wait_resumed(self) -> bool:
+        """Back once not paused (True) or cancelled (False)."""
+        with self._pause:
+            self._pause.wait_for(lambda: not self._paused or self.is_set())
+        return not self.is_set()
+
+    def track(self, proc: subprocess.Popen):
+        """A process of the job (its own process group): stopped with it, at once if it is paused now."""
+        with self._pause:
+            self._procs.add(proc)
+            if self._paused:
+                _signal_group(proc, signal.SIGSTOP)
+
+    def untrack(self, proc: subprocess.Popen):
+        with self._pause:
+            self._procs.discard(proc)
+
+
+def paused(cancel: threading.Event) -> bool:
+    return isinstance(cancel, Control) and cancel.paused
+
+
+def wait_resumed(cancel: threading.Event):
+    """Back once the job isn't paused; Cancelled if it is cancelled meanwhile."""
+    if isinstance(cancel, Control) and not cancel.wait_resumed():
+        raise Cancelled()
+
+
+def _signal_group(proc: subprocess.Popen, sig: int):
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
 # --- Locations ---
 
 def this_host() -> str:
@@ -335,55 +406,69 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 def _run(cmd: list[str], on_line: Callable[[str], None], cancel: threading.Event, use_pty: bool = False,
-         env: dict | None = None) -> int:
+         env: dict | None = None, restart: bool = False) -> int:
     """Run cmd, feeding each output line (\\n or \\r separated) to on_line.
-    use_pty: through a pseudo-terminal (steamcmd only prints progress unbuffered to one)."""
-    if use_pty:
-        master, slave = pty.openpty()
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
-                                start_new_session=True, close_fds=True, env=env)
-        os.close(slave)
-        fd = master
-    else:
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, start_new_session=True, env=env)
-        fd = proc.stdout.fileno()
-    buf = b""
-    try:
-        while True:
-            if cancel.is_set():
-                _kill(proc)
-                raise Cancelled()
-            ready, _, _ = select.select([fd], [], [], 0.2)
-            if not ready:
-                continue
-            try:
-                chunk = os.read(fd, 65536)
-            except OSError:  # pty closed (EIO) once the process is gone
-                chunk = b""
-            if not chunk:
-                break
-            buf += chunk
-            *lines, buf = re.split(rb"[\r\n]", buf)
-            for line in lines:
-                text = _ANSI.sub("", line.decode("utf-8", "replace")).strip()
-                if text:
-                    on_line(text)
-        if buf.strip():
-            on_line(_ANSI.sub("", buf.decode("utf-8", "replace")).strip())
-        return proc.wait()
-    finally:
-        if proc.poll() is None:
-            _kill(proc)
+    use_pty: through a pseudo-terminal (steamcmd only prints progress unbuffered to one).
+    cancel a Control that pauses: the process is stopped meanwhile; restart: ended, then started again once resumed."""
+    while True:
         if use_pty:
-            os.close(master)
-        elif proc.stdout:
-            proc.stdout.close()
+            master, slave = pty.openpty()
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
+                                    start_new_session=True, close_fds=True, env=env)
+            os.close(slave)
+            fd = master
+        else:
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, start_new_session=True, env=env)
+            fd = proc.stdout.fileno()
+        if isinstance(cancel, Control) and not restart:
+            cancel.track(proc)
+        buf = b""
+        interrupted = False  # Ended to be started again (restart)
+        try:
+            while True:
+                if cancel.is_set():
+                    _kill(proc)
+                    raise Cancelled()
+                if restart and paused(cancel):
+                    interrupted = True
+                    break
+                ready, _, _ = select.select([fd], [], [], 0.2)
+                if not ready:
+                    continue
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:  # pty closed (EIO) once the process is gone
+                    chunk = b""
+                if not chunk:
+                    break
+                buf += chunk
+                *lines, buf = re.split(rb"[\r\n]", buf)
+                for line in lines:
+                    text = _ANSI.sub("", line.decode("utf-8", "replace")).strip()
+                    if text:
+                        on_line(text)
+            if not interrupted:
+                if buf.strip():
+                    on_line(_ANSI.sub("", buf.decode("utf-8", "replace")).strip())
+                return proc.wait()
+        finally:
+            if isinstance(cancel, Control):
+                cancel.untrack(proc)
+            if proc.poll() is None:
+                _kill(proc)
+            if use_pty:
+                os.close(master)
+            elif proc.stdout:
+                proc.stdout.close()
+        log.info(f"Paused: {cmd[0]} ended, started again once resumed")
+        wait_resumed(cancel)
 
 
 def _kill(proc: subprocess.Popen):
     try:
         os.killpg(proc.pid, signal.SIGTERM)
+        os.killpg(proc.pid, signal.SIGCONT)  # (A paused one gets its TERM now)
         proc.wait(5)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -712,6 +797,7 @@ def login_command(account: str) -> list[str]:
 
 def wait_for_terminal(command: list[str], text: str, on_progress: Progress, cancel: threading.Event):
     """Open a terminal (command) and wait until it's closed (cancel: close it)."""
+    wait_resumed(cancel)  # (Not over a game)
     on_progress(None, text)
     try:
         proc = subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
@@ -801,7 +887,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
     try:
         on_progress(None, f"Logging in as {account}...")
         with STEAMCMD_LOCK:
-            _run(cmd, on_line, cancel, use_pty=True, env=steamcmd_env())
+            _run(cmd, on_line, cancel, use_pty=True, env=steamcmd_env(), restart=True)
         if state["login"]:
             raise NotLoggedIn(f"Steam account {account} isn't logged in")
         if not state["success"]:

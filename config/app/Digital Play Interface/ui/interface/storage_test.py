@@ -198,3 +198,32 @@ def test_a_steam_update_takes_every_copy_one_failing_not_stopping_the_others(ser
     assert finished[0][0] is False and "NVMe_SSD_1000GB" in finished[0][1] and "No space" in finished[0][1]
     request = json.loads((tmp_path / "data/steam_update.10.json").read_text())  # For the machines not reached
     assert (request["build"], request["names"], request["cloud"], request["by"]) == (7, ["S"], True, "desktop")
+
+
+def test_while_a_game_runs_the_jobs_here_pause_and_wait_those_elsewhere_go_on(service):
+    running = _start(service, "A", ["SATA_SSD_240GB"])
+    assert running.started.wait(2)
+    service.pause()
+    job_a = service.job_for("a")
+    assert job_a.cancel.paused and job_a.text == "Paused while a game runs"
+    waiting = _start(service, "B", ["NVMe_SSD_1000GB"])
+    elsewhere = _Gate()
+    assert service._start(_game("C"), "Job C", elsewhere, done="Done", here=False, slots=["Legion's internet"])
+    assert elsewhere.started.wait(2) and not service.job_for("c").cancel.paused
+    assert not waiting.started.wait(0.2) and service.job_for("b").text == "Waiting for the game to end"
+    service.resume()
+    assert not job_a.cancel.paused and waiting.started.wait(2)
+    for gate in (running, waiting, elsewhere):
+        gate.release.set()
+    assert _wait_until(lambda: not service.jobs)
+
+
+def test_a_paused_job_is_still_cancelled(service):
+    running = _start(service, "A", ["SATA_SSD_240GB"])
+    assert running.started.wait(2)
+    service.pause()
+    finished = []
+    service.finished.connect(lambda job, ok, message: finished.append(message))
+    service.cancel(_game("A"))
+    assert _wait_until(lambda: finished == ["Cancelled"])
+    service.resume()
