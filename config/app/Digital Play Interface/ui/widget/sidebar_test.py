@@ -187,7 +187,9 @@ def test_a_game_only_on_another_machine_is_grey_blue_and_one_to_download_on_none
         sidebar.set_installed_games({"celeste": ["main"]})
         sidebar.set_remote_places({"hades": {"home:legion"}, "celeste": {"home:deck"}, "braid": {"ssd480"}})
         assert elsewhere() == {"Hades", "Braid"}  # Celeste is here: white
+        sidebar.toggle_place("ssd480")  # A place's games shown: the Cloud order lets go of it
         sidebar.filter_bar.choose("order", FILTER_CLOUD)
+        assert sidebar.place is None
         assert shown() == ["Okami", "Limbo", "Fez"]  # Hades is on legion, Braid on a drive, Celeste here
         sidebar.set_remote_places({"celeste": {"home:deck"}, "braid": {"ssd480"}, "fez": {"nvme"}})  # Hades gone
         assert shown() == ["Okami", "Limbo", "Hades"]  # Oldest first

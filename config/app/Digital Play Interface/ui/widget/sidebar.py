@@ -116,7 +116,7 @@ class Sidebar(QFrame):
         # Filter (the orders): the whole width (the game's logo may reach over it, hero.LOGO_SIDEBAR_REACH),
         # up to where the longest names end
         self.filter_bar = FilterBar()
-        self.filter_bar.changed.connect(self._rebuild_list)
+        self.filter_bar.changed.connect(self._on_order_chosen)
         filter_row = QHBoxLayout()
         filter_row.setContentsMargins(FIELD_INDENT, 0, NAME_END_PADDING, 0)
         filter_row.addWidget(self.filter_bar)
@@ -320,6 +320,13 @@ class Sidebar(QFrame):
         """Only the games of a machine's Home or a drive, with the search, platform and order as they are;
         the place shown already: every place's again."""
         self._set_place(None if place == self.place else place)
+        self._rebuild_list()
+
+    def _on_order_chosen(self):
+        """An order chosen: the list in it; the Cloud order lets go of the place shown (its games are on no machine:
+        none would be left)."""
+        if self.filter_bar.order == FILTER_CLOUD:
+            self._set_place(None)
         self._rebuild_list()
 
     def _set_place(self, place: str | None):
