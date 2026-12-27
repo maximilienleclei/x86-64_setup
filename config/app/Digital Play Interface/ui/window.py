@@ -109,6 +109,9 @@ class MainWindow(QMainWindow):
         self.game_window.too_small.connect(
             lambda _class, width, height: self.game_runner.running_title and self.game_runner.restart_scaled(
                 self.game_runner.running_title, width, height))
+        # A game whose windows are all closed, none back: ended (what it left running would keep it playing)
+        self.game_window.opened.connect(self.game_runner.window_opened)
+        self.game_window.closed.connect(self.game_runner.window_closed)
         # Install / copy / move / delete Windows games, one job at a time
         self.storage_service = StorageService(self)
         # Play on a Windows game without a usable launch config: one guessed first

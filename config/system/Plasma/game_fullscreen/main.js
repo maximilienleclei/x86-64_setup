@@ -60,6 +60,23 @@ function handle(window) {
     timer.start(CHECK_MS);
 }
 
+// Every window opened and closed, told to the interface with its process (a game's or not is the interface's to
+// say: its process under the game's): a game whose windows are all closed, none back, is ended there (what it
+// left running, a crash reporter, would keep it playing)
+function opened(window) {
+    if (window.normalWindow) {
+        callDBus(SERVICE, "/GameWindow", "org.x86_64_setup.GameWindow", "WindowOpened", String(window.internalId),
+                 window.pid);
+    }
+}
+
+function closed(window) {
+    callDBus(SERVICE, "/GameWindow", "org.x86_64_setup.GameWindow", "WindowClosed", String(window.internalId));
+}
+
 workspace.windowAdded.connect(handle);
+workspace.windowAdded.connect(opened);
+workspace.windowRemoved.connect(closed);
 // Those open already (KWin restarted, or the script enabled with a game running)
 workspace.windowList().forEach(handle);
+workspace.windowList().forEach(opened);

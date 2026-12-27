@@ -86,7 +86,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             # A game that stays smaller: told to the interface, at its size in pixels (its ui/interface/game_window.py)
             window = PROJECT_ROOT / "config/app/Digital Play Interface/ui/interface/game_window.py"
             for name in ("org.x86_64_setup.DigitalPlayInterface", "/GameWindow", "org.x86_64_setup.GameWindow",
-                         "TooSmall"):
+                         "TooSmall", "WindowOpened", "WindowClosed"):
                 self.assertIn(name, main)
                 self.assertIn(name, window.read_text())
         self.assertIn(

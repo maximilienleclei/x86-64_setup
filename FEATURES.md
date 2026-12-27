@@ -127,6 +127,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Every controller plays the same**: buttons go by their position, as on an Xbox controller, whatever is printed
   on them; the community's controller database, newest at each build, knows the ones SDL itself doesn't.
 - **One combo to leave any game**: Start + Select, on any controller, whatever started the game.
+- **A game is over once its windows are**: what it leaves running (a crash reporter, a helper) is ended when no window of it comes back within 30 s.
 - **As many players as controllers**: in emulated games, each controller on at launch is a player, and no more; in
   Switch games too (each one bound at launch, Switch A on the bottom button) and PS4 games, up to 4. PS5 games: one.
 - **One player order everywhere**: the players' order above Play is the order in every game, emulated or Windows.
