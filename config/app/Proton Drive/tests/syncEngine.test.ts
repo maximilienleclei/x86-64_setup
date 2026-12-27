@@ -1337,6 +1337,25 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 expect(d.calls.downloads).not.toContain('Docs/a.txt');
             });
 
+            // A game's save written every 10 seconds: the next write comes before Proton stops answering with the upload
+            // before the last. It is no conflict: the newer write uploads, and nothing older comes over it.
+            test(`an earlier upload of its own, answered while the file changed here again, is no conflict (${how})`, async () => {
+                const d = await setup(quick);
+                await d.editHere('first edit');
+                const first = { ...d.nodes.get(d.uid('Docs/a.txt'))! };
+                await d.editHere('second edit');
+                d.nodes.set(first.uid, first as any); // The server still answers with the first upload
+                await writeFile(d.local('Docs/a.txt'), 'third edit');
+                await utimes(d.local('Docs/a.txt'), new Date(), new Date(Date.now() + 10_000));
+                d.calls.downloads.length = 0;
+                await d.event(DriveEventType.NodeUpdated, first.uid, 'evt-stale');
+                if (!quick) await d.engine.reconcileNow();
+                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('third edit');
+                expect(d.calls.downloads).not.toContain('Docs/a.txt');
+                expect((await readdir(d.local('Docs'))).filter((n) => n.includes('(conflict '))).toEqual([]);
+                expect(d.nodes.get(first.uid)?.content).toBe('third edit');
+            });
+
             test(`a change made elsewhere after its own uploads still comes down (${how})`, async () => {
                 const d = await setup(quick);
                 await d.editHere('first edit');
@@ -6507,6 +6526,32 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-both']);
             expect(d.calls.trashed).toEqual([]);
         });
+
+        // Proton answering with this computer's upload before the last (a game's save written every 10 seconds) is not
+        // another device's edit: the new write uploads, with no conflict copy and nothing downloaded over it
+        for (const strategy of ['keep-both', 'prompt'] as const) {
+            test(`${strategy}: an earlier upload of its own, answered as it changes again, is uploaded over`, async () => {
+                stateDb.updateSettings({ conflictStrategy: strategy });
+                const d = await setup();
+                await writeFile(d.local('a.txt'), 'first edit');
+                await d.watcherSees('a.txt');
+                const first = { ...d.nodes.get(d.uid('a.txt'))! };
+                expect(first.content).toBe('first edit');
+                await writeFile(d.local('a.txt'), 'second edit');
+                await d.watcherSees('a.txt');
+                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('second edit');
+                d.nodes.set(first.uid, first as any); // The server still answers with the first upload
+                d.calls.downloads.length = 0;
+                await writeFile(d.local('a.txt'), 'third edit');
+                await d.watcherSees('a.txt');
+
+                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('third edit');
+                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('third edit');
+                expect(d.calls.downloads).toEqual([]);
+                expect((await readdir(d.engine.localRoot())).filter((n) => n.includes('(conflict '))).toEqual([]);
+                expect(stateDb.listConflicts(true)).toEqual([]);
+            });
+        }
 
         test(`prompt: the conflict waits for the user, and neither side is touched`, async () => {
             stateDb.updateSettings({ conflictStrategy: 'prompt' });

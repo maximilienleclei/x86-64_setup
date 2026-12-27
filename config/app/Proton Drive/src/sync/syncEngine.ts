@@ -2832,8 +2832,17 @@ export class ProtonDriveSyncEngine {
                 const remoteChangedSinceSync = remoteAtSync
                     ? cloudChangedSince(remoteAtSync, remoteNow)
                     : !editOfThis || cloudChangedSince(editOfThis, remoteNow);
+                // Proton answering with an upload of this computer's own that a later one of its own replaced: the cloud
+                // holds that later one, not another device's edit. A file written again meanwhile (a game's save every 10
+                // seconds) is then an edit here alone, never a conflict whose keep-both would bring the older one back
+                // over the newest write. Never for a conflict already waiting here: what the user chooses decides that one
+                const staleOwnAnswer =
+                    remoteChangedSinceSync &&
+                    dbRecord?.syncStatus !== 'conflict' &&
+                    !this.stateDb.hasWaitingConflict(relPath) &&
+                    this.supersededOwnUpload(remoteNode.uid, remoteSha1);
 
-                if (localChangedSinceSync && !remoteChangedSinceSync) {
+                if (localChangedSinceSync && (!remoteChangedSinceSync || staleOwnAnswer)) {
                     const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
                     await this.uploadLocalToRemote(relPath, localFullPath, parentNode, since, remoteNode.uid);
                 } else if (!localChangedSinceSync && remoteChangedSinceSync) {
