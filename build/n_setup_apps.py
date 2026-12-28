@@ -24,7 +24,6 @@ def n_setup_apps(
     username: str,
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
-    main_disk_name: str,
     proton_drive: ProtonDriveSetup | None = None,
     llm_direct_link: dict[str, str] | None = None,
 ) -> None:
@@ -48,7 +47,7 @@ def n_setup_apps(
     app_data.setup_claude_code_settings(username)
     app_data.setup_proton(username)
     app_data.setup_sandboxed_qt_dark_theme(username)
-    app_data.setup_steam_library_dirs(username, volume_storage, main_disk_name)
+    app_data.setup_steam_library_dirs(username, volume_storage)
     app_data.setup_qbittorrent(username, hostname)
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 

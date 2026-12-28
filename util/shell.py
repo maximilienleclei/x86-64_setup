@@ -56,6 +56,19 @@ def mounts_under(path: Path, mountinfo: Path = Path("/proc/self/mountinfo")) -> 
     return found
 
 
+def holds_only_folders(path: Path) -> bool:
+    """Whether ``path`` is a folder whose tree has folders alone: no file, no link, nothing mounted.
+
+    Such a tree can go with ``os.rmdir``, deepest folder first, which never deletes a file.
+    """
+    if path.is_symlink() or not path.is_dir() or mounts_under(path):
+        return False
+    for folder, folders, files in path.walk():
+        if files or any((folder / name).is_symlink() for name in folders):
+            return False
+    return True
+
+
 def get_call_stack() -> str:
     """Get a formatted call stack for debugging."""
     frames = inspect.stack()

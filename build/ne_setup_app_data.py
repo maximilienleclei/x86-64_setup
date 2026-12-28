@@ -375,15 +375,10 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 def setup_steam_library_dirs(
     username: str,
     volume_storage: list["VolumeStorageConfig"],
-    main_disk_name: str,
 ) -> None:
     """Create storage mount directories inside Steam's sandbox home."""
     home = user_home(username)
-    storage_names = [storage.directory_name for storage in volume_storage]
-    if main_disk_name not in storage_names:
-        storage_names.insert(0, main_disk_name)
-
-    for storage_name in storage_names:
+    for storage_name in (storage.directory_name for storage in volume_storage):
         (home / f"app/Steam/{STORAGE_MOUNT_ROOT}/{storage_name}/play/steam").mkdir(
             parents=True, exist_ok=True
         )

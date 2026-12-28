@@ -239,7 +239,6 @@ if __name__ == "__main__":
             config.username,
             config.hostname,
             config.volume_storage,
-            config.main_disk_name,
             config.proton_drive,
             config.llm_direct_link,
         )
@@ -253,7 +252,6 @@ if __name__ == "__main__":
         )
         p_setup_storage(
             config.volume_storage,
-            config.main_disk_name,
             config.username,
         )
         q_setup_drivers(config.hostname)

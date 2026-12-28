@@ -33,9 +33,8 @@ Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
 bash build/install/build_iso.sh
 ```
 
-By default, output goes to `x86-64_setup_iso_output/` on this machine's
-storage subvolume (`~/mnt/<main disk name>`), never beside the checkout: Proton
-Drive would upload every ISO to all the machines. Set
+By default, output goes to `~/Downloads/x86-64_setup_iso_output/`, never
+beside the checkout: Proton Drive would upload every ISO to all the machines. Set
 `X86_64_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
 
 If the host does not have Archiso installed, use Docker or Podman instead:

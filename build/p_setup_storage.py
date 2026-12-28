@@ -1,8 +1,10 @@
 import logging
 from typing import TYPE_CHECKING
 
-from config.config import storage_mount_path
-from util.shell import build_path, chroot, copy_project_file, write_file
+import os
+
+from config.config import STORAGE_MOUNT_ROOT
+from util.shell import build_path, chroot, copy_project_file, holds_only_folders, user_home, write_file
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -17,22 +19,13 @@ MOUNT_ONCE = "x86-64-setup-mount-once"
 
 def p_setup_storage(
     volume_storage: list["VolumeStorageConfig"],
-    main_disk_name: str,
     username: str,
 ) -> None:
     """Mount configured volumes using their configured storage names."""
     storage_mount_points: list[str] = []
     removable_devices: list[tuple[str, str, str]] = []
-
-    # Mount the @storage subvolume using the raw main-disk identifier.
-    mount_point = storage_mount_path(username, main_disk_name)
-    chroot(f"mkdir -p {mount_point}")
-    chroot(f"chown {username}:{username} {mount_point}")
-    storage_mount_points.append(mount_point)
-
     persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
-    mount_options = f"compress=zstd:1,discard=async,noatime,subvol=@storage,{persist_dep}"
-    _append_to_fstab(f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n")
+    _remove_former_drive_folders(username, {storage.directory_name for storage in volume_storage})
 
     for storage in volume_storage:
         mount_point = _expand_mount_point(storage.mount_point, username)
@@ -79,6 +72,30 @@ def p_setup_storage(
     _create_usb_udev_rules(removable_devices, username)
     _create_usb_boot_mount_service(removable_devices, username)
     _configure_udisks2()
+
+
+def _remove_former_drive_folders(username: str, drives: set[str]) -> None:
+    """Delete the folders of drives no longer configured here (a drive given away, the main disk's
+    former @storage mount) from ~/mnt and from each app home's mnt, both persisted.
+
+    Only a folder holding empty folders alone goes, deepest first with rmdir: a drive's files never.
+    """
+    home = user_home(username)
+    roots = [home / STORAGE_MOUNT_ROOT, *sorted((home / "app").glob(f"*/{STORAGE_MOUNT_ROOT}"))]
+    for root in roots:
+        if root.is_symlink() or not root.is_dir():
+            continue
+        for folder in sorted(root.iterdir()):
+            if folder.name in drives or not holds_only_folders(folder):
+                continue
+            try:
+                for inner, _, _ in folder.walk(top_down=False):
+                    os.rmdir(inner)
+            except OSError as error:
+                # Still mounted by the running system (its @storage mount until the next boot)
+                logger.info(f"The former drive folder {folder} stays until a later build: {error}")
+                continue
+            logger.info(f"\033[92m✓\033[0m removed the former drive folder {folder}")
 
 
 def _usb_partition_match(path: str) -> str:

@@ -91,7 +91,6 @@ def _run_configuration_steps(config) -> None:
         config.username,
         host,
         config.volume_storage,
-        config.main_disk_name,
         config.proton_drive,
         config.llm_direct_link,
     )
@@ -103,7 +102,7 @@ def _run_configuration_steps(config) -> None:
         config.dolphin_show_nextcloud,
         config.default_session,
     )
-    build.p_setup_storage(config.volume_storage, config.main_disk_name, config.username)
+    build.p_setup_storage(config.volume_storage, config.username)
     build.q_setup_drivers(host)
 
 

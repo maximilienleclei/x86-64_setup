@@ -62,7 +62,7 @@ class ArchIsoSetupTests(unittest.TestCase):
             script = (iso_setup / name).read_text()
             self.assertIn('output_dir="$(iso_output_dir)"', script, name)
             self.assertNotIn("$repo_root/../", script, name)
-        self.assertIn("subvol=/@storage", (iso_setup / "output_dir.sh").read_text())
+        self.assertIn("/home/max/Downloads/x86-64_setup_iso_output", (iso_setup / "output_dir.sh").read_text())
 
     def test_secrets_stay_off_the_usb(self) -> None:
         flash_script = (Path(__file__).parents[1] / "build/install/flash_iso.sh").read_text()

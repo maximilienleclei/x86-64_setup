@@ -3,7 +3,7 @@ import re
 import uuid
 from pathlib import Path
 from typing import Literal
-from util.shell import mounts_under, run_cmd, BUILD_ROOT
+from util.shell import holds_only_folders, mounts_under, run_cmd, BUILD_ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,6 @@ def _create_initial_subvolumes(btrfs_root: str) -> None:
     run_cmd(f"btrfs subvolume create {btrfs_root}/@clean")
     run_cmd(f"btrfs subvolume create {btrfs_root}/@build")
     run_cmd(f"btrfs subvolume create {btrfs_root}/@persist")
-    run_cmd(f"btrfs subvolume create {btrfs_root}/@storage")
 
 
 def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
@@ -78,9 +77,26 @@ def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
         run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@clean.next")
     # Recreate @build for rebuild
     run_cmd(f"btrfs subvolume create {btrfs_root}/@build")
-    # Create @storage if it doesn't exist (may be missing from older installs)
-    if not (Path(btrfs_root) / "@storage").exists():
-        run_cmd(f"btrfs subvolume create {btrfs_root}/@storage")
+    _retire_storage_subvolume(Path(btrfs_root))
+
+
+def _retire_storage_subvolume(root: Path) -> None:
+    """Delete @storage, the main disk's former bulk storage (~/mnt/<main disk>), once nothing uses it.
+
+    Only when it holds folders alone and is no longer mounted: the image that still mounts it
+    runs until the next boot, so the update after that one deletes it.
+    """
+    storage = root / "@storage"
+    if not storage.is_dir():
+        return
+    mounted_roots = [line.split()[3] for line in Path("/proc/self/mountinfo").read_text().splitlines()]
+    if any(root == "/@storage" or root.startswith("/@storage/") for root in mounted_roots):
+        logger.info("@storage is still mounted: it is deleted by an update after the next boot")
+        return
+    if not holds_only_folders(storage):
+        logger.warning(f"@storage is not empty: it stays (see what is in {storage})")
+        return
+    run_cmd(f"btrfs subvolume delete {storage}", check=False)
 
 
 def _mount_build_environment(main_disk: str) -> None:

@@ -7,11 +7,6 @@ STORAGE_MOUNT_ROOT = "mnt"
 VOLUME_STORAGE_NOTE_KEYS = {"type", "disk_name", "disk_nickname", "purpose"}
 
 
-def storage_mount_path(username: str, storage_name: str) -> str:
-    """Return the absolute mount path for a storage directory name."""
-    return f"/home/{username}/{STORAGE_MOUNT_ROOT}/{storage_name}"
-
-
 @dataclass
 class PackagesConfig:
     core: list[str]
@@ -120,11 +115,6 @@ class Config:
             list(self.android_platforms_chosen), publishable=list(self.proton_drive_publishable),
             unsnapshotted=list(self.proton_drive_unsnapshotted),
         )
-
-    @property
-    def main_disk_name(self) -> str:
-        """Return the raw basename of the configured main disk path."""
-        return Path(self.main_disk).name
 
     def __post_init__(self):
         self.hostname = detect_hostname()
