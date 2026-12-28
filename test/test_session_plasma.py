@@ -80,6 +80,20 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', bluetooth_script)
         self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', bluetooth_script)
 
+    def test_keeps_input_method_visible_in_tray_on_deck(self) -> None:
+        updates = "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/keep_input_method_visible.js"
+        with fake_build() as build:
+            plasma_settings.setup_kde_settings("max", "deck")
+            script = (build.root / updates).read_text()
+
+        self.assertIn('const inputMethodWidget = "org.kde.plasma.manage-inputmethod";', script)
+        self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', script)
+        self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', script)
+
+        with fake_build() as build:
+            plasma_settings.setup_kde_settings("max", "legion")
+            self.assertFalse((build.root / updates).exists())
+
     def test_keeps_power_management_visible_in_tray(self) -> None:
         with fake_build() as build:
             build_root = build.root

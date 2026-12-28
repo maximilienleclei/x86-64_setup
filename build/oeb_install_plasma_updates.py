@@ -47,6 +47,13 @@ def install_plasma_update_scripts(hostname: HostName) -> None:
     # Keep the power-control icon in the main tray instead of the overflow.
     install_plasma_update("keep_power_management_visible.js")
 
+    if hostname == "deck":
+        # Keep the Input Method icon (the virtual keyboard's toggle) in the
+        # main tray. Plasma marks it passive while the keyboard is closed and
+        # moves it behind the overflow arrow; pinning it to shownItems keeps it
+        # in reach on the touch screen.
+        install_plasma_update("keep_input_method_visible.js")
+
     if hostname == "desktop":
         # Hide the Power Management applet on the desktop. Removing it from
         # the enabled tray applets keeps it out of both the panel and its
