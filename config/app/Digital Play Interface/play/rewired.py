@@ -4,13 +4,14 @@ Rewired as most games set it up reads an Xbox controller through XInput, which h
 controller does nothing. Its other way, Windows.Gaming.Input, takes 8, and Wine has it. Before a game starts
 (ui/interface/auto_config.py's AutoConfigJob, off the UI thread), its Rewired settings (its Input Manager's, in the
 game's data) are switched to that: two bytes of the file they're in (useXInput off, useWindowsGamingInput on), the
-rest as it was. Read through Windows.Gaming.Input, Rewired numbers the players the other way round from Wine's list
-of the controllers, so such a game's players' pads (x86-64_setup's config/app/Proton/player_pads.py) are made
-in reverse: pads_reversed(), which launch.py passes on (PAD_ORDER_ENV).
+rest as it was; a Rewired too old for it (before 1.1.39) only without XInput (its RawInput or DirectInput then reads
+every player, in the order Wine lists them). Read through Windows.Gaming.Input, Rewired numbers the players the
+other way round from Wine's list of the controllers, so such a game's players' pads (x86-64_setup's
+config/app/Proton/player_pads.py) are made in reverse: pads_reversed(), which launch.py passes on (PAD_ORDER_ENV).
 
 A game updated gets its file back: its next start switches it again. What was found is kept per game folder in
-CACHE (the file's size and time: nothing is read again until it changes). A game whose Rewired has no
-Windows.Gaming.Input (older than 1.1.39) or none at all is left as it is.
+CACHE (the file's size and time: nothing is read again until it changes). A game without Rewired, or whose settings
+aren't in its data's own files (an asset bundle, or the game's own options: Pummel Party's), is left as it is.
 """
 
 import json
@@ -75,9 +76,22 @@ def _save_cache(cache: dict):
         log.warning(f"Rewired's cache not written: {e}")
 
 
+def choose(settings: dict, windows: dict) -> bool | None:
+    """Rewired's settings (its configVars, and their platformVars_windowsStandalone) set to read every player:
+    through Windows.Gaming.Input if its Rewired has it (True), else without XInput (False: its primary input,
+    RawInput or DirectInput, then reads the Xbox controllers too, in Wine's order); None: not Rewired's settings."""
+    if "useXInput" not in settings:
+        return None
+    settings["useXInput"] = 0
+    if "useWindowsGamingInput" not in windows:
+        return False
+    windows["useWindowsGamingInput"] = 1
+    return True
+
+
 def switch(data: Path) -> tuple[Path, bool] | None:
-    """The Input Manager's file and whether it reads through Windows.Gaming.Input now (switched to it if it
-    didn't); None: none found, or its Rewired can't."""
+    """The Input Manager's file and whether it reads through Windows.Gaming.Input now (its settings switched by
+    choose() if they weren't); None: none found."""
     import UnityPy
     from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
 
@@ -106,23 +120,24 @@ def switch(data: Path) -> tuple[Path, bool] | None:
             tree = obj.read_typetree()
             settings = tree.get("_userData", {}).get("configVars", {})
             windows = settings.get("platformVars_windowsStandalone", {})
-            if "useXInput" not in settings or "useWindowsGamingInput" not in windows:
+            before = (settings.get("useXInput"), windows.get("useWindowsGamingInput"))
+            through_wgi = choose(settings, windows)
+            if through_wgi is None:
                 return None
-            if windows["useWindowsGamingInput"] and not settings["useXInput"]:
-                return path, True
-            settings["useXInput"] = 0
-            windows["useWindowsGamingInput"] = 1
+            if (settings.get("useXInput"), windows.get("useWindowsGamingInput")) == before:
+                return path, through_wgi
             obj.save_typetree(tree)
             new = obj.assets_file.save()
-            if len(new) != path.stat().st_size:  # (Only two flags change: anything else, leave it be)
+            if len(new) != path.stat().st_size:  # (Only flags change: anything else, leave it be)
                 log.warning(f"Rewired's settings in {path}: the file would change size, left as it is")
                 return None
             temporary = path.with_name(path.name + ".x86-64-setup")
             temporary.write_bytes(new)
             os.chmod(temporary, path.stat().st_mode)
             temporary.replace(path)
-            log.info(f"Rewired in {path}: through Windows.Gaming.Input now (every player, not 4)")
-            return path, True
+            way = "Windows.Gaming.Input" if through_wgi else "RawInput or DirectInput, without XInput"
+            log.info(f"Rewired in {path}: through {way} now (every player, not 4)")
+            return path, through_wgi
     return None
 
 

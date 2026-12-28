@@ -61,3 +61,13 @@ def test_its_command_asks_for_the_pads_in_reverse(tmp_path, monkeypatch):
     monkeypatch.setattr(LaunchConfig, "get_command", lambda self, folder=None, online=False, steam=False: "GAME")
     assert launch.game_command("g") == f"export {rewired.PAD_ORDER_ENV}=reversed; GAME"
     assert rewired.pads_reversed(None) is False
+
+
+def test_its_settings_take_windows_gaming_input_else_leave_xinput_only():
+    settings, windows = {"useXInput": 1}, {"useWindowsGamingInput": 0}
+    assert rewired.choose(settings, windows) is True
+    assert (settings["useXInput"], windows["useWindowsGamingInput"]) == (0, 1)
+    settings, windows = {"useXInput": 1}, {"joystickRefreshRate": 240}  # A Rewired before Windows.Gaming.Input
+    assert rewired.choose(settings, windows) is False
+    assert settings["useXInput"] == 0 and "useWindowsGamingInput" not in windows
+    assert rewired.choose({}, {}) is None
