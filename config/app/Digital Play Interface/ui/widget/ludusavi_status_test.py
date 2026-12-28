@@ -44,9 +44,9 @@ def test_windows_now_then_events():
     _app = QApplication.instance() or QApplication([])
     panel = BackupSection()
     panel.set_history([("2026-12-06T20:44:00", "Synced", "legion"), ("2026-12-06T19:00:00", "Restored", "desktop")])
-    assert [_row(panel, row)[1:] for row in range(2)] == [("Synced", ""), ("Restored", "desktop")]
+    assert [_row(panel, row)[1:] for row in range(2)] == [("Synced", "legion"), ("Restored", "desktop")]
     panel.set_live(LudusaviStatus.UPLOADING, "legion")
-    assert _row(panel, 0) == ("Now", "Uploading...", "")  # Only ever this machine's: not named
+    assert _row(panel, 0) == ("Now", "Uploading...", "legion")
     panel.set_live(LudusaviStatus.DOWNLOADING, "desktop")
     assert _row(panel, 0) == ("Now", "Downloading...", "desktop")
     panel.set_live(LudusaviStatus.UPLOADING, "legion")

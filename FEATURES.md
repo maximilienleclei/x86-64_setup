@@ -106,7 +106,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **A launcher installs any of its games by itself**: opened with the USB SSD plugged in, it finds a folder there for each of its games in the library; those it left empty are gone once it closes.
 - **A launcher's games on the USB SSD are ready on every machine**: what Epic or the Ankama Launcher installed there on one is known to the others' too.
 - **A game a launcher uninstalled leaves the library's installed games**, and the empty folder its uninstaller leaves goes when the launcher closes.
-- **Save sync**: saves are backed up after playing and restored on the next machine, with their history.
+- **Save sync**: saves are backed up after playing and restored on the next machine, with their history: every machine's backups, by which machine.
 
 ## Emulation
 

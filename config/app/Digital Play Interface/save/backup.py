@@ -10,8 +10,9 @@ Ludusavi's own backup of its saves and:
   needs_backup_<host>    this machine is playing the game, or played it and hasn't
                          backed it up since: the session's ID
   status_history_<host>.json   what was done to the saves here, finished events
-                         only (the backup table's rows): Synced (one per play
-                         session: its latest backup), Restored, Failed
+                         only: Synced (one per play session: its latest
+                         backup), Restored, Failed. The backup table shows this
+                         machine's, with every other machine's Synced
 One file per machine for what is the machine's own, so two machines never
 write the same file.
 
@@ -209,7 +210,7 @@ class BackupStore:
     def clear_needs_backup(self, title: str):
         self._flag(title).unlink(missing_ok=True)
 
-    # --- The backup table's history (this machine's) ---
+    # --- The backup table's history ---
 
     def _history_path(self, title: str) -> Path:
         return self.folder(title) / f"status_history_{self._machine}.json"
@@ -223,6 +224,23 @@ class BackupStore:
         if not isinstance(history, list):
             return []
         return [e for e in history if isinstance(e, dict) and e.get("status") in EVENTS]
+
+    def table_history(self, title: str) -> list[dict]:
+        """The backup table's events, oldest first: this machine's, and every other
+        machine's Synced (its own Restored and Failed are about what happened there)."""
+        events = self.load_status_history(title)
+        for path in self.folder(title).glob("status_history_*.json"):
+            host = path.name[len("status_history_"):-len(".json")]
+            if host == self._machine:
+                continue
+            try:
+                theirs = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if isinstance(theirs, list):
+                events += [{**e, "machine": e.get("machine") or host} for e in theirs
+                           if isinstance(e, dict) and e.get("status") == "Synced"]
+        return sorted(events, key=lambda e: e.get("timestamp", ""))[-MAX_HISTORY:]
 
     def record_event(self, title: str, status: str, machine: str = "", backup_id: str = "",
                      session: str = "", timestamp: str = "") -> bool:

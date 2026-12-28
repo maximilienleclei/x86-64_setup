@@ -119,9 +119,10 @@ class SavesService(QObject):
         return self._store.backup(game_title)
 
     def load_status_history(self, game_title: str) -> list[tuple[str, str, str]]:
-        """This machine's history: (iso_timestamp, event, machine), oldest first."""
+        """The backup table's history (BackupStore.table_history()): (iso_timestamp, event,
+        machine), oldest first."""
         return [(e.get("timestamp", ""), e.get("status", ""), e.get("machine", ""))
-                for e in self._store.load_status_history(game_title)]
+                for e in self._store.table_history(game_title)]
 
     def record_event(self, game_title: str, status: str, machine: str = "", backup: Backup | None = None,
                      timestamp: str = "") -> bool:

@@ -93,6 +93,17 @@ def test_status_history_is_kept_per_machine(tmp_path):
     assert _store(tmp_path, "legion").load_status_history("Game") == []
 
 
+def test_the_table_shows_every_machines_synced(tmp_path):
+    desktop, legion = _store(tmp_path, "desktop"), _store(tmp_path, "legion")
+    desktop.record_event("Game", "Synced", "desktop", timestamp="2026-12-01T10:00:00")
+    legion.record_event("Game", "Restored", "desktop", timestamp="2026-12-01T11:00:00")
+    legion.record_event("Game", "Synced", "legion", timestamp="2026-12-01T12:00:00")
+    legion.record_event("Game", "Failed", "legion", timestamp="2026-12-01T13:00:00")
+    assert [(e["status"], e["machine"]) for e in desktop.table_history("Game")] == [
+        ("Synced", "desktop"), ("Synced", "legion")]  # legion's Restored and Failed were about legion
+    assert [e["status"] for e in desktop.load_status_history("Game")] == ["Synced"]  # Its own file unchanged
+
+
 def test_history_keeps_events_one_synced_per_session(tmp_path):
     desktop = _store(tmp_path, "desktop")
     (tmp_path / "Game" / "status_history_desktop.json").write_text(json.dumps(
