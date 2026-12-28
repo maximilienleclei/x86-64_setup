@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from test.fake_qbittorrent import FakeQBittorrent
 from util.testing import fake_build
 
 app_services = importlib.import_module("build.nb_setup_app_services")
@@ -123,6 +124,47 @@ class ForwardedPortTests(unittest.TestCase):
         self.assertNotIn(password, text)
         self.assertEqual((mode, secret_mode), (0o600, 0o600))
         self.assertIn(f"Session\\Port={ports.DEFAULT_PORT}\n", self._qbittorrent(nicotine=True)[0])
+
+    def _web(self, directory: str, password: str = "secret"):
+        secret = Path(directory) / "secret"
+        secret.write_text(password)
+        web = FakeQBittorrent()
+        web.answers["app/preferences"] = '{"listen_port": 4000}'
+        return secret, web
+
+    def test_qbittorrent_s_port_is_kept_current_with_one_login(self) -> None:
+        with TemporaryDirectory() as directory:
+            secret, web = self._web(directory)
+            with web, patch.object(ports, "WEBUI", web.url), patch.object(ports, "PASSWORD_FILE", secret):
+                interface = ports.WebInterface()
+                for _ in range(20):  # More checks than qBittorrent keeps logins: the others' would go
+                    self.assertTrue(ports.set_qbittorrent_port(4000, interface))
+                self.assertEqual(web.logins, 1)
+                web.forget_all()  # Forgotten anyway: logged in again
+                self.assertTrue(ports.set_qbittorrent_port(5000, interface))
+                self.assertEqual(web.logins, 2)
+                self.assertEqual(web.requests[-1], "app/setPreferences")
+                web.password = "new"  # qBittorrent started again
+                secret.write_text("new")
+                self.assertTrue(ports.set_qbittorrent_port(4000, interface))
+                self.assertEqual(web.logins, 3)
+
+    def test_a_refused_password_isnt_tried_again_for_an_hour(self) -> None:
+        with TemporaryDirectory() as directory:
+            secret, web = self._web(directory, "wrong")
+            clock = [0.0]
+            with (web, patch.object(ports, "WEBUI", web.url), patch.object(ports, "PASSWORD_FILE", secret),
+                  patch.object(ports.time, "monotonic", lambda: clock[0])):
+                interface = ports.WebInterface()
+                for _ in range(5):  # As many as qBittorrent's ban takes
+                    self.assertFalse(ports.set_qbittorrent_port(4000, interface))
+                self.assertEqual(web.logins, 1)
+                clock[0] = ports.REFUSED_WAIT
+                self.assertFalse(ports.set_qbittorrent_port(4000, interface))
+                self.assertEqual(web.logins, 2)
+                secret.write_text("secret")  # Another password: tried at once
+                self.assertTrue(ports.set_qbittorrent_port(4000, interface))
+                self.assertEqual(web.logins, 3)
 
     def test_nicotine_has_it_while_connected_or_about_to_be(self) -> None:
         with TemporaryDirectory() as directory:

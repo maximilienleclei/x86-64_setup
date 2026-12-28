@@ -327,18 +327,31 @@ def room(drive: Path, size: int) -> bool:
 # --- This machine's qBittorrent ---
 
 class QBittorrent:
-    """Its web interface, logged in once (repeated refused logins get 127.0.0.1 banned)."""
+    """Its web interface, logged in once (repeated refused logins get 127.0.0.1 banned). qBittorrent keeps
+    only its newest logins (15): one unused while an item is copied may be gone, so a refused request (403)
+    logs in once more and is sent again."""
 
     def __init__(self, password: str):
+        self.password = password
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
         self._lock = threading.Lock()  # One request at a time (the drives' threads share it)
-        self.call("auth/login", username="admin", password=password)
+        self._request("auth/login", username="admin", password=password)
 
-    def call(self, route: str, **fields) -> str:
+    def _request(self, route: str, **fields) -> str:
         data = urllib.parse.urlencode(fields).encode() if fields else None
         request = urllib.request.Request(f"{QBITTORRENT}/api/v2/{route}", data, {"Referer": QBITTORRENT})
-        with self._lock, self.opener.open(request, timeout=30) as response:
+        with self.opener.open(request, timeout=30) as response:
             return response.read().decode()
+
+    def call(self, route: str, **fields) -> str:
+        with self._lock:
+            try:
+                return self._request(route, **fields)
+            except urllib.error.HTTPError as error:
+                if error.code != 403:
+                    raise
+                self._request("auth/login", username="admin", password=self.password)
+                return self._request(route, **fields)
 
     def holding(self, item: Path) -> list[str]:
         """The torrents not stopped that hold some of the item (its own, or a pack it is part of)."""
@@ -586,8 +599,11 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
             result = rewrite(item)
         finally:
             if holding:
-                client.start(holding)
-                _note_stopped(stopped, [])
+                try:
+                    client.start(holding)
+                    _note_stopped(stopped, [])
+                except OSError as e:  # Still noted: the next run starts them; what was done is kept
+                    log(f"{item}: its torrents not started again ({type(e).__name__}: {e}), left to the next run")
         log(f"{item}: {result}" + (f" ({len(holding)} torrent(s) stopped meanwhile)" if holding else ""))
         measured.forget(item)
         if result == "rewritten":

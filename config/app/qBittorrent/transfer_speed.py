@@ -41,7 +41,9 @@ log = logging.getLogger("transfer_speed")
 
 
 def upkeep_running() -> bool:
-    return subprocess.run(["systemctl", "is-active", "--quiet", UPKEEP]).returncode == 0
+    """A oneshot service: "activating" for as long as it runs, never "active"."""
+    state = subprocess.run(["systemctl", "is-active", UPKEEP], capture_output=True, text=True).stdout.strip()
+    return state in ("activating", "active", "deactivating")
 
 
 def _jellyfin_url() -> str:
@@ -78,18 +80,29 @@ def wanted() -> dict:
 
 
 class QBittorrent:
-    """Logged in once per run of qBittorrent (repeated refused logins get 127.0.0.1 banned)."""
+    """Logged in once per run of qBittorrent (repeated refused logins get 127.0.0.1 banned). qBittorrent keeps
+    only its newest logins (15): one unused for hours may be gone, so a refused request (403) logs in once
+    more and is sent again."""
 
     def __init__(self, password: str):
         self.password = password
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
-        self.call("auth/login", username="admin", password=password)
+        self._request("auth/login", username="admin", password=password)
 
-    def call(self, route: str, **fields) -> str:
+    def _request(self, route: str, **fields) -> str:
         data = urllib.parse.urlencode(fields).encode() if fields else None
         request = urllib.request.Request(f"{QBITTORRENT}/api/v2/{route}", data, {"Referer": QBITTORRENT})
         with self.opener.open(request, timeout=30) as response:
             return response.read().decode()
+
+    def call(self, route: str, **fields) -> str:
+        try:
+            return self._request(route, **fields)
+        except urllib.error.HTTPError as error:
+            if error.code != 403:
+                raise
+            self._request("auth/login", username="admin", password=self.password)
+            return self._request(route, **fields)
 
     def set_limits(self, limits: dict):
         self.call("app/setPreferences", json=json.dumps(limits))

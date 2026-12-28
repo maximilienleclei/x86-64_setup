@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from test.fake_qbittorrent import FakeQBittorrent as FakeQBittorrentWeb
+
 _SCRIPT = Path(__file__).resolve().parents[1] / "config/system/hard_drive_upkeep/hard_drive_upkeep.py"
 _spec = importlib.util.spec_from_file_location("hard_drive_upkeep", _SCRIPT)
 upkeep = importlib.util.module_from_spec(_spec)
@@ -177,6 +179,11 @@ class FakeQBittorrent:
         self.calls.append(("start", hashes))
 
 
+class FailingStart(FakeQBittorrent):
+    def start(self, hashes):
+        raise OSError("HTTP Error 403: Forbidden")  # As HTTPError, an OSError
+
+
 class WorkTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -219,6 +226,15 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(client.calls, [("stop", ["h1", "h2"]), ("start", ["h1", "h2"])])
         self.assertEqual(noted, [["h1", "h2"], []])  # Noted while stopped, for a crash
         self.assertFalse(stopped.exists())
+
+    def test_torrents_not_started_again_leave_the_rewrite_done_and_noted_for_the_next_run(self) -> None:
+        stopped = self.drive / "stopped.json"
+        forgotten = []
+        with mock.patch.object(upkeep.Measured, "forget", lambda self, item: forgotten.append(item)):
+            self._work(FailingStart(["h1"]), stopped)
+        self.assertEqual(forgotten[0], self.scattered)  # Measured again next night: not rewritten again
+        self.assertEqual(upkeep.json.loads(stopped.read_text()), ["h1"])  # Started by the next run
+        self.assertIn(("defrag", self.other / "b"), self.done)  # The night goes on
 
     def test_an_interrupted_run_s_torrents_are_started_again(self) -> None:
         base = self.drive / "stopped_torrents"
@@ -280,6 +296,15 @@ class WorkTests(unittest.TestCase):
         client = upkeep.QBittorrent.__new__(upkeep.QBittorrent)
         client.call = lambda route, **fields: upkeep.json.dumps(torrents)
         self.assertEqual(client.holding(item), ["own", "file", "pack"])
+
+
+class QBittorrentLoginTests(unittest.TestCase):
+    def test_a_login_qbittorrent_forgot_while_an_item_was_copied_is_made_again(self) -> None:
+        with FakeQBittorrentWeb() as web, mock.patch.object(upkeep, "QBITTORRENT", web.url):
+            client = upkeep.QBittorrent(web.password)
+            web.forget_all()  # Others logged in meanwhile: this one is gone
+            client.start(["h1"])
+            self.assertEqual((web.logins, web.requests), (2, ["torrents/start"]))
 
 
 class RoomTests(unittest.TestCase):

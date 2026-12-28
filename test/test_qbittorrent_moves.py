@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from config.hosts import HOSTS
+from test.fake_qbittorrent import FakeQBittorrent
 from test.test_build_smoke import _built_host
 
 _SCRIPT = Path(__file__).parents[1] / "config/app/qBittorrent/follow_moves.py"
@@ -123,6 +124,14 @@ class FollowMovesTests(unittest.TestCase):
             with patch.object(follow_moves, "MOVES", moves), patch.object(follow_moves, "PASSWORD_FILE", moves / "none"):
                 follow_moves.main()
             self.assertTrue(note.exists())
+
+    def test_a_login_qbittorrent_forgot_is_made_again(self) -> None:
+        with FakeQBittorrent() as web, patch.object(follow_moves, "WEBUI", web.url):
+            web.answers["torrents/info"] = "[]"
+            client = follow_moves.Client(web.password)
+            web.forget_all()
+            self.assertEqual(client.torrents(), [])
+            self.assertEqual(web.logins, 2)
 
     def test_installed_on_every_host(self) -> None:
         for host in HOSTS:

@@ -22,6 +22,7 @@ sandboxed apps share the network, not the file with that password.
 
 import base64
 import hashlib
+import http.cookiejar
 import json
 import os
 import re
@@ -45,6 +46,7 @@ WANTED = RUNTIME / "x86-64-setup-nicotine-port"  # Touched when Nicotine+ wants 
 STARTED = RUNTIME / "x86-64-setup-nicotine-started"  # The port it was started with
 WANTED_FOR = 120  # Seconds it has to connect
 INTERVAL = 10
+REFUSED_WAIT = 3600  # qBittorrent's ban of an address after refused logins
 CANNOT_LISTEN = "Cannot listen on port"  # Nicotine+'s words (its sandbox is English)
 
 
@@ -219,20 +221,61 @@ def prepare_qbittorrent(conf: Path) -> None:
         file.write(password)
 
 
-def set_qbittorrent_port(port: int) -> bool:
-    """False when qBittorrent does not answer."""
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+class WebInterface:
+    """qBittorrent's, logged in once and kept: qBittorrent keeps only its newest logins (15), so one at each
+    check (every 10 s) would push the other programs' out within minutes. Logged in again when qBittorrent
+    started again (a new password) or forgot this login (403)."""
 
-    def call(path: str, **fields: str) -> str:
+    def __init__(self) -> None:
+        self.opener: urllib.request.OpenerDirector | None = None
+        self.password: str | None = None  # The one logged in with
+        # Refused: not tried again for an hour (repeated refused logins get 127.0.0.1 banned for that long)
+        self.refused: tuple[str, float] | None = None
+
+    def _request(self, path: str, **fields: str) -> str:
         data = urllib.parse.urlencode(fields).encode() if fields else None
         request = urllib.request.Request(f"{WEBUI}/api/v2/{path}", data, {"Referer": WEBUI})
-        with opener.open(request, timeout=5) as response:
+        with self.opener.open(request, timeout=5) as response:
             return response.read().decode()
 
+    def _login(self, password: str) -> None:
+        if self.refused and self.refused[0] == password and time.monotonic() < self.refused[1] + REFUSED_WAIT:
+            raise urllib.error.URLError("qBittorrent refused this password")
+        cookies = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+        self.password = None
+        try:
+            self._request("auth/login", username="admin", password=password)
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403):
+                self.refused = password, time.monotonic()
+            raise
+        if not any(c.name.startswith("QBT_SID") or c.name == "SID" for c in cookies):  # "Fails."
+            self.refused = password, time.monotonic()
+            raise urllib.error.URLError("qBittorrent refused the login")
+        self.password = password
+
+    def call(self, path: str, **fields: str) -> str:
+        password = PASSWORD_FILE.read_text()
+        if password != self.password:
+            self._login(password)
+        try:
+            return self._request(path, **fields)
+        except urllib.error.HTTPError as error:
+            if error.code != 403:
+                raise
+            self._login(password)
+            return self._request(path, **fields)
+
+
+QBITTORRENT = WebInterface()
+
+
+def set_qbittorrent_port(port: int, web: WebInterface = QBITTORRENT) -> bool:
+    """False when qBittorrent does not answer."""
     try:
-        call("auth/login", username="admin", password=PASSWORD_FILE.read_text())
-        if json.loads(call("app/preferences"))["listen_port"] != port:
-            call("app/setPreferences", json=json.dumps({"listen_port": port}))
+        if json.loads(web.call("app/preferences"))["listen_port"] != port:
+            web.call("app/setPreferences", json=json.dumps({"listen_port": port}))
             print(f"qBittorrent listens on {port}", flush=True)
         return True
     except (OSError, urllib.error.URLError, ValueError, KeyError):

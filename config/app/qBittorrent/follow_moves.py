@@ -33,16 +33,29 @@ CHECK_START = 10  # A recheck shows as "checking" a moment after it is asked for
 
 
 class Client:
-    def __init__(self, password: str):
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
-        # One login: repeated bad ones get 127.0.0.1 banned for a while
-        self.call("auth/login", username="admin", password=password)
+    """One login: repeated bad ones get 127.0.0.1 banned for a while. qBittorrent keeps only its newest
+    logins (15): one unused while a torrent moves may be gone, so a refused request (403) logs in once
+    more and is sent again."""
 
-    def call(self, path: str, **fields) -> str:
+    def __init__(self, password: str):
+        self.password = password
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+        self._request("auth/login", username="admin", password=password)
+
+    def _request(self, path: str, **fields) -> str:
         data = urllib.parse.urlencode(fields).encode() if fields else None
         request = urllib.request.Request(f"{WEBUI}/api/v2/{path}", data, {"Referer": WEBUI})
         with self.opener.open(request, timeout=30) as response:
             return response.read().decode()
+
+    def call(self, path: str, **fields) -> str:
+        try:
+            return self._request(path, **fields)
+        except urllib.error.HTTPError as error:
+            if error.code != 403:
+                raise
+            self._request("auth/login", username="admin", password=self.password)
+            return self._request(path, **fields)
 
     def torrents(self) -> list[dict]:
         return json.loads(self.call("torrents/info"))
