@@ -9,7 +9,7 @@ game sizes are a temporary file, the real drives are never walked for its status
 machine is asked anything (ssh) nor listed (only those a test gives); this machine's
 qBittorrent is never reached (no password to log in with), nor its saved torrents, nor its move notes;
 the USB SSD's Windows is never looked at, nor the machine restarted; this machine's choices in Proton Drive
-(its selection) are a temporary file."""
+(its selection) are a temporary file, and so is what it found of its Rewired games."""
 
 import pytest
 
@@ -25,6 +25,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.proton_install.install", lambda tag: False)
     monkeypatch.setattr("paths.PROTON_VERSIONS", tmp_path / "proton-versions")  # No build (a test makes its own)
     monkeypatch.setattr("log_files.LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr("play.rewired.CACHE", tmp_path / "rewired.json")  # (What this machine's games need)
 
     def no_proton(*args, **kwargs):
         from save.proton_drive import ProtonDriveError

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import paths
 
-from . import controller_order, crt, hooks, scaled
+from . import controller_order, crt, hooks, rewired, scaled
 from .config import LaunchConfig, LaunchType, game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
@@ -30,7 +30,7 @@ def game_command(normalized_title: str, online: bool = False, steam: bool = Fals
     one instead, play.config.config_to_play()'s),
     online or not (play/online.py plays_online()), through the Steam client or not
     (play/online.py through_steam()), after the before_launch hook (play/hooks.py)
-    when there is one; a CRT game's inside gamescope with the CRT preset (play/crt.py), a game that stays
+    when there is one, its players' pads in reverse for a Rewired game that needs it (play/rewired.py); a CRT game's inside gamescope with the CRT preset (play/crt.py), a game that stays
     smaller than the screen inside gamescope, scaled (play/scaled.py),
     screen: the screen's size in pixels."""
     config = config or get_config(normalized_title)
@@ -45,6 +45,8 @@ def game_command(normalized_title: str, online: bool = False, steam: bool = Fals
         folders = [folder] if folder else installs
         command = hooks.command_prefix("before_launch", "online" if online else "offline",
                                        str(config.steam_app_id or 0), *folders) + command
+        if rewired.pads_reversed(folder):  # Rewired numbers them the other way (play/rewired.py)
+            command = f"export {rewired.PAD_ORDER_ENV}=reversed; {command}"
     crt_command = crt.command_for(normalized_title, command, screen)
     if crt_command != command:
         return crt_command

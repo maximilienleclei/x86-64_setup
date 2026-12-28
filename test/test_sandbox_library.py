@@ -44,10 +44,16 @@ class SandboxLibraryUsageTests(unittest.TestCase):
         for launcher in ("Proton/Proton.sh", "RetroArch/RetroArch.sh", "lib/standalone_emulator.sh"):
             with self.subTest(launcher=launcher):
                 text = (PROJECT_ROOT / "config/app" / launcher).read_text()
-                self.assertIn("\nsandbox_input_binds", text)
+                self.assertIn("sandbox_input_binds", text)
                 self.assertIn('device_binds+=("${input_binds[@]}")', text)
                 self.assertNotIn("/dev/dri /dev/input", text)  # (/dev/input no longer bound as it is)
                 self.assertLess(text.index("--dev /dev "), text.index('"${device_binds[@]}"'))
+
+    def test_windows_games_get_the_players_pads_their_controllers_otherwise(self) -> None:
+        text = (PROJECT_ROOT / "config/app/Proton/Proton.sh").read_text()
+        self.assertIn('x86-64-setup-player-pads "${pad_order[@]}" "$$"', text)  # Its pads end with the sandbox
+        self.assertLess(text.index('sandbox_pad_binds "${pad_devices[@]}"'), text.index("sandbox_input_binds  #"))
+        self.assertIn("--setenv PROTON_NO_STEAMINPUT 0", text)  # (Under Wayland, Proton drops them without it)
 
     def test_launchers_only_call_functions_the_library_defines(self) -> None:
         import re
@@ -429,3 +435,36 @@ class InputBindsTests(unittest.TestCase):
         self.assertNotIn(left, sources)
         self.assertNotIn(right, sources)
         self.assertEqual(sources[0], combined)
+
+
+@unittest.skipUnless(BASH, "bash is required")
+class PadBindsTests(unittest.TestCase):
+    """sandbox_pad_binds on this machine's own /dev/input, with its own udev database."""
+
+    def setUp(self) -> None:
+        self.events = sorted(Path("/dev/input").glob("event*"), key=lambda p: int(p.name[5:]))
+        if len(self.events) < 3:
+            self.skipTest("three input devices are needed")
+        self.udev = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def _joystick(self, event: Path):
+        number = (Path("/sys/class/input") / event.name / "dev").read_text().strip()
+        (self.udev / f"c{number}").write_text("E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n")
+
+    def test_only_the_pads_of_the_controllers_every_other_device_at_its_own_name(self) -> None:
+        pad, controller, other = self.events[:3]
+        self._joystick(pad)
+        self._joystick(controller)
+        result = subprocess.run(
+            [BASH, "-c", f'set -euo pipefail\nsource "{LIBRARY}"\nsandbox_pad_binds "$1"\nprintf "%s\\n" "${{input_binds[@]}}"',
+             "bash", str(pad)],
+            capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "SANDBOX_UDEV_DATA": str(self.udev)},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        binds = result.stdout.split("\n")[:-1]
+        self.assertEqual(binds[:2], ["--tmpfs", "/dev/input"])
+        pairs = [binds[i + 1:i + 3] for i, word in enumerate(binds) if word == "--dev-bind"]
+        self.assertIn([str(pad), str(pad)], pairs)
+        self.assertIn([str(other), str(other)], pairs)
+        self.assertNotIn(str(controller), [source for source, _ in pairs])
+        self.assertTrue(all(source == target for source, target in pairs))  # Never renumbered

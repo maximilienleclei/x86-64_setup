@@ -207,6 +207,8 @@ APPS: tuple[App, ...] = (
             "x86-64-setup-proton-steam": "config/app/Proton/Proton.sh",
             "x86-64-setup-proton-steam-home": "config/app/Proton/Proton.sh",
             "x86-64-setup-umu-apps": "config/app/Proton/Proton.sh",
+            # The players' controllers as Steam Input pads, in their order, for a game it starts
+            "x86-64-setup-player-pads": "config/app/Proton/player_pads.py",
         },
     ),
     App(

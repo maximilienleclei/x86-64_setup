@@ -153,6 +153,27 @@ sandbox_input_binds() {
     return 0
 }
 
+# Sets input_binds for a Windows game whose controllers are the players' pads (config/app/Proton/player_pads.py;
+# their event devices as arguments): its own /dev/input, every device at its own name
+# (Wine finds them through udev, which names them so), but the controllers: only the pads are, no other device udev
+# takes for a joystick (ID_INPUT_JOYSTICK; its database in SANDBOX_UDEV_DATA). Goes after --dev /dev.
+SANDBOX_UDEV_DATA=${SANDBOX_UDEV_DATA:-/run/udev/data}  # (Tests give their own)
+sandbox_pad_binds() {
+    local device number pads=" $* "
+    input_binds=()
+    [ -d /dev/input ] || return 0
+    input_binds=(--tmpfs /dev/input)
+    for device in /dev/input/event* /dev/input/mouse* /dev/input/mice; do
+        [ -c "$device" ] || continue
+        if [[ "$pads" != *" $device "* && "$device" == /dev/input/event* ]]; then
+            number=$(cat "/sys/class/input/${device##*/}/dev" 2>/dev/null) || number=""
+            grep -qs '^E:ID_INPUT_JOYSTICK=1$' "$SANDBOX_UDEV_DATA/c$number" && continue
+        fi
+        input_binds+=(--dev-bind "$device" "$device")
+    done
+    return 0
+}
+
 # Sets hide_binds: empty directories mounted over unrelated host runtimes so
 # they are not visible through the read-only /usr/lib view.
 sandbox_hide_binds() {

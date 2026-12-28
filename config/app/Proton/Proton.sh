@@ -211,7 +211,29 @@ device_binds=()
 for device_dir in /dev/dri /dev/snd; do
   [ -d "$device_dir" ] && device_binds+=(--dev-bind "$device_dir" "$device_dir")
 done
-sandbox_input_binds  # The controllers in the players' order
+# The players' controllers (X86_64_SETUP_CONTROLLERS, P1's first: the Digital Play Interface's) as one Steam
+# Input pad each, in their order (config/app/Proton/player_pads.py): Wine orders the controllers by their
+# ids, a pad by its number. The game sees the pads only, under the Xbox 360's ids; they go with the sandbox (their
+# maker ends with this process, which becomes bwrap); X86_64_SETUP_PAD_ORDER=reversed: P1's last, for a game that
+# numbers its players the other way round (the Digital Play Interface's play/rewired.py). Not for a launcher's starts, which share one Wine, nor through
+# the real Steam, whose Steam Input makes its own; without a pad, the controllers themselves, in that order.
+pad_devices=()
+if [ "$several" = 0 ] && [ "$steam_home" != /home/max/app/Steam ] && [ -n "${X86_64_SETUP_CONTROLLERS:-}" ] \
+    && command -v x86-64-setup-player-pads >/dev/null; then
+  IFS=: read -r -a players <<<"$X86_64_SETUP_CONTROLLERS"
+  pad_order=()
+  [ "${X86_64_SETUP_PAD_ORDER:-}" = reversed ] && pad_order=(--reversed)
+  mapfile -t pad_devices < <(x86-64-setup-player-pads "${pad_order[@]}" "$$" "${players[@]}")
+fi
+if [ "${#pad_devices[@]}" -gt 0 ]; then
+  sandbox_pad_binds "${pad_devices[@]}"
+  # Wine's own pads (PROTON_EMULATE_STEAMINPUT) would all be number 0; through SDL (PROTON_PREFER_SDL) or under
+  # Wayland without Steam, Proton drops Steam Input's
+  controller_env=(--unsetenv PROTON_EMULATE_STEAMINPUT --unsetenv PROTON_PREFER_SDL --unsetenv PROTON_USE_SDL
+                  --setenv PROTON_NO_STEAMINPUT 0 --setenv PROTON_SPOOF_STEAMINPUT_VIDPID 1)
+else
+  sandbox_input_binds  # The controllers in the players' order
+fi
 device_binds+=("${input_binds[@]}")
 sandbox_nvidia_binds
 

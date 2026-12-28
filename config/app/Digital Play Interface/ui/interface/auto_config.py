@@ -10,7 +10,7 @@ from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
 from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
-from play import launchers, steam_id, steam_launch
+from play import launchers, rewired, steam_id, steam_launch
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -34,6 +34,11 @@ class AutoConfigJob(BackgroundWorker):
 
     def run(self):
         game = self._game
+        for folder in self._folders:  # Every player, not 4, in a Rewired game (before its command is made)
+            try:
+                rewired.prepare(folder)
+            except Exception:  # (Never leave Play waiting on it)
+                log.exception(f"Rewired's settings of '{game.name}' unchecked")
         launcher = launchers.of(game.source)
         if launcher:  # Its publisher's launcher's app, whatever was set up before
             self.done.emit(game, launchers.config(launcher), True, False)
