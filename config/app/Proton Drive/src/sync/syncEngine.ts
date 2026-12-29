@@ -2886,6 +2886,12 @@ export class ProtonDriveSyncEngine {
                 await this.afterGoneFromCloudPath(relPath);
                 return;
             }
+            if (knownNothingAt(localFullPath)) {
+                // Moved or deleted here since it was listed: nothing is made in Proton Drive for it. The next pass finds
+                // it where it went
+                this.clearPendingUpload(relPath);
+                return;
+            }
             // New local item -> upload/create on Proton Drive
             const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
             if (localInfo.isDirectory) {
@@ -3787,7 +3793,8 @@ export class ProtonDriveSyncEngine {
         since: number,
         existingNodeUid?: string,
         collisionMode: 'new-revision' | 'skip' = 'new-revision',
-        // Says whether a file that failed to upload is gone by the user's doing: the caller reports that, not a failure
+        // Says whether a file that failed to upload is gone by the user's doing (by default, whether it is gone from
+        // here): the caller reports that, not a failure
         leftByTheUser?: () => Promise<boolean>,
     ): Promise<UploadResult> {
         // Every look that would upload a file leaves one held as cut short alone (#300); this is for one held while that
@@ -3872,7 +3879,7 @@ export class ProtonDriveSyncEngine {
             }
             return result;
         } catch (error: unknown) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT' && leftByTheUser && (await leftByTheUser())) {
+            if (saysGone(error) && (leftByTheUser ? await leftByTheUser() : knownNothingAt(localFullPath))) {
                 throw error;
             }
             const msg = error instanceof Error ? error.message : String(error);
@@ -9683,7 +9690,13 @@ export class ProtonDriveSyncEngine {
         // checks below are made in the last, as it starts). Its failure is recorded inside its
         // turn, so a temporary one is kept before the slot is handed on and none starts after it; the promise kept here
         // never rejects, and a pin's walk is told of a temporary failure (WalkDownloads).
-        const startTransfer = (relPath: string, inTurn: (task: () => Promise<void>) => Promise<void>, task: () => Promise<void>) => {
+        // fromHere: an upload of what the pass found here, which the user may move away before its turn
+        const startTransfer = (
+            relPath: string,
+            inTurn: (task: () => Promise<void>) => Promise<void>,
+            task: () => Promise<void>,
+            fromHere = false,
+        ) => {
             let ownError: { error: unknown } | null = null;
             const transfer = inTurn(async () => {
                 // Its turn came after one ended the folder, or once paused, held for a move or shutting down: it doesn't
@@ -9696,6 +9709,9 @@ export class ProtonDriveSyncEngine {
                     await task();
                     this.forgetFailure(relPath);
                 } catch (error: unknown) {
+                    if (fromHere && this.movedAwayMidPass(relPath, error)) {
+                        return;
+                    }
                     try {
                         this.itemFailed(relPath, error, failed);
                     } catch (ending: unknown) {
@@ -9792,6 +9808,7 @@ export class ProtonDriveSyncEngine {
                         relPath,
                         (task) => this.newUploadSlots.run(task),
                         () => this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
+                        true,
                     );
                     continue;
                 }
@@ -9811,6 +9828,9 @@ export class ProtonDriveSyncEngine {
                 try {
                     await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
                 } catch (error: unknown) {
+                    if (localChild && this.movedAwayMidPass(relPath, error)) {
+                        continue;
+                    }
                     this.itemFailed(relPath, error, failed);
                     continue; // Nor what is in it, this pass
                 }
@@ -9888,6 +9908,18 @@ export class ProtonDriveSyncEngine {
             }
             this.forgetFailure(relPath);
         });
+    }
+
+    // An item a pass listed here that failed for being gone, and is gone from here: moved or deleted since, by the user.
+    // No failure (no backoff, nothing said), and no proof of a delete either: the next pass finds it missing, or where
+    // it went, and decides as it does for anything. One that is there and fails, or can't be looked at, still fails
+    private movedAwayMidPass(relPath: string, error: unknown): boolean {
+        if (!saysGone(error) || !knownNothingAt(this.localPath(relPath))) {
+            return false;
+        }
+        this.logger.info(`${relPath} was moved or deleted here while this sync reached it: looked at again by the next one`);
+        this.clearPendingUpload(relPath);
+        return true;
     }
 
     // An item a sync pass couldn't sync (#18): marked as failed, logged, and left for the next pass to try again, while
