@@ -26,7 +26,7 @@ from .filter_bar import (
 )
 from .game_row import (
     GameItemDelegate, ICON_SIZE, MARQUEE_GAP,
-    INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE, ELSEWHERE_ROLE,
+    INSTALLED_ROLE, INCOMPATIBLE_ROLE, STORAGES_ROLE, ELSEWHERE_ROLE, ELSEWHERE_CABLE, ELSEWHERE_SSH,
 )
 
 SCROLL_DEBOUNCE_MS = 150
@@ -61,6 +61,7 @@ class Sidebar(QFrame):
         self._installed_games: set[str] = set()
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels (this machine's)
         self._remote_places: dict[str, set[str]] = {}  # normalized_title -> the other machines' (play.devices.places)
+        self._direct_places: set[str] = set()  # Those of a machine over the direct cable (play.devices.direct_places)
         self._job_titles: list[str] = []  # normalized_title of the games with a storage job: running, then waiting
         self._game_sizes: dict[str, int] = {}  # normalized_title -> bytes (play.size_sweep.game_sizes: the Size order)
         self._home = home_slot(this_host())  # This machine's Home's oval
@@ -287,10 +288,12 @@ class Sidebar(QFrame):
         self._set_filter_choices()
         self._refresh_places()
 
-    def set_remote_places(self, places: dict[str, set[str]]):
-        """Games -> where they are on the other machines (their ovals: play.devices.places())."""
-        if places != self._remote_places:
+    def set_remote_places(self, places: dict[str, set[str]], direct: set[str] = frozenset()):
+        """Games -> where they are on the other machines (their ovals: play.devices.places()); direct: those
+        places on a machine over the direct cable (play.devices.direct_places())."""
+        if places != self._remote_places or direct != self._direct_places:
             self._remote_places = places
+            self._direct_places = set(direct)
             self._refresh_places()
 
     def _places(self, title: str) -> frozenset[str] | None:
@@ -298,9 +301,13 @@ class Sidebar(QFrame):
         local = {self._home if label in HOME_LABELS else label for label in self._game_storages.get(title, ())}
         return frozenset(local | self._remote_places.get(title, set())) or None
 
-    def _elsewhere(self, title: str) -> bool:
-        """Not on this machine, on another machine's Home or drive (its name yellow)."""
-        return bool(self._remote_places.get(title)) and title not in self._installed_games and title not in self._windows_games
+    def _elsewhere(self, title: str) -> str | None:
+        """Not on this machine, on another machine's Home or drive: ELSEWHERE_CABLE if one over the direct cable
+        has it (its name yellow), else ELSEWHERE_SSH (dark orange). None: here, or on no other machine."""
+        there = self._remote_places.get(title)
+        if not there or title in self._installed_games or title in self._windows_games:
+            return None
+        return ELSEWHERE_CABLE if there & self._direct_places else ELSEWHERE_SSH
 
     def _cloud_only(self, game: Game) -> bool:
         """To download (from Proton Drive, where this machine doesn't keep it: play.proton_sync's cloud-only; from

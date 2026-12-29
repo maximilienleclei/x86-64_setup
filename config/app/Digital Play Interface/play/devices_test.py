@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import stat
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -348,6 +349,7 @@ def test_every_other_machine_is_asked_and_one_not_answering_has_no_rows(home, mo
     monkeypatch.setattr(devices, "hosts", lambda: ("deck", "desktop", "legion"))
     monkeypatch.setattr(devices, "ask", ask)
     monkeypatch.setattr(devices, "measure_link", lambda host: None)
+    monkeypatch.setattr(devices, "over_cable", lambda host: False)
     assert devices.refresh_online()  # (Seen for the first time)
     assert sorted(asked) == ["deck", "desktop"]  # Never itself
     assert [d.host for d in devices.others()] == ["desktop"] and devices.ONLINE == {"desktop"}
@@ -357,6 +359,34 @@ def test_every_other_machine_is_asked_and_one_not_answering_has_no_rows(home, mo
     assert devices.refresh_online()  # What it has changed
     answers["desktop"] = None
     assert devices.refresh_online() and devices.others() == [] and devices.ONLINE == set()  # Gone
+
+
+def test_a_machine_ssh_reaches_over_a_cable_is_direct_and_its_places_with_it(home, monkeypatch):
+    # What ssh -G and ip route get say: the desktop over the cable, the deck over the tailnet, the macbook
+    # through a gateway, legion this machine's own address
+    addresses = {"desktop": "10.42.0.1", "deck": "100.64.0.3", "macbook": "192.168.2.20", "legion": "100.64.0.2"}
+    routes = {"10.42.0.1": "10.42.0.1 dev enp6s0 src 10.42.0.2 uid 1000",
+              "100.64.0.3": "100.64.0.3 dev tailscale0 table 52 src 100.64.0.2 uid 1000",
+              "192.168.2.20": "192.168.2.20 via 192.168.2.1 dev wlan0 src 192.168.2.10 uid 1000",
+              "100.64.0.2": "local 100.64.0.2 dev lo table local src 100.64.0.2 uid 1000"}
+
+    def run(cmd, **kwargs):
+        out = f"user max\nhostname {addresses[cmd[-1]]}\nport 22\n" if "-G" in cmd else routes[cmd[-1]] + "\n"
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+    monkeypatch.setattr(devices.subprocess, "run", run)
+    assert [h for h in sorted(addresses) if devices.over_cable(h)] == ["desktop"]
+
+    drive = devices.Drive("NVMe_SSD_1000GB", "nvme", True)
+    answers = {"desktop": devices.Device("desktop", devices.LAYOUT, "1", 1, 1, {}, (drive,)),
+               "deck": devices.Device("deck", devices.LAYOUT, "1", 1, 1)}
+    monkeypatch.setattr(devices, "hosts", lambda: ("deck", "desktop", "legion"))
+    monkeypatch.setattr(devices, "ask", lambda host: answers.get(host))
+    monkeypatch.setattr(devices, "measure_link", lambda host: None)
+    devices.refresh_online()
+    assert devices.DIRECT == {"desktop"}
+    assert devices.direct_places() == {"home:desktop", "nvme"}  # Not the deck's Home
+    routes["10.42.0.1"] = routes["100.64.0.3"]  # The cable unplugged: the tailnet
+    assert devices.refresh_online() and devices.DIRECT == set() and devices.direct_places() == set()
 
 
 def test_a_status_is_only_ever_its_own_machines():

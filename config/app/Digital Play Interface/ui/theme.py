@@ -13,8 +13,10 @@ BACKGROUND_SELECTED = "#585858"
 BACKGROUND_SELECTED_UNFOCUSED = "#404040"
 TEXT = "#e0e0e0"
 TEXT_SECONDARY = "#909090"
-# A game not on this machine but on another one's Home or drive: a muted yellow, apart from the white and the grey
-TEXT_ELSEWHERE = "#d8c36a"
+# A game not on this machine but on another one's Home or drive, both greyed and darker than the white: yellow
+# on a machine SSH reaches over the direct cable (fast to copy here), dark orange on one over the tailnet
+TEXT_ELSEWHERE_CABLE = "#ab9c5e"
+TEXT_ELSEWHERE_SSH = "#a8764e"
 ACCENT = "#a0a0a0"
 BORDER = "#383838"
 

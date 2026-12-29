@@ -158,13 +158,14 @@ def test_the_filter_combines_its_order_and_platform(app, monkeypatch):
         app.processEvents()
 
 
-def test_a_game_only_on_another_machine_is_grey_blue_and_one_to_download_on_none_in_the_cloud_order(app, monkeypatch):
+def test_a_game_only_on_another_machine_is_yellow_over_the_cable_else_orange_and_one_to_download_on_none_in_the_cloud_order(
+        app, monkeypatch):
     from pathlib import Path
     from library.registry import Game
     from play import proton_sync, scan
     from ui.widget import sidebar as sidebar_module
     from ui.widget.filter_bar import FILTER_CLOUD
-    from ui.widget.game_row import ELSEWHERE_ROLE
+    from ui.widget.game_row import ELSEWHERE_CABLE, ELSEWHERE_ROLE, ELSEWHERE_SSH
     monkeypatch.setattr(scan, "_platform_dates", {"Windows": "19851120"})
     titles = [("Okami", "2006-04-20", ""), ("Hades", "2020-09-17", ""), ("Celeste", "2018-01-25", ""),
               ("Braid", "2008-08-06", ""), ("Fez", "2012-04-13", "Steam (224760, someone)"),
@@ -187,6 +188,16 @@ def test_a_game_only_on_another_machine_is_grey_blue_and_one_to_download_on_none
         sidebar.set_installed_games({"celeste": ["main"]})
         sidebar.set_remote_places({"hades": {"home:legion"}, "celeste": {"home:deck"}, "braid": {"ssd480"}})
         assert elsewhere() == {"Hades", "Braid"}  # Celeste is here: white
+
+        def how():
+            return {sidebar.game_list.item(r).text(): sidebar.game_list.item(r).data(ELSEWHERE_ROLE)
+                    for r in range(sidebar.game_list.count()) if sidebar.game_list.item(r).data(ELSEWHERE_ROLE)}
+        assert how() == {"Hades": ELSEWHERE_SSH, "Braid": ELSEWHERE_SSH}  # No cable: over the tailnet
+        places = {"hades": {"home:legion"}, "celeste": {"home:deck"}, "braid": {"ssd480"}}
+        sidebar.set_remote_places(places, {"home:legion", "ssd480"})  # The legion's Home and drive over the cable
+        assert how() == {"Hades": ELSEWHERE_CABLE, "Braid": ELSEWHERE_CABLE}
+        sidebar.set_remote_places(places)  # Unplugged
+        assert how() == {"Hades": ELSEWHERE_SSH, "Braid": ELSEWHERE_SSH}
         sidebar.toggle_place("ssd480")  # A place's games shown: the Cloud order lets go of it
         sidebar.filter_bar.choose("order", FILTER_CLOUD)
         assert sidebar.place is None

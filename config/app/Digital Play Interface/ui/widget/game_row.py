@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
 from ..input.input_mode import focus_shown
 from ..theme import (
     SOURCES, get_source_color,
-    TEXT, TEXT_ELSEWHERE, TEXT_SECONDARY,
+    TEXT, TEXT_ELSEWHERE_CABLE, TEXT_ELSEWHERE_SSH, TEXT_SECONDARY,
     BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE, HOME_SLOTS, DRIVE_SLOTS, OUTLINE, slot_color,
 )
@@ -42,7 +42,11 @@ MARQUEE_GAP = 40  # px between the end of the name and its next copy
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
 STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # The places the game is in (theme.HOME_SLOTS, DRIVE_SLOTS)
-ELSEWHERE_ROLE = Qt.ItemDataRole.UserRole + 5  # Not on this machine, on another machine's Home or drive
+# Not on this machine, on another machine's Home or drive: ELSEWHERE_CABLE (one over the direct cable) or
+# ELSEWHERE_SSH (only over the tailnet); None: here or nowhere
+ELSEWHERE_ROLE = Qt.ItemDataRole.UserRole + 5
+ELSEWHERE_CABLE = "cable"
+ELSEWHERE_SSH = "ssh"
 
 
 class GameItemDelegate(QStyledItemDelegate):
@@ -104,14 +108,14 @@ class GameItemDelegate(QStyledItemDelegate):
 
         dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
 
-        # Text color (date and name): white installed here, yellow on another machine only, grey not anywhere
-        # or can't be played here
+        # Text color (date and name): white installed here; on another machine only, yellow if one has it over the
+        # direct cable, else dark orange; grey not anywhere or can't be played here
         is_incompatible = index.data(INCOMPATIBLE_ROLE)
         is_installed = index.data(INSTALLED_ROLE)
         if is_installed and not is_incompatible:
             text_color = TEXT
         elif index.data(ELSEWHERE_ROLE) and not is_incompatible:
-            text_color = TEXT_ELSEWHERE
+            text_color = TEXT_ELSEWHERE_CABLE if index.data(ELSEWHERE_ROLE) == ELSEWHERE_CABLE else TEXT_ELSEWHERE_SSH
         else:
             text_color = TEXT_SECONDARY
         painter.setPen(QColor(text_color))

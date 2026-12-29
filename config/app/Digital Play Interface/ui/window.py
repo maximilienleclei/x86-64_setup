@@ -625,7 +625,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_remote_places(self):
         """Where each game is on the other machines (the sidebar's ovals): their entries matched to it."""
-        self.sidebar.set_remote_places(devices.places())
+        self.sidebar.set_remote_places(devices.places(), devices.direct_places())
 
     # --- Another system's games (play/other_system.py) ---
 

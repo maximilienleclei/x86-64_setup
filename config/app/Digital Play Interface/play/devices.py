@@ -11,7 +11,8 @@ Each other machine is asked what it has when this interface starts, and every mi
 (refresh_online(): play/remote.py status over SSH, every machine of x86-64_setup's config/hosts.py at
 once): its layout, its home's space, the games in its Home and their sizes, and the same for each of
 its drives. Nothing of it is kept: a machine that doesn't answer has no rows. One that answers is
-online (x86-64_setup's machines reach each other on the tailnet, each knowing the others' keys).
+online (x86-64_setup's machines reach each other on the tailnet, each knowing the others' keys; the desktop
+and the legion over their direct cable while it's plugged in: DIRECT).
 A job there runs this interface's play/remote.py on it (remote()),
 or rsync for a copy to or from it (copy_to(), copy_from()). A machine on the layout before (Proton
 Drive's folder in ~/cloud) is shown but never used: a game copied into its library would be
@@ -242,6 +243,29 @@ def measure_link(host: str) -> float | None:
     return LINK_SAMPLE / 1e6 / elapsed
 
 
+# The other machines answering that SSH reaches over a direct cable now (refresh_online(): the desktop and the
+# legion's, x86-64_setup's config/system/llm_direct_link), not over the tailnet: a copy from them is fast
+DIRECT: set[str] = set()
+
+
+def over_cable(host: str) -> bool:
+    """SSH reaches that machine over a cable of this one's: the address its config gives (ssh -G: the cable's
+    while it's up) is on one of this machine's networks, through no gateway and not the tailnet's
+    (tailscale0). Blocking."""
+    try:
+        address = next((line.split()[1] for line in subprocess.run(
+            [*SSH, "-G", host], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout.splitlines()
+            if line.startswith("hostname ")), None)
+        if address is None:
+            return False
+        route = subprocess.run(["ip", "-o", "route", "get", address], capture_output=True, text=True, timeout=10,
+                               stdin=subprocess.DEVNULL).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    device = route[route.index("dev") + 1] if "dev" in route[:-1] else ""
+    return bool(device) and "via" not in route and route[0] != "local" and not device.startswith("tailscale")
+
+
 def link_speed(a: str, b: str) -> float | None:
     """MB/s between two machines (None: the same one, no network)."""
     if a == b:
@@ -289,11 +313,14 @@ def refresh_online() -> bool:
         if speed is not None:
             LINK_MBPS[host] = speed
             log.info(f"{host} sends at {speed:.0f} MB/s")
-    changed = set(now) != ONLINE or any(host not in _live or not _same(_live[host], d) for host, d in now.items())
+    direct = {host for host in now if over_cable(host)}
+    changed = set(now) != ONLINE or direct != DIRECT or any(host not in _live or not _same(_live[host], d) for host, d in now.items())
     _live.clear()
     _live.update(now)
     ONLINE.clear()
     ONLINE.update(now)
+    DIRECT.clear()
+    DIRECT.update(direct)
     return changed
 
 
@@ -343,6 +370,13 @@ def places() -> dict[str, set[str]]:
     """Where games are on the other machines (_match()): a game's normalized title -> its places there:
     "home:<host>" (a Home), or a plugged-in drive's storage label (the sidebar's ovals, ui/theme.py)."""
     return _match()[1]
+
+
+def direct_places() -> set[str]:
+    """The places (as places()'s) of the machines SSH reaches over a cable (DIRECT): their Home, their
+    plugged-in drives."""
+    return {place for device in others() if device.host in DIRECT
+            for place in (f"home:{device.host}", *(d.storage for d in device.drives if d.mounted))}
 
 
 @dataclass(frozen=True)
