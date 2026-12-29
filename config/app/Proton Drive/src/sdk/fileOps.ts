@@ -212,6 +212,11 @@ export async function uploadLocalFileToDrive(options: {
             if (!conflictingUid) {
                 throw error;
             }
+            // The new revision itself refused: another client's unfinished upload of this file is in the way (the SDK
+            // deletes one this client left itself). Trying the same revision again would only be refused again
+            if (conflictingUid === revisionTargetNodeUid) {
+                throw error;
+            }
 
             const existingNode = await sdk.getNode(conflictingUid);
             const existingSha1 = existingNode.activeRevision?.claimedDigests?.sha1;

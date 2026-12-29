@@ -1,13 +1,13 @@
 import { c } from 'ttag';
 
 import { AbortError, ProtonDriveError, RateLimitedError, ServerError } from '../../errors';
-import { Logger, ProtonDriveHTTPClient, ProtonDriveTelemetry } from '../../interface';
+import { Logger, ProtonDriveHTTPClient, ProtonDriveHTTPClientJsonRequest, ProtonDriveTelemetry } from '../../interface';
 import { VERSION } from '../../version';
 import { isNetworkError } from '../errors';
 import { SDKEvents } from '../sdkEvents';
 import { waitSeconds } from '../wait';
 import { HTTPErrorCode, isCodeOk, isCodeOkAsync } from './errorCodes';
-import { apiErrorFactory } from './errors';
+import { apiErrorFactory, isServerTimeoutStatusCode } from './errors';
 
 /**
  * The default timeout in milliseconds for all API requests (metadata).
@@ -89,7 +89,7 @@ const GENERAL_RETRY_DELAY_SECONDS = 1;
  *
  * Error handling includes:
  *
- * * exception from HTTP client
+ * * exception from HTTP client, including while reading the JSON response body
  *   * retry on offline exc. (with delay from OFFLINE_RETRY_DELAY_SECONDS)
  *   * retry on transient network exc. (with delay from SERVER_ERROR_RETRY_DELAY_SECONDS)
  *   * retry ONCE on any exc. (with delay from GENERAL_RETRY_DELAY_SECONDS)
@@ -192,7 +192,7 @@ export class DriveAPIService {
             signal,
         };
 
-        const response = await this.fetch(request, () => this.httpClient.fetchJson(request));
+        const response = await this.fetch(request, () => this.fetchJsonAndDownloadBody(request));
 
         try {
             const result = await response.json();
@@ -212,6 +212,36 @@ export class DriveAPIService {
         }
     }
 
+    /**
+     * Downloads the whole JSON response body inside the `fetch` callback, so
+     * a network error while the body is still arriving (e.g. ECONNRESET after
+     * a 200) is retried like one before the headers. Before this, such errors
+     * escaped as `APIHTTPError(200)` without a retry.
+     *
+     * The body is read as raw bytes and the returned `Response` is rebuilt
+     * around them, because a body can be read only once and callers still
+     * need `json()`, `status` and `headers`. Parsing stays with the caller, so
+     * a malformed JSON body is not retried.
+     *
+     * If the HTTP client already read the body (e.g. `DiagnosticHTTPClient` on
+     * a non-JSON error), the response is returned unchanged and handled by
+     * its status.
+     */
+    private async fetchJsonAndDownloadBody(request: ProtonDriveHTTPClientJsonRequest): Promise<Response> {
+        const response = await this.httpClient.fetchJson(request);
+        if (response.bodyUsed) {
+            return response;
+        }
+        const body = await response.arrayBuffer();
+
+        // Same status and headers, with the body already in memory.
+        return new Response(body.byteLength > 0 ? body : null, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+        });
+    }
+
     async getBlockStream(baseUrl: string, token: string, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
         const response = await this.makeStorageRequest('GET', baseUrl, token, undefined, undefined, signal);
         if (!response.body) {
@@ -227,7 +257,12 @@ export class DriveAPIService {
         onProgress?: (uploadedBytes: number) => void,
         signal?: AbortSignal,
     ): Promise<void> {
-        await this.makeStorageRequest('POST', baseUrl, token, data, onProgress, signal);
+        // A block upload that the server cut because it took too long is not
+        // retried here. The same retry would most likely take as long again;
+        // the uploader handles it instead by uploading fewer blocks at once.
+        await this.makeStorageRequest('POST', baseUrl, token, data, onProgress, signal, {
+            retryServerTimeouts: false,
+        });
     }
 
     protected async makeStorageRequest(
@@ -237,6 +272,7 @@ export class DriveAPIService {
         body?: XMLHttpRequestBodyInit,
         onProgress?: (uploadedBytes: number) => void,
         signal?: AbortSignal,
+        { retryServerTimeouts = true }: { retryServerTimeouts?: boolean } = {},
     ): Promise<Response> {
         const request = {
             url,
@@ -252,9 +288,18 @@ export class DriveAPIService {
             signal,
         };
 
-        const response = await this.fetch(request, () => this.httpClient.fetchBlob(request));
+        const response = await this.fetch(request, () => this.httpClient.fetchBlob(request), {
+            attempt: 0,
+            retryServerTimeouts,
+        });
 
         if (response.status >= 400) {
+            // When the caller handles server timeouts itself, keep the HTTP
+            // status even when the response has a JSON body, so the caller
+            // can recognise them.
+            if (!retryServerTimeouts && isServerTimeoutStatusCode(response.status)) {
+                throw apiErrorFactory({ response });
+            }
             try {
                 const result = await response.json();
                 throw apiErrorFactory({ response, result });
@@ -279,9 +324,11 @@ export class DriveAPIService {
         {
             attempt,
             previousError,
+            retryServerTimeouts = true,
         }: {
             attempt: number;
             previousError?: unknown;
+            retryServerTimeouts?: boolean;
         } = {
             attempt: 0,
         },
@@ -321,25 +368,41 @@ export class DriveAPIService {
                     this.offlineErrorHappened();
                     this.logger.info(`${request.method} ${request.url}: Offline error, retrying`);
                     await waitSeconds(OFFLINE_RETRY_DELAY_SECONDS);
-                    return this.fetch(request, callback, { attempt: attempt + 1, previousError: error });
+                    return this.fetch(request, callback, {
+                        attempt: attempt + 1,
+                        retryServerTimeouts,
+                        previousError: error,
+                    });
                 }
 
                 if (error.name === 'TimeoutError' && attempt + 1 < MAX_TIMEOUT_ERROR_RETRY_ATTEMPTS) {
                     this.logger.warn(`${request.method} ${request.url}: Timeout error, retrying`);
                     await waitSeconds(SERVER_ERROR_RETRY_DELAY_SECONDS);
-                    return this.fetch(request, callback, { attempt: attempt + 1, previousError: error });
+                    return this.fetch(request, callback, {
+                        attempt: attempt + 1,
+                        retryServerTimeouts,
+                        previousError: error,
+                    });
                 }
 
                 if (isNetworkError(error) && attempt + 1 < MAX_NETWORK_ERROR_RETRY_ATTEMPTS) {
                     this.logger.warn(`${request.method} ${request.url}: Network error, retrying`);
                     await waitSeconds(NETWORK_ERROR_RETRY_DELAY_SECONDS);
-                    return this.fetch(request, callback, { attempt: attempt + 1, previousError: error });
+                    return this.fetch(request, callback, {
+                        attempt: attempt + 1,
+                        retryServerTimeouts,
+                        previousError: error,
+                    });
                 }
             }
             if (attempt === 0) {
                 this.logger.error(`${request.method} ${request.url}: failed, retrying once`, error);
                 await waitSeconds(GENERAL_RETRY_DELAY_SECONDS);
-                return this.fetch(request, callback, { attempt: attempt + 1, previousError: error });
+                return this.fetch(request, callback, {
+                    attempt: attempt + 1,
+                    retryServerTimeouts,
+                    previousError: error,
+                });
             }
             this.logger.error(`${request.method} ${request.url}: failed`, error);
             throw error;
@@ -360,7 +423,11 @@ export class DriveAPIService {
             this.tooManyRequestsErrorHappened();
             const timeout = parseInt(response.headers.get('retry-after') || '0', 10) || DEFAULT_429_RETRY_DELAY_SECONDS;
             await waitSeconds(timeout);
-            return this.fetch(request, callback, { attempt: attempt + 1, previousError: response.status });
+            return this.fetch(request, callback, {
+                attempt: attempt + 1,
+                retryServerTimeouts,
+                previousError: response.status,
+            });
         } else {
             this.clearSubsequentTooManyRequestsError();
         }
@@ -372,9 +439,15 @@ export class DriveAPIService {
 
             if (attempt > 0) {
                 this.logger.warn(`${request.method} ${request.url}: ${response.status} - retry failed`);
+            } else if (!retryServerTimeouts && isServerTimeoutStatusCode(response.status)) {
+                this.logger.warn(`${request.method} ${request.url}: ${response.status} - server timeout, not retrying`);
             } else {
                 await waitSeconds(SERVER_ERROR_RETRY_DELAY_SECONDS);
-                return this.fetch(request, callback, { attempt: attempt + 1, previousError: response.status });
+                return this.fetch(request, callback, {
+                    attempt: attempt + 1,
+                    retryServerTimeouts,
+                    previousError: response.status,
+                });
             }
         } else {
             if (attempt > 0) {

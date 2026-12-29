@@ -5,11 +5,30 @@ import { VERSION } from '../../version';
 import { SDKEvents } from '../sdkEvents';
 import { DriveAPIService } from './apiService';
 import { ErrorCode, HTTPErrorCode } from './errorCodes';
+import { APIHTTPError, isServerTimeoutError } from './errors';
 
 jest.useFakeTimers();
 
 function generateOkResponse() {
     return new Response(JSON.stringify({ Code: ErrorCode.OK }), { status: HTTPErrorCode.OK });
+}
+
+function generateConnectionResetError() {
+    return Object.assign(new Error('The connection was reset'), { code: 'ECONNRESET' });
+}
+
+/**
+ * Response whose headers arrived with 200 but whose body stream fails
+ * after the first chunk, as when the connection is reset mid-body.
+ */
+function generateResponseWithBrokenBody(error: Error) {
+    const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"Co'));
+            controller.error(error);
+        },
+    });
+    return new Response(body, { status: HTTPErrorCode.OK });
 }
 
 describe('DriveAPIService', () => {
@@ -187,6 +206,36 @@ describe('DriveAPIService', () => {
             expectSDKEvents();
             expect(telemetry.recordMetric).not.toHaveBeenCalled();
         });
+
+        it('APIHTTPError on 5xx response whose body the HTTP client already read', async () => {
+            // Arrange
+            // Like DiagnosticHTTPClient, which reads error bodies and returns
+            // the original response when the body is not JSON.
+            httpClient.fetchJson = jest.fn(async () => {
+                const response = new Response('<html>Bad gateway</html>', {
+                    status: 502,
+                    statusText: 'Bad gateway',
+                });
+                await response.text();
+                return response;
+            });
+
+            // Act
+            const result = api.get('test');
+
+            // Assert
+            await expect(result).rejects.toMatchObject({ name: 'APIHTTPError', statusCode: 502 });
+            expect(httpClient.fetchJson).toHaveBeenCalledTimes(2);
+        });
+
+        it.each([408, 499])('APIHTTPError on storage %s response with JSON body', async (status) => {
+            httpClient.fetchBlob = jest.fn(() =>
+                Promise.resolve(new Response(JSON.stringify({ Code: 42, Error: 'General error' }), { status })),
+            );
+            const error = await api.postBlockStream('test', 'token', new Blob()).catch((error: unknown) => error);
+            expect(error).toBeInstanceOf(APIHTTPError);
+            expect(isServerTimeoutError(error)).toBe(true);
+        });
     });
 
     describe('should retry', () => {
@@ -235,6 +284,39 @@ describe('DriveAPIService', () => {
             const result = api.get('test');
 
             await expect(result).resolves.toEqual({ Code: ErrorCode.OK });
+            expect(httpClient.fetchJson).toHaveBeenCalledTimes(3);
+            expectSDKEvents();
+            expect(telemetry.recordMetric).not.toHaveBeenCalled();
+        });
+
+        it('on connection reset while reading the response body', async () => {
+            // Arrange
+            const resetError = generateConnectionResetError();
+            httpClient.fetchJson = jest
+                .fn()
+                .mockResolvedValueOnce(generateResponseWithBrokenBody(resetError))
+                .mockResolvedValueOnce(generateOkResponse());
+
+            // Act
+            const result = api.get('test');
+
+            // Assert
+            await expect(result).resolves.toEqual({ Code: ErrorCode.OK });
+            expect(httpClient.fetchJson).toHaveBeenCalledTimes(2);
+            expectSDKEvents();
+            expect(telemetry.recordMetric).not.toHaveBeenCalled();
+        });
+
+        it('up to the network error limit on connection reset while reading the response body', async () => {
+            // Arrange
+            const resetError = generateConnectionResetError();
+            httpClient.fetchJson = jest.fn(() => Promise.resolve(generateResponseWithBrokenBody(resetError)));
+
+            // Act
+            const result = api.get('test');
+
+            // Assert
+            await expect(result).rejects.toBe(resetError);
             expect(httpClient.fetchJson).toHaveBeenCalledTimes(3);
             expectSDKEvents();
             expect(telemetry.recordMetric).not.toHaveBeenCalled();
@@ -362,8 +444,10 @@ describe('DriveAPIService', () => {
         it('only once on 5xx response', async () => {
             httpClient.fetchJson = jest
                 .fn()
-                .mockResolvedValue(
-                    new Response('', { status: HTTPErrorCode.INTERNAL_SERVER_ERROR, statusText: 'Some error' }),
+                .mockImplementation(() =>
+                    Promise.resolve(
+                        new Response('', { status: HTTPErrorCode.INTERNAL_SERVER_ERROR, statusText: 'Some error' }),
+                    ),
                 );
 
             const result = api.get('test');
@@ -372,6 +456,43 @@ describe('DriveAPIService', () => {
             expect(httpClient.fetchJson).toHaveBeenCalledTimes(2);
             expectSDKEvents();
             expect(telemetry.recordMetric).not.toHaveBeenCalled();
+        });
+
+        it('on 504 response to API request', async () => {
+            httpClient.fetchJson = jest
+                .fn()
+                .mockResolvedValueOnce(new Response('', { status: 504, statusText: 'Gateway timeout' }))
+                .mockResolvedValueOnce(generateOkResponse());
+
+            const result = api.get('test');
+
+            await expect(result).resolves.toEqual({ Code: ErrorCode.OK });
+            expect(httpClient.fetchJson).toHaveBeenCalledTimes(2);
+        });
+        it('on 504 response to storage download request', async () => {
+            httpClient.fetchBlob = jest
+                .fn()
+                .mockResolvedValueOnce(new Response('', { status: 504, statusText: 'Gateway timeout' }))
+                .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+
+            const stream = await api.getBlockStream('test', 'token');
+
+            expect(await Array.fromAsync(stream)).toEqual([new Uint8Array([1, 2, 3])]);
+            expect(httpClient.fetchBlob).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('should not retry', () => {
+        it('on 504 response to storage upload request', async () => {
+            httpClient.fetchBlob = jest
+                .fn()
+                .mockResolvedValueOnce(new Response('', { status: 504, statusText: 'Gateway timeout' }))
+                .mockResolvedValueOnce(new Response(''));
+
+            const result = api.postBlockStream('test', 'token', new Blob());
+
+            await expect(result).rejects.toThrow('Gateway timeout');
+            expect(httpClient.fetchBlob).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -391,8 +512,10 @@ describe('DriveAPIService', () => {
         it('limit 429 errors', async () => {
             httpClient.fetchJson = jest
                 .fn()
-                .mockResolvedValue(
-                    new Response('', { status: HTTPErrorCode.TOO_MANY_REQUESTS, statusText: 'Some error' }),
+                .mockImplementation(() =>
+                    Promise.resolve(
+                        new Response('', { status: HTTPErrorCode.TOO_MANY_REQUESTS, statusText: 'Some error' }),
+                    ),
                 );
 
             for (let i = 0; i < 20; i++) {
@@ -435,8 +558,10 @@ describe('DriveAPIService', () => {
         it('limit server errors', async () => {
             httpClient.fetchJson = jest
                 .fn()
-                .mockResolvedValue(
-                    new Response('', { status: HTTPErrorCode.INTERNAL_SERVER_ERROR, statusText: 'Some error' }),
+                .mockImplementation(() =>
+                    Promise.resolve(
+                        new Response('', { status: HTTPErrorCode.INTERNAL_SERVER_ERROR, statusText: 'Some error' }),
+                    ),
                 );
 
             for (let i = 0; i < 20; i++) {

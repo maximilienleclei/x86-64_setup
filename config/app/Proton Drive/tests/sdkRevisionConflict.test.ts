@@ -52,7 +52,7 @@ describe("the SDK's upload manager, given an outdated revision", () => {
     test('a small upload marks the cached node stale, and fails as before', async () => {
         const { manager, changed } = managerWith(outdated());
         await expect(
-            manager.uploadSmallRevision(NODE_UID, signingKeys, commitPayload, undefined, [], undefined),
+            manager.uploadSmallRevision(NODE_UID, signingKeys, metadata, commitPayload, undefined, [], undefined),
         ).rejects.toThrow('no longer up to date');
         expect(changed).toEqual([NODE_UID]);
     });
@@ -61,7 +61,7 @@ describe("the SDK's upload manager, given an outdated revision", () => {
         const { manager, changed } = managerWith(new APICodeError('Something else', 2001));
         await expect(manager.createDraftRevision(NODE_UID, metadata)).rejects.toThrow('Something else');
         await expect(
-            manager.uploadSmallRevision(NODE_UID, signingKeys, commitPayload, undefined, [], undefined),
+            manager.uploadSmallRevision(NODE_UID, signingKeys, metadata, commitPayload, undefined, [], undefined),
         ).rejects.toThrow('Something else');
         expect(changed).toEqual([]);
     });

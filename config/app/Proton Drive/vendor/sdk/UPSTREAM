@@ -17,5 +17,18 @@ Local patches, each marked "Local patch (not in upstream SDK)" in the code:
 - client/js/src/internal/nodes/nodesRevisions.ts: decryptRevision(), getRevision() of a revision already asked for;
   nodes/apiService.ts: transformRevisionResponse exported.
 - client/js/src/internal/upload/manager.ts: a new revision refused with API code 2511 ("Current revision is no longer
-  up to date": the cached node's active revision is outdated) marks the cached node stale before failing.
+  up to date": the cached node's active revision is outdated) marks the cached node stale before failing; around
+  each request, the one tried again after a leftover draft revision is deleted (77c41af below) included.
 Tested in tests/sdkDownload.test.ts and tests/sdkRevisionConflict.test.ts.
+
+Backported from upstream main (not in js/v0.24.0), unmarked in the code, as upstream wrote them:
+- 37d1012 fix(client-js): retry API requests when the connection drops while reading the response
+  (client/js/src/internal/apiService/apiService.ts). Tested in tests/sdkApiRetry.test.ts.
+- 6181e20 fix(client-js): prevent slow uploads from failing with server timeouts
+  (client/js/src/internal/apiService/apiService.ts, errors.ts, upload/streamUploader.ts). Tested in
+  tests/sdkSlowUploads.test.ts.
+- 77c41af fix(client-js): allow re-upload over a file with a leftover draft revision
+  (client/js/src/internal/upload/manager.ts, smallFileUploader.ts, merged by hand with the local patch of manager.ts).
+  Tested in tests/sdkLeftoverDraft.test.ts.
+The upstream unit tests of these commits are applied to the vendored *.test.ts files next to the code (run by
+upstream's jest, not by our checks).

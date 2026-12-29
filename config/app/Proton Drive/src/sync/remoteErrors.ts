@@ -1,4 +1,5 @@
 import { AbortError, ConnectionError, RateLimitedError, ServerError } from '@protontech/drive-sdk';
+import { isServerTimeoutStatusCode } from '@protontech/drive-sdk/internal/apiService/errors';
 
 // How the errors of Proton Drive requests are told apart. The SDK turns any error response it has no class for into an
 // APIHTTPError (no JSON body: it keeps the HTTP status) or an APICodeError (a JSON body with an API code: it keeps the
@@ -10,16 +11,24 @@ export function isTransient(error: unknown): boolean {
     return error instanceof ConnectionError || error instanceof AbortError || error instanceof ServerError;
 }
 
-// A refusal of this one request that no later try gets past: an HTTP 4xx other than 401 (an expired session), 408 (a
-// timeout) or 429 (a rate limit), or an API code of the 2xxx validation family (the SDK maps the 2xxx codes it knows to
-// ValidationErrors; others of the family come as APICodeErrors)
+// A refusal of this one request that no later try gets past: an HTTP 4xx other than 401 (an expired session), a server
+// timeout (408, or 499 the storage answers a block upload it cut for being slow) or 429 (a rate limit), or an API code
+// of the 2xxx validation family (the SDK maps the 2xxx codes it knows to ValidationErrors; others of the family come as
+// APICodeErrors)
 export function permanentRefusal(error: unknown): boolean {
     if (!(error instanceof ServerError) || error instanceof RateLimitedError) {
         return false;
     }
     if (error.name === 'APIHTTPError') {
         const status = (error as { statusCode?: unknown }).statusCode;
-        return typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+        return (
+            typeof status === 'number' &&
+            status >= 400 &&
+            status < 500 &&
+            status !== 401 &&
+            status !== 429 &&
+            !isServerTimeoutStatusCode(status)
+        );
     }
     const code = apiCodeOf(error);
     return code !== null && code >= 2000 && code < 3000;
