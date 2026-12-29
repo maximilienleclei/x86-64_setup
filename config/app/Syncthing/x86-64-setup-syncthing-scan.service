@@ -1,0 +1,17 @@
+# Syncthing told of each change made below its views: it watches the views, where a change
+# made in the real folder (a game copied into the library, a save Proton Drive brings) makes
+# no event (syncthing_configure.py --watch: inotify on the real folders, a scan of what changed).
+[Unit]
+Description=Syncthing told of each change in its folders
+BindsTo=x86-64-setup-syncthing.service
+After=x86-64-setup-syncthing.service x86-64-setup-proton-drive-ready.service
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/x86-64-setup-syncthing-configure --watch
+Restart=always
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=x86-64-setup-syncthing.service

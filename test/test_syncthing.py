@@ -238,20 +238,78 @@ class SyncthingConfigureTests(unittest.TestCase):
                 chosen.write_text("")
                 self.assertFalse(configure.every_sent_folder_here(library, ignores, index, chosen))
 
-    def test_retroarch_is_scanned_every_minute(self) -> None:
-        # Through its view, Syncthing hears of no change made below it
+    def test_every_folder_is_scanned_hourly_its_changes_told_by_the_watcher(self) -> None:
         folder_id = "consume#play#digital#app#RetroArch"
         with TemporaryDirectory() as directory:
             api = FakeApi()
             configure.apply_folders(api, {"phone": "ID1"}, {folder_id: (Path(directory), "sendreceive")},
                                     retired=set(), ignores={}, realize=_NO_REALIZE, views=_SAME)
-            self.assertEqual(api.writes[0][2]["rescanIntervalS"], 60)
+            self.assertNotIn("rescanIntervalS", api.writes[0][2])  # Syncthing's default: the hour
+            # The minute it had before the watcher goes back to the hour
             api = FakeApi(folders=[{"id": folder_id, "path": directory, "devices": [{"deviceID": "ID1"}],
-                                    "rescanIntervalS": 3600}])
+                                    "rescanIntervalS": 60}])
             configure.apply_folders(api, {"phone": "ID1"}, {folder_id: (Path(directory), "sendreceive")},
                                     retired=set(), ignores={}, realize=_NO_REALIZE, views=_SAME)
             self.assertEqual(api.writes, [("PATCH", "config/folders/consume%23play%23digital%23app%23RetroArch",
-                                           {"rescanIntervalS": 60})])
+                                           {"rescanIntervalS": 3600})])
+
+    def test_a_change_in_the_real_folder_is_its_top_folder_changed(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "19830715 Family Computer").mkdir()
+            (root / ".stversions/old").mkdir(parents=True)
+            changes = configure.Changes({"lib": root})
+            self.assertEqual(changes.wait(0.1), set())
+            (root / "19830715 Family Computer/Dragon Quest.nes").write_bytes(b"x")
+            self.assertEqual(changes.wait(1), {("lib", "19830715 Family Computer")})
+            # A folder made since is watched too, as deep as it goes
+            (root / "19941203 PlayStation/Game: One").mkdir(parents=True)
+            changes.wait(1)
+            while changes.wait(0.1):
+                pass
+            (root / "19941203 PlayStation/Game: One/Game.cue").write_text("x")
+            self.assertEqual(changes.wait(1), {("lib", "19941203 PlayStation")})
+            # Syncthing's own files and Proton Drive's downloads in progress are no change
+            (root / "19830715 Family Computer/.syncthing.Dragon Quest.nes.tmp").write_bytes(b"x")
+            (root / "19830715 Family Computer/.proton-drive-tmp-1").write_bytes(b"x")
+            (root / ".stversions/old/a").write_bytes(b"x")
+            self.assertEqual(changes.wait(0.2), set())
+            # A file at the top is a top entry too
+            (root / "a.txt").write_text("x")
+            self.assertEqual(changes.wait(1), {("lib", "a.txt")})
+            # A folder moved: what is below it is found at its new path
+            (root / "19941203 PlayStation/Game: One").rename(root / "19830715 Family Computer/Game")
+            changes.wait(1)
+            while changes.wait(0.1):
+                pass
+            (root / "19830715 Family Computer/Game/Game.cue").write_text("y")
+            self.assertEqual(changes.wait(1), {("lib", "19830715 Family Computer")})
+
+    def test_the_scan_is_of_the_top_folder_as_the_view_shows_it(self) -> None:
+        with TemporaryDirectory() as directory:
+            view = Path(directory)
+            (view / "19830715 Family Computer").mkdir()
+            api = FakeApi()
+            configure.scan(api, "a#b", "19830715 Family Computer", view)
+            configure.scan(api, "a#b", "Name: Shown Otherwise", view)  # The view has it as "Name∶ ..."
+            configure.scan(api, "a#b", "", view)
+            self.assertEqual([write[:2] for write in api.writes], [
+                ("POST", "db/scan?folder=a%23b&sub=19830715%20Family%20Computer"),
+                ("POST", "db/scan?folder=a%23b"),
+                ("POST", "db/scan?folder=a%23b"),
+            ])
+
+    def test_the_watcher_runs_with_syncthing(self) -> None:
+        with fake_build() as build:
+            app_services.setup_syncthing("max", [])
+
+            unit = build.read("/etc/systemd/user/x86-64-setup-syncthing-scan.service")
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-syncthing-configure --watch", unit)
+            self.assertIn("BindsTo=x86-64-setup-syncthing.service", unit)
+            link = build.path("/etc/systemd/user/x86-64-setup-syncthing.service.wants/"
+                              "x86-64-setup-syncthing-scan.service")
+            self.assertEqual(str(link.readlink()), "../x86-64-setup-syncthing-scan.service")
+            self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-syncthing-scan.timer").exists())
 
     def test_syncthing_binds_to_every_configured_folders_view(self) -> None:
         unit = (_SCRIPT.parent / "x86-64-setup-syncthing.service").read_text()

@@ -121,6 +121,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **RetroArch at each game's own frame rate** where the screen has VRR, **in HDR** with a CRT or handheld shader.
 - **Old games translated and fixed**: recipes with checksums, and patches, to build them from your own dumps.
 - **Same saves everywhere**: PCs through Proton Drive, Android devices through Syncthing.
+- **A game added to the library reaches the Android devices within seconds** **(desktop)**.
 - **Android playlists** kept up to date, in release order **(desktop)**.
 - **Names Android refuses** (`:` and others) shown to it with look-alikes, the real files untouched **(desktop)**.
 

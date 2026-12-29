@@ -1,6 +1,9 @@
 #!/usr/bin/python
 """Give Syncthing its devices and shared folders, and its tray icon the connection.
 
+    x86-64-setup-syncthing-configure            (at login: x86-64-setup-syncthing-configure.service)
+    x86-64-setup-syncthing-configure --watch    (Syncthing told of each change: x86-64-setup-syncthing-scan.service)
+
 Run at login by x86-64-setup-syncthing-configure.service. Only adds what is
 missing and corrects the devices' names and the folders' paths: nothing is removed but the
 folders of RETIRED_FOLDERS, so a device or folder added by hand stays. On a fresh install this restores the desktop's
@@ -11,9 +14,12 @@ The devices (name -> device ID) are in private/secrets/syncthing_devices.json of
 checkout: git-ignored (the repository is public), synced by Proton Drive.
 """
 
+import ctypes
 import json
 import os
+import select
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -90,10 +96,10 @@ IGNORES = {
     "consume#play#digital#content": LIBRARY_IGNORES,
     "consume#play#digital#app#Eden": Path("/usr/local/share/x86-64-setup/syncthing/Eden.stignore"),
 }
-# Seconds between full scans. Through a view Syncthing hears of no change made below it
-# (Proton Drive bringing a PC's save, RetroArch or Eden here): it finds them by scanning,
-# which compares sizes and times only. The library barely changes: Syncthing's hour.
-RESCAN_SECONDS = {"consume#play#digital#app#RetroArch": 60, "consume#play#digital#app#Eden": 60}
+# Seconds between full scans, Syncthing's hour (its default). Through a view Syncthing hears of no change
+# made below it (a game copied into the library, Proton Drive bringing a PC's save): --watch
+# tells it of each one; a full scan is for one missed.
+RESCAN_SECONDS = 3600
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
 # files stay): RetroArch's five folders (in consume/play/digital/self, then
 # in RetroArch), replaced by the whole RetroArch folder, and that folder's ID
@@ -237,13 +243,12 @@ def apply_folders(api, devices: dict[str, str], folders=None, retired=None, igno
                 "path": str(views(path)),
                 "type": kind,
                 "devices": [{"deviceID": device} for device in wanted],
-                **({"rescanIntervalS": RESCAN_SECONDS[folder_id]} if folder_id in RESCAN_SECONDS else {}),
             })
             continue
-        rescan = RESCAN_SECONDS.get(folder_id)
-        if rescan is not None and known[folder_id].get("rescanIntervalS") != rescan:
-            print(f"Scanning {folder_id} every {rescan} s")
-            api("PATCH", f"config/folders/{urllib.parse.quote(folder_id, safe='')}", {"rescanIntervalS": rescan})
+        if known[folder_id].get("rescanIntervalS", RESCAN_SECONDS) != RESCAN_SECONDS:
+            print(f"Scanning {folder_id} every {RESCAN_SECONDS} s")
+            api("PATCH", f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
+                {"rescanIntervalS": RESCAN_SECONDS})
         # Moved: only to a folder that has Syncthing's marker, hence is the synced one,
         # or to one whose sent files are all here (every_sent_folder_here): for a
         # folder that only sends, a file not here yet would be deleted on the devices.
@@ -302,7 +307,131 @@ def write_tray_connection(path: Path, server: str, key: str) -> None:
         )
 
 
+# --- --watch: Syncthing told of each change below its views ---
+#
+# Syncthing watches its folders' paths, the views, and a change made in the real folder
+# (a game the Digital Play Interface copies into the library, a save Proton Drive brings)
+# makes no event there. So the real folders are watched (inotify, each folder below them
+# too) and, once the changes have settled, Syncthing is asked to scan the top folder of
+# each one changed (a platform of the library, RetroArch's saves...).
+
+IN_ATTRIB, IN_CLOSE_WRITE, IN_MOVED_FROM, IN_MOVED_TO = 0x4, 0x8, 0x40, 0x80
+IN_CREATE, IN_DELETE, IN_Q_OVERFLOW, IN_IGNORED, IN_ISDIR = 0x100, 0x200, 0x4000, 0x8000, 0x40000000
+CHANGES = IN_ATTRIB | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE
+_EVENT = struct.Struct("iIII")
+SETTLE_SECONDS = 2  # A copy's burst of events, one scan
+# Names that are no change of a shared file: Syncthing's own (its marker, old versions,
+# files it is writing) and Proton Drive's downloads in progress
+OWN = (".stfolder", ".stversions", ".syncthing.", "~syncthing~", ".proton-drive-tmp-")
+
+
+def inotify_events(data: bytes) -> list[tuple[int, int, str]]:
+    """(watch descriptor, mask, name) of each event in data, an inotify read."""
+    events, offset = [], 0
+    while offset + _EVENT.size <= len(data):
+        wd, mask, _cookie, length = _EVENT.unpack_from(data, offset)
+        offset += _EVENT.size
+        events.append((wd, mask, os.fsdecode(data[offset:offset + length].rstrip(b"\0"))))
+        offset += length
+    return events
+
+
+class Changes:
+    """inotify on the real folders (folder ID -> its path) and every folder below them."""
+
+    def __init__(self, roots: dict[str, Path]) -> None:
+        self._libc = ctypes.CDLL(None, use_errno=True)
+        self.fd = self._libc.inotify_init1(os.O_CLOEXEC)
+        if self.fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self.roots = roots
+        self.watched: dict[int, tuple[str, str]] = {}  # wd -> folder ID, path in it ("" its top)
+        for folder_id in roots:
+            self._watch_tree(folder_id, "")
+
+    def _watch_tree(self, folder_id: str, relative: str) -> None:
+        top = self.roots[folder_id] / relative
+        for folder, dirs, _ in os.walk(top):
+            dirs[:] = [d for d in dirs if not d.startswith(OWN)]
+            wd = self._libc.inotify_add_watch(self.fd, os.fsencode(folder), CHANGES)
+            if wd < 0:
+                print(f"Could not watch {folder}: {os.strerror(ctypes.get_errno())}", file=sys.stderr)
+                continue
+            relative = os.path.relpath(folder, self.roots[folder_id])
+            self.watched[wd] = (folder_id, "" if relative == "." else relative)
+
+    def _rewatch(self, folder_id: str) -> None:
+        """A folder moved: the paths below it are others now."""
+        for wd in [wd for wd, (known, _) in self.watched.items() if known == folder_id]:
+            self._libc.inotify_rm_watch(self.fd, wd)
+            del self.watched[wd]
+        self._watch_tree(folder_id, "")
+
+    def wait(self, timeout: float | None = None) -> set[tuple[str, str]]:
+        """The (folder ID, top entry) changed, "" all of the folder (events lost)
+        (empty: none before timeout; None: wait however long)."""
+        while True:
+            ready, _, _ = select.select([self.fd], [], [], timeout)
+            if not ready:
+                return set()
+            changed: set[tuple[str, str]] = set()
+            rewatch: set[str] = set()
+            for wd, mask, name in inotify_events(os.read(self.fd, 1 << 16)):
+                if mask & IN_Q_OVERFLOW:  # Events lost: everything
+                    changed |= {(folder_id, "") for folder_id in self.roots}
+                    rewatch |= set(self.roots)
+                    continue
+                if mask & IN_IGNORED:  # Its folder gone
+                    self.watched.pop(wd, None)
+                    continue
+                if wd not in self.watched or name.startswith(OWN):
+                    continue
+                folder_id, relative = self.watched[wd]
+                path = os.path.join(relative, name) if relative else name
+                changed.add((folder_id, path.split(os.sep, 1)[0]))
+                if mask & IN_ISDIR and mask & IN_MOVED_FROM:
+                    rewatch.add(folder_id)
+                elif mask & IN_ISDIR and mask & (IN_CREATE | IN_MOVED_TO):
+                    self._watch_tree(folder_id, path)
+            for folder_id in rewatch:
+                self._rewatch(folder_id)
+            if changed:
+                return changed
+
+
+def scan(api, folder_id: str, top: str, view: Path) -> None:
+    """Syncthing scans the folder's top folder (its name as the view shows it: the real one
+    if the view has it, else all of the folder)."""
+    query = {"folder": folder_id}
+    if top and (view / top).exists():
+        query["sub"] = top
+    print(f"Scanning {folder_id}" + (f": {top}" if "sub" in query else ""))
+    api("POST", f"db/scan?{urllib.parse.urlencode(query, quote_via=urllib.parse.quote)}")
+
+
+def watch() -> None:
+    roots = {folder_id: path for folder_id, (path, _) in FOLDERS.items() if path.is_dir()}
+    changes = Changes(roots)
+    api = wait_for_syncthing(SYNCTHING_CONFIG, SERVER)
+    print(f"Watching {len(changes.watched)} folders")
+    while True:
+        changed = changes.wait()
+        while more := changes.wait(SETTLE_SECONDS):
+            changed |= more
+        whole = {folder_id for folder_id, top in changed if not top}
+        for folder_id, top in sorted(changed):
+            if top and folder_id in whole:
+                continue
+            try:
+                scan(api, folder_id, top, view_of(roots[folder_id]))
+            except (OSError, urllib.error.URLError) as error:  # Syncthing restarting: it scans as it starts
+                print(f"Syncthing did not take the scan of {folder_id}: {error}", file=sys.stderr)
+
+
 def main() -> None:
+    if sys.argv[1:] == ["--watch"]:
+        watch()
+        return
     api = wait_for_syncthing(SYNCTHING_CONFIG, SERVER)
     write_tray_connection(TRAY_CONFIG, SERVER, api.key)
     if not DEVICES_FILE.is_file():

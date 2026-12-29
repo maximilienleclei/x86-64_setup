@@ -233,6 +233,10 @@ def setup_syncthing(username: str, android_platforms: list[str], chosen: list[st
         build_path("/usr/local/share/x86-64-setup/syncthing/content.chosen"),
         "".join(f"{platform}\n" for platform in chosen),
     )
+    # Syncthing told of each change below its views, which it can't see (syncthing_configure.py --watch)
+    copy_project_file("config/app/Syncthing/x86-64-setup-syncthing-scan.service",
+                      build_path("/etc/systemd/user/x86-64-setup-syncthing-scan.service"))
+    enable_unit(build_path("/etc/systemd/user"), "x86-64-setup-syncthing.service", "x86-64-setup-syncthing-scan.service")
     # Each device's RetroArch playlists, its games by date (the Digital Play Interface's
     # play/android_playlists.py, from the checkout, written again at each change), sent with RetroArch's folder
     copy_project_file("config/app/Syncthing/x86-64-setup-android-playlists.service",
