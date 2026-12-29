@@ -178,8 +178,7 @@ const COPY_TRIES = 3;
 // How long before a folder was last changed an item may have been moved out of it, for the look at where it went (see
 // unrecordedByIdentity): a folder an item was moved into was changed then too, by its ctime
 const LOCAL_MOVE_LOOKBACK_MS = 10 * 60_000;
-// What a download keeps free on this computer's disk: of a file shared with the user (see sharedWithMe), and the sync's
-// own (see roomToDownload)
+// What a download keeps free on this computer's disk (see roomToDownload)
 export const LOCAL_RESERVE_BYTES = 5_000_000_000;
 const RESERVE_TEXT = `${LOCAL_RESERVE_BYTES / 1_000_000_000} GB`;
 // While a download of the sync's own runs, the disk is looked at again each time this much more of it is here: it stops
