@@ -860,9 +860,13 @@ else:
 
 
 def notify(title, body):
-    """A desktop notification, as the tray sends them; nothing happens without notify-send."""
+    """A desktop notification, as the tray sends them; nothing happens without notify-send.
+
+    "--" ends notify-send's options, so a title or body that starts with "-" is text; the body is markup, so its & < >
+    are escaped, the title is plain text."""
+    body = body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     try:
-        subprocess.Popen(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", title, body],
+        subprocess.Popen(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", "--", title, body],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     except OSError:

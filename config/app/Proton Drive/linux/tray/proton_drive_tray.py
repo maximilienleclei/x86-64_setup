@@ -415,9 +415,14 @@ def storage_line(account: dict):
 
 
 def notify(title: str, body: str) -> None:
-    """A desktop notification; nothing happens if notify-send is missing."""
+    """A desktop notification; nothing happens if notify-send is missing.
+
+    "--" ends notify-send's options, so a title or body that starts with "-" is text. The body is markup, so its & < >
+    are escaped; the title is plain text, shown as it is.
+    """
+    body = body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     try:
-        spawn_detached(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", title, body])
+        spawn_detached(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", "--", title, body])
     except OSError:
         pass
 

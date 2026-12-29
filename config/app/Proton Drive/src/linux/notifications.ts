@@ -34,6 +34,44 @@ export function ensureSystemTrayIndicator(): void {
     }
 }
 
+// A notification's body is markup to the desktop (Plasma's included): a name with & < > in it would show wrongly
+export function escapeMarkup(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// notify-send's arguments. "--" ends its options, so a title or body that starts with "-" (a file named -h) is text. The
+// body is escaped here, for every sender, as names in it are someone else's; the title is plain text, shown as it is.
+export function notifySendArgs(options: { title: string; body: string; urgency?: NotificationUrgency; icon?: string }): string[] {
+    return [
+        '--app-name=Proton Drive',
+        `--urgency=${options.urgency ?? 'normal'}`,
+        `--icon=${options.icon ?? APP_ID}`,
+        '--',
+        options.title,
+        escapeMarkup(options.body),
+    ];
+}
+
+// The same for a notification with buttons, which notify-send waits on to say which was chosen
+export function actionNotifySendArgs(options: {
+    title: string;
+    body: string;
+    actions: NotificationAction[];
+    urgency?: NotificationUrgency;
+    icon?: string;
+}): string[] {
+    return [
+        '--app-name=Proton Drive',
+        `--urgency=${options.urgency ?? 'normal'}`,
+        `--icon=${options.icon ?? APP_ID}`,
+        '--wait',
+        ...options.actions.map((action) => `--action=${action.key}=${action.label}`),
+        '--',
+        options.title,
+        escapeMarkup(options.body),
+    ];
+}
+
 export function sendDesktopNotification(options: {
     title: string;
     body: string;
@@ -45,18 +83,11 @@ export function sendDesktopNotification(options: {
         return;
     }
 
-    const urgency = options.urgency ?? 'normal';
-    const icon = options.icon ?? APP_ID;
-
     try {
-        const child = spawn(
-            'notify-send',
-            ['--app-name=Proton Drive', `--urgency=${urgency}`, `--icon=${icon}`, options.title, options.body],
-            {
-                detached: true,
-                stdio: 'ignore',
-            },
-        );
+        const child = spawn('notify-send', notifySendArgs(options), {
+            detached: true,
+            stdio: 'ignore',
+        });
         child.on('error', () => {});
         child.unref();
     } catch {
@@ -89,16 +120,7 @@ export async function sendActionNotification(options: {
     if (options.enabled === false) {
         return null;
     }
-    const argv = [
-        options.command ?? 'notify-send',
-        '--app-name=Proton Drive',
-        `--urgency=${options.urgency ?? 'normal'}`,
-        `--icon=${options.icon ?? APP_ID}`,
-        '--wait',
-        ...options.actions.map((action) => `--action=${action.key}=${action.label}`),
-        options.title,
-        options.body,
-    ];
+    const argv = [options.command ?? 'notify-send', ...actionNotifySendArgs(options)];
     const started = Date.now();
     try {
         const proc = Bun.spawn(argv, { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: ACTION_WAIT_MS });
