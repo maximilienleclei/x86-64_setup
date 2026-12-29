@@ -14,8 +14,8 @@ TV, nothing changes: the screen dims and turns off as before.
 The pictures: Commons' Featured pictures (voted the best of Commons) and Quality images
 (voted technically good: sharp, well exposed) that are photographs (a JPEG with its
 camera's make or model) in landscape, at least MIN_WIDTH wide: about 235,000. They are
-picked at random by Commons' search (BATCH at a time) as they are needed, a repeat in
-one session unlikely. Each is downloaded scaled to MIN_WIDTH while the one before it is
+picked at random by Commons' search (BATCH at a time) as they are needed: about one
+repeat in two hours of pictures (picks don't know of each other). Each is downloaded scaled to MIN_WIDTH while the one before it is
 shown, and kept in memory only: nothing is listed or downloaded beforehand, nothing
 written to disk. Offline, the screen stays black and Commons is tried again every
 OFFLINE_RETRY seconds: one line in the log.
