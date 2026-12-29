@@ -3138,7 +3138,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.engine.start({ backgroundInitialReconcile: false });
             await d.engine.reconcileNow();
             const release = d.holdUpListings();
+            const listed = d.listing.calls;
             const pass = d.engine.reconcileNow();
+            for (let i = 0; i < 200 && d.listing.calls === listed; i++) await Bun.sleep(1); // The pass is at its listing
             let held = false;
             const hold = d.engine.holdForMove().then(() => (held = true));
             await Bun.sleep(50);
@@ -3395,7 +3397,11 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.trashed).toEqual([]);
             expect(d.calls.uploads).toEqual([]);
             expect(stateDb.getItemByPath('New.txt')).toBeNull();
-            expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
+            // The folder there is another one than the one synced (made anew, as a disk's mount point is)
+            expect(d.engine.getStatus()).toMatchObject({
+                state: 'error',
+                lastError: `Proton Drive's files are missing from ${d.place} (another folder is in its place). Nothing was deleted in Proton Drive.`,
+            });
 
             // The originals back (the new file stays beside them): everything goes on, the new file uploads
             for (const name of await readdir(away)) await rename(path.join(away, name), path.join(d.localRoot, name));
@@ -3403,6 +3409,105 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
             expect(d.calls.trashed).toEqual([]);
             expect(d.calls.uploads).toEqual(['New.txt']);
+        });
+
+        test('a sync folder replaced by another holding one of its items (a disk not mounted) is held, nothing trashed', async () => {
+            const d = setup();
+            const records = await synced(d);
+            const away = path.join(tempDir, 'away');
+            await rename(d.localRoot, away);
+            await mkdir(path.join(d.localRoot, 'Docs'), { recursive: true });
+            await writeFile(path.join(d.localRoot, 'Docs/a.txt'), 'left at the mount point');
+            await d.engine.reconcileNow();
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.calls.uploads).toEqual([]);
+            expect(stateDb.getAllItems()).toHaveLength(records);
+            expect(d.engine.getStatus()).toMatchObject({ state: 'error', filesMissing: { names: ['Docs', 'Photos'] } });
+
+            // The right one back: everything goes on
+            await rm(d.localRoot, { recursive: true });
+            await rename(away, d.localRoot);
+            await d.engine.reconcileNow();
+            expect(d.engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
+            expect(d.calls.trashed).toEqual([]);
+        });
+
+        test('the sync folder going away while a pass is in it trashes nothing, and is not made again', async () => {
+            const d = setup();
+            await synced(d);
+            d.add('Docs/new.txt', 'new in the cloud'); // would be downloaded into the folder made again
+            const sdk = d.sdk as unknown as { iterateFolderChildren: (parent: { uid: string } | string) => AsyncGenerator };
+            const listing = sdk.iterateFolderChildren;
+            let gone = false;
+            sdk.iterateFolderChildren = async function* (parent) {
+                const uid = typeof parent === 'string' ? parent : parent.uid;
+                if (!gone && uid === 'vol~Docs') {
+                    gone = true; // There as the pass began, and gone as it walked it
+                    await rename(d.localRoot, path.join(tempDir, 'away'));
+                }
+                yield* listing(parent);
+            };
+            await d.engine.reconcileNow();
+            expect(gone).toBe(true);
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(await exists(d.localRoot)).toBe(false);
+            expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
+        });
+
+        test('a move half done is left for when the files are back, not finished at a start while they are missing', async () => {
+            const d = setup();
+            await synced(d);
+            const intent = JSON.stringify({ from: 'Docs/a.txt', to: 'Docs/moved.txt', replace: false });
+            stateDb.setMeta(LOCAL_MOVE_IN_PROGRESS, intent);
+            const away = path.join(tempDir, 'away');
+            await rename(d.localRoot, away);
+            const engine = d.restart();
+            try {
+                await engine.start({ backgroundInitialReconcile: false });
+                expect(stateDb.getMeta(LOCAL_MOVE_IN_PROGRESS)).toBe(intent);
+                expect(engine.getStatus().state).toBe('error');
+            } finally {
+                await engine.stop();
+            }
+        });
+
+        test('an item a disk gives an I/O error for is never taken for deleted', async () => {
+            const d = setup();
+            await synced(d);
+            const file = path.join(d.localRoot, 'Docs/a.txt');
+            const realLstat = fsPromises.lstat;
+            const spy = spyOn(fsPromises, 'lstat').mockImplementation((async (p: any, o: any) => {
+                if (String(p) === file) throw Object.assign(new Error(`EIO: i/o error, lstat '${file}'`), { code: 'EIO' });
+                return realLstat(p, o);
+            }) as any);
+            try {
+                await (d.engine as any).handleLocalFileChange('Docs/a.txt').catch(() => {});
+                await d.engine.reconcileNow();
+            } finally {
+                spy.mockRestore();
+            }
+            expect(d.calls.trashed).toEqual([]);
+            expect(stateDb.getItemByPath('Docs/a.txt')).not.toBeNull();
+        });
+
+        test('what cannot be looked at (no permission) is never taken for deleted', async () => {
+            const d = setup();
+            await synced(d);
+            await chmod(path.join(d.localRoot, 'Docs'), 0o000);
+            try {
+                await (d.engine as any).handleLocalFileChange('Docs/a.txt').catch(() => {});
+                await d.engine.reconcileNow();
+                expect(d.calls.trashed).toEqual([]);
+                expect(stateDb.getItemByPath('Docs/a.txt')).not.toBeNull();
+            } finally {
+                await chmod(path.join(d.localRoot, 'Docs'), 0o755);
+            }
+            // Readable again: a real delete still reaches the cloud
+            await rm(path.join(d.localRoot, 'Docs/a.txt'));
+            await (d.engine as any).handleLocalFileChange('Docs/a.txt');
+            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
         });
 
         test('the hold lasts until every original top-level item is back: one back of two still trashes nothing', async () => {

@@ -270,6 +270,8 @@ export async function downloadDriveNodeToLocal(options: {
     localPath: string;
     // When set, refuses to follow or traverse any symbolic link at or above `localPath` inside `rootDir` (#540).
     rootDir?: string;
+    // With rootDir: whether a missing folder above `localPath` may be made (see ensureNoSymlinkDir)
+    mayMake?: (relDir: string) => boolean;
     revision?: Revision;
     onProgress?: (downloadedBytes: number, totalBytes: number) => void;
     // Asked once the download is complete, just before it replaces what is at localPath: false leaves that as it is
@@ -321,7 +323,7 @@ export async function downloadDriveNodeToLocal(options: {
     const parentDir = path.dirname(localPath);
     if (rootDir && relInRoot !== null) {
         const parentRel = path.posix.dirname(relInRoot);
-        await ensureNoSymlinkDir(rootDir, parentRel === '.' ? '' : parentRel);
+        await ensureNoSymlinkDir(rootDir, parentRel === '.' ? '' : parentRel, options.mayMake);
     } else {
         await mkdir(parentDir, { recursive: true });
     }

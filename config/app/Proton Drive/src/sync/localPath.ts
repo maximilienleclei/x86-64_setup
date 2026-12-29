@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from 'node:fs';
-import { lstat, mkdir } from 'node:fs/promises';
+import { lstat, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { remoteNameProblem } from '../sdk/node';
@@ -118,11 +118,22 @@ function isRealPathInside(realRoot: string, candidate: string): boolean {
     return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
+// A folder that is missing and is not made, as it may be a disk not mounted or one that has just gone: ENOENT
+function notMade(fullPath: string): NodeJS.ErrnoException {
+    const err = new Error(`ENOENT: no such folder, not made again: ${fullPath}`) as NodeJS.ErrnoException;
+    err.code = 'ENOENT';
+    return err;
+}
+
 // Creates `relDir` inside `root` one directory component at a time, refusing to traverse or create under any symbolic
-// link (#540) and confirming the final directory has no symlink segments and stays inside `realpath(root)`.
-export async function ensureNoSymlinkDir(root: string, relDir: string): Promise<string> {
+// link (#540) and confirming the final directory has no symlink segments and stays inside `realpath(root)`. Never makes
+// `root` itself, nor a missing component `mayMake` refuses (a top-level folder that was synced): either may be a disk
+// that isn't mounted, or have just gone, and made anew it would read as everything in it deleted (#714). ENOENT then.
+export async function ensureNoSymlinkDir(root: string, relDir: string, mayMake?: (relDir: string) => boolean): Promise<string> {
     const full = localPathIn(root, relDir);
-    await mkdir(root, { recursive: true });
+    if (!(await stat(root).then((st) => st.isDirectory(), () => false))) {
+        throw notMade(root);
+    }
     if (relDir === '') {
         return full;
     }
@@ -143,6 +154,9 @@ export async function ensureNoSymlinkDir(root: string, relDir: string): Promise<
                 throw err;
             }
             continue;
+        }
+        if (mayMake && !mayMake(curRel)) {
+            throw notMade(curFull);
         }
         try {
             await mkdir(curFull);

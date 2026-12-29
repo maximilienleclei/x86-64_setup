@@ -258,14 +258,18 @@ function isSameOrUnder(relPath: string, base: string): boolean {
 // The status, and what everything that would make something in the folder answers, while the files are missing from it
 // (see filesGone): that all of them are missing from `where` (see missingPlace), or, when only some are, the one item
 // missing or how many items are
-export function filesMissingMessage(where: string, missing?: { names: readonly string[]; items: number; whole: boolean }): string {
+export function filesMissingMessage(
+    where: string,
+    missing?: { names: readonly string[]; items: number; whole: boolean; replaced?: boolean },
+): string {
     const what =
         !missing || missing.whole
             ? "Proton Drive's files are"
             : missing.names.length === 1
               ? `${missing.names[0]} is`
               : `${missing.items} items are`;
-    return `${what} missing from ${where}. Nothing was deleted in Proton Drive.`;
+    const replaced = missing?.replaced ? ' (another folder is in its place)' : '';
+    return `${what} missing from ${where}${replaced}. Nothing was deleted in Proton Drive.`;
 }
 
 // Where the files are missing from, in the user's terms: the sync folder, with ~ for the home folder
@@ -286,6 +290,14 @@ const FILES_MISSING_CACHE_MS = 1000;
 // restart of the daemon, and a pass that fails or is cut short leaves the look to the next one.
 export const FILES_HOLD = 'filesHold';
 
+// Meta key for which folders the records are of, as JSON { root, ids: { [key]: FolderIdentity } }: the sync folder
+// (key ''), or, with an allow list (syncScope.ts), each allowed top-level folder instead (a mount of its own, while the
+// home holding them may be made anew at every boot). Saved once one has records and is there, and dropped once it has
+// none. Another folder in its place (a disk not mounted, its mount point left; a folder made anew) is held as missing
+// (see filesGone, replacedFolders), unless it holds everything recorded in it as recorded (a restore by copy that kept
+// the times). The right one back ends the hold; the user's choice about what is missing takes the new one for good.
+export const FOLDER_IDS = 'folderIds';
+
 // What the user can do about the files missing from the folder, besides waiting for them (POST /sync/files-missing):
 // delete them from Proton Drive too (confirmFilesMissingDeleted), or keep them there, online-only
 // (keepFilesMissingOnlineOnly)
@@ -298,6 +310,51 @@ export class FilesMissingRefused extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'FilesMissingRefused';
+    }
+}
+
+// Which folder is at a path: its inode, when it was made where the file system says, and its disk; null when there is
+// none, or it can't be looked at (see FOLDER_IDS)
+interface FolderIdentity {
+    dev: string;
+    ino: string;
+    born: string | null; // in ns
+}
+
+function folderIdentity(dir: string): FolderIdentity | null {
+    try {
+        const st = statSync(dir, { bigint: true, throwIfNoEntry: false });
+        if (!st?.isDirectory()) {
+            return null;
+        }
+        return { dev: `${st.dev}`, ino: `${st.ino}`, born: st.birthtimeNs > 0n ? `${st.birthtimeNs}` : null };
+    } catch {
+        return null;
+    }
+}
+
+// Whether two looks found the same folder, not one made anew or another disk's. A disk's number can change when the
+// computer restarts (btrfs numbers its subvolumes as it comes to them), and an inode's can be used again: when the folder
+// was made settles it, where both looks know it.
+function sameFolder(a: FolderIdentity, b: FolderIdentity): boolean {
+    if (a.ino !== b.ino) {
+        return false;
+    }
+    return a.born !== null && b.born !== null ? a.born === b.born : a.dev === b.dev;
+}
+
+// Whether an error of looking at a path says that nothing is there; any other (EACCES, EIO, ENOTCONN) says nothing (#714)
+function saysGone(error: unknown): boolean {
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+// Whether nothing is at a path, known so: a failure to look (EACCES, EIO) says nothing
+function knownNothingAt(fullPath: string): boolean {
+    try {
+        return lstatSync(fullPath, { throwIfNoEntry: false }) === undefined;
+    } catch (error: unknown) {
+        return saysGone(error);
     }
 }
 
@@ -1210,8 +1267,8 @@ export class ProtonDriveSyncEngine {
         // Made only on a fresh install (no records): a missing folder with records is the files missing (see filesGone)
         if (!this.filesGone(true)) {
             await mkdir(this.localRoot(), { recursive: true });
+            this.recoverLocalMove(); // Not while the files are missing: the marker stays for when they are back
         }
-        this.recoverLocalMove();
         this.reconcilePasses = 0;
         this.onlineOnlyCrawlDue = true;
         if (this.stopped) {
@@ -1332,7 +1389,8 @@ export class ProtonDriveSyncEngine {
             void this.syncQuickAfterPass();
         }
         for (const relPath of changed) {
-            void this.handleLocalFileChange(relPath);
+            // One that can't be looked at (EACCES, EIO) fails: the next pass looks again
+            this.handleLocalFileChange(relPath).catch((error: unknown) => this.logger.warn(`Could not look at ${relPath}: ${error}`));
         }
         return true;
     }
@@ -1676,22 +1734,176 @@ export class ProtonDriveSyncEngine {
         }
         const names = this.stateDb.recordedTopLevelNames();
         // With an allow list (syncScope.ts) each top-level folder is a place of its own, a mount maybe (a home's
-        // ~/consume, ~/produce): one missing is that place gone, not its files deleted. Otherwise the folder is the one
-        // place: only all of it missing is.
-        const there = (name: string) => itemIn(root, name);
+        // ~/consume, ~/produce): one missing, emptied or replaced by another folder is that place gone, not its files
+        // deleted. Otherwise the folder is the one place: only all of it missing, or another folder in its place, is.
+        const replaced = this.replacedFolders(root);
         const allowed = currentSyncScope().only;
-        const present = allowed ? names.filter((name) => allowed.includes(name)).every(there) : names.some(there);
-        if (names.length === 0 || (isFolderAt(root) && present)) {
+        const there = (name: string) => this.placeThere(root, name, replaced);
+        const missingNames = allowed
+            ? names.filter((name) => allowed.includes(name) && !there(name))
+            : replaced.includes('')
+              ? names.filter((name) => !there(name))
+              : names.some(there)
+                ? []
+                : names;
+        if (names.length === 0 || (isFolderAt(root) && missingNames.length === 0)) {
+            this.saveFolderIds(root);
             return false;
         }
         const confirmed = this.missingConfirmed;
-        if (confirmed?.root === root && names.every((name) => confirmed.names.has(name))) {
+        if (confirmed?.root === root && missingNames.every((name) => confirmed.names.has(name))) {
             return false; // the user said these were deleted on purpose: the pass takes them for deletes
         }
         this.filesGoneSaid = null; // A new loss: said again, even before the look after the last hold
         this.holdFiles(root, names);
         return true;
     }
+
+    // Whether a recorded top-level item is there, as filesGone and stillMissing look at it: in the folder; in a sync
+    // folder another one is in the place of (see replacedFolders), with everything recorded in it there as recorded (as
+    // when it was moved back in); with an allow list, an allowed folder that is the one synced (not in `replaced`) and
+    // not emptied (it has records of what is in it, and not one of those is there)
+    private placeThere(root: string, name: string, replaced: string[]): boolean {
+        if (!itemIn(root, name)) {
+            return false;
+        }
+        if (replaced.includes('')) {
+            return this.holdsAsRecorded(root, name);
+        }
+        if (currentSyncScope().only === null) {
+            return true;
+        }
+        if (replaced.includes(name)) {
+            return false;
+        }
+        const inIt = this.stateDb.getChildItems(name);
+        return inIt.length === 0 || inIt.some((item) => itemIn(root, item.localRelPath));
+    }
+
+    // The folders whose identity is kept (see FOLDER_IDS): with an allow list, each allowed top-level folder that has
+    // records; otherwise the sync folder (''), once it has some
+    private trackedFolders(): string[] {
+        const names = this.stateDb.recordedTopLevelNames();
+        const allowed = currentSyncScope().only;
+        if (allowed) {
+            return names.filter((name) => allowed.includes(name));
+        }
+        return names.length > 0 ? [''] : [];
+    }
+
+    // Where a tracked folder is: its key is the sync folder ('') or a recorded top-level name, safe (see dropUnsafePaths)
+    private folderPathOf(root: string, key: string): string {
+        return key === '' ? root : path.join(root, key);
+    }
+
+    // The identities saved for the local root (none saved, or saved for another root: none)
+    private savedFolderIds(root: string): Record<string, FolderIdentity> {
+        try {
+            const saved = JSON.parse(this.stateDb.getMeta(FOLDER_IDS) ?? 'null') as { root?: unknown; ids?: unknown } | null;
+            if (saved?.root === root && typeof saved.ids === 'object' && saved.ids !== null) {
+                return saved.ids as Record<string, FolderIdentity>;
+            }
+        } catch {
+            // Unreadable: saved again from what is there
+        }
+        return {};
+    }
+
+    private writeFolderIds(root: string, ids: Record<string, FolderIdentity>): void {
+        const raw = JSON.stringify({ root, ids });
+        if (this.stateDb.getMeta(FOLDER_IDS) !== raw) {
+            this.stateDb.setMeta(FOLDER_IDS, raw);
+        }
+    }
+
+    // Saves the identity of each tracked folder that has none yet, and drops those of folders no longer tracked. Called
+    // only when everything is there (see filesGone): what is saved is the folder synced.
+    private saveFolderIds(root: string): void {
+        const saved = this.savedFolderIds(root);
+        const ids: Record<string, FolderIdentity> = {};
+        for (const key of this.trackedFolders()) {
+            const id = saved[key] ?? folderIdentity(this.folderPathOf(root, key));
+            if (id !== null) {
+                ids[key] = id;
+            }
+        }
+        this.writeFolderIds(root, ids);
+    }
+
+    // The tracked folders that another folder is in the place of: there, but not the one whose identity was saved (a
+    // disk not mounted and its mount point left, a folder made anew). Says nothing about what was in the one synced, so
+    // what is missing from it is never taken for deleted. One that holds everything recorded in it, as recorded (a
+    // restore by copy that kept the times), is taken for it: its identity is saved instead. One missing is not in the
+    // list: that is the files missing, as ever. The sync folder missing forgets its identity: what is put there next is
+    // a restore, of which the hold after it takes what isn't there yet (#46; see lookAfterHold), not taken for deleted.
+    private replacedFolders(root: string): string[] {
+        const saved = this.savedFolderIds(root);
+        const replaced: string[] = [];
+        let changed = false;
+        for (const key of this.trackedFolders()) {
+            const was = saved[key];
+            const now = was === undefined ? null : folderIdentity(this.folderPathOf(root, key));
+            if (was !== undefined && now === null && key === '' && knownNothingAt(root)) {
+                delete saved[key];
+                changed = true;
+                continue;
+            }
+            if (was === undefined || now === null || sameFolder(was, now)) {
+                continue;
+            }
+            if (this.holdsAsRecorded(root, key)) {
+                this.logger.info(`${this.folderPathOf(root, key)} is another folder now, holding everything synced in it as it was: taken for it`);
+                saved[key] = now;
+                changed = true;
+                continue;
+            }
+            replaced.push(key);
+        }
+        if (changed) {
+            this.writeFolderIds(root, saved);
+        }
+        return replaced;
+    }
+
+    // Whether everything recorded at and under a tracked folder is there, each file as recorded (size and time)
+    private holdsAsRecorded(root: string, key: string): boolean {
+        const records = key === '' ? this.stateDb.getAllItems() : this.stateDb.getItemsUnder(key);
+        for (const record of records) {
+            try {
+                const st = lstatSync(localPathIn(root, record.localRelPath), { throwIfNoEntry: false });
+                const asRecorded =
+                    record.type === 'folder' ? st?.isDirectory() === true : st?.isFile() === true && !changedSinceRecord(st, record);
+                if (!asRecorded) {
+                    return false;
+                }
+            } catch {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The user chose what to do about what is missing (confirmFilesMissingDeleted, keepFilesMissingOnlineOnly): a
+    // tracked folder that another one is in the place of, among `names` (or the sync folder itself), is that one from now on
+    private adoptFolders(root: string, names: readonly string[]): void {
+        const replaced = this.replacedFolders(root).filter((key) => key === '' || names.includes(key));
+        if (replaced.length === 0) {
+            return;
+        }
+        const saved = this.savedFolderIds(root);
+        for (const key of replaced) {
+            const now = folderIdentity(this.folderPathOf(root, key));
+            if (now !== null) {
+                saved[key] = now;
+            }
+        }
+        this.writeFolderIds(root, saved);
+    }
+
+    // Whether a download or a move here may make a missing folder: never a top-level one that was synced (it may be a
+    // disk not mounted, or one that has just gone, #714); the sync folder itself is never made (see ensureNoSymlinkDir)
+    private readonly mayMakeFolder = (relDir: string): boolean =>
+        relDir.includes('/') || this.stateDb.getItemByPath(relDir) === null;
 
     private holdFiles(root: string, names: string[]): void {
         this.filesHold = { root, names };
@@ -1720,17 +1932,18 @@ export class ProtonDriveSyncEngine {
     private stillMissing(fresh = false): MissingItems {
         const hold = this.filesHold;
         if (hold === null) {
-            return { names: [], items: 0, whole: false };
+            return { names: [], items: 0, whole: false, replaced: false };
         }
         const cached = this.missingKnown;
         if (!fresh && cached?.hold === hold && Date.now() - cached.at < (this.options.filesMissingCacheMs ?? FILES_MISSING_CACHE_MS)) {
             return cached.missing;
         }
+        const replaced = this.replacedFolders(hold.root);
         const rootThere = isFolderAt(hold.root); // looked at once, not for every item
         const names: string[] = [];
         let items = 0;
         for (const name of hold.names) {
-            const recorded = rootThere && itemIn(hold.root, name) ? 0 : this.stateDb.countItemsUnder(name);
+            const recorded = rootThere && this.placeThere(hold.root, name, replaced) ? 0 : this.stateDb.countItemsUnder(name);
             if (recorded > 0) {
                 names.push(name);
                 items += recorded;
@@ -1740,7 +1953,7 @@ export class ProtonDriveSyncEngine {
         const known = new Set(names);
         const whole =
             !rootThere || !this.stateDb.recordedTopLevelNames().some((name) => !known.has(name) && itemIn(hold.root, name));
-        const missing: MissingItems = { names, items, whole };
+        const missing: MissingItems = { names, items, whole, replaced: replaced.length > 0 };
         this.missingKnown = { hold, at: Date.now(), missing };
         return missing;
     }
@@ -1905,6 +2118,7 @@ export class ProtonDriveSyncEngine {
     async confirmFilesMissingDeleted(expected: { root: string; names: string[] }): Promise<FilesMissingStatus> {
         await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
         const { root, missing } = this.shownMissing(expected, 'nothing was deleted');
+        this.adoptFolders(root, missing.names); // The folder there now is the one the deletes are of
         this.missingConfirmed = { root, names: new Set(missing.names) };
         this.endFilesHold();
         const details = `The ${missing.items} item(s) missing from ${this.shownPlace()} (${listNames(missing.names)}) were deleted on purpose: they go to the Proton Drive trash`;
@@ -1924,7 +2138,8 @@ export class ProtonDriveSyncEngine {
     // while the account can't be checked to be the records', or is another's (#35).
     async keepFilesMissingOnlineOnly(expected: { root: string; names: string[] }): Promise<FilesMissingStatus> {
         await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
-        const { missing } = this.shownMissing(expected, 'nothing was changed');
+        const { root, missing } = this.shownMissing(expected, 'nothing was changed');
+        this.adoptFolders(root, missing.names); // What is there now syncs as new beside them (see FOLDER_IDS)
         this.stateDb.connection.transaction(() => {
             for (const name of missing.names) {
                 if (this.policy.isPinned(name) || this.policy.hasPinnedBelow(name)) {
@@ -2302,7 +2517,9 @@ export class ProtonDriveSyncEngine {
 
         try {
             this.recoverLocalMove();
-            await mkdir(this.localRoot(), { recursive: true });
+            if (this.stateDb.recordedTopLevelNames().length === 0) {
+                await mkdir(this.localRoot(), { recursive: true }); // A fresh install's; one with records is never made anew
+            }
             const generation = this.accountGeneration;
             const root = await this.getRootFolder();
             if (generation !== this.accountGeneration) {
@@ -2352,6 +2569,12 @@ export class ProtonDriveSyncEngine {
             );
             if (this.shuttingDown) {
                 // Cut short by the shutdown at its next folder or item: nothing it found is acted on, and it got through nothing
+                this.currentAction = null;
+                return;
+            }
+            if (this.filesGone(true)) {
+                // The folder, or one of the allowed ones, went (or another one is in its place) as the pass walked it:
+                // nothing it found gone is acted on, and the hold says what is missing (#714)
                 this.currentAction = null;
                 return;
             }
@@ -2544,9 +2767,10 @@ export class ProtonDriveSyncEngine {
                 // can predate the record being dropped (e.g. by Free up space or Hide) or the item coming back; either
                 // way the next pass, with a fresh listing, deals with it.
                 const stillTracked = this.stateDb.getItemByPath(relPath) !== null;
+                // One that can't be looked at (EACCES, EIO) is not known to be gone: it counts as back (#714)
                 const backLocally = await lstat(localFullPath).then(
                     () => true,
-                    () => false,
+                    (error: unknown) => !saysGone(error),
                 );
                 // Not after a hold, until a pass has looked at what is missing (#46): it may not be back yet
                 if (stillTracked && !backLocally && !this.heldBack(relPath)) {
@@ -2590,7 +2814,7 @@ export class ProtonDriveSyncEngine {
                     return;
                 }
                 this.watcher.suppressPath(relPath);
-                await ensureNoSymlinkDir(this.localRoot(), relPath);
+                await ensureNoSymlinkDir(this.localRoot(), relPath, this.mayMakeFolder);
                 const st = await lstat(localFullPath);
                 this.recordSynced({
                     localRelPath: relPath,
@@ -3471,6 +3695,7 @@ export class ProtonDriveSyncEngine {
                 remoteNode,
                 localPath: localFullPath,
                 rootDir: root,
+                mayMake: this.mayMakeFolder,
                 onProgress: (downloadedBytes, totalBytes) => {
                     const current = this.activeTransfers.get(transferId);
                     if (current) {
@@ -3721,7 +3946,7 @@ export class ProtonDriveSyncEngine {
                     left.some((item) => isWithin(rel, item.localRelPath)) || // goes with its folder
                     matchesIgnorePatterns(rel, ignorePatterns) ||
                     this.policy.hiddenBy(rel)?.hide === 'hidden' ||
-                    (await this.existsLocally(rel))
+                    !(await this.knownGone(rel))
                 ) {
                     continue;
                 }
@@ -3735,8 +3960,8 @@ export class ProtonDriveSyncEngine {
             }
             const node = await this.liveNode(record.nodeUid);
             const livePath = node === null ? null : await this.livePathOf(node, rootUid, folders);
-            if (await this.existsLocally(rel)) {
-                continue; // Back meanwhile: it keeps its records, and the next pass syncs it
+            if (!(await this.knownGone(rel))) {
+                continue; // Back meanwhile (or can't be looked at): it keeps its records, and the next pass syncs it
             }
             if (node === null) {
                 this.stateDb.removeItemByPath(rel); // Gone from Proton Drive already, or in its trash
@@ -3818,6 +4043,9 @@ export class ProtonDriveSyncEngine {
     }
 
     private async trashRemoteNodeForDeletedLocal(relPath: string, remoteNode: NodeEntity): Promise<void> {
+        if (this.deletesUncertain(relPath)) {
+            return;
+        }
         try {
             for await (const res of this.sdk.trashNodes([remoteNode])) {
                 if (!res.ok && !(await this.alreadyTrashed(remoteNode.uid, res.error))) {
@@ -3887,8 +4115,8 @@ export class ProtonDriveSyncEngine {
     private async keptForChangeElsewhere(relPath: string, node: NodeEntity): Promise<boolean> {
         const now = await this.sdk.getNode(node.uid); // As Proton Drive has it now, not as a listing had it
         const record = this.stateDb.getItemByPath(relPath);
-        if (record?.nodeUid !== node.uid || (await this.existsLocally(relPath))) {
-            return true; // Changed meanwhile: the next look decides
+        if (record?.nodeUid !== node.uid || !(await this.knownGone(relPath))) {
+            return true; // Changed meanwhile, or not known to be gone: the next look decides
         }
         if (now.trashTime || !this.changedElsewhere(now.uid, record.remoteSha1, now.activeRevision?.claimedDigests?.sha1 ?? null)) {
             return false;
@@ -3938,7 +4166,7 @@ export class ProtonDriveSyncEngine {
             // Checked last, as callers may have waited on the network since: the record is still there and the file
             // still missing
             const record = this.stateDb.getItemByPath(relPath);
-            if (!record || (await this.existsLocally(relPath))) {
+            if (!record || !(await this.knownGone(relPath)) || this.deletesUncertain(relPath)) {
                 return;
             }
             if (this.inQueuedConflict(relPath, record)) {
@@ -4016,7 +4244,7 @@ export class ProtonDriveSyncEngine {
         }
         if (!holdsCloudOnly.has(relPath)) {
             // Look again, as listing took a while: only while the record is still there and the folder still missing
-            if (this.stateDb.getItemByPath(relPath)?.nodeUid === remoteNode.uid && !(await this.existsLocally(relPath))) {
+            if (this.stateDb.getItemByPath(relPath)?.nodeUid === remoteNode.uid && (await this.knownGone(relPath))) {
                 await this.trashRemoteNodeForDeletedLocal(relPath, remoteNode);
             }
             return;
@@ -4051,7 +4279,7 @@ export class ProtonDriveSyncEngine {
         for (const item of resolved) {
             if (
                 this.stateDb.getItemByPath(item.relPath)?.nodeUid === item.node.uid &&
-                !(await this.existsLocally(item.relPath))
+                (await this.knownGone(item.relPath))
             ) {
                 toTrash.push(item);
             }
@@ -4059,8 +4287,8 @@ export class ProtonDriveSyncEngine {
         if (toTrash.length > 0) {
             await this.trashRemoteNodesForDeletedLocal(toTrash);
         }
-        if (await this.existsLocally(relPath)) {
-            return; // Back meanwhile: the next pass syncs what is there
+        if (!(await this.knownGone(relPath)) || this.deletesUncertain(relPath)) {
+            return; // Back meanwhile, or not known to be gone after all: the next pass syncs what is there
         }
         // Online-only from now on: no records, so nothing below reads as deleted later, and not pinned, so it isn't
         // downloaded again
@@ -4079,6 +4307,9 @@ export class ProtonDriveSyncEngine {
 
     // Several locally deleted items in one trash call; each one that went loses its records and its index entries.
     private async trashRemoteNodesForDeletedLocal(items: Array<{ relPath: string; node: NodeEntity }>): Promise<void> {
+        if (this.deletesUncertain(items.map((item) => item.relPath).join(', '))) {
+            return;
+        }
         const byUid = new Map(items.map((item) => [item.node.uid, item]));
         try {
             for await (const res of this.sdk.trashNodes(items.map((item) => item.node))) {
@@ -4309,6 +4540,24 @@ export class ProtonDriveSyncEngine {
         );
     }
 
+    // Whether an item is known to be gone from here: what can't be looked at (no permission, an I/O error of a disk or
+    // a network share dropping out) is not (#714)
+    private knownGone(relPath: string): Promise<boolean> {
+        return lstat(this.localPath(relPath)).then(() => false, saysGone);
+    }
+
+    // Whether an item missing here can't be told from the folder it was in having gone, or another one being in its
+    // place, since the pass or the change began (a disk unmounted, the folder moved away): the files-missing hold is
+    // looked at afresh (see filesGone). Asked last, right before anything goes to the Proton Drive trash for having been
+    // deleted here, and before what a delete drops (#714).
+    private deletesUncertain(what: string): boolean {
+        if (!this.filesGone(true)) {
+            return false;
+        }
+        this.logger.warn(`Not trashing ${what}: the folder it was in is missing, or another folder is in its place`);
+        return true;
+    }
+
     private async handleLocalFileChange(relPath: string): Promise<void> {
         const reported = ++this.localReports;
         this.reportedAt.set(relPath, reported);
@@ -4410,7 +4659,11 @@ export class ProtonDriveSyncEngine {
                 this.noteSkippedSymlink(symlinkRel);
                 return;
             }
-            const st = await lstat(fullPath).catch(() => null);
+            // One that can't be looked at isn't gone: the error is logged, and the next pass looks again (#714)
+            const st = await lstat(fullPath).catch((error: unknown) => {
+                if (saysGone(error)) return null;
+                throw error;
+            });
             const dbRecord = this.stateDb.getItemByPath(relPath);
             if (st && !dbRecord && (await this.followLocalMoveTo(relPath, st))) {
                 return; // A recorded item moved here: its node moved with it, nothing to upload
@@ -5222,7 +5475,7 @@ export class ProtonDriveSyncEngine {
                     this.watcher.suppressPath(toRel.slice(0, slash));
                 }
                 try {
-                    await ensureNoSymlinkDir(root, parentRel);
+                    await ensureNoSymlinkDir(root, parentRel, this.mayMakeFolder);
                 } catch (error: unknown) {
                     this.logger.warn(`Could not make ${parentRel} to move ${fromRel} into: ${error}`);
                     return false;
@@ -7198,6 +7451,9 @@ export class ProtonDriveSyncEngine {
         if (raw === null) {
             return;
         }
+        if (this.filesGone(true)) {
+            return; // Not in a folder that is missing or replaced: the marker stays, for once the files are back
+        }
         let intent: { from?: unknown; to?: unknown; replace?: unknown; ino?: unknown; born?: unknown } = {};
         try {
             intent = JSON.parse(raw) as typeof intent;
@@ -8513,7 +8769,7 @@ export class ProtonDriveSyncEngine {
                 this.noteSkippedSymlink(symlinkRel);
                 return false;
             }
-            await ensureNoSymlinkDir(this.localRoot(), parentOf(relPath));
+            await ensureNoSymlinkDir(this.localRoot(), parentOf(relPath), this.mayMakeFolder);
             const st = await lstat(localFullPath).catch(() => null);
             const localInfo =
                 st && (st.isDirectory() || st.isFile())
@@ -9226,7 +9482,7 @@ export class ProtonDriveSyncEngine {
             return;
         }
         this.watcher.suppressPath(prefix || '.');
-        await ensureNoSymlinkDir(this.localRoot(), prefix);
+        await ensureNoSymlinkDir(this.localRoot(), prefix, this.mayMakeFolder);
 
         this.currentAction = `Listing /my-files/${prefix || ''}`;
         // Listed here unless one fetched ahead is fresh: nothing comes in between that look and the record below
@@ -9249,7 +9505,11 @@ export class ProtonDriveSyncEngine {
             }
         }
 
-        const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
+        // A folder that can't be listed (EACCES, EIO) fails, rather than reading as everything in it deleted (#714)
+        const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch((error: unknown) => {
+            if (saysGone(error)) return [];
+            throw error;
+        });
 
         const localChildByName = new Map<
             string,
@@ -9589,6 +9849,7 @@ interface MissingItems {
     names: string[];
     items: number;
     whole: boolean;
+    replaced?: boolean; // another folder is in the place of the one synced (see replacedFolders)
 }
 
 // What the status says while held (see filesMissing)

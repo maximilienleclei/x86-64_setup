@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -51,6 +51,17 @@ describe('symlink path guards (#540)', () => {
             expect(findSymlinkInPath(root, 'Shared/dangling')).toBe('Shared/dangling');
             expect(findSymlinkInPath(root, 'Shared/loop/a.txt')).toBe('Shared/loop');
         }
+    });
+
+    test('ensureNoSymlinkDir never makes the root, nor a folder it is told not to make (one that may have just gone)', async () => {
+        const root = path.join(tempDir, 'root');
+        await expect(ensureNoSymlinkDir(root, 'Docs')).rejects.toThrow('ENOENT');
+        expect(existsSync(root)).toBe(false);
+        await mkdir(root);
+        const mayMake = (rel: string) => rel !== 'Mounted';
+        await expect(ensureNoSymlinkDir(root, 'Mounted/sub', mayMake)).rejects.toThrow('ENOENT');
+        expect(existsSync(path.join(root, 'Mounted'))).toBe(false);
+        expect(lstatSync(await ensureNoSymlinkDir(root, 'Other/sub', mayMake)).isDirectory()).toBe(true);
     });
 
     test('ensureNoSymlinkDir creates regular directories and refuses to traverse a symlink', async () => {
