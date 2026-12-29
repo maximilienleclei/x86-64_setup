@@ -2552,7 +2552,7 @@ export class ProtonDriveSyncEngine {
                 if (stillTracked && !backLocally && !this.heldBack(relPath)) {
                     if (this.passGone !== null) {
                         this.passGone.push({ relPath, remoteNode }); // Decided once the pass has seen where it may have gone
-                    } else if (!(await this.followLocalMoveFrom(relPath))) {
+                    } else if (!(await this.followLocalMoveFrom(relPath)) && (await this.stillWhereListed(relPath, remoteNode))) {
                         await this.trashForDeletedLocal(relPath, remoteNode);
                     }
                 }
@@ -2567,12 +2567,16 @@ export class ProtonDriveSyncEngine {
             if (recorded && this.isResolving(recorded.localRelPath)) {
                 return; // Moved in Proton Drive while its conflict is being resolved: the next pass follows it (#104, #140)
             }
-            if (
-                recorded &&
-                (await this.existsLocally(recorded.localRelPath)) &&
-                (await this.followRemoteMove(remoteNode.uid, recorded.localRelPath, relPath))
-            ) {
-                return;
+            if (recorded && (await this.existsLocally(recorded.localRelPath))) {
+                // Moved again on the web since the listing: its copy isn't moved to where it no longer is, nor downloaded
+                // there; the next pass finds it where it is. When Proton Drive can't say, the listing's word is taken: a
+                // wrong follow is undone by the next pass
+                if ((await this.whereListedNow(remoteNode)) === false) {
+                    return;
+                }
+                if (await this.followRemoteMove(remoteNode.uid, recorded.localRelPath, relPath)) {
+                    return;
+                }
             }
             if (hiding) {
                 return;
@@ -3691,6 +3695,44 @@ export class ProtonDriveSyncEngine {
 
     // A node as Proton Drive has it now; null when it is gone or in its trash. A network failure isn't an answer: it
     // throws.
+    // Whether a node from a listing is still where the listing showed it: in that folder, by that name, and not in the
+    // trash. A listing can be older than a move on the web. Null when Proton Drive can't be asked: the caller decides
+    private async whereListedNow(listed: NodeEntity): Promise<boolean | null> {
+        const now = await this.liveNode(listed.uid).then(
+            (node) => ({ node }),
+            () => null,
+        );
+        if (now === null) {
+            return null;
+        }
+        return now.node !== null && now.node.parentUid === listed.parentUid && getName(now.node) === getName(listed);
+    }
+
+    // Before an item deleted here is trashed from what a listing showed: only while it is still there. Moved on the web
+    // since, the delete here was of where it no longer is, and the next pass finds it where it is; when Proton Drive
+    // can't say, nothing is trashed this time
+    private async stillWhereListed(relPath: string, listed: NodeEntity): Promise<boolean> {
+        const where = await this.whereListedNow(listed);
+        if (where !== true) {
+            this.logger.info(
+                `Not trashing ${relPath} yet: ${where === false ? 'it moved in Proton Drive since it was listed' : 'Proton Drive could not say where it is'}`,
+            );
+        }
+        return where === true;
+    }
+
+    // The same for a node just asked for, against its record: moved or renamed on the web before its event came in, the
+    // delete here was of where it no longer is, and the event or the next pass brings it where it is. A record that
+    // doesn't know its folder is taken at its word, as before
+    private stillWhereRecorded(relPath: string, now: NodeEntity, record: SyncedItemRecord): boolean {
+        const there =
+            (record.parentNodeUid === null || now.parentUid === record.parentNodeUid) && getName(now) === path.posix.basename(relPath);
+        if (!there) {
+            this.logger.info(`Not trashing ${relPath} yet: it moved in Proton Drive since it was synced`);
+        }
+        return there;
+    }
+
     private async liveNode(uid: string): Promise<NodeEntity | null> {
         try {
             const node = await this.sdk.getNode(uid);
@@ -4468,7 +4510,9 @@ export class ProtonDriveSyncEngine {
                 if (dbRecord) {
                     try {
                         const remoteNode = await this.sdk.getNode(dbRecord.nodeUid);
-                        await this.trashForDeletedLocal(relPath, remoteNode);
+                        if (this.stillWhereRecorded(relPath, remoteNode, dbRecord)) {
+                            await this.trashForDeletedLocal(relPath, remoteNode);
+                        }
                     } catch {
                         this.stateDb.removeItemByPath(relPath);
                     }
@@ -6743,7 +6787,7 @@ export class ProtonDriveSyncEngine {
                 if (this.stateDb.getItemByPath(relPath) === null || !this.nothingAt(relPath) || this.heldBack(relPath)) {
                     continue;
                 }
-                if (!(await this.followLocalMoveFrom(relPath, found))) {
+                if (!(await this.followLocalMoveFrom(relPath, found)) && (await this.stillWhereListed(relPath, remoteNode))) {
                     await this.trashForDeletedLocal(relPath, remoteNode);
                 }
             } catch (error: unknown) {

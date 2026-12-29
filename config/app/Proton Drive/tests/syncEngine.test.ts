@@ -10324,4 +10324,96 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.downloads).not.toContain('Gone/in.txt');
         });
     });
+
+    // A listing can show an item where it no longer is (moved on the web since): the pass neither trashes it for a
+    // delete here nor moves its local copy back from it
+    describe('an item moved on the web since its folder was listed', () => {
+        const synced = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            d.add('A/x.txt', 'x');
+            d.add('B/y.txt', 'y');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            const local = (rel: string) => path.join(engine.localRoot(), rel);
+            const here = (rel: string) => stat(local(rel)).then(() => true, () => false);
+            const uid = d.uid('A/x.txt');
+            const moveOnWeb = () => d.nodes.set(uid, { ...d.nodes.get(uid)!, parentUid: d.uid('B') } as any);
+            // A's listing still shows it there, as it was before the move
+            const staleListingOfA = () => {
+                const before = { ...d.nodes.get(uid)!, parentUid: d.uid('A') };
+                const list = d.sdk.iterateFolderChildren;
+                (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                    const parentUid = typeof parent === 'string' ? parent : parent.uid;
+                    for await (const node of list(parent)) yield node;
+                    if (parentUid === d.uid('A') && d.nodes.get(uid)?.parentUid !== d.uid('A')) yield before as any;
+                };
+            };
+            return { d, engine, local, here, uid, moveOnWeb, staleListingOfA };
+        };
+
+        test('deleted here, it is not trashed from the listing', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            t.staleListingOfA();
+            t.moveOnWeb();
+            await t.engine.reconcileNow();
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(t.d.nodes.get(t.uid)?.trashTime ?? null).toBeNull();
+        });
+
+        test("deleted here, it is not trashed while Proton Drive can't say where it is", async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            const getNode = t.d.sdk.getNode.bind(t.d.sdk);
+            (t.d.sdk as any).getNode = async (uid: string) => {
+                if (uid === t.uid) throw new ConnectionError('Network unreachable');
+                return getNode(uid);
+            };
+            await t.engine.reconcileNow().catch(() => {});
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(stateDb.getItemByPath('A/x.txt')).not.toBeNull(); // looked at again by the next pass
+        });
+
+        test('deleted here, a file still where the listing shows it is trashed, as before', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            await t.engine.reconcileNow();
+            expect(t.d.calls.trashed.flat()).toEqual([t.uid]);
+        });
+
+        test('deleted here and seen by the watcher, it is not trashed from where it moved to', async () => {
+            const t = await synced();
+            t.moveOnWeb(); // its event not in yet
+            await rm(t.local('A/x.txt'));
+            await (t.engine as any).handleLocalFileChange('A/x.txt');
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(t.d.nodes.get(t.uid)?.trashTime ?? null).toBeNull();
+        });
+
+        test('deleted here and seen by the watcher, a file still where it was is trashed, as before', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            await (t.engine as any).handleLocalFileChange('A/x.txt');
+            expect(t.d.calls.trashed.flat()).toEqual([t.uid]);
+        });
+
+        test('its local copy, already moved to where it is now, is not moved back', async () => {
+            const t = await synced();
+            t.moveOnWeb();
+            await t.engine.reconcileNow();
+            expect([await t.here('A/x.txt'), await t.here('B/x.txt')]).toEqual([false, true]);
+            const follows = () => stateDb.listActivity(500).filter((a) => a.details?.startsWith('Moved locally to follow')).length;
+            const before = follows();
+            t.staleListingOfA();
+            await t.engine.reconcileNow();
+            expect([await t.here('A/x.txt'), await t.here('B/x.txt')]).toEqual([false, true]);
+            expect(stateDb.getItemByPath('B/x.txt')?.nodeUid).toBe(t.uid);
+            expect(follows()).toBe(before); // never moved back to A, and on again to B
+        });
+    });
 });
