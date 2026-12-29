@@ -19,3 +19,7 @@ Local patches, each marked "Local patch (not in upstream SDK)" in the code:
 - client/js/src/internal/upload/manager.ts: a new revision refused with API code 2511 ("Current revision is no longer
   up to date": the cached node's active revision is outdated) marks the cached node stale before failing.
 Tested in tests/sdkDownload.test.ts and tests/sdkRevisionConflict.test.ts.
+
+Backported from upstream main (not in js/v0.24.0), unmarked in the code, as upstream wrote them:
+- 37d1012 fix(client-js): retry API requests when the connection drops while reading the response
+  (client/js/src/internal/apiService/apiService.ts). Tested in tests/sdkApiRetry.test.ts.
