@@ -104,6 +104,59 @@ describe('a file deleted here and changed elsewhere', () => {
         expect(await d.exists('top.txt')).toBe(false);
     });
 
+    // A file deleted here costs one look at Proton Drive before it is trashed: the look that checks it is still where it
+    // was is the one that tells whether it was changed elsewhere since
+    function countGetNode(d: Awaited<ReturnType<typeof synced>>, uid: string): () => number {
+        const getNode = d.sdk.getNode.bind(d.sdk);
+        let count = 0;
+        (d.sdk as any).getNode = async (asked: string) => {
+            if (asked === uid) count++;
+            return getNode(asked);
+        };
+        return () => count;
+    }
+
+    test('one a pass finds deleted is asked for once before it is trashed', async () => {
+        const d = await synced();
+        await rm(d.at('top.txt'));
+        const asked = countGetNode(d, d.uid('top.txt'));
+        await d.engine.reconcileNow();
+        await d.settle();
+        expect(d.calls.trashed).toEqual([[d.uid('top.txt')]]);
+        expect(asked()).toBe(1);
+    });
+
+    test('one the watcher reports deleted is asked for once before it is trashed', async () => {
+        const d = await synced();
+        await rm(d.at('top.txt'));
+        const asked = countGetNode(d, d.uid('top.txt'));
+        await (d.engine as any).handleLocalFileChange('top.txt');
+        await d.settle();
+        expect(d.calls.trashed).toEqual([[d.uid('top.txt')]]);
+        expect(asked()).toBe(1);
+    });
+
+    test('one confirmed deleted out of the pass\'s reach is asked for once before it is trashed', async () => {
+        const d = await synced();
+        await rm(d.at('top.txt'));
+        const asked = countGetNode(d, d.uid('top.txt'));
+        const e = d.engine as any;
+        await e.trashConfirmedOutOfReach({ root: e.localRoot(), names: new Set(['top.txt']) });
+        expect(d.calls.trashed).toEqual([[d.uid('top.txt')]]);
+        expect(asked()).toBe(1);
+    });
+
+    test('one confirmed deleted out of reach and changed elsewhere is kept', async () => {
+        const d = await synced();
+        await rm(d.at('top.txt'));
+        d.editRemote('top.txt', 'edited elsewhere');
+        const e = d.engine as any;
+        await e.trashConfirmedOutOfReach({ root: e.localRoot(), names: new Set(['top.txt']) });
+        await d.settle();
+        expect(d.calls.trashed).toEqual([]);
+        expect(await readFile(d.at('top.txt'), 'utf8')).toBe('edited elsewhere');
+    });
+
     test('in a folder deleted here, it stays in Proton Drive, and only the rest is trashed', async () => {
         const d = await synced();
         await rm(d.at('A'), { recursive: true });
