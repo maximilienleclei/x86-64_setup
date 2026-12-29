@@ -97,6 +97,7 @@ export interface ActivityRecord {
         | 'delete-local'
         | 'free-up'
         | 'hide'
+        // What sharing did, in the log of an older version: nothing logs it now
         | 'share'
         | 'trash-remote'
         | 'mkdir'

@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
 import { defaultControlSocketPath, startControlServer } from '../src/daemon/controlServer';
-import { ListCancelled, type ShareService } from '../src/daemon/shareService';
 import { DriveOpError } from '../src/sync/driveOps';
 import {
     type AvailabilityAction,
@@ -453,68 +451,6 @@ describe('/cut-short routes', () => {
         expect((await call(socketPath, '/cut-short/restore')).status).toBe(405);
         expect((await call(socketPath, '/cut-short/elsewhere')).status).toBe(404);
         expect(engine.driveCalls).toEqual([]);
-    });
-});
-
-describe('/share routes', () => {
-    async function startWith(share?: ShareService, signedIn = true, shareLog?: (line: string) => void) {
-        const root = mkdtempSync(path.join(os.tmpdir(), 'pd-control-'));
-        cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-        const socketPath = path.join(root, 'control.sock');
-        const server = await startControlServer({ socketPath, engine: makeFake() as never, share, shareSignedIn: () => signedIn, shareLog });
-        cleanups.push(() => server.stop());
-        return socketPath;
-    }
-    const service = { info: async () => ({ link: null, people: [] }) } as unknown as ShareService;
-
-    test('/share/info answers through the control server', async () => {
-        const res = await call(await startWith(service), '/share/info?path=Docs');
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ link: null, people: [] });
-    });
-
-    test("a failure is 500, and the daemon's log gets only its class", async () => {
-        const lines: string[] = [];
-        const failing = { info: async () => Promise.reject(new RangeError('a@b.co')) } as unknown as ShareService;
-        const res = await call(await startWith(failing, true, (line) => lines.push(line)), '/share/info?path=Docs');
-        expect(res.status).toBe(500);
-        expect(lines).toEqual(['Sharing failed: RangeError']);
-    });
-
-    test('404 with no service wired, and 400 while signed out', async () => {
-        expect((await call(await startWith(), '/share/info?path=Docs')).status).toBe(404);
-        expect((await call(await startWith(service, false), '/share/info?path=Docs')).status).toBe(400);
-    });
-
-    // #257: the app gives up on a long list by closing its end of the socket; Bun then aborts the request's signal, which
-    // the list is given, so the list stops asking Proton Drive for more
-    test('the list hears it when the app hangs up', async () => {
-        let entered!: () => void;
-        const listing = new Promise<void>((resolve) => (entered = resolve));
-        let given: AbortSignal | undefined;
-        const waiting = {
-            list: async (signal?: AbortSignal) => {
-                given = signal;
-                entered();
-                // Waits for the abort, or gives up after a while so the server can stop
-                await new Promise<void>((resolve) => {
-                    signal?.addEventListener('abort', () => resolve(), { once: true });
-                    setTimeout(resolve, 3000);
-                });
-                throw new ListCancelled();
-            },
-        } as unknown as ShareService;
-        const socketPath = await startWith(waiting);
-        // As the app asks (main.rs, control_request_at): its own socket, one request, Connection: close
-        const app = net.createConnection({ path: socketPath });
-        await new Promise((resolve) => app.once('connect', resolve));
-        app.write('GET /share/list HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept: application/json\r\n\r\n');
-        await listing;
-        expect(given?.aborted).toBe(false);
-        const hungUpAt = performance.now();
-        app.destroy();
-        while (!given?.aborted && performance.now() - hungUpAt < 2000) await Bun.sleep(5);
-        expect(given?.aborted).toBe(true);
     });
 });
 

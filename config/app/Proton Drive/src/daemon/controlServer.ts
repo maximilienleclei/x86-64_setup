@@ -15,9 +15,6 @@ import {
 import type { ConflictRecord } from '../sync/syncStateDb';
 import { type FileManagerSource, FM_ROUTES, fileManagerRoute } from './fileManagerRoutes';
 import { parseSettingsRequest, type SettingsChange } from './settingsValidation';
-import { shareRoute } from './shareRoutes';
-import type { SharedWithMeService } from './sharedWithMe';
-import type { ShareService } from './shareService';
 import type { FolderMoveAction } from './syncFolder';
 
 // Pin, free, hide, unhide and keep change what is on disk, so they are reachable only through this user-only Unix socket and
@@ -67,13 +64,6 @@ export interface ControlServerOptions {
     // Save settings, which may move the sync folder (see driveSettings in settingsRoute.ts);
     // the request is checked already, and the answer is the response
     driveSettings?: (change: SettingsChange) => Promise<Response>;
-    // Sharing an item (see ShareService, shareRoutes.ts), while signed in: absent, the /share routes are not found
-    share?: ShareService;
-    // What is shared with the user (see SharedWithMeService), on the /share/with-me routes
-    sharedWithMe?: SharedWithMeService;
-    shareSignedIn?: () => boolean;
-    // Where a share route's unexpected failure is logged (only the error's class)
-    shareLog?: (line: string) => void;
     // Make a folder in the cloud, in the folder My files or elsewhere by its path; answers the folder made
     remoteMkdir?: (parentPath: string, name: string) => Promise<{ uid: string; name: string }>;
     // Sign in (starts the browser sign-in and answers its URL, with what the app must show) and sign out
@@ -384,9 +374,6 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
             }
             if (url.pathname === '/vfs/space') {
                 return spaceRoute(req, opts.space);
-            }
-            if (url.pathname.startsWith('/share/')) {
-                return shareRoute(req, url, opts.share, opts.shareSignedIn ?? (() => false), opts.shareLog, opts.sharedWithMe);
             }
             if (url.pathname === '/publish') {
                 return publishRoute(req, engine);

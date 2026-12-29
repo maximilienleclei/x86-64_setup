@@ -27,10 +27,6 @@ export function controlServerOptions(deps: {
     saveSession?: ControlServerOptions['saveSession'];
     makeRemoteFolder: NonNullable<ControlServerOptions['remoteMkdir']>;
     space?: ControlServerOptions['space'];
-    share?: ControlServerOptions['share'];
-    sharedWithMe?: ControlServerOptions['sharedWithMe'];
-    shareSignedIn?: ControlServerOptions['shareSignedIn'];
-    shareLog?: ControlServerOptions['shareLog'];
     onChanged?: ControlServerOptions['onChanged'];
 }): ControlServerOptions {
     const { socketPath, engine, folder, stateDb } = deps;
@@ -39,10 +35,6 @@ export function controlServerOptions(deps: {
         onChanged: deps.onChanged,
         engine,
         space: deps.space,
-        share: deps.share,
-        sharedWithMe: deps.sharedWithMe,
-        shareSignedIn: deps.shareSignedIn,
-        shareLog: deps.shareLog,
         folderMove: (action, from, to) => folder.resolveMove(action, from, to),
         driveSettings: (change) => driveSettings(change, { stateDb, folder, engine }),
         login: deps.signIn,
