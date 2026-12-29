@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync } from 'node:fs';
-import { lstat, mkdir, readdir, rm, rmdir, statfs, unlink } from 'node:fs/promises';
+import { constants as fsConstants, type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync } from 'node:fs';
+import { copyFile, lstat, mkdir, readdir, rm, rmdir, statfs, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import {
     type DriveEvent,
     DriveEventType,
+    IntegrityError,
     type Logger,
     type NodeEntity,
     NodeType,
@@ -166,6 +167,16 @@ const SETTLE_MAX_QUIET_MS = 16_000;
 const SETTLE_MAX_WAIT_MS = 2 * 60_000;
 // How long a file let through is remembered as it was then (see stillBeingWritten)
 const SETTLED_KEPT_MS = 60_000;
+// A file written to as it uploaded, upload after upload (a VM image, a database), uploads less and less often: from the
+// second time on, each time doubles the longest wait of SETTLE_MAX_WAIT_MS, up to the first of these, and the quiet it
+// needs (twice SETTLE_MAX_QUIET_MS, doubling), up to the other (see settleWaits)
+const CHANGING_MAX_WAIT_MS = 60 * 60_000;
+const CHANGING_MAX_QUIET_MS = 5 * 60_000;
+// The largest file copied byte by byte to upload from, where no reflink can be made (see copyToUploadFrom): the copy
+// takes room, and time in which the file must stay as it is
+const PLAIN_COPY_MAX_BYTES = 1_000_000_000;
+// How many times a copy is taken (see copyToUploadFrom) before the file is taken as changing too fast for one
+const COPY_TRIES = 3;
 // How long before a folder was last changed an item may have been moved out of it, for the look at where it went (see
 // unrecordedByIdentity): a folder an item was moved into was changed then too, by its ctime
 const LOCAL_MOVE_LOOKBACK_MS = 10 * 60_000;
@@ -196,6 +207,14 @@ class NoRoomError extends Error {
     constructor() {
         super(`Not enough room on this computer's disk: Proton Drive keeps ${RESERVE_TEXT} free on it`);
         this.name = 'NoRoomError';
+    }
+}
+// An upload refused by the SDK as not what was hashed, as the file was written to meanwhile: no failure of the file,
+// which uploads once it has settled again, from a copy (see changedAsUploaded)
+class ChangedWhileUploadingError extends Error {
+    constructor(relPath: string, options?: ErrorOptions) {
+        super(`${relPath} changed while it was uploading`, options);
+        this.name = 'ChangedWhileUploadingError';
     }
 }
 // The bytes a file of Proton Drive's takes here. Without a claimed size, the stored size (encrypted, so never less)
@@ -853,6 +872,12 @@ export class ProtonDriveSyncEngine {
             cancel: () => void;
         }
     >();
+    // Files written to as they uploaded, by how many uploads in a row: the SDK refused what was read, or it read a copy the
+    // file has moved on from since. From the first on, the next upload reads a copy taken at one moment (see
+    // copyToUploadFrom), and from the second on the waits grow (see settleWaits). Never cleared by a write the watcher
+    // reports, as writing is what these files keep doing: by an upload during which the file stayed as it was, or the file
+    // going (forgetSettling). In memory only
+    private readonly changedAsUploaded = new Map<string, number>();
     // Looks again at settling files that are running now (stop() waits for them)
     private readonly runningLooks = new Set<Promise<void>>();
     // Hidden items being shown again because a file was made in them here (see showForFileMade), by path
@@ -1313,6 +1338,11 @@ export class ProtonDriveSyncEngine {
         if (!this.filesGone(true)) {
             await mkdir(this.localRoot(), { recursive: true });
             this.recoverLocalMove(); // Not while the files are missing: the marker stays for when they are back
+        }
+        // Copies a file that kept changing was to upload from, left by a stop that cut its upload short (see copyToUploadFrom)
+        const uploadCopies = this.uploadCopiesDir();
+        if (uploadCopies !== null) {
+            await rm(uploadCopies, { recursive: true, force: true }).catch(() => {});
         }
         this.reconcilePasses = 0;
         this.onlineOnlyCrawlDue = true;
@@ -3887,9 +3917,8 @@ export class ProtonDriveSyncEngine {
     }
 
     // The free bytes of the sync folder's disk now, or null (logged once until a reading works again) if they can't be read
-    private async diskFreeIfRead(): Promise<number | null> {
+    private async diskFreeIfRead(dir = this.localRoot()): Promise<number | null> {
         try {
-            const dir = this.localRoot();
             const free = this.options.diskFree
                 ? await this.options.diskFree(dir)
                 : await statfs(dir).then((fs) => Number(fs.bavail) * Number(fs.bsize));
@@ -3898,7 +3927,7 @@ export class ProtonDriveSyncEngine {
         } catch (error: unknown) {
             if (!this.diskUnreadLogged) {
                 this.diskUnreadLogged = true;
-                this.logger.warn(`Couldn't read the free space of this computer's disk before a download: ${messageOf(error)}`);
+                this.logger.warn(`Couldn't read the free space of this computer's disk: ${messageOf(error)}`);
             }
             return null;
         }
@@ -3988,6 +4017,7 @@ export class ProtonDriveSyncEngine {
         if (!st.isFile()) {
             throw new Error(`Not a regular file: ${relPath}`);
         }
+        const timesChanged = this.changedAsUploaded.get(relPath) ?? 0;
         this.activeTransfers.set(transferId, {
             id: transferId,
             direction: 'upload',
@@ -3998,7 +4028,10 @@ export class ProtonDriveSyncEngine {
         });
         this.stateEvents.touch(relPath);
 
+        let copy: { path: string; st: Stats } | null = null;
         try {
+            // Written to as it uploaded last time: this one reads a copy taken at one moment, so that version lands
+            copy = timesChanged > 0 ? await this.copyToUploadFrom(relPath, localFullPath, st.size) : null;
             const result = await uploadLocalFileToDrive({
                 sdk: this.sdk,
                 logger: this.logger,
@@ -4008,6 +4041,7 @@ export class ProtonDriveSyncEngine {
                 remoteName: path.basename(relPath),
                 existingNodeUid,
                 collisionMode,
+                readFrom: copy ?? undefined,
                 onProgress: (uploadedBytes, totalBytes) => {
                     const current = this.activeTransfers.get(transferId);
                     if (current) {
@@ -4050,10 +4084,25 @@ export class ProtonDriveSyncEngine {
                     bytesTransferred: result.size,
                 });
             }
+            // What it read is in Proton Drive now; written to since it was copied, it is still a file that keeps changing
+            const now = copy ? await lstat(localFullPath).catch(() => null) : null;
+            if (copy && now && seenAs(now) !== seenAs(copy.st)) {
+                this.noteChangedAsUploaded(relPath, timesChanged + 1);
+            } else {
+                this.changedAsUploaded.delete(relPath);
+            }
             return result;
         } catch (error: unknown) {
             if ((error as NodeJS.ErrnoException).code === 'ENOENT' && leftByTheUser && (await leftByTheUser())) {
                 throw error;
+            }
+            // Refused as not what was hashed, as the file was written to meanwhile: it uploads once settled, from a copy
+            if (error instanceof IntegrityError && copy === null) {
+                const now = await lstat(localFullPath).catch(() => null);
+                if (now?.isFile() && seenAs(now) !== seenAs(st)) {
+                    this.noteChangedAsUploaded(relPath, timesChanged + 1);
+                    throw new ChangedWhileUploadingError(relPath, { cause: error });
+                }
             }
             const msg = error instanceof Error ? error.message : String(error);
             this.stateDb.setItemStatus(relPath, 'error', msg);
@@ -4064,8 +4113,79 @@ export class ProtonDriveSyncEngine {
             });
             throw error;
         } finally {
+            if (copy) {
+                await unlink(copy.path).catch(() => {});
+            }
+            this.roomPromised.delete(`copy:${relPath}`);
             this.activeTransfers.delete(transferId);
             this.stateEvents.touch(relPath);
+        }
+    }
+
+    // A file was written to as it uploaded, now `times` uploads in a row (see changedAsUploaded): it waits to upload
+    // again, and says so in the log, and once in the activity
+    private noteChangedAsUploaded(relPath: string, times: number): void {
+        this.changedAsUploaded.set(relPath, times);
+        this.markPendingUpload(relPath);
+        this.logger.info(
+            times === 1
+                ? `${relPath} changed while it was uploading: it uploads again once it has settled, from a copy`
+                : `${relPath} changed while it was uploading, ${times} times in a row: it uploads less often until it stops`,
+        );
+        if (times === 2) {
+            const details = 'It keeps changing while it uploads: it uploads less often until it stops changing';
+            this.stateDb.logActivity({ action: 'sync', localRelPath: relPath, details });
+        }
+    }
+
+    // Where the copies a file that keeps changing uploads from are made (see copyToUploadFrom): beside the state database,
+    // one folder for each, emptied at every start. Null for a database with no file of its own
+    private uploadCopiesDir(): string | null {
+        const file = this.stateDb.connection.filename;
+        return path.isAbsolute(file) ? `${file}.upload-copies` : null;
+    }
+
+    // A copy of a file that changed as it uploaded, taken at one moment, for its next upload to read (see
+    // changedAsUploaded), with what the file was then; null where none can be made (the file is read itself then, as
+    // before). A reflink where the disk can make one (btrfs: no time, no room until the file is written again), a plain
+    // copy otherwise, for a file up to PLAIN_COPY_MAX_BYTES. Either way the reserve is kept on the copy's disk, with the
+    // whole size counted, until the upload ends. Taken again if the file changed as it was copied.
+    private async copyToUploadFrom(relPath: string, localFullPath: string, size: number): Promise<{ path: string; st: Stats } | null> {
+        const dir = this.uploadCopiesDir();
+        if (dir === null) {
+            return null;
+        }
+        const copyPath = path.join(dir, randomUUID());
+        try {
+            await mkdir(dir, { recursive: true, mode: 0o700 });
+            if (!this.leavesReserve(await this.diskFreeIfRead(dir), size)) {
+                this.logger.info(`Not copying ${relPath} to upload it from the copy: not enough room on the disk`);
+                return null;
+            }
+            this.roomPromised.set(`copy:${relPath}`, size);
+            for (let attempt = 1; attempt <= COPY_TRIES; attempt++) {
+                const before = await lstat(localFullPath);
+                try {
+                    await copyFile(localFullPath, copyPath, fsConstants.COPYFILE_FICLONE_FORCE);
+                } catch {
+                    if (size > PLAIN_COPY_MAX_BYTES) {
+                        await unlink(copyPath).catch(() => {});
+                        return null;
+                    }
+                    await copyFile(localFullPath, copyPath);
+                }
+                const after = await lstat(localFullPath);
+                if (before.isFile() && seenAs(after) === seenAs(before) && after.ino === before.ino) {
+                    return { path: copyPath, st: before };
+                }
+            }
+            await unlink(copyPath).catch(() => {});
+            this.logger.info(`Not uploading ${relPath} from a copy: it changed each time it was copied`);
+            return null;
+        } catch (error: unknown) {
+            await unlink(copyPath).catch(() => {});
+            this.logger.warn(`Couldn't copy ${relPath} to upload it from the copy: ${messageOf(error)}`);
+            return null;
         }
     }
 
@@ -4810,8 +4930,10 @@ export class ProtonDriveSyncEngine {
         try {
             await this.handleLocalFileChangeReported(relPath);
         } catch (error: unknown) {
-            if (!(error instanceof NoRoomError)) {
-                throw error; // One that waits for room is noted as waiting (see roomToDownload)
+            // One that waits for room is noted as waiting (see roomToDownload); one written to as it uploaded uploads
+            // once it has settled again (see changedAsUploaded)
+            if (!(error instanceof NoRoomError) && !(error instanceof ChangedWhileUploadingError)) {
+                throw error;
             }
         } finally {
             if (this.reportedAt.get(relPath) === reported) {
@@ -5081,8 +5203,7 @@ export class ProtonDriveSyncEngine {
     // and its path is never kept from syncing for long. A file let through stays so while it is as it was then, so the
     // look after the one that settled it (as handling it goes on) never waits again.
     private stillBeingWritten(relPath: string, st: Stats): boolean {
-        const settle = this.options.settle ?? {};
-        const baseQuietMs = settle.quietMs ?? SETTLE_QUIET_MS;
+        const { quietMs: baseQuietMs, maxQuietMs, maxWaitMs } = this.settleWaits(relPath);
         const now = this.settleNow();
         const seen = seenAs(st);
         if (baseQuietMs <= 0) {
@@ -5108,10 +5229,9 @@ export class ProtonDriveSyncEngine {
             ? baseQuietMs
             : same
               ? ongoing.quietMs
-              : Math.min(ongoing.quietMs * 2, settle.maxQuietMs ?? SETTLE_MAX_QUIET_MS);
+              : Math.min(ongoing.quietMs * 2, maxQuietMs);
         const since = ongoing && same ? ongoing.since : now;
         const changingSince = ongoing?.changingSince ?? now;
-        const maxWaitMs = settle.maxWaitMs ?? SETTLE_MAX_WAIT_MS;
         // ctime is by the system clock: so is Date.now(), whatever clock the looks are timed by
         const quiet = now - since >= quietMs || Date.now() - st.ctimeMs >= quietMs;
         if (quiet || now - changingSince >= maxWaitMs) {
@@ -5122,6 +5242,26 @@ export class ProtonDriveSyncEngine {
         const cancel = this.scheduleLook(relPath, lookAt - now);
         this.settlingFiles.set(relPath, { seen, since, quietMs, changingSince, settled: false, cancel });
         return true;
+    }
+
+    // How long a changed file must stay as it is before it uploads, at first and at most, and how long it can keep changing
+    // before it uploads anyway (see stillBeingWritten): longer for one written to as it uploaded, upload after upload
+    // (see changedAsUploaded). Once is no reason to wait longer: the next upload reads a copy
+    private settleWaits(relPath: string): { quietMs: number; maxQuietMs: number; maxWaitMs: number } {
+        const settle = this.options.settle ?? {};
+        const quietMs = settle.quietMs ?? SETTLE_QUIET_MS;
+        const maxQuietMs = settle.maxQuietMs ?? SETTLE_MAX_QUIET_MS;
+        const maxWaitMs = settle.maxWaitMs ?? SETTLE_MAX_WAIT_MS;
+        const doublings = (this.changedAsUploaded.get(relPath) ?? 0) - 1;
+        if (doublings < 1 || quietMs <= 0) {
+            return { quietMs, maxQuietMs, maxWaitMs };
+        }
+        const longerQuietMs = Math.min(maxQuietMs * 2 ** doublings, CHANGING_MAX_QUIET_MS);
+        return {
+            quietMs: longerQuietMs,
+            maxQuietMs: longerQuietMs,
+            maxWaitMs: Math.min(maxWaitMs * 2 ** doublings, CHANGING_MAX_WAIT_MS),
+        };
     }
 
     // The clock the waits of files still being written are timed by (see stillBeingWritten; tests move it on)
@@ -5214,6 +5354,7 @@ export class ProtonDriveSyncEngine {
     private forgetSettling(relPath: string): void {
         this.settlingFiles.get(relPath)?.cancel();
         this.settlingFiles.delete(relPath);
+        this.changedAsUploaded.delete(relPath); // Gone, moved, or no file any more
     }
 
     // A change to Proton Drive made in this process outside the engine, straight through the SDK (a folder made from the
@@ -6018,6 +6159,9 @@ export class ProtonDriveSyncEngine {
         } catch (error: unknown) {
             if (error instanceof NoRoomError) {
                 return 'done'; // Waits for room (see roomToDownload): a pass would find no more room
+            }
+            if (error instanceof ChangedWhileUploadingError) {
+                return 'done'; // Uploads once it has settled again, as the watcher reports its writes (see changedAsUploaded)
             }
             this.logger.warn(`Could not sync a change in Proton Drive on its own; a full sync picks it up: ${error}`);
                 return this.fullPassFor('an error');
@@ -10099,6 +10243,10 @@ export class ProtonDriveSyncEngine {
     private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
         if (error instanceof NoRoomError) {
             return; // Waits for room, which is no failure: noted as waiting (see roomToDownload), and nothing here changed
+        }
+        if (error instanceof ChangedWhileUploadingError) {
+            this.failingItems.delete(relPath);
+            return; // No failure: it uploads once it has settled again, from a copy (see changedAsUploaded)
         }
         this.loseConsistency();
         this.catchUpPending = false;

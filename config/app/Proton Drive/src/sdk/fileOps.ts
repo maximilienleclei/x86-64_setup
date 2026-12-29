@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync } from 'node:fs';
+import { lstatSync, type Stats } from 'node:fs';
 import { lstat, mkdir, rename, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -111,6 +111,9 @@ export async function uploadLocalFileToDrive(options: {
     existingNodeUid?: string;
     collisionMode?: UploadCollisionMode;
     onProgress?: (uploadedBytes: number, totalBytes: number) => void;
+    // A copy of the file taken at one moment, when the file was `st`, to read the bytes from instead: for a file that keeps
+    // changing as it uploads. The result says what the copy holds, with the file's times as they were then
+    readFrom?: { path: string; st: Stats };
 }): Promise<UploadResult> {
     const {
         sdk,
@@ -129,12 +132,13 @@ export async function uploadLocalFileToDrive(options: {
             throw new SymlinkPathError(rootDir, relInRoot, link);
         }
     }
-    const st = await lstat(localPath);
+    const st = options.readFrom?.st ?? (await lstat(localPath));
     if (!st.isFile()) {
         throw new Error(`Not a regular file: ${localPath}`);
     }
-    const file = Bun.file(localPath);
-    const expectedSha1 = await computeLocalFileSha1(localPath);
+    const source = options.readFrom?.path ?? localPath;
+    const file = Bun.file(source);
+    const expectedSha1 = await computeLocalFileSha1(source);
     const mediaType = detectMediaType(localPath);
     const mtimeMs = st.mtimeMs || Date.now();
 
