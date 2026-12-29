@@ -919,6 +919,7 @@ export class ProtonDriveSyncEngine {
                     this.policy.hiddenBy(relPath)?.hide === 'hidden',
                 onFileMade: (ev) => this.showForFileMade(ev.relPath),
             },
+            this.logger,
         );
     }
 
@@ -2519,6 +2520,11 @@ export class ProtonDriveSyncEngine {
             this.recoverLocalMove();
             if (this.stateDb.recordedTopLevelNames().length === 0) {
                 await mkdir(this.localRoot(), { recursive: true }); // A fresh install's; one with records is never made anew
+            }
+            // Folders that couldn't be watched (no watches left, say) are tried again first: the pass then looks at
+            // what changed in them unseen
+            if (this.watcher.missesSome()) {
+                await this.watcher.watchMissing();
             }
             const generation = this.accountGeneration;
             const root = await this.getRootFolder();
