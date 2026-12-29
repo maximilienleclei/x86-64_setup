@@ -336,7 +336,8 @@ def can_try_again(status: dict) -> bool:
 
 def status_line(status: dict, now=None):
     """The tray's status line and icon, the first that applies of: signed out, paused, moving files, what moves,
-    problems, sync stopped, up to date. In upstream's app words (its native-gui/src/home.rs status_summary). Never the
+    problems, sync stopped, waiting for disk space (downloads that wait for room, see the engine's roomToDownload), up
+    to date. In upstream's app words (its native-gui/src/home.rs status_summary). Never the
     engine's own action text."""
     if signed_out(status):
         return "Signed out", "protondrive-tray-error"
@@ -359,6 +360,8 @@ def status_line(status: dict, now=None):
         return "Needs attention", "protondrive-tray-error"
     if status.get("state") == "error":
         return "Sync stopped", "protondrive-tray-error"
+    if (status.get("waitingForRoom") or {}).get("items"):
+        return "Waiting for disk space", "protondrive-tray-error"
     return "Up to date", "protondrive-tray-idle"
 
 

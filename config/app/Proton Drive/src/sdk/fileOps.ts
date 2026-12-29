@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync } from 'node:fs';
+import { lstatSync, type Stats } from 'node:fs';
 import { lstat, mkdir, rename, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -113,6 +113,9 @@ export async function uploadLocalFileToDrive(options: {
     existingNodeUid?: string;
     collisionMode?: UploadCollisionMode;
     onProgress?: (uploadedBytes: number, totalBytes: number) => void;
+    // A copy of the file taken at one moment, when the file was `st`, to read the bytes from instead: for a file that keeps
+    // changing as it uploads. The result says what the copy holds, with the file's times as they were then
+    readFrom?: { path: string; st: Stats };
 }): Promise<UploadResult> {
     const {
         sdk,
@@ -131,12 +134,13 @@ export async function uploadLocalFileToDrive(options: {
             throw new SymlinkPathError(rootDir, relInRoot, link);
         }
     }
-    const st = await lstat(localPath);
+    const st = options.readFrom?.st ?? (await lstat(localPath));
     if (!st.isFile()) {
         throw new Error(`Not a regular file: ${localPath}`);
     }
-    const file = Bun.file(localPath);
-    const expectedSha1 = await computeLocalFileSha1(localPath);
+    const source = options.readFrom?.path ?? localPath;
+    const file = Bun.file(source);
+    const expectedSha1 = await computeLocalFileSha1(source);
     const mediaType = detectMediaType(localPath);
     const mtimeMs = st.mtimeMs || Date.now();
 
@@ -297,6 +301,10 @@ export async function downloadDriveNodeToLocal(options: {
     beforePlacing?: () => Promise<boolean>;
     // A new file: placed only where nothing is, never over a file saved there while it downloaded (skipped-changed)
     noReplace?: boolean;
+    // Asked once it is known that something has to be downloaded, before anything is made for it: throws to refuse it
+    beforeDownload?: () => Promise<void>;
+    // Stops the download: its reason is what is thrown
+    signal?: AbortSignal;
 }): Promise<DownloadResult> {
     const { sdk, logger, remoteNode, localPath, rootDir, onProgress } = options;
 
@@ -341,6 +349,8 @@ export async function downloadDriveNodeToLocal(options: {
         }
     }
 
+    await options.beforeDownload?.();
+
     const parentDir = path.dirname(localPath);
     if (rootDir && relInRoot !== null) {
         const parentRel = path.posix.dirname(relInRoot);
@@ -350,7 +360,7 @@ export async function downloadDriveNodeToLocal(options: {
     }
 
     const tempPath = path.join(parentDir, `.proton-drive-tmp-${process.pid}-${randomUUID()}`);
-    const downloaded = await downloadRevisionToFile({ sdk, logger, remoteNode, revision, filePath: tempPath, onProgress });
+    const downloaded = await downloadRevisionToFile({ sdk, logger, remoteNode, revision, filePath: tempPath, onProgress, signal: options.signal });
     // Its time is set, and it is looked at, before it is placed: what it is then is what was downloaded. Set after, a
     // write between the placing and the setting would get the cloud's time and pass for the download (#199). Before
     // beforePlacing too: between its check that the file here is unchanged and the placing, nothing may wait, or a
@@ -424,8 +434,10 @@ export async function downloadRevisionToFile(options: {
     revision?: Revision;
     onStart?: () => void;
     onProgress?: (downloadedBytes: number, totalBytes: number) => void;
+    // Stops the download: its reason is what is thrown
+    signal?: AbortSignal;
 }): Promise<{ sha1: string; size: number; mtimeMs: number }> {
-    const { sdk, logger, remoteNode, filePath, onStart, onProgress } = options;
+    const { sdk, logger, remoteNode, filePath, onStart, onProgress, signal } = options;
     if (isUnsupportedRemoteNode(remoteNode)) {
         throw new Error(`${quotedName(getName(remoteNode))} is a Proton Docs or Sheets document, which only opens on the web`);
     }
@@ -466,7 +478,7 @@ export async function downloadRevisionToFile(options: {
     };
 
     try {
-        const downloader = await sdk.getFileRevisionDownloader(revision.uid);
+        const downloader = await sdk.getFileRevisionDownloader(revision.uid, signal);
         const controller = downloader.downloadToStream(writableStream, (downloadedBytes) => {
             onProgress?.(downloadedBytes, expectedSize);
         });
@@ -483,14 +495,16 @@ export async function downloadRevisionToFile(options: {
         }
         return { sha1: expectedSha1 ?? actualSha1, size: (await lstat(filePath)).size, mtimeMs };
     } catch (error) {
-        logger.error(`Failed downloading ${quotedName(getName(remoteNode))} to ${filePath}`, error);
+        if (!signal?.aborted) {
+            logger.error(`Failed downloading ${quotedName(getName(remoteNode))} to ${filePath}`, error);
+        }
         try {
             await writer.end(); // closes the file if the stream left it open
         } catch {
             // Closed already
         }
         await unlink(filePath).catch(() => {});
-        throw error;
+        throw signal?.aborted ? signal.reason : error;
     }
 }
 

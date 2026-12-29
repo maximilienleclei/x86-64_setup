@@ -31,7 +31,7 @@ import { askDaemonToSaveSession, sessionFromDaemon, tellDaemonSignedIn, tellDaem
 import { controlSocketDirProblem, daemonRunning, filesUnavailable, syncPassError } from './daemonProbe';
 import { defaultControlSocketPath } from '../daemon/controlServer';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
-import { formatBytes, ProtonDriveSyncEngine } from '../sync/syncEngine';
+import { formatBytes, LOCAL_RESERVE_BYTES, ProtonDriveSyncEngine } from '../sync/syncEngine';
 import { SyncStateDatabase } from '../sync/syncStateDb';
 import { STATE_DB_NAME } from '../sdk/config';
 
@@ -325,6 +325,12 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
                 console.log(`Synced Files: ${status.stats.totalFiles} (${formatBytes(status.stats.totalBytes)})`);
                 console.log(`Folders:      ${status.stats.totalFolders}`);
                 console.log(`Conflicts:    ${status.stats.unresolvedConflicts}`);
+                if (status.waitingForRoom) {
+                    const { items, bytes } = status.waitingForRoom;
+                    console.log(
+                        `Waiting:      ${items} file(s) to download (${formatBytes(bytes)}), for room on this disk: Proton Drive keeps ${LOCAL_RESERVE_BYTES / 1_000_000_000} GB free on it`,
+                    );
+                }
             }
             return;
         }

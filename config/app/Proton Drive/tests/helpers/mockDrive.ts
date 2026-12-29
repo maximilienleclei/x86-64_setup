@@ -1,6 +1,7 @@
 import {
     ConnectionError,
     type DriveEvent,
+    IntegrityError,
     type NodeEntity,
     NodeType,
     NodeWithSameNameExistsValidationError,
@@ -48,6 +49,12 @@ export function makeMockDrive(options: { slashFreeUids?: boolean } = {}) {
         }
     };
     let nextId = 1;
+    // As the SDK does, an upload whose bytes aren't what was hashed before is refused, and nothing lands
+    const refuseUnlikeHashed = (buf: Buffer, expectedSha1: string) => {
+        if (expectedSha1 && new Bun.CryptoHasher('sha1').update(buf).digest('hex') !== expectedSha1) {
+            throw new IntegrityError('The uploaded file does not match the original. Please try again.');
+        }
+    };
     let eventCallback: ((context: 'drive' | 'photos', event: DriveEvent) => Promise<void>) | null = null;
 
     const nameOf = (node: NodeEntity) => (node.name.ok ? node.name.value : '');
@@ -148,6 +155,7 @@ export function makeMockDrive(options: { slashFreeUids?: boolean } = {}) {
             return {
                 uploadFromStream: async (stream: ReadableStream<Uint8Array>) => {
                     const buf = Buffer.from(await new Response(stream).arrayBuffer());
+                    refuseUnlikeHashed(buf, metadata.expectedSha1);
                     const uid = `vol~uploaded${nextId++}`;
                     nodes.set(
                         uid,
@@ -171,6 +179,7 @@ export function makeMockDrive(options: { slashFreeUids?: boolean } = {}) {
             return {
                 uploadFromStream: async (stream: ReadableStream<Uint8Array>) => {
                     const buf = Buffer.from(await new Response(stream).arrayBuffer());
+                    refuseUnlikeHashed(buf, metadata.expectedSha1);
                     const current = nodes.get(nodeUid);
                     if (!current) throw new Error(`Node ${nodeUid} not found`);
                     nodes.set(

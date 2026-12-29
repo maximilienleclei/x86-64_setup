@@ -48,6 +48,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Local by default where wanted**: in chosen folders, new files upload only when published.
 - **Conflict guards**: a file changed elsewhere isn't lost to a deletion here.
 - **Missing folder guard**: a synced folder gone, emptied or replaced by another (a disk not mounted) deletes nothing in Proton Drive until it is back or you say what to do.
+- **Disk space reserve**: downloads leave 5 GB free; one that doesn't fit waits, said in the tray, until something is deleted.
 
 ## App sandboxes
 
