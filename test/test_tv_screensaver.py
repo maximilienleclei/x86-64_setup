@@ -1,5 +1,5 @@
-"""config/service/tv_screensaver/tv_screensaver.py: Commons' Featured and Quality images on the
-TV instead of its screen turning off."""
+"""config/service/tv_screensaver/tv_screensaver.py: Commons' Featured, Quality and Valued
+images on the TV instead of its screen turning off."""
 
 import importlib
 import importlib.util

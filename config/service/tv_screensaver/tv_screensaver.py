@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Wikimedia Commons' Featured and Quality images on the TV, instead of its screen turning off.
+"""Wikimedia Commons' Featured, Quality and Valued images on the TV, instead of its screen turning off.
 
 While a Sony TV is plugged in (found as config/home/.local/bin/screen-profile finds
 it), the screen is never dimmed nor turned off: the TV would show "No signal" and,
@@ -11,14 +11,15 @@ pictures away (a video, a game: PowerDevil's screen inhibitions, and Wayland's i
 inhibitors, which swayidle honors). A key or a mouse move closes them. Without the
 TV, nothing changes: the screen dims and turns off as before.
 
-The pictures: Commons' Featured pictures (voted the best of Commons) and Quality images
-(voted technically good: sharp, well exposed) that are photographs (a JPEG with its
-camera's make or model) in landscape, at least MIN_WIDTH wide: about 235,000. They are
-picked at random by Commons' search (BATCH at a time) as they are needed: about one
-repeat in two hours of pictures (picks don't know of each other). Each is downloaded scaled to MIN_WIDTH while the one before it is
-shown, and kept in memory only: nothing is listed or downloaded beforehand, nothing
-written to disk. Offline, the screen stays black and Commons is tried again every
-OFFLINE_RETRY seconds: one line in the log.
+The pictures: Commons' Featured pictures (voted the best of Commons), Quality images
+(voted technically good: sharp, well exposed) and Valued images (voted the most useful
+of their subject) that are photographs (a JPEG with its camera's make or model) in
+landscape, at least MIN_WIDTH wide: about 250,000. They are picked at random by Commons'
+search (BATCH at a time) as they are needed: about one repeat in two hours of pictures
+(picks don't know of each other). Each is downloaded scaled to MIN_WIDTH while the one
+before it is shown, and kept in memory only: nothing is listed or downloaded beforehand,
+nothing written to disk. Offline, the screen stays black and Commons is tried again
+every OFFLINE_RETRY seconds: one line in the log.
 Nothing is polled: the TV is looked for at each DRM hotplug event (udevadm monitor), PowerDevil's
 inhibitions read when they change (its ActiveInhibitions property's PropertiesChanged) or idle starts.
 Read its log with journalctl --user -t x86-64-setup-tv-screensaver.
@@ -58,9 +59,9 @@ COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = "x86-64-setup-tv-screensaver/1.0 (personal screensaver)"  # Wikimedia asks for a named client
 MIN_WIDTH = 3840
 LANDSCAPE = (1.3, 2.4)  # Width over height: wider than 4:3, not a panorama
-# Commons' search: the Featured pictures and Quality images wide enough (one category or the other);
+# Commons' search: the Featured pictures, Quality and Valued images wide enough (in any of the three);
 # suits() keeps the photographs in landscape among them
-SEARCH = ('incategory:"Featured_pictures_on_Wikimedia_Commons|Quality_images"'
+SEARCH = ('incategory:"Featured_pictures_on_Wikimedia_Commons|Quality_images|Valued_images_sorted_by_promotion_date"'
           f' filemime:image/jpeg filew:>{MIN_WIDTH - 1}')
 BATCH = 10  # Pictures a search gives: about three in four suit
 

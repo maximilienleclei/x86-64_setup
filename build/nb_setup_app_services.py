@@ -514,8 +514,8 @@ def setup_controller_close() -> None:
 
 
 def setup_tv_screensaver() -> None:
-    """While the Sony TV is plugged in, an idle machine shows Commons' Featured pictures and Quality
-    images instead of turning its screen off (config/service/tv_screensaver/tv_screensaver.py),
+    """While the Sony TV is plugged in, an idle machine shows Commons' Featured pictures, Quality and
+    Valued images instead of turning its screen off (config/service/tv_screensaver/tv_screensaver.py),
     with every Plasma session."""
     copy_project_file(
         "config/service/tv_screensaver/tv_screensaver.py",
