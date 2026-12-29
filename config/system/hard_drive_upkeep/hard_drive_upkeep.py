@@ -8,7 +8,8 @@ A folder of many small files scattered across the disk costs a jump per file. Ru
 x86-64-setup-hard-drive-upkeep.timer, on every machine, each drive at the same time as the others (separate
 disks): it does something only where a hard drive is
 mounted (the USB HDD goes from one machine to another). Lowest priority (nice, idle I/O class), and only
-while the drive is otherwise idle; never past --until.
+while the drive is otherwise idle; never past --until: a copy or an e4defrag under way then is stopped (how
+long one takes can't be told beforehand: the same drive copied 58 GB in 27 min and 70 GB in 3.5 h).
 
 The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotational. On each:
 
@@ -20,15 +21,18 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    few jumps are left), is rewritten in one go: copied into a hidden
    folder next to it (.<name>.upkeep), checked against the original (bytes and files, and the original
    unchanged meanwhile), swapped by renaming (the original to .<name>.upkeep-old), then the old one
-   deleted. Only with room for the copy and KEEP_FREE of the drive left over. A run first finishes or
-   undoes what an interrupted one left (recover()). The torrents of this machine's qBittorrent that hold
+   deleted. Only with room for the copy and KEEP_FREE of the drive left over. A copy stopped by --until
+   (or a crash) is kept and goes on the next night, before any other item (rsync skips what it has); one
+   whose item is gone or no longer scattered is deleted. A run first finishes or undoes what an
+   interrupted one left (recover()). The torrents of this machine's qBittorrent that hold
    some of it (seeding or queued) are stopped first, until their files are closed, and started again
    after (those it stopped, noted until then in a STOPPED file of the drive's: a run started again after a
    crash starts them).
 2. Files in pieces: every file of 8 MB or more costing over 5% more to read than in one piece is put
    back in one piece by e4defrag (the kernel swaps its blocks for new ones at once: the file is never
    at risk, in use or not), worst first; not those of an item just rewritten (in one piece already).
-   One e4defrag can't improve (no gap large enough yet) is left for a later night.
+   One e4defrag can't improve (no gap large enough yet) is left for a later night; one stopped by --until
+   has done part of it (the kernel moves a file's blocks a stretch at a time), the rest is left too.
 
 Never an item in use (open by any process: a game running, a copy) once its torrents are stopped. What was
 measured is kept (STATE), by item and file, and measured again only once it changed. --report measures
@@ -424,10 +428,27 @@ def released(item: Path, wait: float = RELEASE_WAIT) -> bool:
 
 # --- The work ---
 
-def defrag(file: Path) -> bool:
-    """e4defrag on one file; True: it is in fewer pieces now."""
+def run_until(cmd: list[str], until: datetime.datetime | None) -> int | None:
+    """cmd run to its end (its exit code), or stopped at until (None)."""
+    process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    timeout = None if until is None else max(0.0, (until - datetime.datetime.now()).total_seconds())
+    try:
+        return process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        try:
+            process.wait(30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        return None
+
+
+def defrag(file: Path, until: datetime.datetime | None = None) -> bool | None:
+    """e4defrag on one file; True: it is in fewer pieces now; None: stopped at until."""
     before = len(extents([file]).get(file, []))
-    subprocess.run(["e4defrag", str(file)], capture_output=True, text=True)
+    if run_until(["e4defrag", str(file)], until) is None:
+        return None
     return len(extents([file]).get(file, [])) < before
 
 
@@ -440,15 +461,29 @@ def _tree(path: Path) -> tuple[int, int]:
     return len(files), sum(f.stat().st_size for f in files)
 
 
-def rewrite(item: Path) -> str:
-    """Copy it in one go next to itself, check, swap, delete the old one. Returns what happened."""
+PARTLY_COPIED = "copied in part, the rest left for the next night"
+
+
+def copied(item: Path) -> int:
+    """What a copy stopped before has of it already (bytes)."""
+    container = _hidden(item, "upkeep")
+    return _tree(container)[1] if container.exists() else 0
+
+
+def rewrite(item: Path, until: datetime.datetime | None = None) -> str:
+    """Copy it in one go next to itself (or go on with a copy stopped before), check, swap, delete the old
+    one. Returns what happened."""
     container = _hidden(item, "upkeep")
     old = _hidden(item, "upkeep-old")
     before = signature(files_of(item))
-    container.mkdir()
+    container.mkdir(exist_ok=True)
+    kept = False
     try:
-        code = subprocess.run(["rsync", "-a", "--no-inc-recursive", str(item), f"{container}/"],
-                              capture_output=True, text=True).returncode
+        # --delete: what the original lost since a copy stopped before goes from the copy too
+        code = run_until(["rsync", "-a", "--delete", "--no-inc-recursive", str(item), f"{container}/"], until)
+        if code is None:
+            kept = True
+            return PARTLY_COPIED
         copy = container / item.name
         if code != 0 or not copy.exists():
             return f"copy failed (rsync exit {code})"
@@ -459,7 +494,7 @@ def rewrite(item: Path) -> str:
         item.rename(old)
         copy.rename(item)
     finally:
-        if container.exists():
+        if container.exists() and not kept:
             shutil.rmtree(container, ignore_errors=True)
     _delete(old)
     return "rewritten"
@@ -473,19 +508,20 @@ def _delete(path: Path):
 
 
 def recover(drive: Path) -> list[str]:
-    """What an interrupted run left: a copy under way is deleted; an old one is deleted if its item is
-    there (the swap was done), else put back."""
+    """What an interrupted run left: an old copy is deleted if its item is there (the swap was done), else
+    put back; then a copy under way is kept to go on with, unless its item is gone."""
     done = []
     for parent in {i.parent for i in items(drive)} | {drive}:
         try:
             names = os.listdir(parent)
         except OSError:
             continue
-        for name in names:
+        for name in sorted(names, key=lambda n: not n.endswith(".upkeep-old")):  # The old ones first
             path = parent / name
             if name.startswith(".") and name.endswith(".upkeep"):
-                _delete(path)
-                done.append(f"deleted an unfinished copy: {path}")
+                if not (parent / name[1:-len(".upkeep")]).exists():
+                    _delete(path)
+                    done.append(f"deleted the copy of an item gone: {path}")
             elif name.startswith(".") and name.endswith(".upkeep-old"):
                 item = parent / name[1:-len(".upkeep-old")]
                 if item.exists():
@@ -551,6 +587,9 @@ def _drive(drive: Path, report: bool, until, measured: Measured, client, stopped
                 log(line)
         files, scattered = plan(drive, measured, until)
         measured.save()
+        if not report:
+            for line in drop_copies(drive, measured):
+                log(line)
         log(f"{len(files)} files in pieces ({sum(s for *_, s in files) / 1e9:.0f} GB), "
             f"{len(scattered)} scattered items ({sum(s for *_, s in scattered) / 1e9:.0f} GB)")
         for slower, f, size in files[:40]:
@@ -561,6 +600,17 @@ def _drive(drive: Path, report: bool, until, measured: Measured, client, stopped
             _work(drive, files, scattered, measured, until, client, stopped)
     except Exception as e:  # One drive's failure never stops the other's night
         log(f"stopped: {type(e).__name__}: {e}")
+
+
+def drop_copies(drive: Path, measured: Measured) -> list[str]:
+    """The copies stopped before whose item isn't scattered any more (as measured): deleted."""
+    done = []
+    for item in items(drive):
+        container, known = _hidden(item, "upkeep"), measured.items.get(str(item))
+        if container.exists() and known is not None and not scattered_enough(known):
+            _delete(container)
+            done.append(f"deleted the copy of an item no longer scattered: {container}")
+    return done
 
 
 def _work(drive: Path, files: list, scattered: list, measured: Measured, until, client=None,
@@ -580,12 +630,13 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
         return time_left()
     stopped = stopped or stopped_file(drive)
     rewritten: list[Path] = []
-    for _, item, size in scattered:
+    begun = sorted(scattered, key=lambda s: not _hidden(s[1], "upkeep").exists())  # A copy stopped before first
+    for _, item, size in begun:
         if not wait_idle():
             return
         if not item.exists():
             continue
-        if not room(drive, size):
+        if not room(drive, size - copied(item)):
             log(f"{item}: no room to rewrite it ({size / 1e9:.0f} GB and {KEEP_FREE:.0%} of the drive free needed)")
             continue
         holding = client.holding(item) if client is not None else []
@@ -596,7 +647,7 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
             if not released(item, RELEASE_WAIT if holding else 0):
                 log(f"{item}: in use, left for another night")
                 continue
-            result = rewrite(item)
+            result = rewrite(item, until)
         finally:
             if holding:
                 try:
@@ -605,6 +656,8 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
                 except OSError as e:  # Still noted: the next run starts them; what was done is kept
                     log(f"{item}: its torrents not started again ({type(e).__name__}: {e}), left to the next run")
         log(f"{item}: {result}" + (f" ({len(holding)} torrent(s) stopped meanwhile)" if holding else ""))
+        if result == PARTLY_COPIED:  # The night is over; the item is as it was
+            return
         measured.forget(item)
         if result == "rewritten":
             rewritten.append(item)
@@ -614,14 +667,18 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
             continue
         if not wait_idle():
             return
-        log(f"{f}: {'in one piece now' if defrag(f) else 'not improved (no gap large enough yet)'}")
+        done = defrag(f, until)
+        if done is None:
+            log(f"{f}: stopped at --until, left for the next night")
+            return
+        log(f"{f}: {'in one piece now' if done else 'not improved (no gap large enough yet)'}")
         measured.forget(next((i for i in all_items if f.is_relative_to(i)), f))
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--report", action="store_true", help="measure and say what would be done, change nothing")
-    parser.add_argument("--until", help="stop starting work at this time (HH:MM)")
+    parser.add_argument("--until", help="stop at this time (HH:MM), a copy or an e4defrag under way too")
     parser.add_argument("--state", type=Path, default=STATE, help=f"where measurements are kept (default {STATE})")
     args = parser.parse_args(argv)
     until = None

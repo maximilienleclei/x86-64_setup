@@ -139,13 +139,13 @@ class RewriteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             item = Path(tmp) / "Game"
             _put(item / "a", b"1")
-            real_run = upkeep.subprocess.run
+            real_run = upkeep.run_until
 
-            def run(cmd, **kwargs):
-                result = real_run(cmd, **kwargs)
+            def run(cmd, until):
+                result = real_run(cmd, until)
                 _put(item / "b", b"2")  # Written to while it was copied
                 return result
-            with mock.patch.object(upkeep.subprocess, "run", run):
+            with mock.patch.object(upkeep, "run_until", run):
                 self.assertEqual(upkeep.rewrite(item), "the original changed or was opened meanwhile")
             self.assertEqual(sorted(p.name for p in item.iterdir()), ["a", "b"])
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["Game"])
@@ -157,12 +157,52 @@ class RewriteTests(unittest.TestCase):
             _put(group / "Swapped/a")                       # The swap was done: the old copy goes
             _put(group / ".Swapped.upkeep-old/a")
             _put(group / ".Unswapped.upkeep-old/a", b"me")  # Renamed away, not back yet: put back
-            _put(group / ".Copying.upkeep/Copying/a")        # Copy under way: goes
+            _put(group / ".Copying.upkeep/Copying/a")        # Copy under way: kept, to go on with
             _put(group / "Copying/a")
+            _put(group / ".Gone.upkeep/Gone/a")              # Its item gone: goes
             done = upkeep.recover(drive)
             self.assertEqual(len(done), 3)
-            self.assertEqual(sorted(p.name for p in group.iterdir()), ["Copying", "Swapped", "Unswapped"])
+            self.assertEqual(sorted(p.name for p in group.iterdir()),
+                             [".Copying.upkeep", "Copying", "Swapped", "Unswapped"])
             self.assertEqual((group / "Unswapped/a").read_bytes(), b"me")
+
+    def test_a_copy_stopped_at_until_is_kept_and_goes_on_the_next_night(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            item = Path(tmp) / "Game"
+            _put(item / "a", b"1")
+            _put(item / "b", b"2")
+
+            def stopped(cmd, until):
+                _put(Path(tmp) / ".Game.upkeep/Game/a", b"1")      # Part of it copied
+                _put(Path(tmp) / ".Game.upkeep/Game/old", b"x")    # Since gone from the original
+                return None
+            with mock.patch.object(upkeep, "run_until", stopped):
+                self.assertEqual(upkeep.rewrite(item, upkeep.datetime.datetime.now()), upkeep.PARTLY_COPIED)
+            self.assertEqual(upkeep.copied(item), 2)
+            self.assertEqual(sorted(p.name for p in item.iterdir()), ["a", "b"])  # The original as it was
+            self.assertEqual(upkeep.rewrite(item), "rewritten")
+            self.assertEqual(sorted(p.name for p in item.iterdir()), ["a", "b"])
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["Game"])
+
+    def test_a_command_is_stopped_at_until(self) -> None:
+        now = upkeep.datetime.datetime.now()
+        start = upkeep.time.monotonic()
+        self.assertIsNone(upkeep.run_until(["sleep", "30"], now + upkeep.datetime.timedelta(seconds=0.2)))
+        self.assertLess(upkeep.time.monotonic() - start, 10)
+        self.assertEqual(upkeep.run_until(["false"], None), 1)
+
+    def test_a_copy_of_an_item_no_longer_scattered_goes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            drive = Path(tmp)
+            group = drive / "play#digital#content/19851120 Windows"
+            for name in ("Tidy", "Scattered", "Unmeasured"):
+                _put(group / name / "a")
+                _put(group / f".{name}.upkeep/{name}/a")
+            measured = upkeep.Measured(drive / "state.json")
+            measured.items[str(group / "Tidy")] = upkeep.Measure([1, 10**9, 0], 0.0)
+            measured.items[str(group / "Scattered")] = upkeep.Measure([1, 10**9, 0], 100.0)
+            self.assertEqual(len(upkeep.drop_copies(drive, measured)), 1)
+            self.assertEqual(sorted(p.name for p in group.glob(".*")), [".Scattered.upkeep", ".Unmeasured.upkeep"])
 
 
 class FakeQBittorrent:
@@ -197,23 +237,45 @@ class WorkTests(unittest.TestCase):
             patcher = mock.patch.object(upkeep, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = mock.patch.object(upkeep, "rewrite", lambda item: self.done.append(("rewrite", item)) or "rewritten")
+        self.rewrite_result, self.defrag_result = "rewritten", True
+        patcher = mock.patch.object(upkeep, "rewrite", lambda item, until=None: self.done.append(("rewrite", item))
+                                    or self.rewrite_result)
         patcher.start()
         self.addCleanup(patcher.stop)
-        patcher = mock.patch.object(upkeep, "defrag", lambda f: self.done.append(("defrag", f)) or True)
+        patcher = mock.patch.object(upkeep, "defrag", lambda f, until=None: self.done.append(("defrag", f))
+                                    or self.defrag_result)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self.tmp.cleanup)
 
-    def _work(self, client=None, stopped=None):
-        files = [(0.5, self.scattered / "a", 1), (0.2, self.other / "b", 1)]
+    def _work(self, client=None, stopped=None, scattered=None):
+        files = [(0.5, self.scattered / "a", 1), (0.2, self.other / "b", 1), (0.1, self.other / "c", 1)]
+        _put(self.other / "c")
         measured = upkeep.Measured(self.drive / "state.json")
-        upkeep._work(self.drive, files, [(100.0, self.scattered, 1)], measured, None, client,
+        upkeep._work(self.drive, files, scattered or [(100.0, self.scattered, 1)], measured, None, client,
                      stopped or self.drive / "stopped.json")
+
+    def test_a_copy_stopped_at_until_ends_the_night_its_torrents_started_again(self) -> None:
+        self.rewrite_result = upkeep.PARTLY_COPIED
+        client = FakeQBittorrent(["h1"])
+        self._work(client, scattered=[(100.0, self.scattered, 1), (50.0, self.other, 1)])
+        self.assertEqual(self.done, [("rewrite", self.scattered)])
+        self.assertEqual(client.calls, [("stop", ["h1"]), ("start", ["h1"])])
+
+    def test_a_copy_stopped_before_goes_on_first(self) -> None:
+        _put(self.drive / "play#digital#content/19851120 Windows/.Other.upkeep/Other/b")
+        self._work(scattered=[(100.0, self.scattered, 1), (50.0, self.other, 1)])
+        self.assertEqual(self.done[:2], [("rewrite", self.other), ("rewrite", self.scattered)])
+
+    def test_an_e4defrag_stopped_at_until_ends_the_night(self) -> None:
+        self.defrag_result = None
+        self._work()
+        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b")])
 
     def test_items_first_then_the_files_of_the_others(self) -> None:
         self._work()
-        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b")])
+        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b"),
+                                     ("defrag", self.other / "c")])
 
     def test_its_torrents_are_stopped_for_a_rewrite_and_started_again(self) -> None:
         client = FakeQBittorrent(["h1", "h2"])
@@ -281,7 +343,8 @@ class WorkTests(unittest.TestCase):
                 mock.patch.object(upkeep.time, "sleep", lambda s: None), \
                 mock.patch.object(upkeep, "Idle", lambda drive: real_idle(drive, every=0)):
             self._work()
-        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b")])
+        self.assertEqual(self.done, [("rewrite", self.scattered), ("defrag", self.other / "b"),
+                                     ("defrag", self.other / "c")])
 
 
     def test_the_torrents_holding_an_item(self) -> None:
