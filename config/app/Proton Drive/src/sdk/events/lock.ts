@@ -108,7 +108,7 @@ function holderAlive(lock: EventsLockPayload | null): boolean {
 }
 
 // This boot's id (Linux): another after a restart
-function bootId(): string | null {
+export function bootId(): string | null {
     try {
         return readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() || null;
     } catch {
@@ -118,7 +118,7 @@ function bootId(): string | null {
 
 // Clock ticks since boot when the process started (Linux): /proc/<pid>/stat's 22nd field, counted after the name in
 // parentheses (which may hold spaces)
-function startTicks(pid: number): number | null {
+export function startTicks(pid: number): number | null {
     try {
         const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
         const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
@@ -140,7 +140,7 @@ function eventsLockPath(cacheDir: string): string {
     return path.join(cacheDir, EVENTS_LOCK_FILE);
 }
 
-function isProcessAlive(pid: number): boolean {
+export function isProcessAlive(pid: number): boolean {
     if (!Number.isInteger(pid) || pid <= 0) {
         return false;
     }

@@ -22,4 +22,11 @@ export interface SessionCredentials {
     setSessionInfo(info: SessionInfo): Promise<void>;
     setTelemetryEnabled(enabled: boolean): Promise<void>;
     signOut(): Promise<void>;
+
+    /**
+     * Runs a refresh with no other process of the host refreshing the same session meanwhile, after taking the session
+     * as stored now: another process may have refreshed it, which spent the refresh token this one holds. Hosts that
+     * run one process need not offer it.
+     */
+    exclusiveRefresh?<T>(refresh: () => Promise<T>): Promise<T>;
 }

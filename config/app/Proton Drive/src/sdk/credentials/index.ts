@@ -13,7 +13,7 @@ export type { SessionLocation } from './sessionLocation';
 
 export function initCredentials(config: Config, logger: Logger): Credentials {
     const credentialsStore = createAuthSessionStore(config, logger);
-    return new Credentials(credentialsStore, logger);
+    return new Credentials(credentialsStore, logger, config.appDir);
 }
 
 function createAuthSessionStore(config: Config, logger: Logger): CredentialsStore {

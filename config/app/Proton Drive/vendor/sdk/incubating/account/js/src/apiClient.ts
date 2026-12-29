@@ -119,13 +119,30 @@ export class ApiClient {
         }
 
         // Only one refresh can be in progress at a time.
-        this.activeRefreshPromise ??= this.performTokenRefresh().finally(() => {
+        this.activeRefreshPromise ??= this.performTokenRefresh(rejectedAccessToken).finally(() => {
             this.activeRefreshPromise = null;
         });
         return this.activeRefreshPromise;
     }
 
-    private async performTokenRefresh(): Promise<boolean> {
+    // In one process at a time, when the host can tell (exclusiveRefresh): a refresh token works once, and the second
+    // process's use of it was refused, which signed out
+    private async performTokenRefresh(rejectedAccessToken?: string): Promise<boolean> {
+        const credentials = this.options.credentials;
+        if (!credentials.exclusiveRefresh) {
+            return this.refreshTokens();
+        }
+        return credentials.exclusiveRefresh(async () => {
+            const currentAccessToken = credentials.accessToken;
+            if (currentAccessToken && currentAccessToken !== rejectedAccessToken) {
+                this.options.logger.debug('Skipping session refresh, another process already refreshed the session');
+                return true;
+            }
+            return this.refreshTokens();
+        });
+    }
+
+    private async refreshTokens(): Promise<boolean> {
         const refreshToken = this.options.credentials.refreshToken;
         if (!refreshToken) {
             this.options.logger.warn('Failed to refresh session: missing RefreshToken');

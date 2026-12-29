@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { withRefreshLock } from './refreshLock';
 import { SessionFileRefusedError } from './sessionLocation';
 
 import { Logger } from '@protontech/drive-sdk';
@@ -13,12 +14,18 @@ export class Credentials implements SessionCredentials {
     private userKeyPassword?: string;
     private sessionInfo?: SessionInfo;
     private telemetryEnabled?: boolean;
+    // Set during a refresh that found another account's session in the keyring (a sign-in made meanwhile): this
+    // session refused then signs this process out, and leaves that one where it is
+    private keyringHoldsAnother = false;
 
     private readonly sessionInfoChangedCallbacks = new Set<() => void>();
 
     constructor(
         private readonly store: CredentialsStore,
         private readonly logger: Logger,
+        // Where the lock that keeps this user's processes from refreshing the session at once is (refreshLock.ts);
+        // none: this process only
+        private readonly refreshLockDir?: string,
     ) {}
 
     on(_: 'sessionInfoChanged', callback: () => void): void {
@@ -110,7 +117,55 @@ export class Credentials implements SessionCredentials {
         this.userKeyPassword = undefined;
         this.sessionInfo = undefined;
         this.telemetryEnabled = undefined;
-        await this.store.remove();
+        if (!this.keyringHoldsAnother) {
+            await this.store.remove();
+        }
+        this.notifySessionInfoChanged();
+    }
+
+    // A refresh of the session (the SDK's ApiClient), with no other process of this user refreshing meanwhile, and
+    // with the session as the keyring holds it now: another process may have refreshed it since this one read it,
+    // which spent the refresh token this one holds. Proton refuses a spent one, and the refusal signed out
+    async exclusiveRefresh<T>(refresh: () => Promise<T>): Promise<T> {
+        const run = async () => {
+            await this.takeSessionRefreshedElsewhere();
+            try {
+                return await refresh();
+            } finally {
+                this.keyringHoldsAnother = false;
+            }
+        };
+        return this.refreshLockDir === undefined ? run() : withRefreshLock(this.refreshLockDir, run);
+    }
+
+    // The keyring's session, when it is this one refreshed by another process. A keyring that can't be read, or holds
+    // none (lost: see saveAgain), leaves the one in memory to refresh with.
+    private async takeSessionRefreshedElsewhere(): Promise<void> {
+        if (!this.sessionInfo) {
+            return;
+        }
+        let stored: Awaited<ReturnType<CredentialsStore['load']>>;
+        try {
+            stored = await this.store.load();
+        } catch (error) {
+            this.logger.warn(`Can't read the session again before refreshing it: ${error}`);
+            return;
+        }
+        if (!stored?.session) {
+            return;
+        }
+        if (stored.session.uid !== this.sessionInfo.uid) {
+            this.keyringHoldsAnother = true;
+            return;
+        }
+        if (
+            stored.session.accessToken === this.sessionInfo.accessToken &&
+            stored.session.refreshToken === this.sessionInfo.refreshToken
+        ) {
+            return;
+        }
+        this.logger.info(`The session was refreshed by another process: using it`);
+        this.sessionInfo = stored.session;
         this.notifySessionInfoChanged();
     }
 
