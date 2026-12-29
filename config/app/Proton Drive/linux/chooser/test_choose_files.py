@@ -630,6 +630,19 @@ class WindowTest(unittest.TestCase):
 
 
 
+class NotifyTest(unittest.TestCase):
+    def test_notify_send_gets_dashdash_and_only_the_body_is_markup_escaped(self):
+        """"--" ends notify-send's options, so a name that starts with "-" is text; the body is markup, the title isn't."""
+        from unittest import mock
+
+        with mock.patch.object(cf.subprocess, "Popen") as popen:
+            cf.notify("Tom & Jerry <b>", "-h & <i>x</i>")
+        argv = popen.call_args.args[0]
+        self.assertEqual(argv[0], "notify-send")
+        self.assertEqual(argv[-3:], ["--", "Tom & Jerry <b>", "-h &amp; &lt;i&gt;x&lt;/i&gt;"])
+        self.assertEqual(argv.index("--"), len(argv) - 3)
+
+
 class DesktopEntryTest(unittest.TestCase):
     """The window's desktop file name names a hidden desktop entry installed with it: KDE takes the window's icon and
     name from it, and Qt registers the app with the desktop portal by it (without one: "App info not found")."""

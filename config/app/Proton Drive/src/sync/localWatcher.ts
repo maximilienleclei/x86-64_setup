@@ -1,5 +1,5 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { BUILTIN_IGNORE_PATTERNS } from './ignoreDefaults';
@@ -79,8 +79,22 @@ export type HiddenItems = {
     onFileMade: (event: LocalFileChangeEvent) => void | Promise<void>;
 };
 
+// The computer's limits on watching, each for all of a user's programs together: the kernel setting that raises it
+const WATCH_LIMITS: Record<string, string> = {
+    EMFILE: 'fs.inotify.max_user_instances',
+    ENOSPC: 'fs.inotify.max_user_watches',
+};
+
 export class LocalFolderWatcher {
     private watchers = new Map<string, FSWatcher>();
+    // Folders that couldn't be watched, nor so anything in them, with the error's code: tried again by watchMissing
+    private missing = new Map<string, string>();
+    // The codes said in the log already, each once while a folder still can't be watched for it
+    private missingSaid = new Set<string>();
+    // While watchMissing tries again: a folder failing again is no new loss (see noteWatchLost)
+    private retrying = false;
+    // How a folder is watched: a test's stands in for running out of watches
+    private open: typeof watch = watch;
     private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
     private suppressedPaths = new Map<string, number>();
     private renamedPaths = new Set<string>();
@@ -99,11 +113,12 @@ export class LocalFolderWatcher {
         private readonly debounceMs = 450,
         // Hidden items (see HiddenItems): watched, though shouldIgnore keeps their changes from being reported
         private readonly hidden: HiddenItems | null = null,
+        private readonly logger: { warn(message: string): void } | null = null,
     ) {}
 
     // A folder whose watch couldn't be made or broke, while it is still here (one that went away meanwhile is no loss)
     private noteWatchLost(dirPath: string): void {
-        if (this.running && this.watchLost === null && existsSync(dirPath)) {
+        if (this.running && !this.retrying && this.watchLost === null && existsSync(dirPath)) {
             this.watchLost = dirPath;
         }
     }
@@ -113,6 +128,76 @@ export class LocalFolderWatcher {
         const lost = this.watchLost;
         this.watchLost = null;
         return lost;
+    }
+
+    // Whether some folder couldn't be watched (see watchMissing)
+    missesSome(): boolean {
+        return this.missing.size > 0;
+    }
+
+    // Watches the folders that couldn't be before, for a full pass to call as it begins: what changed in them meanwhile
+    // isn't reported, as the pass then looks at everything. One failing again asks for no pass of its own (see
+    // noteWatchLost): it is tried again at the next full pass, whatever brings that one.
+    async watchMissing(): Promise<void> {
+        this.retrying = true;
+        try {
+            for (const dirPath of [...this.missing.keys()]) {
+                if (!this.running) {
+                    return;
+                }
+                this.missing.delete(dirPath);
+                if (!(await this.isOwnFolder(dirPath))) {
+                    continue;
+                }
+                const error = await this.watchDirectoryTree(dirPath);
+                if (error !== null && error in WATCH_LIMITS) {
+                    return; // Still none left: the others would fail too
+                }
+            }
+        } finally {
+            this.retrying = false;
+            const still = new Set(this.missing.values());
+            for (const code of this.missingSaid) {
+                if (!still.has(code)) {
+                    this.missingSaid.delete(code); // A shortage later on is another one, said again
+                }
+            }
+        }
+    }
+
+    // Whether a folder is there, and neither a link nor reached through one: a link's folder is never watched. The root
+    // may be a link
+    private async isOwnFolder(dirPath: string): Promise<boolean> {
+        const rootDir = this.getRootDir();
+        if (dirPath === rootDir) {
+            return true;
+        }
+        try {
+            const own = path.join(await realpath(rootDir), path.relative(rootDir, dirPath));
+            return (await realpath(dirPath)) === own && (await lstat(dirPath)).isDirectory();
+        } catch {
+            return false; // Gone: no loss
+        }
+    }
+
+    // A folder that couldn't be watched, or whose watch broke: kept for watchMissing unless it is gone (the root is kept
+    // even so: it may be made anew), and the reason said once. Answers the error's code
+    private notWatched(dirPath: string, error: unknown): string {
+        const code = (error as NodeJS.ErrnoException | undefined)?.code ?? String(error);
+        const gone = code === 'ENOENT' || code === 'ENOTDIR' || !existsSync(dirPath);
+        if (!gone || dirPath === this.getRootDir()) {
+            this.missing.set(dirPath, code);
+        }
+        this.noteWatchLost(dirPath);
+        if (!gone && !this.missingSaid.has(code)) {
+            this.missingSaid.add(code);
+            const limit = WATCH_LIMITS[code];
+            this.logger?.warn(
+                `Can't watch ${dirPath} for changes (${code}): they are found by the next full sync, which tries again. ` +
+                    (limit ? `The programs running use up what ${limit} allows` : ''),
+            );
+        }
+        return code;
     }
 
     suppressPath(relPath: string, durationMs = 3000): void {
@@ -143,6 +228,8 @@ export class LocalFolderWatcher {
 
     stop(): void {
         this.running = false;
+        this.missing.clear();
+        this.missingSaid.clear();
         for (const timer of this.debounceTimers.values()) {
             clearTimeout(timer);
         }
@@ -181,21 +268,22 @@ export class LocalFolderWatcher {
     // attached raised no event of their own; those already in it are reported now (#13). Not at start: the first sync
     // pass looks at everything then. `everywhere`: also in the folders watched already. A hidden folder's files are
     // reported (to HiddenItems) at start too: one made in it while the daemon was down is no change any pass looks at.
-    private async watchDirectoryTree(dirPath: string, reportExisting = false, everywhere = false): Promise<void> {
+    // Answers why the folder itself can't be watched, if so.
+    private async watchDirectoryTree(dirPath: string, reportExisting = false, everywhere = false): Promise<string | null> {
         if (!this.running) {
-            return;
+            return null;
         }
         const rootDir = this.getRootDir();
         const relDir = path.relative(rootDir, dirPath).split(path.sep).join('/');
         const hiddenDir = relDir !== '' && this.hidden !== null && this.hidden.isHidden(relDir);
         if (relDir && this.shouldIgnore(relDir) && !hiddenDir) {
-            return;
+            return null;
         }
 
         const newlyWatched = !this.watchers.has(dirPath);
         if (newlyWatched) {
             try {
-                const watcher = watch(dirPath, (eventType, filename) => {
+                const watcher = this.open(dirPath, (eventType, filename) => {
                     if (!filename) {
                         return;
                     }
@@ -210,17 +298,16 @@ export class LocalFolderWatcher {
                     const relPath = path.relative(rootDir, fullPath).split(path.sep).join('/');
                     this.handleRawFsEvent(eventType, relPath, fullPath);
                 });
-                watcher.on('error', () => {
+                watcher.on('error', (error) => {
                     // Its subtree goes too, so a path without a watcher never has watched folders under it
                     if (this.watchers.get(dirPath) === watcher) {
                         this.unwatchTree(dirPath);
-                        this.noteWatchLost(dirPath);
+                        this.notWatched(dirPath, error);
                     }
                 });
                 this.watchers.set(dirPath, watcher);
-            } catch {
-                this.noteWatchLost(dirPath);
-                return;
+            } catch (error: unknown) {
+                return this.notWatched(dirPath, error);
             }
         }
 
@@ -236,6 +323,7 @@ export class LocalFolderWatcher {
                 }
             }
         } catch {}
+        return null;
     }
 
     private handleRawFsEvent(eventType: 'change' | 'rename', relPath: string, fullPath: string): void {
