@@ -2633,7 +2633,8 @@ export class ProtonDriveSyncEngine {
                 // And again once its bytes are in, before it is put in place: deleted while it downloaded, it stays gone
                 const stillWanted = async () =>
                     !this.driveTouched(relPath, since) && (await this.liveNode(live.uid).catch(() => live)) !== null;
-                await this.downloadRemoteToLocal(relPath, live, localFullPath, since, stillWanted);
+                // Placed only where nothing is: a file saved at its path meanwhile stays, and the next pass keeps both
+                await this.downloadRemoteToLocal(relPath, live, localFullPath, since, stillWanted, { noReplace: true });
             }
             return;
         }
@@ -2851,7 +2852,9 @@ export class ProtonDriveSyncEngine {
                         this.clearPendingUpload(relPath);
                         this.logger.info(`Not downloading ${relPath}: Proton Drive still answers with this computer's previous upload of it`);
                     } else if (!hiding) {
-                        await this.downloadRemoteToLocal(relPath, remoteNode, localFullPath, since);
+                        // Placed only over the file as it was looked at, before it was hashed: one saved while the new
+                        // version downloaded stays, and the next pass keeps both
+                        await this.downloadRemoteToLocal(relPath, remoteNode, localFullPath, since, unwrittenSince(localFullPath, localInfo));
                     } else {
                         this.clearPendingUpload(relPath);
                     }
@@ -3443,6 +3446,8 @@ export class ProtonDriveSyncEngine {
         localFullPath: string,
         since: number,
         beforePlacing?: () => Promise<boolean>,
+        // A new file: placed only where nothing is
+        opts: { noReplace?: boolean } = {},
     ): Promise<boolean> {
         const root = this.localRoot();
         const symlinkRel = findSymlinkInPath(root, relPath);
@@ -3480,6 +3485,7 @@ export class ProtonDriveSyncEngine {
                     }
                 },
                 beforePlacing,
+                noReplace: opts.noReplace,
             });
             if (result.status === 'skipped-changed') {
                 return false;
@@ -9713,6 +9719,21 @@ function notWrittenSince(local: { ctimeMs?: number }, record: SyncedItemRecord):
     return local.ctimeMs !== undefined && readAt !== null && readAt !== undefined && local.ctimeMs + CTIME_TICK_MS < readAt;
 }
 const CTIME_TICK_MS = 20;
+
+// A download's beforePlacing for a file it replaces: true only while the file is still as it was looked at (`before`,
+// a stat taken before its content was hashed), so a save made since, during the download, is never overwritten. Its
+// ctime, which any write moves, tells; without one, its size and mtime have to do.
+function unwrittenSince(fullPath: string, before: { size: number; mtimeMs: number; ctimeMs?: number }): () => Promise<boolean> {
+    return async () => {
+        const st = await lstat(fullPath).catch(() => null);
+        return Boolean(
+            st?.isFile() &&
+                st.size === before.size &&
+                st.mtimeMs === before.mtimeMs &&
+                (before.ctimeMs === undefined || st.ctimeMs === before.ctimeMs),
+        );
+    };
+}
 
 // The read time for a file just placed by a download: the ctime its placing gave it, as seen at once after, so that
 // what placed it isn't taken for a write after (which would have the watcher upload the download back). Just above it

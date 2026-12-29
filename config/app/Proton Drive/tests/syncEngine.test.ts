@@ -10088,4 +10088,67 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(listings).toHaveBeenCalled(); // b.txt stuck since the check before
         });
     });
+
+    // A download is placed with rename(2), which replaces whatever is at its path: a file saved there while it
+    // downloaded would be lost
+    describe('a download never replaces a file saved at its path as it downloads', () => {
+        const pinnedRoot = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            return { ...d, engine, local: (rel: string) => path.join(engine.localRoot(), rel) };
+        };
+        // Just before the download is placed: the user saves a file at its path
+        const savingAsPlaced = async (file: string, run: () => Promise<unknown>) => {
+            const real = fsPromises.utimes;
+            const spy = spyOn(fsPromises, 'utimes').mockImplementation(async (p: any, a: any, m: any) => {
+                if (String(p).includes('.proton-drive-tmp-')) await writeFile(file, 'saved meanwhile');
+                return real(p, a, m);
+            });
+            try {
+                await run();
+            } finally {
+                spy.mockRestore();
+            }
+        };
+
+        test('a new file from Proton Drive: the save stays, and the next pass keeps both', async () => {
+            const d = await pinnedRoot();
+            d.add('new.txt', 'from the cloud');
+            await savingAsPlaced(d.local('new.txt'), () => d.engine.reconcileNow());
+            expect(await readFile(d.local('new.txt'), 'utf8')).toBe('saved meanwhile');
+            expect(stateDb.getItemByPath('new.txt')?.syncStatus ?? null).not.toBe('synced');
+            expect((await readdir(d.engine.localRoot())).filter((n) => n.startsWith('.proton-drive-tmp-'))).toEqual([]);
+            await d.engine.reconcileNow();
+            const here = await Promise.all(
+                (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('new')).map((n) => readFile(d.local(n), 'utf8')),
+            );
+            expect(here).toContain('saved meanwhile');
+            expect([...d.nodes.values()].map((n: any) => n.content)).toContain('from the cloud');
+            expect([...d.nodes.values()].map((n: any) => n.content)).toContain('saved meanwhile');
+        });
+
+        test('a new version of a synced file: the save stays, and the next pass keeps both', async () => {
+            const d = await pinnedRoot();
+            d.add('a.txt', 'original');
+            await d.engine.reconcileNow();
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('original');
+            d.nodes.set(d.uid('a.txt'), makeMockNode({ uid: d.uid('a.txt'), parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content: 'cloud edit' }));
+            await savingAsPlaced(d.local('a.txt'), () => d.engine.reconcileNow());
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('saved meanwhile');
+            await d.engine.reconcileNow();
+            const here = await Promise.all(
+                (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('a')).map((n) => readFile(d.local(n), 'utf8')),
+            );
+            expect(here).toContain('saved meanwhile');
+            const cloud = [...d.nodes.values()].map((n: any) => n.content);
+            expect(cloud).toContain('saved meanwhile');
+            expect(cloud).toContain('cloud edit');
+        });
+    });
 });

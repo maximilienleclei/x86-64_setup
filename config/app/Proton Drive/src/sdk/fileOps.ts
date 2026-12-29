@@ -14,6 +14,7 @@ import {
 } from '@protontech/drive-sdk';
 import { isProtonDocument, isProtonSheet } from '@protontech/drive-sdk/internal/nodes/mediaTypes';
 
+import { moveWithoutReplacing } from '../sync/localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, SymlinkPathError } from '../sync/localPath';
 import { getName, quotedName } from './node';
 
@@ -251,7 +252,8 @@ export async function uploadLocalFileToDrive(options: {
 }
 
 export interface DownloadResult {
-    // skipped-changed: beforePlacing said no, and the local file was left as it is
+    // skipped-changed: beforePlacing said no, or a noReplace download found its path taken, and the local file was left
+    // as it is
     status: 'downloaded' | 'skipped-unsupported' | 'skipped-identical' | 'skipped-changed';
     localPath: string;
     sha1?: string;
@@ -274,6 +276,8 @@ export async function downloadDriveNodeToLocal(options: {
     onProgress?: (downloadedBytes: number, totalBytes: number) => void;
     // Asked once the download is complete, just before it replaces what is at localPath: false leaves that as it is
     beforePlacing?: () => Promise<boolean>;
+    // A new file: placed only where nothing is, never over a file saved there while it downloaded (skipped-changed)
+    noReplace?: boolean;
 }): Promise<DownloadResult> {
     const { sdk, logger, remoteNode, localPath, rootDir, onProgress } = options;
 
@@ -356,7 +360,12 @@ export async function downloadDriveNodeToLocal(options: {
         throw new SymlinkPathError(path.dirname(localPath), path.basename(localPath), path.basename(localPath));
     }
     try {
-        await rename(tempPath, localPath);
+        if (!options.noReplace) {
+            await rename(tempPath, localPath);
+        } else if (!moveWithoutReplacing(tempPath, localPath)) {
+            await unlink(tempPath).catch(() => {});
+            return { status: 'skipped-changed', localPath, size: 0, mtimeMs: 0 };
+        }
     } catch (error) {
         logger.error(`Failed downloading ${quotedName(getName(remoteNode))} to ${localPath}`, error);
         await unlink(tempPath).catch(() => {});
