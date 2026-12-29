@@ -10296,4 +10296,32 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(cloud).toContain('cloud edit');
         });
     });
+
+    // A new folder from Proton Drive is made here only while it is still there, as a new file is: the listing it came
+    // from may predate its trash
+    describe('a folder trashed in Proton Drive after its parent was listed is never made here', () => {
+        test('nothing is made or recorded, and nothing in it comes down', async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            d.add('Gone/in.txt', 'x');
+            const list = d.sdk.iterateFolderChildren;
+            // Listed, then trashed on the web
+            (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                yield* list(parent);
+                const uid = typeof parent === 'string' ? parent : parent.uid;
+                if (uid === d.root.uid) d.nodes.set(d.uid('Gone'), { ...d.nodes.get(d.uid('Gone'))!, trashTime: new Date() } as any);
+            };
+            await engine.reconcileNow();
+            expect(await stat(path.join(engine.localRoot(), 'Gone')).then(() => true, () => false)).toBe(false);
+            expect(stateDb.getItemByPath('Gone')).toBeNull();
+            expect(stateDb.getItemByPath('Gone/in.txt')).toBeNull();
+            expect(d.calls.downloads).not.toContain('Gone/in.txt');
+        });
+    });
 });
