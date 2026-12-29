@@ -23,3 +23,6 @@ Tested in tests/sdkDownload.test.ts and tests/sdkRevisionConflict.test.ts.
 Backported from upstream main (not in js/v0.24.0), unmarked in the code, as upstream wrote them:
 - 37d1012 fix(client-js): retry API requests when the connection drops while reading the response
   (client/js/src/internal/apiService/apiService.ts). Tested in tests/sdkApiRetry.test.ts.
+- 6181e20 fix(client-js): prevent slow uploads from failing with server timeouts
+  (client/js/src/internal/apiService/apiService.ts, errors.ts, upload/streamUploader.ts). Tested in
+  tests/sdkSlowUploads.test.ts.

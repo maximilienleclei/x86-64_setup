@@ -7,10 +7,10 @@ import { isTransient, permanentRefusal, unmappedApiCode } from '../src/sync/remo
 
 // Built from the SDK's own error classes: the rules tell some of them by name, so a rename in the SDK fails here (#39)
 describe('how Proton Drive errors are told apart', () => {
-    test('an HTTP 4xx refusal is permanent, but not a 401 (an expired session), a 408 or a 429', () => {
+    test('an HTTP 4xx refusal is permanent, but not a 401 (an expired session), a server timeout or a 429', () => {
         expect(permanentRefusal(new APIHTTPError('Unprocessable Entity', 422))).toBe(true);
         expect(permanentRefusal(new APIHTTPError('Forbidden', 403))).toBe(true);
-        for (const status of [401, 408, 429, 500, 502, 503]) {
+        for (const status of [401, 408, 429, 499, 500, 502, 503, 504]) {
             expect(permanentRefusal(new APIHTTPError('status', status))).toBe(false);
         }
     });
