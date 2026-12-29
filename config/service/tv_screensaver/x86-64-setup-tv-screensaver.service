@@ -1,4 +1,4 @@
-# Commons' Featured pictures on the TV instead of its screen turning off
+# Commons' Featured and Quality images on the TV instead of its screen turning off
 # (config/service/tv_screensaver/tv_screensaver.py). With every Plasma session.
 [Unit]
 Description=Pictures on the TV instead of its screen turning off
