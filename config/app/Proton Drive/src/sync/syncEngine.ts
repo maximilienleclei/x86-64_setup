@@ -35,6 +35,7 @@ import { StateEvents } from './stateEvents';
 import { PIN_ROOT_ON_FIRST_SYNC } from './availabilityMigration';
 import { createLocalConflictCopy, formatConflictFileName, formatNotFullyWrittenName } from './conflictResolver';
 import { isTransient, permanentRefusal, unmappedApiCode } from './remoteErrors';
+import { type CloudVersion, cloudChangedSince, RecentOwnChanges } from './ownChanges';
 import { gioTrash, type MoveToDesktopTrash } from './desktopTrash';
 import { type MoveSeams, pathsOverlap, relocateFiles, SYNC_DIR_MOVING } from './folderMove';
 import { DriveOpError } from './driveOps';
@@ -104,9 +105,6 @@ const MIN_UNMAPPED_FAILURES = 5;
 const MAX_REPLAY_BACKOFF_MS = 60 * 60_000;
 // An item that keeps failing in sync passes is tried again after 1 minute, doubling each time, up to this (#18)
 const MAX_ITEM_BACKOFF_MS = 60 * 60_000;
-// How long what this computer did itself is remembered against what Proton Drive says just after it (see ownUploads,
-// trashedHere): Proton's servers can answer with the state from before a change for a few seconds after it
-const OWN_CHANGE_MEMORY_MS = 10 * 60_000;
 // A local file that changed uploads only once it has stayed as it is (size and times) this long, so that a copy that
 // stalls (a slow disk, a network share, a paused cp) doesn't upload half a file (#51). One seen changing again waits
 // twice as long each time, up to SETTLE_MAX_QUIET_MS.
@@ -717,14 +715,9 @@ export class ProtonDriveSyncEngine {
     private readonly sdk: ProtonDriveClient;
     private readonly quickRemoteChanges: boolean;
     private readonly onCloudChanged: () => void;
-    // What this computer uploaded, by node: each revision's SHA1, newest last, and when. Right after an upload, Proton
-    // Drive can still answer with the revision before it (an event of the earlier upload coming after a later one
-    // did); that earlier revision of this computer's own is never taken for a change made elsewhere (see
-    // supersededOwnUpload)
-    private readonly ownUploads = new Map<string, Array<{ sha1: string; at: number }>>();
-    // Nodes this computer trashed in Proton Drive for a delete here, and when: a listing that still has one just after
-    // never brings it back as a new item (see trashedHereLately)
-    private readonly trashedHere = new Map<string, number>();
+    // What this computer changed in Proton Drive in the last few minutes (the versions its records moved on from, its
+    // uploads, the nodes it trashed), so that an answer from before such a change isn't taken for one made elsewhere
+    private readonly recentOwnChanges: RecentOwnChanges;
     private readonly localWaiting = new Map<string, Promise<void>>();
     // Stopped: changes still waiting for their turn do nothing when it comes
     private stopped = false;
@@ -849,8 +842,10 @@ export class ProtonDriveSyncEngine {
             listingsAhead?: { count?: number; now?: () => ListingAheadClocks };
             // Whether a change in Proton Drive to one item is synced on its own (see syncOneRemoteChange); false: a
             // pass, as before (for tests). Proton answering with the state from before this computer's own change
-            // undoes nothing either way (see ownUploads, trashedHere)
+            // undoes nothing either way (see recentOwnChanges)
             quickRemoteChanges?: boolean;
+            // For tests: the clock the window of recentOwnChanges runs on (a monotonic one, performance.now, by default)
+            recentOwnChangesClock?: () => number;
             // Called once this computer has changed something in Proton Drive (an upload or a trash): the daemon tells
             // the user's other computers to look now (see PeerPing)
             onCloudChanged?: () => void;
@@ -895,6 +890,7 @@ export class ProtonDriveSyncEngine {
         this.listingAheadNow = options.listingsAhead?.now ?? (() => ({ wall: Date.now(), monotonic: performance.now() }));
         this.quickRemoteChanges = options.quickRemoteChanges ?? true;
         this.onCloudChanged = options.onCloudChanged ?? (() => {});
+        this.recentOwnChanges = new RecentOwnChanges(options.recentOwnChangesClock);
         this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
         const changed = (relPath: string, subtree: boolean) =>
             subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
@@ -2713,6 +2709,12 @@ export class ProtonDriveSyncEngine {
         if (this.awaitsRemoteOp(relPath, remoteNode?.uid)) {
             return; // A rename or move made here is on its way to Proton Drive: looked at once it is there
         }
+        if (remoteNode && this.recentOwnChanges.trashedRecently(remoteNode.uid)) {
+            // Put in the Proton Drive trash from here minutes ago, and still listed: a late answer. Never brought back,
+            // nor taken for what is here now (a file or folder made again under its name); a later look decides
+            this.logger.info(`Proton Drive still lists ${relPath}, which this computer put in its trash; looking again next sync`);
+            return;
+        }
         const localFullPath = this.localPath(relPath);
         const symlinkRel = this.symlinkIn(relPath);
         if (symlinkRel !== null) {
@@ -2803,11 +2805,6 @@ export class ProtonDriveSyncEngine {
                 }
             }
             if (hiding) {
-                return;
-            }
-            if (this.trashedHereLately(remoteNode.uid)) {
-                // Deleted here and trashed in Proton Drive just now, by this computer: a listing from before that reached
-                // it isn't a new item
                 return;
             }
             // New remote item: it comes to this computer only when pinned, and a folder also to hold something pinned
@@ -3005,6 +3002,27 @@ export class ProtonDriveSyncEngine {
                     mtimeMs: remoteMtimeMs,
                     size: getClaimedSize(remoteNode) ?? remoteAtSync?.size ?? 0,
                 };
+                // Proton Drive answering with a version this computer replaced minutes ago (by an upload or a download) is
+                // a late answer, not a change made elsewhere: nothing is downloaded over the newer one, recorded as synced
+                // from it (an edit undone here, back to that version, uploads once it answers on time) or made a conflict
+                // of; a later look decides. Only a file changed here since, over its own earlier upload, is uploaded
+                // (below): Proton Drive then holds what this computer last sent, which what is here is newer than.
+                const lateAnswer =
+                    (!remoteAtSync || cloudChangedSince(remoteAtSync, remoteNow)) && this.recentOwnChanges.isLateVersion(remoteNode.uid, remoteNow);
+                // A game's save written every 10 seconds: the next write comes before Proton stops answering with the
+                // upload before the last. It is no conflict, whose keep-both would bring the older one back over the
+                // newest write. Never for a conflict already waiting here: what the user chooses decides that one
+                const overOwnUpload =
+                    lateAnswer &&
+                    dbRecord !== undefined &&
+                    dbRecord.syncStatus !== 'conflict' &&
+                    !this.stateDb.hasWaitingConflict(relPath) &&
+                    this.recentOwnChanges.isLateOwnUpload(remoteNode.uid, remoteNow);
+                if (lateAnswer && !overOwnUpload) {
+                    this.clearPendingUpload(relPath);
+                    this.logger.info(`Proton Drive still answers with an earlier version of ${relPath}; looking again next sync`);
+                    return;
+                }
 
                 // Fast path: the local file's time and size match the record, and the cloud hasn't changed since it: no
                 // SHA1 recomputation needed
@@ -3033,6 +3051,16 @@ export class ProtonDriveSyncEngine {
                 });
                 if (localSha1 === null) {
                     return; // Gone (freed, say) or unreadable since it was listed: the next pass looks again
+                }
+                if (overOwnUpload) {
+                    if (localSha1 !== dbRecord?.localSha1) {
+                        const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
+                        await this.uploadLocalToRemote(relPath, localFullPath, parentNode, since, remoteNode.uid);
+                    } else {
+                        this.clearPendingUpload(relPath);
+                        this.logger.info(`Not downloading ${relPath}: Proton Drive still answers with this computer's previous upload of it`);
+                    }
+                    return;
                 }
                 if (remoteSha1 && localSha1 === remoteSha1) {
                     const synced = this.recordSynced({
@@ -3067,25 +3095,12 @@ export class ProtonDriveSyncEngine {
                 const remoteChangedSinceSync = remoteAtSync
                     ? cloudChangedSince(remoteAtSync, remoteNow)
                     : !editOfThis || cloudChangedSince(editOfThis, remoteNow);
-                // Proton answering with an upload of this computer's own that a later one of its own replaced: the cloud
-                // holds that later one, not another device's edit. A file written again meanwhile (a game's save every 10
-                // seconds) is then an edit here alone, never a conflict whose keep-both would bring the older one back
-                // over the newest write. Never for a conflict already waiting here: what the user chooses decides that one
-                const staleOwnAnswer =
-                    remoteChangedSinceSync &&
-                    dbRecord?.syncStatus !== 'conflict' &&
-                    !this.stateDb.hasWaitingConflict(relPath) &&
-                    this.supersededOwnUpload(remoteNode.uid, remoteSha1);
 
-                if (localChangedSinceSync && (!remoteChangedSinceSync || staleOwnAnswer)) {
+                if (localChangedSinceSync && !remoteChangedSinceSync) {
                     const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
                     await this.uploadLocalToRemote(relPath, localFullPath, parentNode, since, remoteNode.uid);
                 } else if (!localChangedSinceSync && remoteChangedSinceSync) {
-                    if (this.supersededOwnUpload(remoteNode.uid, remoteSha1)) {
-                        // An earlier upload of this computer's, answered just after a later one: what is here is newer
-                        this.clearPendingUpload(relPath);
-                        this.logger.info(`Not downloading ${relPath}: Proton Drive still answers with this computer's previous upload of it`);
-                    } else if (!hiding) {
+                    if (!hiding) {
                         // Placed only over the file as it was looked at, before it was hashed: one saved while the new
                         // version downloaded stays, and the next pass keeps both
                         await this.downloadRemoteToLocal(relPath, remoteNode, localFullPath, since, unwrittenSince(localFullPath, localInfo));
@@ -3835,6 +3850,20 @@ export class ProtonDriveSyncEngine {
             if (result.nodeUid && (result.status === 'uploaded' || result.status === 'updated-revision')) {
                 this.indexUploaded(result.nodeUid, parentNode.uid, result.remoteName, result);
             }
+            if (result.nodeUid && result.status === 'updated-revision' && result.replaced) {
+                // What Proton Drive had just before this revision: answering with it for a while is a late answer, whatever
+                // the record said (a conflict kept as here replaces another device's version, say)
+                this.recentOwnChanges.noteRecorded(result.nodeUid, result.replaced, { sha1: result.sha1, mtimeMs: Date.now(), size: result.size });
+            }
+            if (
+                result.nodeUid &&
+                result.status === 'skipped-identical' &&
+                this.recentOwnChanges.isLateVersion(result.nodeUid, { sha1: result.sha1, mtimeMs: result.mtimeMs, size: result.size })
+            ) {
+                // Proton Drive said it already holds this content, but that is a version this computer replaced minutes
+                // ago: a late answer. Not recorded as synced (an edit undone here would never upload); a later look decides
+                return result;
+            }
             // A name taken by another file (with 'skip') is left to the caller
             if (result.nodeUid && result.status !== 'skipped') {
                 const item: Omit<SyncedItemRecord, 'updatedAt'> = {
@@ -4058,37 +4087,9 @@ export class ProtonDriveSyncEngine {
         return null;
     }
 
-    private noteOwnUpload(uid: string, sha1: string | undefined): void {
-        if (!sha1) {
-            return;
-        }
-        const now = Date.now();
-        const kept = (this.ownUploads.get(uid) ?? []).filter((u) => now - u.at < OWN_CHANGE_MEMORY_MS && u.sha1 !== sha1);
-        this.ownUploads.set(uid, [...kept, { sha1, at: now }]);
-    }
-
-    // Proton Drive answering with a revision of this node that this computer uploaded lately and has since replaced by
-    // a later one of its own: the state from before its last upload, not a change made elsewhere
-    private supersededOwnUpload(uid: string, remoteSha1: string | null): boolean {
-        const uploads = (this.ownUploads.get(uid) ?? []).filter((u) => Date.now() - u.at < OWN_CHANGE_MEMORY_MS);
-        const latest = uploads.at(-1);
-        return remoteSha1 !== null && latest !== undefined && latest.sha1 !== remoteSha1 && uploads.some((u) => u.sha1 === remoteSha1);
-    }
-
     private noteTrashedHere(uid: string): void {
         this.onCloudChanged();
-        const now = Date.now();
-        for (const [known, at] of this.trashedHere) {
-            if (now - at >= OWN_CHANGE_MEMORY_MS) {
-                this.trashedHere.delete(known);
-            }
-        }
-        this.trashedHere.set(uid, now);
-    }
-
-    private trashedHereLately(uid: string): boolean {
-        const at = this.trashedHere.get(uid);
-        return at !== undefined && Date.now() - at < OWN_CHANGE_MEMORY_MS;
+        this.recentOwnChanges.noteTrashed(uid);
     }
 
     // A trash Proton Drive refused for a node that is in its trash already, or gone: done, not a failure (#179)
@@ -4156,10 +4157,15 @@ export class ProtonDriveSyncEngine {
     // that replaced the one synced here. Those stay in the cloud: only the items that had local copies are trashed, and
     // the folder is left online-only.
     // Whether a file's revision in Proton Drive (sha1) is another than the one this computer last synced (recorded): a
-    // change made elsewhere. One this computer uploaded itself and has since replaced is not (see supersededOwnUpload),
-    // nor one either checksum of which isn't known
+    // change made elsewhere. One this computer uploaded itself and has since replaced is not (Proton Drive answering late,
+    // see recentOwnChanges), nor one either checksum of which isn't known
     private changedElsewhere(uid: string, recorded: string | null, sha1: string | null): boolean {
-        return recorded !== null && sha1 !== null && sha1 !== recorded && !this.supersededOwnUpload(uid, sha1);
+        return (
+            recorded !== null &&
+            sha1 !== null &&
+            sha1 !== recorded &&
+            !this.recentOwnChanges.isLateOwnUpload(uid, { sha1, mtimeMs: 0, size: 0 }) // Told by its SHA1 alone, known here
+        );
     }
 
     // A file deleted here that was changed elsewhere since this computer last synced it is not trashed: the change wins
@@ -4411,6 +4417,22 @@ export class ProtonDriveSyncEngine {
             !this.localItemExists(relPath)
         ) {
             return false;
+        }
+        if (item.type === 'file') {
+            // The version its record (else the drive's edit baseline) held is replaced: Proton Drive answering with it for
+            // a while is a late answer (see recentOwnChanges)
+            const atPath = this.stateDb.getItemByPath(relPath);
+            const before = atPath?.nodeUid === item.nodeUid ? atPath : this.stateDb.getItemByNodeUid(item.nodeUid);
+            const edit = before ? null : this.stateDb.getEditBaseline(relPath);
+            const was: CloudVersion | null =
+                before?.type === 'file'
+                    ? { sha1: before.remoteSha1, mtimeMs: before.remoteMtimeMs, size: before.size }
+                    : edit?.nodeUid === item.nodeUid
+                      ? edit
+                      : null;
+            if (was) {
+                this.recentOwnChanges.noteRecorded(item.nodeUid, was, { sha1: item.remoteSha1, mtimeMs: item.remoteMtimeMs, size: item.size });
+            }
         }
         this.stateDb.upsertItem({ ...item, localIdentity: item.localIdentity ?? this.localIdentityAt(relPath, item.type) });
         if (item.type === 'folder' && !isProvisional(item.nodeUid)) {
@@ -6119,7 +6141,8 @@ export class ProtonDriveSyncEngine {
         if (dbRecord) {
             return (
                 dbRecord.nodeUid !== remoteNode.uid ||
-                cloudChangedSince({ sha1: dbRecord.remoteSha1, mtimeMs: dbRecord.remoteMtimeMs, size: dbRecord.size }, now(dbRecord.size))
+                (cloudChangedSince({ sha1: dbRecord.remoteSha1, mtimeMs: dbRecord.remoteMtimeMs, size: dbRecord.size }, now(dbRecord.size)) &&
+                    !this.recentOwnChanges.isLateVersion(remoteNode.uid, now(dbRecord.size))) // A late answer is no move on
             );
         }
         const edit = this.stateDb.getEditBaseline(relPath);
@@ -7359,7 +7382,7 @@ export class ProtonDriveSyncEngine {
     // deleted in the cloud, isn't put back. A new node goes into its folder, if the index has that folder (if not, the
     // listing that adds the folder adds the file too).
     private indexUploaded(uid: string, parentUid: string, name: string, result: UploadResult): void {
-        this.noteOwnUpload(uid, result.sha1);
+        this.recentOwnChanges.noteUploaded(uid, result.sha1);
         this.onCloudChanged();
         const claimed = { size: result.size, mtimeMs: new Date(result.mtimeMs).getTime(), sha1: result.sha1 };
         const known = this.index.getByUid(uid);
@@ -9739,6 +9762,12 @@ export class ProtonDriveSyncEngine {
                 if (this.awaitsRemoteOp(relPath, remoteChildByName.get(name)?.uid)) {
                     continue; // Nor what is in it: a rename or move made here is on its way to Proton Drive
                 }
+                const listedChild = remoteChildByName.get(name);
+                if (listedChild && this.recentOwnChanges.trashedRecently(listedChild.uid)) {
+                    // Put in the Proton Drive trash from here minutes ago, still listed: a late answer, nothing of it (nor
+                    // in it) is brought back, nor what is here now taken for it; a later pass decides
+                    continue;
+                }
 
                 const backingOff = this.failingItems.get(relPath);
                 if (backingOff && Date.now() < backingOff.retryAt) {
@@ -10133,24 +10162,6 @@ function isWithin(relPath: string, dir: string): boolean {
 
 function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-// A version of a cloud file, as its active revision claims it: its SHA1 (null when the uploader gave none), modified
-// time and size
-interface CloudVersion {
-    sha1: string | null;
-    mtimeMs: number;
-    size: number;
-}
-
-// Whether the cloud's file has changed since a version of it seen before: what the drive showed (an edit baseline), or
-// what a record says it held. Two checksums decide it alone. A missing checksum never makes it the same (#24): then the
-// checksums, the time and the size must all match.
-function cloudChangedSince(seen: CloudVersion, now: CloudVersion): boolean {
-    if (seen.sha1 !== null && now.sha1 !== null) {
-        return now.sha1 !== seen.sha1;
-    }
-    return now.sha1 !== seen.sha1 || now.mtimeMs !== seen.mtimeMs || now.size !== seen.size;
 }
 
 function isTakenAway(takenAway: TakenAway, relPath: string): boolean {

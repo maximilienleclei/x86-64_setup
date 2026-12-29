@@ -98,6 +98,8 @@ export interface UploadResult {
     sha1: string;
     size: number;
     mtimeMs: number;
+    // For a new revision: the version Proton Drive answered it had just before, as far as it could be asked
+    replaced?: { sha1: string | null; mtimeMs: number; size: number };
 }
 
 export async function uploadLocalFileToDrive(options: {
@@ -140,11 +142,19 @@ export async function uploadLocalFileToDrive(options: {
 
     let targetName = options.remoteName ?? path.basename(localPath);
     let revisionTargetNodeUid = options.existingNodeUid;
+    // What the node a new revision goes on had just before it
+    let replaced: UploadResult['replaced'];
+    const versionOf = (node: NodeEntity): NonNullable<UploadResult['replaced']> => ({
+        sha1: node.activeRevision?.claimedDigests?.sha1 ?? null,
+        mtimeMs: (node.activeRevision?.claimedModificationTime ?? node.modificationTime).getTime(),
+        size: node.activeRevision?.claimedSize ?? 0,
+    });
 
     if (revisionTargetNodeUid) {
         try {
             const existing = await sdk.getNode(revisionTargetNodeUid);
             const existingSha1 = existing.activeRevision?.claimedDigests?.sha1;
+            replaced = versionOf(existing);
             if (existingSha1 && existingSha1 === expectedSha1) {
                 return {
                     status: 'skipped-identical',
@@ -198,6 +208,7 @@ export async function uploadLocalFileToDrive(options: {
                 sha1: expectedSha1,
                 size: st.size,
                 mtimeMs,
+                ...(revisionTargetNodeUid && replaced ? { replaced } : {}),
             };
         } catch (error: unknown) {
             // The SDK starts reading only once the upload has begun (in 0.24.0, inside completion()), so a failure
@@ -252,6 +263,7 @@ export async function uploadLocalFileToDrive(options: {
 
             // Default: create a new revision on the existing file node
             revisionTargetNodeUid = conflictingUid;
+            replaced = versionOf(existingNode);
         }
     }
 }

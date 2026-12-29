@@ -1296,11 +1296,14 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         afterEach(async () => {
             while (engines.length) await engines.pop()!.stop();
         });
+        // The clock the engine tells how long ago its own changes were by (a monotonic one, which setSystemTime doesn't move)
+        let ownChangesNow = 0;
         const setup = async (quickRemoteChanges: boolean) => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
                 quickRemoteChanges,
+                recentOwnChangesClock: () => ownChangesNow,
             });
             engines.push(engine);
             drive.add('Docs/a.txt', 'original');
@@ -1388,14 +1391,10 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.editHere('first edit');
             const first = { ...d.nodes.get(d.uid('Docs/a.txt'))! };
             await d.editHere('second edit');
-            setSystemTime(new Date(Date.now() + 11 * 60_000));
-            try {
-                d.nodes.set(first.uid, { ...first, activeRevision: { ...first.activeRevision!, uid: `${first.uid}~rev7` } } as any);
-                await d.engine.reconcileNow();
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('first edit');
-            } finally {
-                setSystemTime();
-            }
+            ownChangesNow += 11 * 60_000;
+            d.nodes.set(first.uid, { ...first, activeRevision: { ...first.activeRevision!, uid: `${first.uid}~rev7` } } as any);
+            await d.engine.reconcileNow();
+            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('first edit');
         });
     });
 
