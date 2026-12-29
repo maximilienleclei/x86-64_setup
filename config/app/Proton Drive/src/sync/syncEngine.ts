@@ -9363,14 +9363,18 @@ export class ProtonDriveSyncEngine {
         // itemFailed) is kept here, no other starts after it, and it ends the folder once those going are done.
         const newTransfers: Promise<void>[] = [];
         let temporaryError: { error: unknown } | null = null;
-        // One new file's transfer, in its turn (`inTurn`: the slots it waits for). Its failure is recorded inside its
+        // One new file's transfer, in its turn (`inTurn`: the slots it waits for, a large download's two of them: the
+        // checks below are made in the last, as it starts). Its failure is recorded inside its
         // turn, so a temporary one is kept before the slot is handed on and none starts after it; the promise kept here
         // never rejects, and a pin's walk is told of a temporary failure (WalkDownloads).
         const startTransfer = (relPath: string, inTurn: (task: () => Promise<void>) => Promise<void>, task: () => Promise<void>) => {
             let ownError: { error: unknown } | null = null;
             const transfer = inTurn(async () => {
-                if (temporaryError) {
-                    return; // Its turn came after one ended the folder: the next pass syncs it
+                // Its turn came after one ended the folder, or once paused, held for a move or shutting down: it doesn't
+                // start, and the next pass syncs it. Only those already going finish, so a pause, a hold or a pin's own
+                // downloads wait for them, not for the whole folder
+                if (temporaryError || this.shuttingDown || this.holding() || this.stateDb.getSettings().paused) {
+                    return;
                 }
                 try {
                     await task();

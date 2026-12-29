@@ -3450,8 +3450,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.trashed).toEqual([]);
 
             expect(await confirmShown(d)).toMatchObject({ root: d.shown, names: ['Photos'], items: 2 });
-            await d.engine.holdForMove(); // waits for the pass the confirmation started
-            d.engine.releaseHold();
+            await passOver(d.engine); // the pass the confirmation started (a hold would start no new upload of it)
 
             expect(d.calls.trashed).toEqual([['vol~Photos']]);
             expect(d.nodes.has('vol~Docs/a.txt')).toBe(true);
@@ -8055,6 +8054,70 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await Bun.sleep(150);
             expect(asked).toBe(askedAtEnd);
             expect(await landed(d)).toEqual(atEnd);
+        });
+
+        // Every download waits for `release`; `asked` counts those asked for
+        const gatedCount = (d: Awaited<ReturnType<typeof syncing>>) => {
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            const seen = { asked: 0, release: () => release() };
+            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
+                seen.asked += 1;
+                await gate;
+                return counting(...args);
+            };
+            return seen;
+        };
+
+        test('paused while its new files download: those going finish, none waiting starts, none runs after the pass', async () => {
+            const d = await syncing(game);
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 3) await Bun.sleep(1); // the limit's worth going, the rest waiting for their turn
+            stateDb.updateSettings({ paused: true, pausedUntil: null });
+            g.release();
+            await pass;
+            expect(g.asked).toBe(3); // none started once paused
+            expect(d.seen.inFlight).toBe(0);
+            const atEnd = await landed(d);
+            expect(atEnd.length).toBe(3);
+            await Bun.sleep(50);
+            expect(g.asked).toBe(3);
+            expect(await landed(d)).toEqual(atEnd);
+            stateDb.updateSettings({ paused: false, pausedUntil: null });
+        });
+
+        test('large ones waiting for a turn of their own: none starts once paused either', async () => {
+            const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`Game/big${i}.bin`, 'x'.repeat(100)]));
+            const d = await syncing(files, 6, { largeDownload: { bytes: 50, concurrency: 2 } });
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 2) await Bun.sleep(1);
+            stateDb.updateSettings({ paused: true, pausedUntil: null });
+            g.release();
+            await pass;
+            await Bun.sleep(50);
+            expect(g.asked).toBe(2);
+            stateDb.updateSettings({ paused: false, pausedUntil: null });
+        });
+
+        test('a hold for a move while its new files download is there once those going are done, and none waiting starts', async () => {
+            const d = await syncing(game);
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 3) await Bun.sleep(1);
+            const hold = d.engine.holdForMove({ timeoutMs: 2000 });
+            g.release();
+            await hold;
+            const held = { inFlight: d.seen.inFlight, landed: await landed(d) };
+            await pass;
+            await Bun.sleep(50);
+            expect(held.inFlight).toBe(0);
+            expect(g.asked).toBe(3); // those going finished; none started once held
+            expect(held.landed.length).toBe(3);
+            expect(await landed(d)).toEqual(held.landed);
+            d.engine.releaseHold();
         });
 
         test('15 at once by default', async () => {
