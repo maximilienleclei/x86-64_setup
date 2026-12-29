@@ -12,25 +12,21 @@ inhibitors, which swayidle honors). A key or a mouse move closes them. Without t
 TV, nothing changes: the screen dims and turns off as before.
 
 The pictures: Commons' Featured pictures (voted the best of Commons) that are
-photographs (a JPEG with its camera's make or model) in landscape, at least
-MIN_WIDTH wide: about 13,000 of 23,000. Their names are listed in CACHE/featured.json,
-made again from Commons' API when older than LIST_MAX_AGE (an old list is kept while
-Commons can't be reached). Each picture is downloaded scaled to MIN_WIDTH just
-before it is shown, a few ahead; CACHE_KEEP of them stay, shown while the list is
-being made (minutes) or can't be. Offline, the round stops at its first picture and
-starts again a minute later: one line in the log, not one for each of 13,000 names.
+photographs (a JPEG with its camera's make or model) in landscape, at least MIN_WIDTH
+wide, picked at random by Commons' search (BATCH at a time) as they are needed. Each is
+downloaded scaled to MIN_WIDTH while the one before it is shown, and kept in memory only:
+nothing is listed or downloaded beforehand, nothing written to disk. Offline, the screen
+stays black and Commons is tried again every OFFLINE_RETRY seconds: one line in the log.
 Nothing is polled: the TV is looked for at each DRM hotplug event (udevadm monitor), PowerDevil's
 inhibitions read when they change (its ActiveInhibitions property's PropertiesChanged) or idle starts.
 Read its log with journalctl --user -t x86-64-setup-tv-screensaver.
 """
 
 import functools
-import hashlib
 import importlib.machinery
 import importlib.util
 import json
 import logging
-import os
 from pathlib import Path
 import random
 import subprocess
@@ -52,18 +48,18 @@ IDLE_SECONDS = 600  # Idle time before the pictures: PowerDevil's own screen-off
 SLIDE_SECONDS = 10
 FADE_MS = 1200
 SETTLE_MS = 1000  # A burst of DRM events (the TV coming, its input format changing): one check after it
-AHEAD = 3  # Pictures downloaded ahead of the one shown
-CACHE_KEEP = 20
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / APP_ID
-LIST = CACHE / "featured.json"
-LIST_MAX_AGE = 7 * 24 * 3600
+AHEAD = 1  # Pictures downloaded ahead of the one shown (in memory): the next one, ready as it is due
+OFFLINE_RETRY = 60  # Seconds between tries while Commons can't be reached
+FAILED_PAUSE = 2  # Seconds before the next picture when one couldn't be had
 
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-CATEGORY = "Category:Featured pictures on Wikimedia Commons"
 USER_AGENT = "x86-64-setup-tv-screensaver/1.0 (personal screensaver)"  # Wikimedia asks for a named client
 MIN_WIDTH = 3840
-PAGE_PAUSE = 3  # Seconds between the list's pages: Commons refuses a fast series of them
 LANDSCAPE = (1.3, 2.4)  # Width over height: wider than 4:3, not a panorama
+# Commons' search: the Featured pictures (voted the best of Commons) wide enough; suits() keeps the
+# photographs in landscape among them
+SEARCH = f'incategory:"Featured_pictures_on_Wikimedia_Commons" filemime:image/jpeg filew:>{MIN_WIDTH - 1}'
+BATCH = 10  # Pictures a search gives: about half suit
 
 SCREEN_PROFILE = Path("/home/max/.local/bin/screen-profile")  # Knows the TV by its EDID
 AGENT = ("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent",
@@ -148,68 +144,18 @@ def suits(info: dict) -> bool:
     return bool(metadata.get("Make") or metadata.get("Model"))  # A camera's: not a scan, map or drawing
 
 
-def featured(pages=None) -> list[str]:
-    """The names of the Featured pictures that suit, from the API's pages (all of them by default)."""
-    if pages is None:
-        pages = category_pages()
-    names = set()
-    for page in pages:
-        for member in page.get("query", {}).get("pages", []):
-            info = (member.get("imageinfo") or [None])[0]
-            if info and suits(info):
-                names.add(member["title"])
-    return sorted(names)
-
-
-def category_pages():
-    params = {"generator": "categorymembers", "gcmtitle": CATEGORY, "gcmtype": "file", "gcmlimit": 500,
-              "prop": "imageinfo", "iiprop": "size|mime|commonmetadata"}
-    following = {}
-    while True:
-        page = commons(**params, **following)
-        yield page
-        if "continue" not in page:
-            return
-        following = page["continue"]
-        time.sleep(PAGE_PAUSE)
-
-
-_list_lock = threading.Lock()
-
-
-def picture_names(path: Path = LIST) -> list[str]:
-    """The list, made again first if older than LIST_MAX_AGE."""
-    with _list_lock:
-        try:
-            names = json.loads(path.read_text())
-            fresh = time.time() - path.stat().st_mtime < LIST_MAX_AGE
-        except (OSError, ValueError):
-            names, fresh = [], False
-        if fresh:
-            return names
-        log.info("Listing Commons' Featured pictures")
-        try:
-            new = featured()
-        except (OSError, ValueError, KeyError) as error:
-            log.warning("Commons unavailable, the list stays as it was: %s", error)
-            return names
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".part")
-        partial.write_text(json.dumps(new))
-        partial.replace(path)
-        log.info("%d pictures listed", len(new))
-        return new
-
-
-def prune_cache(keep: int = CACHE_KEEP, cache: Path = CACHE) -> None:
-    """Leave the `keep` pictures used last."""
-    pictures = sorted(cache.glob("*.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
-    for old in pictures[keep:]:
-        old.unlink(missing_ok=True)
+def random_pictures() -> list[str]:
+    """The addresses, scaled to MIN_WIDTH, of the pictures that suit among BATCH Featured
+    pictures Commons' search picks at random."""
+    answer = commons(generator="search", gsrsearch=SEARCH, gsrnamespace=6, gsrsort="random", gsrlimit=BATCH,
+                     prop="imageinfo", iiprop="size|mime|commonmetadata|url", iiurlwidth=MIN_WIDTH)
+    infos = ((page.get("imageinfo") or [None])[0] for page in answer.get("query", {}).get("pages", []))
+    return [info["thumburl"] for info in infos if info and info.get("thumburl") and suits(info)]
 
 
 class Pictures(QObject):
-    """Downloads the pictures in a random order, AHEAD of the one shown, in a thread."""
+    """Downloads the pictures, picked at random, in a thread: each one as the one before it is
+    shown, kept in memory only."""
 
     ready = pyqtSignal(QImage)
 
@@ -217,7 +163,8 @@ class Pictures(QObject):
         super().__init__()
         self.wanted = threading.Semaphore(0)
         self.stopped = threading.Event()
-        self.offline = False  # Said once in the log, not for each picture
+        self.offline = False  # Said once in the log, not at each try
+        self.found: list[str] = []  # Addresses from the last search, not downloaded yet
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         for _ in range(AHEAD + 1):
@@ -232,92 +179,48 @@ class Pictures(QObject):
         self.wanted.release()
 
     def run(self) -> None:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        while not self.stopped.is_set():
-            names = self.listed()
-            if self.stopped.is_set():
-                return
-            random.shuffle(names)
-            shown = 0
-            offline = False
-            for name in names:
-                self.wanted.acquire()
+        while True:
+            self.wanted.acquire()
+            picture = None
+            while picture is None:
                 if self.stopped.is_set():
                     return
                 try:
-                    picture = self.load(name)
+                    picture = self.next_picture()
                 except Offline as error:
                     if not self.offline:
-                        log.warning("Commons unreachable, the pictures already downloaded are shown: %s", error)
-                    self.offline = offline = True
-                    self.wanted.release()  # Nothing was shown for it
-                    break
+                        log.warning("Commons unreachable, trying again every minute: %s", error)
+                    self.offline = True
+                    self.stopped.wait(OFFLINE_RETRY)
+                    continue
                 if picture is None:
-                    self.wanted.release()  # Skipped: the next one takes its place
-                    continue
-                self.ready.emit(picture)
-                shown += 1
-            if not shown or offline:  # Offline, or no list yet
-                retry = time.monotonic() + 60
-                self.show_cached(lambda: time.monotonic() >= retry)
+                    self.stopped.wait(FAILED_PAUSE)  # Not a series of requests Commons would refuse
+            if self.stopped.is_set():
+                return
+            self.ready.emit(picture)
 
-    def listed(self) -> list[str]:
-        """picture_names(), the pictures already downloaded shown while it makes the list."""
-        names = []
-        listing = threading.Thread(target=lambda: names.extend(picture_names()), daemon=True)
-        listing.start()
-        listing.join(1)  # A fresh list is read at once
-        self.show_cached(lambda: not listing.is_alive())
-        return names
-
-    def show_cached(self, done) -> None:
-        """Show the pictures already downloaded, again and again, until done() or stopped."""
-        while not done() and not self.stopped.is_set():
-            cached = list(CACHE.glob("*.jpg"))
-            random.shuffle(cached)
-            if not cached:
-                self.stopped.wait(1)
-            for path in cached:
-                while not self.wanted.acquire(timeout=1):
-                    if done():
-                        return
-                if self.stopped.is_set():
-                    return
-                picture = QImage(str(path))
-                if picture.isNull():
-                    path.unlink(missing_ok=True)
-                    self.wanted.release()
-                    continue
-                self.ready.emit(picture)
-
-    def load(self, name: str) -> QImage | None:
-        path = CACHE / f"{hashlib.sha1(name.encode()).hexdigest()}.jpg"
+    def next_picture(self) -> QImage | None:
+        """A picture downloaded now, or None if it couldn't be (the next one is tried)."""
         try:
-            if path.exists():
-                path.touch()
-            else:
-                info = commons(titles=name, prop="imageinfo", iiprop="url", iiurlwidth=MIN_WIDTH)
-                url = info["query"]["pages"][0]["imageinfo"][0]["thumburl"]
-                partial = path.with_suffix(".part")
-                partial.write_bytes(fetch(url))
-                partial.replace(path)
-                if self.offline:
-                    log.info("Commons reachable again")
-                    self.offline = False
-                prune_cache()
+            if not self.found:
+                self.found = random_pictures()
+                random.shuffle(self.found)
+                if not self.found:
+                    return None
+            data = fetch(self.found.pop())
         except urllib.error.HTTPError as error:
-            log.warning("%s unavailable: %s", name, error)
+            log.warning("Commons answered: %s", error)
             return None
-        except urllib.error.URLError as error:  # No answer at all: no other picture would come either
+        except urllib.error.URLError as error:  # No answer at all
             raise Offline(error.reason) from error
-        except (OSError, ValueError, KeyError, IndexError) as error:
-            log.warning("%s unavailable: %s", name, error)
+        except (OSError, ValueError, KeyError) as error:
+            log.warning("A picture unavailable: %s", error)
             return None
-        picture = QImage(str(path))
-        if picture.isNull():
-            path.unlink(missing_ok=True)
-            return None
-        return picture
+        if self.offline:
+            log.info("Commons reachable again")
+            self.offline = False
+        picture = QImage.fromData(data)
+        return None if picture.isNull() else picture
 
 
 # --- The screens ---
@@ -411,7 +314,6 @@ class Screensaver(QObject):
         self.swayidle.finished.connect(lambda *_: QTimer.singleShot(10_000, self.start_swayidle))
         self.swayidle.errorOccurred.connect(self.swayidle_failed)
         self.start_swayidle()
-        threading.Thread(target=picture_names, daemon=True).start()  # Ready before the first idle
         self.check()
 
     def start_hotplug(self) -> None:

@@ -3,17 +3,14 @@ its screen turning off."""
 
 import importlib
 import importlib.util
-import json
 import os
 from pathlib import Path
-import tempfile
 import threading
-import time
 import unittest
 import urllib.error
 from unittest import mock
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QBuffer, QIODevice, Qt
 from PyQt6.QtGui import QImage
 
 from util.testing import fake_build
@@ -28,99 +25,68 @@ services = importlib.import_module("build.nb_setup_app_services")
 def picture(title, width=6000, height=4000, mime="image/jpeg", camera=True):
     metadata = [{"name": "Make", "value": "Nikon"}] if camera else [{"name": "Software", "value": "GIMP"}]
     return {"title": title, "imageinfo": [{"width": width, "height": height, "mime": mime,
-                                           "commonmetadata": metadata}]}
+                                           "commonmetadata": metadata, "thumburl": f"https://thumb/{title}"}]}
+
+
+def jpeg() -> bytes:
+    image = QImage(8, 4, QImage.Format.Format_RGB32)
+    image.fill(0)
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "JPG")
+    return bytes(buffer.data())
 
 
 class PicturesTests(unittest.TestCase):
-    def test_only_landscape_4k_photographs_are_listed(self) -> None:
-        pages = [{"query": {"pages": [
+    def test_only_landscape_4k_photographs_are_shown(self) -> None:
+        answer = {"query": {"pages": [
             picture("File:Lake.jpg"),
             picture("File:Small.jpg", width=1920, height=1080),
             picture("File:Tower.jpg", width=4000, height=6000),  # Portrait
             picture("File:Panorama.jpg", width=20000, height=3000),
             picture("File:Map.png", mime="image/png"),
             picture("File:Engraving.jpg", camera=False),
-            {"title": "File:No info.jpg"},  # Its imageinfo comes on a later page
-        ]}}, {"query": {"pages": [picture("File:Lake.jpg"), picture("File:Dunes.jpg")]}}]
-        self.assertEqual(tv_screensaver.featured(pages), ["File:Dunes.jpg", "File:Lake.jpg"])
+            {"title": "File:No info.jpg"},
+        ]}}
+        with mock.patch.object(tv_screensaver, "commons", return_value=answer) as commons:
+            self.assertEqual(tv_screensaver.random_pictures(), ["https://thumb/File:Lake.jpg"])
+        self.assertEqual(commons.call_args.kwargs["gsrsort"], "random")
 
-    def test_a_fresh_list_is_used_as_it_is(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "featured.json"
-            path.write_text(json.dumps(["File:Lake.jpg"]))
-            with mock.patch.object(tv_screensaver, "featured", side_effect=AssertionError("asked Commons")):
-                self.assertEqual(tv_screensaver.picture_names(path), ["File:Lake.jpg"])
-
-    def test_an_old_list_is_made_again(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "featured.json"
-            path.write_text(json.dumps(["File:Lake.jpg"]))
-            week_ago = time.time() - tv_screensaver.LIST_MAX_AGE - 1
-            os.utime(path, (week_ago, week_ago))
-            with mock.patch.object(tv_screensaver, "featured", return_value=["File:Dunes.jpg"]):
-                self.assertEqual(tv_screensaver.picture_names(path), ["File:Dunes.jpg"])
-            self.assertEqual(json.loads(path.read_text()), ["File:Dunes.jpg"])
-
-    def test_the_old_list_stays_while_commons_is_unreachable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "featured.json"
-            path.write_text(json.dumps(["File:Lake.jpg"]))
-            os.utime(path, (0, 0))
-            with mock.patch.object(tv_screensaver, "featured", side_effect=OSError("offline")):
-                self.assertEqual(tv_screensaver.picture_names(path), ["File:Lake.jpg"])
-
-    def test_the_cache_keeps_the_pictures_used_last(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            cache = Path(tmp)
-            for age, name in enumerate(["new", "middle", "old"]):
-                (cache / f"{name}.jpg").write_bytes(b"")
-                os.utime(cache / f"{name}.jpg", (1000 - age, 1000 - age))
-            (cache / "featured.json").write_text("[]")
-            tv_screensaver.prune_cache(keep=2, cache=cache)
-            self.assertEqual(sorted(p.name for p in cache.iterdir()), ["featured.json", "middle.jpg", "new.jpg"])
-
-    def shown_from_cache(self, names) -> None:
-        """A cached picture is shown while names (picture_names) has none to give."""
-        with tempfile.TemporaryDirectory() as tmp:
-            image = QImage(8, 4, QImage.Format.Format_RGB32)
-            image.fill(0)
-            self.assertTrue(image.save(str(Path(tmp) / "lake.jpg")))
-            (Path(tmp) / "broken.jpg").write_bytes(b"")
-            shown = threading.Event()
-            with mock.patch.object(tv_screensaver, "CACHE", Path(tmp)), \
-                    mock.patch.object(tv_screensaver, "picture_names", names):
-                pictures = tv_screensaver.Pictures()
-                pictures.ready.connect(lambda _: shown.set(), Qt.ConnectionType.DirectConnection)
-                try:
-                    self.assertTrue(shown.wait(10))
-                finally:
-                    pictures.stop()
-                    pictures.thread.join(10)
+    def shown(self, commons, fetch=None):
+        """The pictures emitted within 10 seconds, and the Pictures that emitted them."""
+        shown = threading.Event()
+        with mock.patch.object(tv_screensaver, "commons", commons), \
+                mock.patch.object(tv_screensaver, "fetch", fetch or (lambda url: jpeg())), \
+                mock.patch.object(tv_screensaver, "OFFLINE_RETRY", 0.05), \
+                mock.patch.object(tv_screensaver, "FAILED_PAUSE", 0.05):
+            pictures = tv_screensaver.Pictures()
+            pictures.ready.connect(lambda _: shown.set(), Qt.ConnectionType.DirectConnection)
+            try:
+                return shown.wait(10)
+            finally:
+                pictures.stop()
+                pictures.thread.join(10)
                 self.assertFalse(pictures.thread.is_alive())
 
-    def test_cached_pictures_are_shown_while_the_list_is_made(self) -> None:
-        made = threading.Event()
-        self.addCleanup(made.set)
+    def test_a_picture_is_downloaded_as_it_is_needed(self) -> None:
+        answer = {"query": {"pages": [picture("File:Lake.jpg")]}}
+        self.assertTrue(self.shown(mock.Mock(return_value=answer)))
 
-        def names():
-            made.wait(30)
-            return []
+    def test_a_search_without_a_suitable_picture_is_followed_by_another(self) -> None:
+        commons = mock.Mock(side_effect=[{"query": {"pages": [picture("File:Map.png", mime="image/png")]}},
+                                         {"query": {"pages": [picture("File:Lake.jpg")]}}] * 10)
+        self.assertTrue(self.shown(commons))
 
-        self.shown_from_cache(names)
-
-    def test_cached_pictures_are_shown_without_a_list(self) -> None:
-        self.shown_from_cache(list)
-
-    def test_offline_it_tries_one_picture_a_round_and_says_so_once(self) -> None:
-        # Offline, a round once tried each of 13,000 names, a log line each, then again a minute later
+    def test_offline_it_tries_again_and_says_so_once(self) -> None:
         offline = urllib.error.URLError(OSError(-2, "Name or service not known"))
-        names = [f"File:Picture {number}.jpg" for number in range(1000)]
-        with mock.patch.object(tv_screensaver, "commons", side_effect=offline) as commons, \
-                self.assertLogs(tv_screensaver.log, "WARNING") as logged:
-            self.shown_from_cache(lambda: names)
-        self.assertEqual(commons.call_count, 1)
-        self.assertEqual(len(logged.output), 1)
-        self.assertIn("Commons unreachable", logged.output[0])
+        answer = {"query": {"pages": [picture("File:Lake.jpg")]}}
+        commons = mock.Mock(side_effect=[offline, offline, offline] + [answer] * 10)
+        with self.assertLogs(tv_screensaver.log, "INFO") as logged:
+            self.assertTrue(self.shown(commons))
+        warnings = [line for line in logged.output if line.startswith("WARNING")]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Commons unreachable", warnings[0])
+        self.assertTrue(any("reachable again" in line for line in logged.output))
 
 
 class ScreenTests(unittest.TestCase):
