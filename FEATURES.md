@@ -170,7 +170,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Firewall**: nothing comes in unasked but through the private network, the VPN's forwarded port, Steam on the
   local network and the desktop's public services; LLMNR off.
 - **SSH by key only**, and only over the private network.
-- **The direct cable kept at 2.5 Gb/s**: reset when it comes up at 100 Mb/s after a suspend **(desktop, legion)**.
+- **The direct cable kept at 2.5 Gb/s**: reset when it comes up at 100 Mb/s after a suspend, a notification when three resets don't fix it **(desktop, legion)**.
 - **Games copied over the direct cable** while it's plugged in: SSH between the two goes over it, about 230 MB/s
   instead of 131 over Wi-Fi **(desktop, legion)**.
 

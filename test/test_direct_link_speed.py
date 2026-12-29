@@ -28,8 +28,9 @@ class SpeedOfTests(unittest.TestCase):
 class WatcherTests(unittest.TestCase):
     def setUp(self) -> None:
         patches = [mock.patch.object(link_speed, "reset"), mock.patch.object(link_speed.time, "sleep"),
-                   mock.patch.object(link_speed, "current_mbps"), mock.patch.object(link_speed, "log")]
-        self.reset, _, self.now, _ = (p.start() for p in patches)
+                   mock.patch.object(link_speed, "current_mbps"), mock.patch.object(link_speed, "log"),
+                   mock.patch.object(link_speed, "notify")]
+        self.reset, _, self.now, _, self.notify = (p.start() for p in patches)
         for p in patches:
             self.addCleanup(p.stop)
         self.watcher = link_speed.Watcher("enp6s0")
@@ -53,8 +54,28 @@ class WatcherTests(unittest.TestCase):
         self.now.return_value = 100
         self.assertEqual([self.watcher.came_up(100) for _ in range(5)], [True, True, True, False, False])
         self.assertEqual(self.reset.call_count, link_speed.TRIES)
+        self.notify.assert_called_once_with("enp6s0", 100)  # Told once, not at each slow link after
         self.watcher.came_up(2500)
         self.assertTrue(self.watcher.came_up(100))
+
+    def test_a_link_back_at_full_speed_is_told_of_again_when_it_stays_slow_once_more(self) -> None:
+        self.now.return_value = 100
+        for _ in range(link_speed.TRIES + 1):
+            self.watcher.came_up(100)
+        self.watcher.came_up(2500)
+        for _ in range(link_speed.TRIES + 1):
+            self.watcher.came_up(100)
+        self.assertEqual(self.notify.call_count, 2)
+
+
+class NotifyTests(unittest.TestCase):
+    def test_the_user_is_told_in_their_session(self) -> None:
+        with mock.patch.object(link_speed.subprocess, "run") as run:
+            link_speed.notify("enp6s0", 100)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:4], ["systemd-run", f"--machine={link_speed.USER}@.host", "--user", "--quiet"])
+        self.assertIn("notify-send", command)
+        self.assertIn("Direct cable stuck at 100 Mb/s", command)
 
 
 class InstallTests(unittest.TestCase):

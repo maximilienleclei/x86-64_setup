@@ -5,7 +5,8 @@ Its two 2.5 Gb/s ports sometimes agree on 100 Mb/s instead, after a suspend: the
 between the machines then crawl, until the link is taken down and up again, which agrees on 2.5 Gb/s.
 This does that: it follows the kernel's messages (journalctl --follow, no polling) and, each time the cable's
 port comes up slower than FULL_MBPS, takes it down and up again. A cable that stays slow (a worn one, a port of
-a lesser speed) is tried TRIES times, then left alone until it comes up at full speed once more. Both machines
+a lesser speed) is tried TRIES times, then left alone until it comes up at full speed once more, and the user is
+told so (a notification in their session, once each time it stays slow). Both machines
 run this: a slow link is looked at again a moment later, so that one's reset isn't undone by the other's.
 
 x86-64-setup-direct-link-speed <interface>: the host's llm_direct_link interface (x86-64-setup-direct-link-speed@).
@@ -20,6 +21,7 @@ from pathlib import Path
 FULL_MBPS = 2500
 TRIES = 3
 SETTLE_S = 3  # Down this long before up again
+USER = "max"  # Who is told when it stays slow
 _SPEED = re.compile(r"\b(\d+(?:\.\d+)?)([MG])bps/")
 
 
@@ -35,6 +37,15 @@ def speed_of(line: str, interface: str) -> int | None:
     if m is None:
         return None
     return round(float(m.group(1)) * (1000 if m.group(2) == "G" else 1))
+
+
+def notify(interface: str, mbps: int):
+    """Tell the user, in their session, that the cable stays slow (no session: the journal's line only)."""
+    subprocess.run(["systemd-run", f"--machine={USER}@.host", "--user", "--quiet", "--", "notify-send",
+                    "--urgency=critical", "--app-name=Direct cable", "--icon=network-wired",
+                    f"Direct cable stuck at {mbps} Mb/s",
+                    f"{interface} didn't come back at {FULL_MBPS} Mb/s after {TRIES} resets: unplug the cable and plug it in again."],
+                   check=False, capture_output=True)
 
 
 def reset(interface: str):
@@ -64,6 +75,7 @@ class Watcher:
         if self.tries >= TRIES:
             if self.tries == TRIES:
                 log(f"{self.interface}: still at {mbps} Mb/s after {TRIES} tries, left so until it comes up at full speed")
+                notify(self.interface, mbps)
                 self.tries += 1
             return False
         self.tries += 1
