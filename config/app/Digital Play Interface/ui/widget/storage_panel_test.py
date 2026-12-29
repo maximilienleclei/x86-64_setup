@@ -658,6 +658,26 @@ def test_a_proton_drive_game_goes_into_a_home_only_from_another_home(app, other_
     assert ("copy", 0) in [(s.kind, s.row) for s in panel._sources_for(1)]  # Onto a drive: from anywhere
 
 
+def test_a_proton_drive_game_this_machine_has_too_goes_into_another_home_only_from_a_home_then_kept(app, other_machine):
+    """On this machine's Home (from Proton Drive) and on a drive: into the desktop's Home, from this Home only
+    (the drive's copy may differ from Proton Drive's, which would download over it), and kept there."""
+    from pathlib import Path
+    panel, service, desktop, calls, monkeypatch = other_machine
+    home, drive = panel._locations[1], panel._locations[0]
+    monkeypatch.setattr(panel, "_is_home", lambda loc: loc.name in ("B", "Desktop"))
+    monkeypatch.setattr(panel, "_proton_copy", lambda: home.path / "Game")
+    monkeypatch.setattr(service, "copy_in", lambda *args, **kw: calls.append(("copy_in", *args, kw)))
+    panel._copies = {0: drive.path / "Game", 1: home.path / "Game"}
+    assert panel._cloud_path() is None  # Here: not a cloud-only game
+    sources = panel._sources_for(2)
+    assert ("copy", 0) not in [(s.kind, s.row) for s in sources] and ("copy", 1) in [(s.kind, s.row) for s in sources]
+    panel._select(2)
+    panel.start_download(next(s for s in sources if s.kind == "copy"))
+    game, src_loc, src, dest, flags = calls[-1][1:]
+    assert src_loc is home and src == Path(home.path / "Game") and dest is panel._locations[2]
+    assert flags == {"keep_in_proton": True, "adopt": None}
+
+
 def test_a_link_is_measured_from_this_machine_and_guessed_between_two_others(monkeypatch):
     from play import devices, storage
     monkeypatch.setattr(storage, "this_host", lambda: "legion")
@@ -695,6 +715,7 @@ def test_a_proton_drive_game_here_goes_to_another_machines_home_from_its_proton_
     monkeypatch.setattr(paths, "CLOUD_CONTENT", a.parent)  # A: this machine's library
     monkeypatch.setattr(proton_drive, "rel", lambda path: str(path))
     monkeypatch.setattr(proton_drive, "in_cloud", lambda path: True)
+    monkeypatch.setattr(panel, "_is_home", lambda loc: loc.name in ("A", "Desktop"))  # A: this machine's Home
     panel.set_game(Game(id=20, title="Game", normalized_title="game", system="Windows", source="Proton Drive"))
     panel._select(2)  # The desktop's Home
     sources = panel.download_sources()

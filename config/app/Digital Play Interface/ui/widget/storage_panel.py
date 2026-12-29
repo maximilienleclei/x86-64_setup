@@ -392,6 +392,10 @@ class StoragePanel(QWidget):
         """The game's folder in Proton Drive, if it's nowhere here and not synced to this machine."""
         return proton_sync.cloud_path(self.game.normalized_title) if self.game and not self._here() else None
 
+    def _proton_game(self) -> bool:
+        """The game is in Proton Drive: not synced to this machine (_cloud_path()), or synced to it (_proton_copy())."""
+        return self._cloud_path() is not None or self._proton_copy() is not None
+
     def needs_install(self) -> bool:
         """Nowhere here, but in Proton Drive (not synced to this machine), a games.tsv
         "Steam (APPID, account)" Windows game, a torrent (Source its infohash), or on a place that can be
@@ -484,7 +488,7 @@ class StoragePanel(QWidget):
             # On this machine, and in Proton Drive: another machine's Home gets it from its own Proton Drive
             out.append(DownloadSource("proton", mbps=SERVICE_MBPS["proton"],
                                       size=proton_sync.cloud_size(self._proton_copy())))
-        proton_game = self._cloud_path() is not None
+        proton_game = self._proton_game()
         group = qbittorrent.group(self.game.torrent_hash) if self.game and self.game.torrent_hash else []
         copies = []
         for row, path in self._copies.items():
@@ -566,7 +570,7 @@ class StoragePanel(QWidget):
             self.install()
             return
         src_loc, src = self._locations[source.row], self._copies[source.row]
-        keep = self._cloud_path() is not None and self._is_home(loc)
+        keep = self._proton_game() and self._is_home(loc)
         adopt = (qbittorrent.group(self.game.torrent_hash)
                  if self.game.torrent_hash and loc.host == qbittorrent.KEEPS_TORRENTS else None)
         self.service.copy_in(self.game, src_loc, src, loc, keep_in_proton=keep, adopt=adopt)
