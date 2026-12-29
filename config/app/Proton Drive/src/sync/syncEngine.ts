@@ -9358,129 +9358,170 @@ export class ProtonDriveSyncEngine {
 
         const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
         // New files being downloaded or uploaded alongside the rest of this folder's children, all done before its subfolders
+        // (a pin's walk: before it is over, see WalkDownloads), and none left running after the pass however it ends. Each
+        // one's failure is recorded on its own; the first that would end the pass (offline, a 5xx, a rate limit: see
+        // itemFailed) is kept here, no other starts after it, and it ends the folder once those going are done.
         const newTransfers: Promise<void>[] = [];
+        let temporaryError: { error: unknown } | null = null;
+        // One new file's transfer, in its turn (`inTurn`: the slots it waits for). Its failure is recorded inside its
+        // turn, so a temporary one is kept before the slot is handed on and none starts after it; the promise kept here
+        // never rejects, and a pin's walk is told of a temporary failure (WalkDownloads).
+        const startTransfer = (relPath: string, inTurn: (task: () => Promise<void>) => Promise<void>, task: () => Promise<void>) => {
+            let ownError: { error: unknown } | null = null;
+            const transfer = inTurn(async () => {
+                if (temporaryError) {
+                    return; // Its turn came after one ended the folder: the next pass syncs it
+                }
+                try {
+                    await task();
+                    this.forgetFailure(relPath);
+                } catch (error: unknown) {
+                    try {
+                        this.itemFailed(relPath, error, failed);
+                    } catch (ending: unknown) {
+                        ownError = { error: ending };
+                        temporaryError ??= ownError;
+                    }
+                }
+            });
+            newTransfers.push(transfer);
+            walk.downloads?.add(
+                transfer.then(() => {
+                    if (ownError) {
+                        throw ownError.error;
+                    }
+                }),
+            );
+        };
+        const throwIfEnded = () => {
+            if (temporaryError) {
+                throw temporaryError.error;
+            }
+        };
+        const newTransfersDone = async (): Promise<void> => {
+            await Promise.allSettled(newTransfers.splice(0));
+            throwIfEnded();
+        };
 
-        for (const name of childNames) {
-            walk.downloads?.throwIfFailed();
-            const stepSettings = this.stateDb.getSettings();
-            if (stepSettings.paused || this.shuttingDown) {
-                await Promise.all(newTransfers); // Those already going finish: none is left running after the pass
-                return;
-            }
-            const relPath = prefix ? `${prefix}/${name}` : name;
-            if (matchesIgnorePatterns(relPath, stepSettings.ignorePatterns)) {
-                continue;
-            }
-            if (this.policy.hiddenBy(relPath)?.hide === 'hidden') {
-                continue; // Skipped entirely: not downloaded, uploaded or trashed, and its listing is not fetched
-            }
-            if (this.syncingFolders.has(relPath)) {
-                // Being synced on its own right now (just pinned); avoid concurrent duplicate work
-                continue;
-            }
-            if (this.awaitsRemoteOp(relPath, remoteChildByName.get(name)?.uid)) {
-                continue; // Nor what is in it: a rename or move made here is on its way to Proton Drive
-            }
-
-            const backingOff = this.failingItems.get(relPath);
-            if (backingOff && Date.now() < backingOff.retryAt) {
-                failed.push({ relPath, message: backingOff.message }); // Still failing, as far as this pass knows
-                continue;
-            }
-
-            this.currentAction = `Syncing ${relPath}`;
-            const remoteChild = remoteChildByName.get(name);
-            const localChild = localChildByName.get(name);
-            const dbRecord = dbChildByName.get(name);
-
-            // A new file: in Proton Drive, and nothing of it here, neither a copy nor a record. Its download decides
-            // nothing about anything else (it only ever adds a file where there was none), so several go at once.
-            // Anything else (an edit on either side, a move, a delete, a collision, a folder) waits until everything
-            // before it in this folder is done, new files included: it is reached as it was when all went one by one.
-            // The same file already downloading at another path (moved in Proton Drive since that folder was listed)
-            // waits for that download, and is then looked at as anything else, as it would have been one by one.
-            if (remoteChild && remoteChild.type !== NodeType.Folder && !localChild && !dbRecord) {
-                const elsewhere = this.newDownloadsByUid.get(remoteChild.uid);
-                if (elsewhere === undefined) {
-                    const download = this.downloadNew(remoteChild, () =>
-                        this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
-                    ).then(
-                        () => this.forgetFailure(relPath),
-                        (error: unknown) => this.itemFailed(relPath, error, failed),
-                    );
-                    newTransfers.push(download);
-                    walk.downloads?.add(download);
+        try {
+            for (const name of childNames) {
+                walk.downloads?.throwIfFailed();
+                const stepSettings = this.stateDb.getSettings();
+                if (stepSettings.paused || this.shuttingDown || temporaryError) {
+                    await newTransfersDone(); // Those already going finish; a temporary error of one ends the folder
+                    return;
+                }
+                const relPath = prefix ? `${prefix}/${name}` : name;
+                if (matchesIgnorePatterns(relPath, stepSettings.ignorePatterns)) {
                     continue;
                 }
-                await elsewhere.catch(() => {});
-            }
-
-            // A new file here, the other way round: nothing of it in Proton Drive at its path, no record of it, and none of
-            // anything it may have been moved from (by its identity, as followLocalMoveTo finds one). Its upload only adds
-            // a file where Proton Drive had none, so several go at once, as new downloads do. One with no identity to tell
-            // it by, or whose identity a record has, waits its turn as anything else.
-            if (
-                localChild &&
-                !localChild.isDirectory &&
-                !remoteChild &&
-                !dbRecord &&
-                localChild.identity !== null &&
-                this.stateDb.getItemsByIdentity(localChild.identity).length === 0
-            ) {
-                const upload = this.newUploadSlots
-                    .run(() =>
-                        this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
-                    )
-                    .then(
-                        () => this.forgetFailure(relPath),
-                        (error: unknown) => this.itemFailed(relPath, error, failed),
-                    );
-                newTransfers.push(upload);
-                walk.downloads?.add(upload);
-                continue;
-            }
-
-            // A new folder, in Proton Drive and nothing of it anywhere here: making it here only adds a folder where
-            // there was none, as a new file's download only adds a file, so the downloads before it go on
-            const newFolder =
-                remoteChild?.type === NodeType.Folder &&
-                !localChild &&
-                !dbRecord &&
-                this.stateDb.getItemByNodeUid(remoteChild.uid) === null;
-            if (!newFolder) {
-                await Promise.all(newTransfers.splice(0));
-                // And those of the walk in other folders: a move followed here, say, would take a folder from under one
-                await walk.downloads?.settled();
-            }
-            try {
-                await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
-            } catch (error: unknown) {
-                this.itemFailed(relPath, error, failed);
-                continue; // Nor what is in it, this pass
-            }
-
-            const resolvedFolderNode = remoteMap.get(relPath) ?? remoteChild;
-            const localStillExists = await lstat(this.localPath(relPath))
-                .then((s) => s.isDirectory())
-                .catch(() => false);
-            if (resolvedFolderNode && resolvedFolderNode.type === NodeType.Folder && localStillExists) {
-                const newlyCreated = !remoteChild;
-                if (newlyCreated) {
-                    // Keep newly created folders marked syncing until their subtree has been scanned and uploaded (#53)
-                    this.markPendingUpload(relPath);
+                if (this.policy.hiddenBy(relPath)?.hide === 'hidden') {
+                    continue; // Skipped entirely: not downloaded, uploaded or trashed, and its listing is not fetched
                 }
-                subFoldersToRecurse.push({ node: resolvedFolderNode, relPath, newlyCreated }); // Its failure is forgotten once listed
-                continue;
+                if (this.syncingFolders.has(relPath)) {
+                    // Being synced on its own right now (just pinned); avoid concurrent duplicate work
+                    continue;
+                }
+                if (this.awaitsRemoteOp(relPath, remoteChildByName.get(name)?.uid)) {
+                    continue; // Nor what is in it: a rename or move made here is on its way to Proton Drive
+                }
+
+                const backingOff = this.failingItems.get(relPath);
+                if (backingOff && Date.now() < backingOff.retryAt) {
+                    failed.push({ relPath, message: backingOff.message }); // Still failing, as far as this pass knows
+                    continue;
+                }
+
+                this.currentAction = `Syncing ${relPath}`;
+                const remoteChild = remoteChildByName.get(name);
+                const localChild = localChildByName.get(name);
+                const dbRecord = dbChildByName.get(name);
+
+                // A new file: in Proton Drive, and nothing of it here, neither a copy nor a record. Its download decides
+                // nothing about anything else (it only ever adds a file where there was none), so several go at once.
+                // Anything else (an edit on either side, a move, a delete, a collision, a folder) waits until everything
+                // before it in this folder is done, new files included: it is reached as it was when all went one by one.
+                // The same file already downloading at another path (moved in Proton Drive since that folder was listed)
+                // waits for that download, and is then looked at as anything else, as it would have been one by one.
+                if (remoteChild && remoteChild.type !== NodeType.Folder && !localChild && !dbRecord) {
+                    const elsewhere = this.newDownloadsByUid.get(remoteChild.uid);
+                    if (elsewhere === undefined) {
+                        startTransfer(
+                            relPath,
+                            (task) => this.downloadNew(remoteChild, task),
+                            () => this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
+                        );
+                        continue;
+                    }
+                    await elsewhere.catch(() => {});
+                }
+
+                // A new file here, the other way round: nothing of it in Proton Drive at its path, no record of it, and none of
+                // anything it may have been moved from (by its identity, as followLocalMoveTo finds one). Its upload only adds
+                // a file where Proton Drive had none, so several go at once, as new downloads do. One with no identity to tell
+                // it by, or whose identity a record has, waits its turn as anything else.
+                if (
+                    localChild &&
+                    !localChild.isDirectory &&
+                    !remoteChild &&
+                    !dbRecord &&
+                    localChild.identity !== null &&
+                    this.stateDb.getItemsByIdentity(localChild.identity).length === 0
+                ) {
+                    startTransfer(
+                        relPath,
+                        (task) => this.newUploadSlots.run(task),
+                        () => this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
+                    );
+                    continue;
+                }
+
+                // A new folder, in Proton Drive and nothing of it anywhere here: making it here only adds a folder where
+                // there was none, as a new file's download only adds a file, so the downloads before it go on
+                const newFolder =
+                    remoteChild?.type === NodeType.Folder &&
+                    !localChild &&
+                    !dbRecord &&
+                    this.stateDb.getItemByNodeUid(remoteChild.uid) === null;
+                if (!newFolder) {
+                    await newTransfersDone();
+                    // And those of the walk in other folders: a move followed here, say, would take a folder from under one
+                    await walk.downloads?.settled();
+                }
+                try {
+                    await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
+                } catch (error: unknown) {
+                    this.itemFailed(relPath, error, failed);
+                    continue; // Nor what is in it, this pass
+                }
+
+                const resolvedFolderNode = remoteMap.get(relPath) ?? remoteChild;
+                const localStillExists = await lstat(this.localPath(relPath))
+                    .then((s) => s.isDirectory())
+                    .catch(() => false);
+                if (resolvedFolderNode && resolvedFolderNode.type === NodeType.Folder && localStillExists) {
+                    const newlyCreated = !remoteChild;
+                    if (newlyCreated) {
+                        // Keep newly created folders marked syncing until their subtree has been scanned and uploaded (#53)
+                        this.markPendingUpload(relPath);
+                    }
+                    subFoldersToRecurse.push({ node: resolvedFolderNode, relPath, newlyCreated }); // Its failure is forgotten once listed
+                    continue;
+                }
+                this.forgetFailure(relPath);
+                if (resolvedFolderNode && resolvedFolderNode.type === NodeType.Folder) {
+                    onlineOnly.push({ node: resolvedFolderNode, relPath });
+                }
             }
-            this.forgetFailure(relPath);
-            if (resolvedFolderNode && resolvedFolderNode.type === NodeType.Folder) {
-                onlineOnly.push({ node: resolvedFolderNode, relPath });
+        } finally {
+            // Whatever ends the loop, a check that throws included: none is left running after the pass, and none's own
+            // failure takes the place of what ended it
+            if (!walk.downloads) {
+                await Promise.allSettled(newTransfers.splice(0));
             }
         }
 
-        if (!walk.downloads) {
-            await Promise.all(newTransfers); // Each settles on its own (a failure is recorded as any other)
-        }
+        throwIfEnded();
 
         await this.intoSubfolders(subFoldersToRecurse, walk.fetchAhead, async (sub, fetched) => {
             // Between two folders, what came meanwhile goes first. It may have moved this one, renamed it, or taken it

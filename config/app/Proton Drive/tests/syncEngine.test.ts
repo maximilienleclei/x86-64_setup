@@ -7975,6 +7975,88 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             stateDb.updateSettings({ paused: false, pausedUntil: null });
         });
 
+        // The files of the folder that are here, and those recorded: every one placed has its record, and none is
+        // recorded without its file
+        const landed = async (d: { local: (rel: string) => string }) => {
+            const here: string[] = [];
+            for (const rel of Object.keys(game)) {
+                if (await stat(d.local(rel)).catch(() => null)) here.push(rel);
+            }
+            const recorded = Object.keys(game).filter((rel) => stateDb.getItemByPath(rel));
+            expect(recorded).toEqual(here);
+            return here;
+        };
+
+        test('a temporary error of one (a rate limit) ends the pass once those going are done: none starts or lands after it', async () => {
+            const d = await syncing(game);
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            let asked = 0;
+            let afterPass = 0;
+            let passOver = false;
+            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                asked += 1;
+                if (passOver) afterPass += 1;
+                if (revision.startsWith(d.uid('Game/f1.dat'))) throw new RateLimitedError('Too many requests');
+                await Bun.sleep(20); // still going when f1 fails
+                return counting(revision, ...rest);
+            };
+            await d.engine.reconcileNow().catch(() => {});
+            passOver = true;
+            expect(d.seen.inFlight).toBe(0);
+            expect(asked).toBe(3); // f0, f1 and f2, at once: none started after the rate limit
+            const atEnd = await landed(d);
+            expect(atEnd).toEqual(['Game/f0.dat', 'Game/f2.dat']);
+            await Bun.sleep(100);
+            expect(afterPass).toBe(0);
+            expect(await landed(d)).toEqual(atEnd);
+        });
+
+        test('a check of a child that throws while new files download ends the folder with its error, once none is downloading', async () => {
+            const d = await syncing(game);
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            let asked = 0;
+            let going = 0;
+            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                asked += 1;
+                going += 1;
+                try {
+                    // f0 and f1 make room for f3 and f4: f2, f3 and f4 are still going when the check of f5 throws
+                    if (![d.uid('Game/f0.dat'), d.uid('Game/f1.dat')].some((uid) => revision.startsWith(uid))) await gate;
+                    // A rate limit while the pass waits for them: it doesn't take the place of the check's error
+                    if (revision.startsWith(d.uid('Game/f3.dat'))) throw new RateLimitedError('Too many requests');
+                    return await counting(revision, ...rest);
+                } finally {
+                    going -= 1;
+                }
+            };
+            const hiddenBy = d.engine.availability.hiddenBy.bind(d.engine.availability);
+            (d.engine.availability as any).hiddenBy = (relPath: string) => {
+                if (relPath === 'Game/f5.dat') {
+                    setTimeout(release, 100); // well after the pass would be over without waiting for them
+                    throw new Error('disk I/O error'); // the database failing under the pass
+                }
+                return hiddenBy(relPath);
+            };
+            const failures: string[] = [];
+            const itemFailed = (d.engine as any).itemFailed.bind(d.engine);
+            (d.engine as any).itemFailed = (relPath: string, error: unknown, failed: unknown[]) => {
+                failures.push(`${relPath}: ${error instanceof Error ? error.message : String(error)}`);
+                return itemFailed(relPath, error, failed);
+            };
+            await d.engine.reconcileNow().catch(() => {});
+            // The folder ends in the check's error, not the rate limit's
+            expect(failures).toContain('Game: disk I/O error');
+            expect(going).toBe(0);
+            const atEnd = await landed(d);
+            expect(atEnd).toEqual(['Game/f0.dat', 'Game/f1.dat', 'Game/f2.dat', 'Game/f4.dat']);
+            const askedAtEnd = asked;
+            await Bun.sleep(150);
+            expect(asked).toBe(askedAtEnd);
+            expect(await landed(d)).toEqual(atEnd);
+        });
+
         test('15 at once by default', async () => {
             const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`Game/f${String(i).padStart(2, '0')}.dat`, `content ${i}`]));
             const d = await syncing(many, null);
