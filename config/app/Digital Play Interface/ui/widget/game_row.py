@@ -104,7 +104,7 @@ class GameItemDelegate(QStyledItemDelegate):
 
         dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
 
-        # Text color (date and name): white installed here, grey-blue on another machine only, grey not anywhere
+        # Text color (date and name): white installed here, yellow on another machine only, grey not anywhere
         # or can't be played here
         is_incompatible = index.data(INCOMPATIBLE_ROLE)
         is_installed = index.data(INSTALLED_ROLE)

@@ -89,7 +89,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Back to the start**: B or Escape clears the platform, the drive and the search, and sorts by Date again.
 - **Updating**: a list of only the games being downloaded, copied, moved, updated or deleted, the running ones first.
 - **Cloud**: a list of only the games to download (Proton Drive, Steam, a torrent) that no machine has, in its home or on a drive (choosing it lets go of a Home or drive opened in the storage panel).
-- **Games on another machine only** have grey-blue names in every list.
+- **Games on another machine only** have yellow names in every list.
 - **Storage across machines**: see, copy, move and delete games on any drive of any machine.
 - **What is on a drive**: open a machine or a drive to see only its games in the list, with the platform and order chosen.
 - **Downloads** from Steam, Proton Drive or qBittorrent.

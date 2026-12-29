@@ -299,7 +299,7 @@ class Sidebar(QFrame):
         return frozenset(local | self._remote_places.get(title, set())) or None
 
     def _elsewhere(self, title: str) -> bool:
-        """Not on this machine, on another machine's Home or drive (its name grey-blue)."""
+        """Not on this machine, on another machine's Home or drive (its name yellow)."""
         return bool(self._remote_places.get(title)) and title not in self._installed_games and title not in self._windows_games
 
     def _cloud_only(self, game: Game) -> bool:
