@@ -3555,8 +3555,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.trashed).toEqual([]);
 
             expect(await confirmShown(d)).toMatchObject({ root: d.shown, names: ['Photos'], items: 2 });
-            await d.engine.holdForMove(); // waits for the pass the confirmation started
-            d.engine.releaseHold();
+            await passOver(d.engine); // the pass the confirmation started (a hold would start no new upload of it)
 
             expect(d.calls.trashed).toEqual([['vol~Photos']]);
             expect(d.nodes.has('vol~Docs/a.txt')).toBe(true);
@@ -8080,6 +8079,152 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             stateDb.updateSettings({ paused: false, pausedUntil: null });
         });
 
+        // The files of the folder that are here, and those recorded: every one placed has its record, and none is
+        // recorded without its file
+        const landed = async (d: { local: (rel: string) => string }) => {
+            const here: string[] = [];
+            for (const rel of Object.keys(game)) {
+                if (await stat(d.local(rel)).catch(() => null)) here.push(rel);
+            }
+            const recorded = Object.keys(game).filter((rel) => stateDb.getItemByPath(rel));
+            expect(recorded).toEqual(here);
+            return here;
+        };
+
+        test('a temporary error of one (a rate limit) ends the pass once those going are done: none starts or lands after it', async () => {
+            const d = await syncing(game);
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            let asked = 0;
+            let afterPass = 0;
+            let passOver = false;
+            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                asked += 1;
+                if (passOver) afterPass += 1;
+                if (revision.startsWith(d.uid('Game/f1.dat'))) throw new RateLimitedError('Too many requests');
+                await Bun.sleep(20); // still going when f1 fails
+                return counting(revision, ...rest);
+            };
+            await d.engine.reconcileNow().catch(() => {});
+            passOver = true;
+            expect(d.seen.inFlight).toBe(0);
+            expect(asked).toBe(3); // f0, f1 and f2, at once: none started after the rate limit
+            const atEnd = await landed(d);
+            expect(atEnd).toEqual(['Game/f0.dat', 'Game/f2.dat']);
+            await Bun.sleep(100);
+            expect(afterPass).toBe(0);
+            expect(await landed(d)).toEqual(atEnd);
+        });
+
+        test('a check of a child that throws while new files download ends the folder with its error, once none is downloading', async () => {
+            const d = await syncing(game);
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            let asked = 0;
+            let going = 0;
+            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                asked += 1;
+                going += 1;
+                try {
+                    // f0 and f1 make room for f3 and f4: f2, f3 and f4 are still going when the check of f5 throws
+                    if (![d.uid('Game/f0.dat'), d.uid('Game/f1.dat')].some((uid) => revision.startsWith(uid))) await gate;
+                    // A rate limit while the pass waits for them: it doesn't take the place of the check's error
+                    if (revision.startsWith(d.uid('Game/f3.dat'))) throw new RateLimitedError('Too many requests');
+                    return await counting(revision, ...rest);
+                } finally {
+                    going -= 1;
+                }
+            };
+            const hiddenBy = d.engine.availability.hiddenBy.bind(d.engine.availability);
+            (d.engine.availability as any).hiddenBy = (relPath: string) => {
+                if (relPath === 'Game/f5.dat') {
+                    setTimeout(release, 100); // well after the pass would be over without waiting for them
+                    throw new Error('disk I/O error'); // the database failing under the pass
+                }
+                return hiddenBy(relPath);
+            };
+            const failures: string[] = [];
+            const itemFailed = (d.engine as any).itemFailed.bind(d.engine);
+            (d.engine as any).itemFailed = (relPath: string, error: unknown, failed: unknown[]) => {
+                failures.push(`${relPath}: ${error instanceof Error ? error.message : String(error)}`);
+                return itemFailed(relPath, error, failed);
+            };
+            await d.engine.reconcileNow().catch(() => {});
+            // The folder ends in the check's error, not the rate limit's
+            expect(failures).toContain('Game: disk I/O error');
+            expect(going).toBe(0);
+            const atEnd = await landed(d);
+            expect(atEnd).toEqual(['Game/f0.dat', 'Game/f1.dat', 'Game/f2.dat', 'Game/f4.dat']);
+            const askedAtEnd = asked;
+            await Bun.sleep(150);
+            expect(asked).toBe(askedAtEnd);
+            expect(await landed(d)).toEqual(atEnd);
+        });
+
+        // Every download waits for `release`; `asked` counts those asked for
+        const gatedCount = (d: Awaited<ReturnType<typeof syncing>>) => {
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => (release = resolve));
+            const counting = (d.sdk as any).getFileRevisionDownloader;
+            const seen = { asked: 0, release: () => release() };
+            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
+                seen.asked += 1;
+                await gate;
+                return counting(...args);
+            };
+            return seen;
+        };
+
+        test('paused while its new files download: those going finish, none waiting starts, none runs after the pass', async () => {
+            const d = await syncing(game);
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 3) await Bun.sleep(1); // the limit's worth going, the rest waiting for their turn
+            stateDb.updateSettings({ paused: true, pausedUntil: null });
+            g.release();
+            await pass;
+            expect(g.asked).toBe(3); // none started once paused
+            expect(d.seen.inFlight).toBe(0);
+            const atEnd = await landed(d);
+            expect(atEnd.length).toBe(3);
+            await Bun.sleep(50);
+            expect(g.asked).toBe(3);
+            expect(await landed(d)).toEqual(atEnd);
+            stateDb.updateSettings({ paused: false, pausedUntil: null });
+        });
+
+        test('large ones waiting for a turn of their own: none starts once paused either', async () => {
+            const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`Game/big${i}.bin`, 'x'.repeat(100)]));
+            const d = await syncing(files, 6, { largeDownload: { bytes: 50, concurrency: 2 } });
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 2) await Bun.sleep(1);
+            stateDb.updateSettings({ paused: true, pausedUntil: null });
+            g.release();
+            await pass;
+            await Bun.sleep(50);
+            expect(g.asked).toBe(2);
+            stateDb.updateSettings({ paused: false, pausedUntil: null });
+        });
+
+        test('a hold for a move while its new files download is there once those going are done, and none waiting starts', async () => {
+            const d = await syncing(game);
+            const g = gatedCount(d);
+            const pass = d.engine.reconcileNow();
+            while (g.asked < 3) await Bun.sleep(1);
+            const hold = d.engine.holdForMove({ timeoutMs: 2000 });
+            g.release();
+            await hold;
+            const held = { inFlight: d.seen.inFlight, landed: await landed(d) };
+            await pass;
+            await Bun.sleep(50);
+            expect(held.inFlight).toBe(0);
+            expect(g.asked).toBe(3); // those going finished; none started once held
+            expect(held.landed.length).toBe(3);
+            expect(await landed(d)).toEqual(held.landed);
+            d.engine.releaseHold();
+        });
+
         test('15 at once by default', async () => {
             const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`Game/f${String(i).padStart(2, '0')}.dat`, `content ${i}`]));
             const d = await syncing(many, null);
@@ -10191,6 +10336,189 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(listings).not.toHaveBeenCalled(); // another file: a.txt went
             await engine.reconcileOnTimer(now + 3600_000);
             expect(listings).toHaveBeenCalled(); // b.txt stuck since the check before
+        });
+    });
+
+    // A download is placed with rename(2), which replaces whatever is at its path: a file saved there while it
+    // downloaded would be lost
+    describe('a download never replaces a file saved at its path as it downloads', () => {
+        const pinnedRoot = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            return { ...d, engine, local: (rel: string) => path.join(engine.localRoot(), rel) };
+        };
+        // Just before the download is placed: the user saves a file at its path
+        const savingAsPlaced = async (file: string, run: () => Promise<unknown>) => {
+            const real = fsPromises.utimes;
+            const spy = spyOn(fsPromises, 'utimes').mockImplementation(async (p: any, a: any, m: any) => {
+                if (String(p).includes('.proton-drive-tmp-')) await writeFile(file, 'saved meanwhile');
+                return real(p, a, m);
+            });
+            try {
+                await run();
+            } finally {
+                spy.mockRestore();
+            }
+        };
+
+        test('a new file from Proton Drive: the save stays, and the next pass keeps both', async () => {
+            const d = await pinnedRoot();
+            d.add('new.txt', 'from the cloud');
+            await savingAsPlaced(d.local('new.txt'), () => d.engine.reconcileNow());
+            expect(await readFile(d.local('new.txt'), 'utf8')).toBe('saved meanwhile');
+            expect(stateDb.getItemByPath('new.txt')?.syncStatus ?? null).not.toBe('synced');
+            expect((await readdir(d.engine.localRoot())).filter((n) => n.startsWith('.proton-drive-tmp-'))).toEqual([]);
+            await d.engine.reconcileNow();
+            const here = await Promise.all(
+                (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('new')).map((n) => readFile(d.local(n), 'utf8')),
+            );
+            expect(here).toContain('saved meanwhile');
+            expect([...d.nodes.values()].map((n: any) => n.content)).toContain('from the cloud');
+            expect([...d.nodes.values()].map((n: any) => n.content)).toContain('saved meanwhile');
+        });
+
+        test('a new version of a synced file: the save stays, and the next pass keeps both', async () => {
+            const d = await pinnedRoot();
+            d.add('a.txt', 'original');
+            await d.engine.reconcileNow();
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('original');
+            d.nodes.set(d.uid('a.txt'), makeMockNode({ uid: d.uid('a.txt'), parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content: 'cloud edit' }));
+            await savingAsPlaced(d.local('a.txt'), () => d.engine.reconcileNow());
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('saved meanwhile');
+            await d.engine.reconcileNow();
+            const here = await Promise.all(
+                (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('a')).map((n) => readFile(d.local(n), 'utf8')),
+            );
+            expect(here).toContain('saved meanwhile');
+            const cloud = [...d.nodes.values()].map((n: any) => n.content);
+            expect(cloud).toContain('saved meanwhile');
+            expect(cloud).toContain('cloud edit');
+        });
+    });
+
+    // A new folder from Proton Drive is made here only while it is still there, as a new file is: the listing it came
+    // from may predate its trash
+    describe('a folder trashed in Proton Drive after its parent was listed is never made here', () => {
+        test('nothing is made or recorded, and nothing in it comes down', async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            d.add('Gone/in.txt', 'x');
+            const list = d.sdk.iterateFolderChildren;
+            // Listed, then trashed on the web
+            (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                yield* list(parent);
+                const uid = typeof parent === 'string' ? parent : parent.uid;
+                if (uid === d.root.uid) d.nodes.set(d.uid('Gone'), { ...d.nodes.get(d.uid('Gone'))!, trashTime: new Date() } as any);
+            };
+            await engine.reconcileNow();
+            expect(await stat(path.join(engine.localRoot(), 'Gone')).then(() => true, () => false)).toBe(false);
+            expect(stateDb.getItemByPath('Gone')).toBeNull();
+            expect(stateDb.getItemByPath('Gone/in.txt')).toBeNull();
+            expect(d.calls.downloads).not.toContain('Gone/in.txt');
+        });
+    });
+
+    // A listing can show an item where it no longer is (moved on the web since): the pass neither trashes it for a
+    // delete here nor moves its local copy back from it
+    describe('an item moved on the web since its folder was listed', () => {
+        const synced = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
+            });
+            d.add('Kept.txt', 'kept');
+            d.add('A/x.txt', 'x');
+            d.add('B/y.txt', 'y');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            const local = (rel: string) => path.join(engine.localRoot(), rel);
+            const here = (rel: string) => stat(local(rel)).then(() => true, () => false);
+            const uid = d.uid('A/x.txt');
+            const moveOnWeb = () => d.nodes.set(uid, { ...d.nodes.get(uid)!, parentUid: d.uid('B') } as any);
+            // A's listing still shows it there, as it was before the move
+            const staleListingOfA = () => {
+                const before = { ...d.nodes.get(uid)!, parentUid: d.uid('A') };
+                const list = d.sdk.iterateFolderChildren;
+                (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
+                    const parentUid = typeof parent === 'string' ? parent : parent.uid;
+                    for await (const node of list(parent)) yield node;
+                    if (parentUid === d.uid('A') && d.nodes.get(uid)?.parentUid !== d.uid('A')) yield before as any;
+                };
+            };
+            return { d, engine, local, here, uid, moveOnWeb, staleListingOfA };
+        };
+
+        test('deleted here, it is not trashed from the listing', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            t.staleListingOfA();
+            t.moveOnWeb();
+            await t.engine.reconcileNow();
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(t.d.nodes.get(t.uid)?.trashTime ?? null).toBeNull();
+        });
+
+        test("deleted here, it is not trashed while Proton Drive can't say where it is", async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            const getNode = t.d.sdk.getNode.bind(t.d.sdk);
+            (t.d.sdk as any).getNode = async (uid: string) => {
+                if (uid === t.uid) throw new ConnectionError('Network unreachable');
+                return getNode(uid);
+            };
+            await t.engine.reconcileNow().catch(() => {});
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(stateDb.getItemByPath('A/x.txt')).not.toBeNull(); // looked at again by the next pass
+        });
+
+        test('deleted here, a file still where the listing shows it is trashed, as before', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            await t.engine.reconcileNow();
+            expect(t.d.calls.trashed.flat()).toEqual([t.uid]);
+        });
+
+        test('deleted here and seen by the watcher, it is not trashed from where it moved to', async () => {
+            const t = await synced();
+            t.moveOnWeb(); // its event not in yet
+            await rm(t.local('A/x.txt'));
+            await (t.engine as any).handleLocalFileChange('A/x.txt');
+            expect(t.d.calls.trashed.flat()).toEqual([]);
+            expect(t.d.nodes.get(t.uid)?.trashTime ?? null).toBeNull();
+        });
+
+        test('deleted here and seen by the watcher, a file still where it was is trashed, as before', async () => {
+            const t = await synced();
+            await rm(t.local('A/x.txt'));
+            await (t.engine as any).handleLocalFileChange('A/x.txt');
+            expect(t.d.calls.trashed.flat()).toEqual([t.uid]);
+        });
+
+        test('its local copy, already moved to where it is now, is not moved back', async () => {
+            const t = await synced();
+            t.moveOnWeb();
+            await t.engine.reconcileNow();
+            expect([await t.here('A/x.txt'), await t.here('B/x.txt')]).toEqual([false, true]);
+            const follows = () => stateDb.listActivity(500).filter((a) => a.details?.startsWith('Moved locally to follow')).length;
+            const before = follows();
+            t.staleListingOfA();
+            await t.engine.reconcileNow();
+            expect([await t.here('A/x.txt'), await t.here('B/x.txt')]).toEqual([false, true]);
+            expect(stateDb.getItemByPath('B/x.txt')?.nodeUid).toBe(t.uid);
+            expect(follows()).toBe(before); // never moved back to A, and on again to B
         });
     });
 });
