@@ -126,9 +126,33 @@ def _read_records(record_file: Path) -> dict[str, list[dict]]:
     return records
 
 
-def record(changes: list[tuple[Path, str, str]], writer: str, root: Path = RETROARCH_SAVES):
+def _seconds(change: dict) -> float | None:
+    try:
+        return datetime.fromisoformat(change.get("time", "")).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def sessions(changes: list[dict], gap_s: float) -> list[dict]:
+    """A file's changes (oldest first) with each burst by one machine kept as its last change: one
+    that follows the one before by the same machine within gap_s replaces it."""
+    kept: list[dict] = []
+    for change in changes:
+        if kept and kept[-1].get("machine") == change.get("machine"):
+            before, now = _seconds(kept[-1]), _seconds(change)
+            if before is not None and now is not None and 0 <= now - before <= gap_s:
+                kept[-1] = change
+                continue
+        kept.append(change)
+    return kept
+
+
+def record(changes: list[tuple[Path, str, str]], writer: str, root: Path = RETROARCH_SAVES,
+           session_s: float = 0):
     """Add changes (file, the machine that wrote it, when: an ISO time) to the writer's history,
-    .played/<writer>.json (no other machine writes it); a change it has already is not added again."""
+    .played/<writer>.json (no other machine writes it); a change it has already is not added again.
+    session_s: a machine's changes of a file that follow each other within it are one, its last
+    (sessions(): a device that writes its saves every few seconds while it plays)."""
     if not changes:
         return
     from save.backup import atomic_write
@@ -137,10 +161,13 @@ def record(changes: list[tuple[Path, str, str]], writer: str, root: Path = RETRO
     added = False
     for path, machine, time in changes:
         entry = {"sha1": _sha1(path), "time": time, "machine": machine}
-        known = records.setdefault(path.relative_to(root).as_posix(), [])
+        rel = path.relative_to(root).as_posix()
+        known = records.setdefault(rel, [])
         if not any(e.get("sha1") == entry["sha1"] and e.get("machine") == machine for e in known):
             known.append(entry)
             added = True
+            if session_s:
+                records[rel] = sessions(sorted(known, key=lambda e: e.get("time", "")), session_s)
     if added:
         atomic_write(record_file, json.dumps(records, indent=1, sort_keys=True))
 
@@ -164,9 +191,8 @@ def history(files: list[SaveFile], root: Path = RETROARCH_SAVES) -> list[SaveFil
     for f in files:
         changes = records.get(f.path.relative_to(root).as_posix(), [])
         for change in changes:
-            try:
-                modified = datetime.fromisoformat(change.get("time", "")).timestamp()
-            except ValueError:
+            modified = _seconds(change)
+            if modified is None:
                 continue
             found.append(replace(f, modified=modified, machine=change["machine"]))
         if not any(c.get("sha1") == _sha1(f.path) for c in changes):

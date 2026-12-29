@@ -5,7 +5,10 @@ Syncthing keeps in step with the one in Proton Drive. No Digital Play Interface 
 to record what they write (save/retroarch.py's record_played()): this does, on the
 desktop, as Syncthing brings each file. It waits on Syncthing's events (ItemFinished: a file
 written here), asks Syncthing which device made the file's version and adds the change, by
-that device, when it was made, to .played/android.json (save/retroarch.py's record()).
+that device, when it was made, to .played/android.json (save/retroarch.py's record()). RetroArch
+there writes a save every few seconds while a game runs: a device's changes of a file closer than
+SESSION_S are one, its last, as a PC records one a session (the history's older bursts are folded
+so too, the next time the file changes).
 
     python -m save.retroarch_watch    (x86-64-setup-retroarch-watch.service, from the checkout)
 
@@ -36,6 +39,9 @@ SERVER = "http://127.0.0.1:8384"
 WRITER = "android"  # Its history file: .played/android.json
 WAIT_S = 60  # An event request's longest wait (Syncthing answers as soon as one comes)
 RETRY_S = 10  # Syncthing not answering: tried again after
+# RetroArch on Android writes a save every few seconds while it plays (its autosave interval):
+# a device's changes of a file closer than this are one session, recorded as its last change
+SESSION_S = 10 * 60
 
 
 def wanted(item: str) -> bool:
@@ -77,7 +83,7 @@ def arrived(api: Syncthing, item: str, own: str):
     if name is None or not path.is_file():
         return
     when = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
-    record([(path, name, when)], WRITER, RETROARCH_SAVES)
+    record([(path, name, when)], WRITER, RETROARCH_SAVES, session_s=SESSION_S)
     log.info(f"{item}: {name}, {when}")
 
 

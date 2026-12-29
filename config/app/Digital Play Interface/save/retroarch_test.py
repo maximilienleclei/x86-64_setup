@@ -72,6 +72,25 @@ def test_every_change_of_a_save_with_who_made_it(tmp_path):
     assert len(json.loads((tmp_path / ".played/android.json").read_text())["saves/Mupen64Plus-Next/Zelda.srm"]) == 1
 
 
+def test_a_devices_burst_of_changes_is_one_session(tmp_path):
+    import json
+    from save.retroarch import record
+    from save.proton_drive import sha1
+    dq = put(tmp_path, "saves/Mesen/Dragon Quest.srm")
+    (tmp_path / ".played").mkdir()
+    older = [{"sha1": f"{i}", "time": f"2030-01-02T10:00:{i * 10:02}", "machine": "s9"} for i in range(5)]
+    (tmp_path / ".played/android.json").write_text(json.dumps({"saves/Mesen/Dragon Quest.srm": older}))
+    record([(dq, "s9", "2030-01-02T10:05:00")], "android", tmp_path, session_s=600)  # Same session
+    dq.write_bytes(b"later")
+    record([(dq, "s10", "2030-01-02T10:06:00")], "android", tmp_path, session_s=600)  # Another device
+    dq.write_bytes(b"next day")
+    record([(dq, "s10", "2030-01-03T09:00:00")], "android", tmp_path, session_s=600)  # Another session
+    kept = json.loads((tmp_path / ".played/android.json").read_text())["saves/Mesen/Dragon Quest.srm"]
+    assert [(c["machine"], c["time"]) for c in kept] == [
+        ("s9", "2030-01-02T10:05:00"), ("s10", "2030-01-02T10:06:00"), ("s10", "2030-01-03T09:00:00")]
+    assert kept[-1]["sha1"] == sha1(dq)
+
+
 def test_a_record_from_before_histories_is_its_machines_one_change(tmp_path):
     import json
     from save.retroarch import SaveFile, history
