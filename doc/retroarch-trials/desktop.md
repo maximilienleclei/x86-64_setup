@@ -28,8 +28,9 @@ The Android devices get the arcade games from its folder through Syncthing. It k
 - `pong.zip` and `breakout.zip`, empty: MAME draws those machines from their
   circuits (netlists), with no ROM.
 
-Killer Instinct (`kinst.zip`) doesn't start: it needs its hard disk (a CHD), not in
-the library.
+Killer Instinct (`kinst.zip`) wasn't measured: its hard disk (a CHD, `kinst/kinst.chd`
+beside it) came to the library after this run. The Android devices leave it out: 30–37 fps
+on the tablet (AArch64_setup's `retroarch.md` §5).
 
 Legion, the MacBook and the Deck have no arcade games yet. They can get them now: the
 five published ones from Proton Drive, the others with the Digital Play Interface's

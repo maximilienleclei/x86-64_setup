@@ -39,7 +39,7 @@ Earlier, 2026-12-09: N64 317, Dreamcast 140, GameCube 225, Wii 126 (other games)
 | Star Wars | 200 |
 | the others | 256–674 |
 
-Killer Instinct doesn't start (its hard-disk CHD isn't in the library).
+Killer Instinct wasn't measured: its hard-disk CHD (`kinst/kinst.chd`, beside `kinst.zip`) came to the library after this run.
 
 ## Xbox, 2026-12-11 (xemu, the full Philips CRT look)
 
