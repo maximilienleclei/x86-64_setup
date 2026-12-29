@@ -380,6 +380,12 @@ class StatusLineTest(unittest.TestCase):
     def test_an_error_with_no_message_is_not_up_to_date(self):
         self.assertEqual(tray.status_line(status(state="error"))[0], "Sync stopped")
 
+    def test_downloads_waiting_for_room_are_not_up_to_date(self):
+        waiting = {"items": 2, "bytes": 10}
+        self.assertEqual(tray.status_line(status(waitingForRoom=waiting)),
+                         ("Waiting for disk space", "protondrive-tray-error"))
+        self.assertEqual(tray.status_line(status(waitingForRoom=None)), ("Up to date", "protondrive-tray-idle"))
+
     def test_storage_line(self):
         gb = 1024 ** 3
         self.assertEqual(tray.storage_line({"usedSpace": int(13.57 * gb), "maxSpace": 510 * gb}),

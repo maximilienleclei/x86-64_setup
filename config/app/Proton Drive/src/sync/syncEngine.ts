@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync } from 'node:fs';
-import { lstat, mkdir, readdir, rm, rmdir, unlink } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rm, rmdir, statfs, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -169,8 +169,16 @@ const SETTLED_KEPT_MS = 60_000;
 // How long before a folder was last changed an item may have been moved out of it, for the look at where it went (see
 // unrecordedByIdentity): a folder an item was moved into was changed then too, by its ctime
 const LOCAL_MOVE_LOOKBACK_MS = 10 * 60_000;
-// What a download of a file shared with the user keeps free on this computer's disk (see sharedWithMe)
+// What a download keeps free on this computer's disk: of a file shared with the user (see sharedWithMe), and the sync's
+// own (see roomToDownload)
 export const LOCAL_RESERVE_BYTES = 5_000_000_000;
+const RESERVE_TEXT = `${LOCAL_RESERVE_BYTES / 1_000_000_000} GB`;
+// While a download of the sync's own runs, the disk is looked at again each time this much more of it is here: it stops
+// if something else took the room meanwhile (see downloadRemoteToLocal)
+const ROOM_LOOKED_AT_EVERY_BYTES = 64_000_000;
+// How long after a delete here the downloads waiting for room are looked at again (see roomMayHaveCome): a delete of
+// many files is over by then
+const ROOM_LOOK_DELAY_MS = 2000;
 // Uid prefix of the remote index entries that stand for folders made here that Proton Drive doesn't have yet, holding
 // what a pending move puts in them (see applyPendingOpsToIndex). Never a node: never resolved, moved or trashed.
 const PROVISIONAL = 'provisional:';
@@ -181,6 +189,20 @@ const UNSYNCABLE: unique symbol = Symbol('unsyncable name');
 const BUSY_MOVING = 'Proton Drive is busy moving files';
 // How long a start waits to check the account signed in to before going on as if offline (#35)
 const START_ACCOUNT_CHECK_MS = 10_000;
+// A download of the sync's own refused, or stopped, for room on this computer's disk (see roomToDownload): no failure of
+// the file, which waits for room (waitingForRoom)
+class NoRoomError extends Error {
+    readonly code = 'ENOSPC';
+    constructor() {
+        super(`Not enough room on this computer's disk: Proton Drive keeps ${RESERVE_TEXT} free on it`);
+        this.name = 'NoRoomError';
+    }
+}
+// The bytes a file of Proton Drive's takes here. Without a claimed size, the stored size (encrypted, so never less)
+// stands in
+function sizeToDownload(node: NodeEntity): number {
+    return node.activeRevision?.claimedSize ?? node.activeRevision?.storageSize ?? 0;
+}
 // A sync pass that failed whole (Proton Drive didn't answer: a start just as a VPN takes over the network, say) is tried
 // again after this, then twice as long each time, up to the pass on the daemon's timer (reconcileIntervalSec): one
 // failed so isn't left to that pass alone, up to half an hour later
@@ -606,6 +628,17 @@ export class ProtonDriveSyncEngine {
     // Local paths known to be waiting to upload (watcher, or sync pass scan), cleared once synced, deleted,
     // or cut short. Rolled up into folder emblems so ancestor folders show syncing while children wait to upload (#53).
     private readonly pendingUploads = new ObservedSet<string>(this.statusChanged);
+    // Downloads of the sync's own that wait for room on this computer's disk (see roomToDownload), by path: what each
+    // needs, its node and folder (synced on its own once room may have come: see roomMayHaveCome), and the pass that last
+    // found it so (one that didn't drops it). Never a failure: nothing here changed for it
+    private readonly waitingForRoom = new ObservedMap<string, { bytes: number; uid: string; parentUid: string; pass: number }>(
+        this.statusChanged,
+    );
+    // What the downloads under way are still to put on the disk, by transfer (see roomToDownload)
+    private readonly roomPromised = new Map<string, number>();
+    // Calls off the look at what waits for room scheduled after a delete here (see roomMayHaveCome)
+    private roomLookScheduled: (() => void) | null = null;
+    private diskUnreadLogged = false;
     // Nodes whose move or rename was given up on (or refused), or whose trash was skipped because the node moved
     // elsewhere (#460), while the remote index has yet to follow Proton Drive: until the index reflects the cloud
     // again, an rmdir whose listing started while the op was pending still counts the child in its old folder (#466).
@@ -867,6 +900,8 @@ export class ProtonDriveSyncEngine {
                 now?: () => number;
                 schedule?: (run: () => Promise<void>, delayMs: number) => () => void;
             };
+            // The free bytes of the disk a folder is on (statfs by default; for tests, see roomToDownload)
+            diskFree?: (dir: string) => Promise<number>;
             // For tests: the clock a timed pause is timed by, and how its end is scheduled (see setPaused)
             pauseClock?: {
                 now?: () => number;
@@ -1230,7 +1265,17 @@ export class ProtonDriveSyncEngine {
             settings,
             filesMissing,
             accountMismatch: this.accountMismatch,
+            // Files of Proton Drive's to download here that wait for room on this computer's disk, and what they need
+            waitingForRoom: this.roomWaitedFor(),
         };
+    }
+
+    private roomWaitedFor(): { items: number; bytes: number } | null {
+        let bytes = 0;
+        for (const waiting of this.waitingForRoom.values()) {
+            bytes += waiting.bytes;
+        }
+        return this.waitingForRoom.size === 0 ? null : { items: this.waitingForRoom.size, bytes };
     }
 
     async start(options: { backgroundInitialReconcile?: boolean } = {}): Promise<void> {
@@ -1534,6 +1579,11 @@ export class ProtonDriveSyncEngine {
             !this.journal.hasPending();
         if (clean) {
             const kept = new Map(this.quickAfterPass);
+            for (const waiting of this.waitingForRoom.values()) {
+                if (waiting.parentUid) {
+                    kept.set(waiting.uid, waiting.parentUid); // Tried again on its own at the next start
+                }
+            }
             for (const change of handling) {
                 if (Array.isArray(change)) {
                     kept.set(change[0], change[1]);
@@ -2598,6 +2648,11 @@ export class ProtonDriveSyncEngine {
             }
 
             this.lastSyncAt = Date.now();
+            for (const [relPath, waiting] of this.waitingForRoom) {
+                if (waiting.pass !== this.reconcilePasses) {
+                    this.waitingForRoom.delete(relPath); // This pass had nothing to download there
+                }
+            }
             this.passGotThrough();
             this.consistent = failed.length === 0 && !this.inconsistentDuringPass;
             if (failed.length === 0) {
@@ -3338,6 +3393,13 @@ export class ProtonDriveSyncEngine {
             this.noteSkippedSymlink(symlinkRel);
             return null;
         }
+        // Room for the cloud's version and a copy of the local file, before either is made: a conflict that waits for room
+        // changes nothing here
+        const bothSize = sizeToDownload(remoteNode) + ((await lstat(localFullPath).catch(() => null))?.size ?? 0);
+        if (!this.leavesReserve(await this.diskFreeIfRead(), bothSize)) {
+            this.noteWaitingForRoom(relPath, remoteNode, bothSize);
+            throw new NoRoomError();
+        }
         // The local file as it was when copied: checked again just before the cloud's version replaces it
         const snapshot = async (sha1: string) => {
             const st = await lstat(localFullPath).catch(() => null);
@@ -3583,6 +3645,12 @@ export class ProtonDriveSyncEngine {
         this.manualResolvingPaths.add(conflict.localRelPath);
         try {
             await this.resolveUnresolvedConflict(conflict, choice);
+        } catch (error: unknown) {
+            if (error instanceof NoRoomError) {
+                this.forgetWaitingForRoom(conflict.localRelPath); // Said to the user now, not left waiting
+                throw new ConflictRefusedError(409, `${error.message}. Free up some space, then try again`);
+            }
+            throw error;
         } finally {
             this.resolvingConflicts.delete(conflictId);
             this.manualResolvingPaths.delete(conflict.localRelPath);
@@ -3690,6 +3758,10 @@ export class ProtonDriveSyncEngine {
             return false;
         }
         const transferId = `dl:${relPath}`;
+        const size = sizeToDownload(remoteNode);
+        // Stops it if the disk falls below the reserve as it runs (see ROOM_LOOKED_AT_EVERY_BYTES)
+        const outOfRoom = new AbortController();
+        let lookedAt = 0;
         this.watcher.suppressPath(relPath, 10000);
         this.activeTransfers.set(transferId, {
             id: transferId,
@@ -3718,10 +3790,24 @@ export class ProtonDriveSyncEngine {
                         current.totalBytes = totalBytes;
                         this.statusChanged();
                     }
+                    if (!this.roomPromised.has(transferId)) {
+                        return; // Over already
+                    }
+                    this.roomPromised.set(transferId, Math.max(0, size - downloadedBytes)); // The rest is on the disk
+                    if (downloadedBytes - lookedAt >= ROOM_LOOKED_AT_EVERY_BYTES) {
+                        lookedAt = downloadedBytes;
+                        this.diskFreeIfRead().then(
+                            (free) => free !== null && free < LOCAL_RESERVE_BYTES && outOfRoom.abort(new NoRoomError()),
+                            () => {},
+                        );
+                    }
                 },
+                beforeDownload: () => this.roomToDownload(transferId, size),
+                signal: outOfRoom.signal,
                 beforePlacing,
                 noReplace: opts.noReplace,
             });
+            this.forgetWaitingForRoom(relPath);
             if (result.status === 'skipped-changed') {
                 return false;
             }
@@ -3763,15 +3849,115 @@ export class ProtonDriveSyncEngine {
                 this.noteSkippedSymlink(error.symlinkRelPath);
                 return false;
             }
+            if (error instanceof NoRoomError) {
+                this.noteWaitingForRoom(relPath, remoteNode, size);
+                throw error; // No failure of the file: its caller leaves it as it is (see itemFailed)
+            }
             const msg = error instanceof Error ? error.message : String(error);
             this.stateDb.setItemStatus(relPath, 'error', msg);
             this.logFailureOnce(relPath, msg, `Download failed: ${msg}`);
             throw error;
         } finally {
+            this.roomPromised.delete(transferId);
             this.activeTransfers.delete(transferId);
             this.stateEvents.touch(relPath);
             this.watcher.suppressPath(relPath, 2500);
         }
+    }
+
+    // Refuses a download of the sync's own (NoRoomError) that would leave less than LOCAL_RESERVE_BYTES free on the sync
+    // folder's disk, with what the downloads under way are still to write counted: a big file added on another computer
+    // never fills a small disk. Counted among those under way once let through: nothing runs between the reading and the
+    // count, so two at once never both squeeze into the room of one. A disk that can't be read refuses nothing.
+    private async roomToDownload(transferId: string, size: number): Promise<void> {
+        if (!this.leavesReserve(size === 0 ? null : await this.diskFreeIfRead(), size)) {
+            throw new NoRoomError();
+        }
+        this.roomPromised.set(transferId, size);
+    }
+
+    // Whether the disk, with `free` bytes free by a reading just made (null: unread), keeps the reserve once `size` more
+    // and what the downloads under way are still to write are on it
+    private leavesReserve(free: number | null, size: number): boolean {
+        let underWay = 0;
+        for (const bytes of this.roomPromised.values()) {
+            underWay += bytes;
+        }
+        return free === null || free - (size + underWay) >= LOCAL_RESERVE_BYTES;
+    }
+
+    // The free bytes of the sync folder's disk now, or null (logged once until a reading works again) if they can't be read
+    private async diskFreeIfRead(): Promise<number | null> {
+        try {
+            const dir = this.localRoot();
+            const free = this.options.diskFree
+                ? await this.options.diskFree(dir)
+                : await statfs(dir).then((fs) => Number(fs.bavail) * Number(fs.bsize));
+            this.diskUnreadLogged = false;
+            return free;
+        } catch (error: unknown) {
+            if (!this.diskUnreadLogged) {
+                this.diskUnreadLogged = true;
+                this.logger.warn(`Couldn't read the free space of this computer's disk before a download: ${messageOf(error)}`);
+            }
+            return null;
+        }
+    }
+
+    // A download refused or stopped for room (see roomToDownload): it waits, counted in the status; said in the log and
+    // the activity once as a shortage begins
+    private noteWaitingForRoom(relPath: string, remoteNode: NodeEntity, bytes: number): void {
+        const before = this.waitingForRoom.get(relPath);
+        if (this.waitingForRoom.size === 0) {
+            this.stateDb.logActivity({
+                action: 'sync',
+                localRelPath: relPath,
+                details: `Waiting for room on this computer's disk: Proton Drive keeps ${RESERVE_TEXT} free on it`,
+            });
+        }
+        this.waitingForRoom.set(relPath, { bytes, uid: remoteNode.uid, parentUid: remoteNode.parentUid ?? '', pass: this.reconcilePasses });
+        if (!before) {
+            this.logger.info(`${relPath} waits for room to download: Proton Drive keeps ${RESERVE_TEXT} free on this computer's disk (${bytes} bytes asked)`);
+            this.stateEvents.touch(relPath);
+        }
+    }
+
+    private forgetWaitingForRoom(relPath: string): void {
+        if (this.waitingForRoom.delete(relPath)) {
+            this.stateEvents.touch(relPath);
+        }
+    }
+
+    // Something was deleted here, so room may have come: the downloads waiting for it are looked at again shortly, once
+    // (a delete of many files is one look). Those that fit now are synced on their own, as a change in Proton Drive is;
+    // the rest wait on. Nothing looks on a timer: the next pass, a change of theirs in Proton Drive, or another delete
+    // here tries again.
+    private roomMayHaveCome(): void {
+        if (this.waitingForRoom.size === 0 || this.roomLookScheduled !== null) {
+            return;
+        }
+        this.roomLookScheduled = this.scheduleSettling(async () => {
+            this.roomLookScheduled = null;
+            const free = await this.diskFreeIfRead();
+            if (free === null || this.stopped) {
+                return;
+            }
+            let room = free - LOCAL_RESERVE_BYTES;
+            for (const bytes of this.roomPromised.values()) {
+                room -= bytes;
+            }
+            let fits = 0;
+            for (const waiting of this.waitingForRoom.values()) {
+                if (waiting.parentUid && waiting.bytes <= room) {
+                    room -= waiting.bytes;
+                    this.quickAfterPass.set(waiting.uid, waiting.parentUid);
+                    fits += 1;
+                }
+            }
+            if (fits > 0) {
+                await this.syncQuickAfterPass(); // Left to the pass once it is over, if one is running
+            }
+        }, ROOM_LOOK_DELAY_MS);
     }
 
     private async uploadLocalToRemote(
@@ -4615,8 +4801,18 @@ export class ProtonDriveSyncEngine {
     private async handleLocalFileChange(relPath: string): Promise<void> {
         const reported = ++this.localReports;
         this.reportedAt.set(relPath, reported);
+        if (this.waitingForRoom.size > 0) {
+            void this.knownGone(relPath).then(
+                (gone) => gone && this.roomMayHaveCome(),
+                () => {},
+            );
+        }
         try {
             await this.handleLocalFileChangeReported(relPath);
+        } catch (error: unknown) {
+            if (!(error instanceof NoRoomError)) {
+                throw error; // One that waits for room is noted as waiting (see roomToDownload)
+            }
         } finally {
             if (this.reportedAt.get(relPath) === reported) {
                 this.reportedAt.delete(relPath);
@@ -5820,6 +6016,9 @@ export class ProtonDriveSyncEngine {
             this.lastSyncAt = Date.now();
             return 'done';
         } catch (error: unknown) {
+            if (error instanceof NoRoomError) {
+                return 'done'; // Waits for room (see roomToDownload): a pass would find no more room
+            }
             this.logger.warn(`Could not sync a change in Proton Drive on its own; a full sync picks it up: ${error}`);
                 return this.fullPassFor('an error');
         } finally {
@@ -8938,6 +9137,14 @@ export class ProtonDriveSyncEngine {
             return result;
         });
         this.clearMissingPendingUploadsWithin(relPath);
+        // Its files waiting for room aren't to come any more (one still kept below it waits again from the next pass on),
+        // and what went may have made room for others
+        for (const waiting of [...this.waitingForRoom.keys()]) {
+            if (relPath === '' || isWithin(waiting, relPath)) {
+                this.forgetWaitingForRoom(waiting);
+            }
+        }
+        this.roomMayHaveCome();
         // A folder left because it holds something kept isn't what the user is told stayed: only what isn't in Proton
         // Drive yet is
         const kept = removal.kept.filter((p) => !holdingKept.has(p));
@@ -9890,6 +10097,9 @@ export class ProtonDriveSyncEngine {
     // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
     // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
     private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
+        if (error instanceof NoRoomError) {
+            return; // Waits for room, which is no failure: noted as waiting (see roomToDownload), and nothing here changed
+        }
         this.loseConsistency();
         this.catchUpPending = false;
         if (isTransient(error) && !permanentRefusal(error) && !unmappedApiCode(error)) {
@@ -9918,6 +10128,7 @@ export class ProtonDriveSyncEngine {
     }
 
     private forgetFailure(relPath: string): void {
+        this.forgetWaitingForRoom(relPath); // Synced, or nothing to download there any more
         this.loggedFailures.delete(relPath);
         this.failingItems.delete(relPath);
         // Its failed mark goes too: a folder that synced unchanged has no record rewritten to clear it, and would show
