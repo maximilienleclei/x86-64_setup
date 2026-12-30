@@ -21,6 +21,7 @@ from build.p_setup_storage import p_setup_storage
 from build.q_setup_drivers import q_setup_drivers
 from build.r_prune_caches import r_prune_caches
 from build.s_sign_boot_files import s_sign_boot_files
+from build.t_link_resolv_conf import t_link_resolv_conf
 from build.z_cleanup import z_cleanup
 
 __all__ = [
@@ -45,5 +46,6 @@ __all__ = [
     "q_setup_drivers",
     "r_prune_caches",
     "s_sign_boot_files",
+    "t_link_resolv_conf",
     "z_cleanup",
 ]

@@ -85,6 +85,7 @@ logs of the failed boot ([doc/BOOT_SAFETY.md](BOOT_SAFETY.md)).
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
 | r | `r_prune_caches` | prune the persistent pacman and patched package caches, remove old AUR checkouts (best effort) |
 | s | `s_sign_boot_files` | with the EAC kernel (desktop): sign and check the boot files for Secure Boot, add the Easy Anti-Cheat entry |
+| t | `t_link_resolv_conf` | after the last command in the new system: `/etc/resolv.conf` links to systemd-resolved's stub file, so that sandboxed apps find the tailnet's short names |
 | z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
 
 Naming: a module with a longer prefix is part of the step with the shorter

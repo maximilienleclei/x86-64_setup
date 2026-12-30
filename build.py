@@ -71,6 +71,7 @@ from build import (
     q_setup_drivers,
     r_prune_caches,
     s_sign_boot_files,
+    t_link_resolv_conf,
     resolve_main_partition_name,
     z_cleanup,
 )
@@ -259,6 +260,8 @@ if __name__ == "__main__":
         s_sign_boot_files(config.kernel, config.packages.extra)
 
         fix_home_ownership(config.username, mode)
+        # Last: nothing may run in the new system after it (its docstring).
+        t_link_resolv_conf()
 
         success = True
         logger.info(f"Arch {mode} build complete; finalizing boot files")
