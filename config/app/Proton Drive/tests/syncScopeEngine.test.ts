@@ -263,4 +263,81 @@ describe('the sync scope, in the engine', () => {
         expect(drive.calls.uploads.filter((p) => p.includes('Overcooked') || p.includes('New Platform'))).toEqual([]);
         expect(drive.calls.trashed).toEqual([]);
     });
+
+    // A library kept on a hard drive, mounted inside a synced folder: the bare mount point left when the disk is missing
+    // isn't the library
+    test('a disk folder with nothing mounted (PROTONDRIVE_MOUNTED) is left out until the disk is back; the rest syncs on', async () => {
+        process.env.PROTONDRIVE_SYNC_ONLY = 'consume';
+        process.env.PROTONDRIVE_MOUNTED = 'consume/listen/content';
+        const music = path.join(home, 'consume/listen/content');
+        const mounted = new Set([music]);
+        const drive = makeMockDrive();
+        drive.add('consume/listen/content/Artist/Album/01 - a.flac', 'a');
+        drive.add('consume/notes.txt', 'notes');
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+            ...uploadAtOnce,
+            mountPoints: () => mounted,
+        });
+        engines.push(engine);
+        engine.availability.setPin(drive.root.uid, 'pinned', false);
+        await engine.start();
+        await engine.reconcileNow();
+        expect(await readFile(path.join(music, 'Artist/Album/01 - a.flac'), 'utf8')).toBe('a');
+
+        // The disk gone: its mount point is left, with a stray file in it; the cloud gets a new album meanwhile
+        const away = path.join(tempDir, 'disk');
+        await rename(music, away);
+        await mkdir(music);
+        await write('consume/listen/content/stray.flac', 'not the library');
+        mounted.clear();
+        drive.add('consume/listen/content/Artist/Second/01 - b.flac', 'b');
+        await write('consume/elsewhere.txt', 'made meanwhile');
+        await engine.reconcileNow();
+        await engine.reconcileNow();
+        expect(drive.calls.trashed).toEqual([]);
+        expect(drive.calls.uploads).toEqual(['consume/elsewhere.txt']); // The rest syncs on; nothing of the mount point
+        expect(existsSync(path.join(music, 'Artist'))).toBe(false); // Nothing downloaded into the mount point
+        expect(engine.getStatus().filesMissing).toBeNull();
+
+        // Mounted again: the new album comes, nothing goes, nothing is uploaded again
+        await rm(music, { recursive: true, force: true });
+        await rename(away, music);
+        mounted.add(music);
+        await engine.reconcileNow();
+        await engine.reconcileNow();
+        expect(await readFile(path.join(music, 'Artist/Second/01 - b.flac'), 'utf8')).toBe('b');
+        expect(await readFile(path.join(music, 'Artist/Album/01 - a.flac'), 'utf8')).toBe('a');
+        expect(drive.calls.trashed).toEqual([]);
+        expect(drive.calls.uploads).toEqual(['consume/elsewhere.txt']);
+    });
+
+    test('started with nothing mounted at a disk folder, the engine trashes nothing of it and uploads nothing from it', async () => {
+        process.env.PROTONDRIVE_SYNC_ONLY = 'consume';
+        process.env.PROTONDRIVE_MOUNTED = 'consume/listen/content';
+        const drive = makeMockDrive();
+        drive.add('consume/listen/content/Artist/Album/01 - a.flac', 'a');
+        const first = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+            ...uploadAtOnce,
+            mountPoints: () => new Set([path.join(home, 'consume/listen/content')]),
+        });
+        engines.push(first);
+        first.availability.setPin(drive.root.uid, 'pinned', false);
+        await first.start();
+        await first.reconcileNow();
+        await first.stop();
+
+        // At the next boot the disk didn't mount: an empty mount point, with a file left in it
+        await rm(path.join(home, 'consume/listen/content'), { recursive: true, force: true });
+        await write('consume/listen/content/left.txt', 'at the mount point');
+        const second = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+            ...uploadAtOnce,
+            mountPoints: () => new Set<string>(),
+        });
+        engines.push(second);
+        await second.start();
+        await second.reconcileNow();
+        await second.reconcileNow();
+        expect(drive.calls.trashed).toEqual([]);
+        expect(drive.calls.uploads).toEqual([]);
+    });
 });

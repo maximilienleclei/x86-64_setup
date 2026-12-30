@@ -34,6 +34,12 @@ Consequences that every change must respect:
   `play/digital/app/` the emulators' shared saves and settings, `app/` some
   apps' state per machine); `~/produce` what is made, this repository included;
   `~/exist` personal documents, which nothing here reads.
+- **A Proton Drive folder on another drive:** `proton_drive_on_drive` in a host's file (the
+  desktop's music library, `consume/listen/content`, on its HDD). Step p bind-mounts the drive's
+  folder at its place in the home (fstab, `nofail`, after the persisted folders and the drive);
+  the client gets it in `PROTONDRIVE_MOUNTED` and leaves it out, both ways, while nothing is
+  mounted there, and the nightly hard-drive upkeep never rewrites what is in it (only defragments
+  its files in place).
 - **Configuration is not persisted; it is rebuilt.** To change a setting
   permanently, change this repository and rebuild.
 - **Applications keep their state in `~/app/<Name>`.** Most GUI applications

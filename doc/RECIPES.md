@@ -768,6 +768,17 @@ kept in. Proton Drive's folders and Nextcloud's are shown this way
 layout has to move at boot goes in `config/setup/home_layout/home_layout.py`, which
 runs before the cleanup and never leaves anything to it.
 
+## Keep a Proton Drive folder on another drive
+
+A folder too big for the main disk (the desktop's music library) can stay on one of the host's
+`volume_storage` drives and sync from there: add it to `proton_drive_on_drive` in
+`config/host/<host>/<host>.toml` (Proton Drive path -> the drive's folder, `~/...`), and to the
+host's `proton_drive_always`, so Choose files never leaves it out. Before the first boot with it,
+copy what the Proton Drive folder holds into the drive's folder (`rsync -a`, keeping the times):
+the client then finds every file it has synced, and uploads only what the drive adds. The
+folder's old copy, now under the mount, can go once the drive's has synced
+(`/persist/home/max/cloud/Proton Drive/<path>`).
+
 ## Restore files from a snapshot of /persist
 
 Every hour `x86-64-setup-persist-snapshot.timer` takes a read-only snapshot of

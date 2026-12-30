@@ -20,8 +20,10 @@ MOUNT_ONCE = "x86-64-setup-mount-once"
 def p_setup_storage(
     volume_storage: list["VolumeStorageConfig"],
     username: str,
+    proton_drive_on_drive: dict[str, str] | None = None,
 ) -> None:
-    """Mount configured volumes using their configured storage names."""
+    """Mount configured volumes using their configured storage names, then the Proton Drive folders
+    kept on one of them at their place in the home (proton_drive_on_drive)."""
     storage_mount_points: list[str] = []
     removable_devices: list[tuple[str, str, str]] = []
     persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
@@ -65,6 +67,7 @@ def p_setup_storage(
                 )
             removable_devices.append((match, service_name, mount_point))
 
+    _mount_proton_drive_folders(proton_drive_on_drive or {}, storage_mount_points, username, persist_dep)
     _create_ownership_service(storage_mount_points, username)
     if removable_devices:
         copy_project_file("config/system/storage/x86-64-setup-mount-once",
@@ -72,6 +75,32 @@ def p_setup_storage(
     _create_usb_udev_rules(removable_devices, username)
     _create_usb_boot_mount_service(removable_devices, username)
     _configure_udisks2()
+
+
+def _fstab_path(path: str) -> str:
+    """A path as an fstab field: blanks, "#" and backslashes as octal escapes (fstab(5))."""
+    return "".join(f"\\{ord(c):03o}" if c in " \t\n#\\" else c for c in path)
+
+
+def _mount_proton_drive_folders(
+    on_drive: dict[str, str], storage_mount_points: list[str], username: str, persist_dep: str
+) -> None:
+    """Bind-mount each drive folder at its Proton Drive folder in the home (~/consume/...).
+
+    After the persisted folders (~/consume is one) and the drive. With the drive missing the bind fails
+    (nofail: the boot goes on) and the bare folder stays: the client leaves it out (PROTONDRIVE_MOUNTED).
+    """
+    home = f"/home/{username}"
+    for proton_path, drive_folder in on_drive.items():
+        source = _expand_mount_point(drive_folder, username)
+        drive = next((m for m in storage_mount_points if source.startswith(f"{m}/")), None)
+        if drive is None:
+            raise ValueError(f"proton_drive_on_drive: {drive_folder} is on none of the configured drives")
+        if proton_path.strip("/") != proton_path or ".." in proton_path.split("/"):
+            raise ValueError(f"proton_drive_on_drive: {proton_path} must be a Proton Drive path (consume/...)")
+        target = f"{home}/{proton_path}"
+        options = f"bind,nofail,{persist_dep},x-systemd.requires-mounts-for={_fstab_path(drive)}"
+        _append_to_fstab(f"{_fstab_path(source)} {_fstab_path(target)} none {options} 0 0\n")
 
 
 def _remove_former_drive_folders(username: str, drives: set[str]) -> None:

@@ -34,6 +34,10 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    One e4defrag can't improve (no gap large enough yet) is left for a later night; one stopped by --until
    has done part of it (the kernel moves a file's blocks a stretch at a time), the rest is left too.
 
+A folder of the drive also mounted elsewhere (a bind mount: the music library mounted at Proton Drive's folder, which
+syncs it) has its items' files put in one piece (2.), never the items rewritten (1.): a rewrite's swap is, to the
+Proton Drive client, the item deleted and made again, uploaded anew.
+
 Never an item in use (open by any process: a game running, a copy) once its torrents are stopped. What was
 measured is kept (STATE), by item and file, and measured again only once it changed. --report measures
 and says what would be done, changing nothing. Everything goes to the journal.
@@ -43,6 +47,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -129,6 +134,25 @@ def items(drive: Path) -> list[Path]:
                 continue
             found += [Path(group.path) / name for name in sorted(os.listdir(group.path)) if not name.startswith(".")]
     return found
+
+
+def _unescaped(field: str) -> str:
+    """A path of the kernel's mount lists, its octal escapes (blanks, backslash) undone."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def mounted_elsewhere(drive: Path, mountinfo: str | None = None) -> list[Path]:
+    """The drive's folders also mounted elsewhere (bind mounts): from the kernel's list, the mounts of the
+    drive's file system (its major:minor) whose root isn't the drive's top."""
+    if mountinfo is None:
+        mountinfo = Path("/proc/self/mountinfo").read_text()
+    rows = []
+    for line in mountinfo.splitlines():
+        parts = line.split()
+        if len(parts) >= 5:
+            rows.append((parts[2], _unescaped(parts[3]), Path(_unescaped(parts[4]))))
+    devices = {dev for dev, root, target in rows if target == drive and root == "/"}
+    return sorted({drive / root.lstrip("/") for dev, root, target in rows if dev in devices and root != "/"})
 
 
 # --- Where the files are ---
@@ -539,6 +563,9 @@ def plan(drive: Path, measured: Measured, until: datetime.datetime | None) -> tu
     """(files to put in one piece, items to rewrite), worst first."""
     files, scattered = [], []
     saved = time.monotonic()
+    synced = mounted_elsewhere(drive)
+    for folder in synced:
+        log(f"{folder}: mounted elsewhere too (Proton Drive syncs it): its items are never rewritten, only their files put in one piece")
     for item in items(drive):
         if until is not None and datetime.datetime.now() >= until:
             break
@@ -551,7 +578,7 @@ def plan(drive: Path, measured: Measured, until: datetime.datetime | None) -> tu
             log(f"{item}: not measured: {e}")
             continue
         files += [(slower, Path(f), size) for f, (size, slower) in m.files.items()]
-        if scattered_enough(m):
+        if scattered_enough(m) and not any(item == f or f in item.parents for f in synced):
             scattered.append((m.jumps_s, item, m.size))
     return sorted(files, reverse=True, key=lambda x: x[0]), sorted(scattered, reverse=True, key=lambda x: x[0])
 

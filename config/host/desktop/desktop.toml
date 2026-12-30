@@ -19,6 +19,7 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 # on every machine that has them; Eden's Syncthing also shares with the Android devices, its view
 # refusing a folder that isn't here. One not made yet is kept from the first login after it is.
 proton_drive_always = [
+    "consume/listen/content",  # On the HDD (proton_drive_on_drive): never left out here
     "consume/play/digital/app/Eden",
     "consume/play/digital/app/Lichii",
     "consume/play/digital/app/ShadPS4",
@@ -139,3 +140,9 @@ path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_name = "NVMe_SSD_1000GB"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
+
+# The music library is on the HDD, where Jellyfin reads it and Nicotine+ downloads to it, and syncs from
+# there: the HDD's folder is mounted at Proton Drive's (build/p_setup_storage.py). Without the HDD the
+# client leaves the folder out, both ways, until it is back (PROTONDRIVE_MOUNTED).
+[proton_drive_on_drive]
+"consume/listen/content" = "~/mnt/SATA_HDD_8000GB/listen#content"

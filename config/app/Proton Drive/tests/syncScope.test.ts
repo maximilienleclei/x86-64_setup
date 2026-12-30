@@ -2,7 +2,18 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import os from 'node:os';
 
 import { matchesIgnorePatterns } from '../src/sync/localWatcher';
-import { configureSyncScope, frozenEntryHolding, isFrozenEntry, isPublishableEntry, outsideSyncScope, scopeFromEnv, unsafeRootReason } from '../src/sync/syncScope';
+import {
+    configureSyncScope,
+    frozenEntryHolding,
+    isFrozenEntry,
+    isPublishableEntry,
+    mountPoints,
+    outsideSyncScope,
+    scopeFromEnv,
+    unmountedFolderHolding,
+    unmountedFolders,
+    unsafeRootReason,
+} from '../src/sync/syncScope';
 
 afterEach(() => configureSyncScope({ only: null, frozen: [], publishable: [] }, null));
 
@@ -100,10 +111,10 @@ describe('the sync scope', () => {
     });
 
     test('read from the environment, refusing a malformed value rather than syncing more than asked', () => {
-        expect(scopeFromEnv({})).toEqual({ only: null, frozen: [], publishable: [] });
+        expect(scopeFromEnv({})).toEqual({ only: null, frozen: [], publishable: [], mounted: [] });
         expect(
             scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume, produce', PROTONDRIVE_FROZEN: LIBRARY.join(',') }),
-        ).toEqual({ only: ['consume', 'produce'], frozen: LIBRARY, publishable: [] });
+        ).toEqual({ only: ['consume', 'produce'], frozen: LIBRARY, publishable: [], mounted: [] });
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,,produce' })).toThrow();
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'consume,' })).toThrow();
         expect(() => scopeFromEnv({ PROTONDRIVE_SYNC_ONLY: 'a/b' })).toThrow();
@@ -127,3 +138,52 @@ describe('the sync scope', () => {
         expect(unsafeRootReason(`${home}/ProtonDrive`, { only: null, frozen: [], publishable: [] }, home)).toBeNull();
     });
 });
+
+describe('folders another disk is mounted at (PROTONDRIVE_MOUNTED)', () => {
+    const MUSIC = 'consume/listen/content';
+
+    test('read from the environment: folder paths, never patterns', () => {
+        expect(scopeFromEnv({ PROTONDRIVE_MOUNTED: `${MUSIC}/,consume/x` }).mounted).toEqual([MUSIC, 'consume/x']);
+        expect(scopeFromEnv({}).mounted).toEqual([]);
+        expect(() => scopeFromEnv({ PROTONDRIVE_MOUNTED: 'consume/*' })).toThrow('not patterns');
+        expect(() => scopeFromEnv({ PROTONDRIVE_MOUNTED: `${MUSIC},` })).toThrow('none empty');
+    });
+
+    test('mounted, the folder syncs as any other', () => {
+        configureSyncScope({ only: ['consume'], frozen: [], publishable: [], mounted: [MUSIC] }, null, null, () => true);
+        expect(outsideSyncScope(MUSIC)).toBe(false);
+        expect(outsideSyncScope(`${MUSIC}/Artist/Album/01 - a.flac`)).toBe(false);
+        expect(unmountedFolders()).toEqual([]);
+    });
+
+    test('with nothing mounted, the folder and all it holds are outside; its siblings and parents are not', () => {
+        configureSyncScope({ only: ['consume'], frozen: [], publishable: [], mounted: [MUSIC] }, null, null, () => false);
+        expect(outsideSyncScope(MUSIC)).toBe(true);
+        expect(matchesIgnorePatterns(`${MUSIC}/Artist/Album/01 - a.flac`, [])).toBe(true);
+        expect(unmountedFolderHolding(`${MUSIC}/Artist`)).toBe(MUSIC);
+        expect(outsideSyncScope('consume/listen')).toBe(false);
+        expect(outsideSyncScope('consume/listen/contents/x')).toBe(false); // Another name that only starts like it
+        expect(outsideSyncScope('consume/watch/x.mkv')).toBe(false);
+        expect(unmountedFolders()).toEqual([MUSIC]);
+    });
+
+    test('no way to look (no engine): taken for unmounted', () => {
+        configureSyncScope({ only: ['consume'], frozen: [], publishable: [], mounted: [MUSIC] }, null);
+        expect(outsideSyncScope(`${MUSIC}/a.flac`)).toBe(true);
+    });
+
+    test("the kernel's mount list: each mount point, its escapes undone, read again after a second", () => {
+        const list = [
+            '22 1 0:21 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw',
+            `98 22 8:17 /listen#content /home/user/consume/listen/content rw,noatime shared:40 - ext4 /dev/sda1 rw`,
+            '99 22 8:18 / /home/user/mnt/My\\040Disk rw shared:41 - ext4 /dev/sdb1 rw',
+            '',
+        ].join('\n');
+        const points = mountPoints(1_000_000, () => list);
+        expect([...points].sort()).toEqual(['/', '/home/user/consume/listen/content', '/home/user/mnt/My Disk']);
+        expect(mountPoints(1_000_500, () => '')).toBe(points); // Within a second: the list read already
+        expect(mountPoints(1_002_000, () => '30 1 0:1 / /other rw - tmpfs t rw\n')).toEqual(new Set(['/other']));
+        expect(mountPoints(1_004_000, () => { throw new Error('unreadable'); })).toEqual(new Set());
+    });
+});
+

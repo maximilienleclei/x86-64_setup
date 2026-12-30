@@ -463,7 +463,8 @@ def setup_proton_drive(setup: ProtonDriveSetup, username: str) -> None:
         f"PROTON_DRIVE_SYNC_DIR=/home/{username}\n"
         f"PROTONDRIVE_SYNC_ONLY={','.join(setup.sync_only)}\n"
         f"PROTONDRIVE_FROZEN={','.join(setup.frozen)}\n"
-        f"PROTONDRIVE_PUBLISHABLE={','.join(setup.publishable)}\n",
+        f"PROTONDRIVE_PUBLISHABLE={','.join(setup.publishable)}\n"
+        f"PROTONDRIVE_MOUNTED={','.join(setup.mounted)}\n",
     )
     copy_project_file(
         f"config/app/Proton Drive/system/{_PROTON_DRIVE_READY}",

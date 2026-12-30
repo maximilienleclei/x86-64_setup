@@ -126,13 +126,25 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertEqual(setup.unsnapshotted, ["consume/play/digital/content"], host)  # The game library
             self.assertTrue(set(setup.publishable) <= set(setup.frozen), host)  # The client refuses any other
 
+    def test_only_the_desktop_keeps_a_folder_on_another_drive(self) -> None:
+        # The music library, on its HDD: always kept there, never left out by Choose files
+        for host in HOSTS:
+            with fake_build():
+                config = load_config(host)
+            if host == "desktop":
+                self.assertEqual(config.proton_drive.mounted, ["consume/listen/content"])
+                self.assertIn("consume/listen/content", config.proton_drive.always)
+            else:
+                self.assertEqual(config.proton_drive.mounted, [], host)
+
     def test_service_syncs_the_chosen_folder_with_what_it_includes(self) -> None:
         with fake_build() as build:
             app_services.setup_proton_drive(ProtonDriveSetup(
                 ["produce/x86-64_setup", "exist"], ["consume/play/digital/content/*"],
                 always=["consume/play/digital/content/19941203 PlayStation/*"], sync_only=["consume", "exist", "produce"],
                 frozen=["consume/play/digital/content", "consume/play/digital/content/*"],
-                publishable=["consume/play/digital/content/*"], unsnapshotted=["consume/play/digital/content"]), "max")
+                publishable=["consume/play/digital/content/*"], unsnapshotted=["consume/play/digital/content"],
+                mounted=["consume/listen/content"]), "max")
 
             dropin = build.read(_DROPIN)
             self.assertNotIn('Environment="PROTON_DRIVE_SYNC_DIR', dropin)  # The session's (environment.d), for the CLI too
@@ -141,7 +153,9 @@ class ProtonDriveTests(unittest.TestCase):
                 "PROTON_DRIVE_SYNC_DIR=/home/max", "PROTONDRIVE_SYNC_ONLY=consume,exist,produce",
                 "PROTONDRIVE_FROZEN=consume/play/digital/content,consume/play/digital/content/*",
                 # A game a machine adds may be published, never a platform folder
-                "PROTONDRIVE_PUBLISHABLE=consume/play/digital/content/*"])
+                "PROTONDRIVE_PUBLISHABLE=consume/play/digital/content/*",
+                # A folder another disk is mounted at: left out while nothing is
+                "PROTONDRIVE_MOUNTED=consume/listen/content"])
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-always"),
                              "consume/play/digital/content/19941203 PlayStation/*\n")
             # Every computer tells the others of its changes; each leaves its own address out

@@ -57,6 +57,43 @@ class DrivesTests(unittest.TestCase):
             self.assertEqual([p.name for p in upkeep.items(usb)], ["Game"])
 
 
+class MountedElsewhereTests(unittest.TestCase):
+    MOUNTINFO = (
+        "22 1 0:21 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n"
+        "80 22 8:33 / /home/max/mnt/SATA_HDD_8000GB rw,relatime shared:30 - ext4 /dev/sdc1 rw\n"
+        "81 22 8:49 / /home/max/mnt/USB_HDD_2000GB rw shared:31 - ext4 /dev/sdd1 rw\n"
+        "90 22 8:33 /listen#content /home/max/consume/listen/content rw shared:30 - ext4 /dev/sdc1 rw\n"
+        "91 22 8:33 /watch#content/My\\040Show /home/max/elsewhere rw shared:30 - ext4 /dev/sdc1 rw\n"
+        "92 22 0:21 /cloud /home/max/consume rw shared:1 - btrfs /dev/nvme0n1p2 rw\n"
+    )
+
+    def test_the_drives_folders_bind_mounted_elsewhere(self) -> None:
+        hdd = Path("/home/max/mnt/SATA_HDD_8000GB")
+        self.assertEqual(upkeep.mounted_elsewhere(hdd, self.MOUNTINFO),
+                         [hdd / "listen#content", hdd / "watch#content/My Show"])
+        self.assertEqual(upkeep.mounted_elsewhere(Path("/home/max/mnt/USB_HDD_2000GB"), self.MOUNTINFO), [])
+
+    def test_their_items_are_never_rewritten_only_their_files_put_in_one_piece(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            drive = Path(tmp) / "hdd"
+            _put(drive / "listen#content/Artist/Album/01.flac")
+            _put(drive / "watch#content/Movies/Film/film.mkv")
+            scattered = upkeep.Measure([1, 10**9, 0], 60.0, {"x": [10**9, 0.5]})
+
+            class Measured:
+                def get(self, item):
+                    return scattered
+
+                def save(self):
+                    pass
+
+            with mock.patch.object(upkeep, "mounted_elsewhere", lambda d: [drive / "listen#content"]), \
+                    mock.patch.object(upkeep, "log"):
+                files, items = upkeep.plan(drive, Measured(), None)
+            self.assertEqual([item for _, item, _ in items], [drive / "watch#content/Movies/Film"])
+            self.assertEqual(len(files), 2)  # Both items' files: put in one piece in place
+
+
 class MeasureTests(unittest.TestCase):
     FILEFRAG = (
         "Filesystem type is: ef53\n"

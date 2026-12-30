@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 // What of the sync folder is Proton Drive's at all, besides the ignore patterns, set once from the environment when the
@@ -15,25 +16,39 @@ import path from 'node:path';
 // PROTONDRIVE_PUBLISHABLE: those of the frozen folder patterns whose entries `proton_drive publish <path>` may send to
 // Proton Drive all the same (an entry copied onto one computer); unset, none. A published entry
 // (the engine keeps the list) syncs as any other, with everything it holds, ever after.
+//
+// PROTONDRIVE_MOUNTED: folder paths, comma-separated, each another disk mounted there (a library kept on a hard drive).
+// While nothing is mounted there (the disk missing, its mount failed), the folder and what it holds are outside the
+// scope: what is left at the bare mount point is not that disk's files, so nothing of it is uploaded, downloaded or
+// deleted, in the cloud or here. Mounted again, it syncs as before.
 
 export interface SyncScope {
     only: string[] | null;
     frozen: string[];
     publishable: string[];
+    mounted?: string[];
 }
 
-let scope: SyncScope = { only: null, frozen: [], publishable: [] };
+let scope: SyncScope = { only: null, frozen: [], publishable: [], mounted: [] };
 let cloudHas: ((relPath: string) => boolean) | null = null;
 let published: ((relPath: string) => boolean) | null = null;
+let isMounted: ((relPath: string) => boolean) | null = null;
 
 export function configureSyncScope(
     next: SyncScope,
     lookup: ((relPath: string) => boolean) | null,
     isPublished: ((relPath: string) => boolean) | null = null,
+    mountedHere: ((relPath: string) => boolean) | null = null,
 ): void {
-    scope = { only: next.only ? [...next.only] : null, frozen: [...next.frozen], publishable: [...next.publishable] };
+    scope = {
+        only: next.only ? [...next.only] : null,
+        frozen: [...next.frozen],
+        publishable: [...next.publishable],
+        mounted: [...(next.mounted ?? [])],
+    };
     cloudHas = lookup;
     published = isPublished;
+    isMounted = mountedHere;
 }
 
 // The cloud index the frozen folders are judged by: the engine's, once it has one
@@ -42,7 +57,12 @@ export function setCloudLookup(lookup: ((relPath: string) => boolean) | null): v
 }
 
 export function currentSyncScope(): SyncScope {
-    return { only: scope.only ? [...scope.only] : null, frozen: [...scope.frozen], publishable: [...scope.publishable] };
+    return {
+        only: scope.only ? [...scope.only] : null,
+        frozen: [...scope.frozen],
+        publishable: [...scope.publishable],
+        mounted: [...(scope.mounted ?? [])],
+    };
 }
 
 function nameList(raw: string | undefined, name: string): string[] | null {
@@ -66,7 +86,11 @@ export function scopeFromEnv(env: Record<string, string | undefined> = process.e
     if (notFrozen.length > 0) {
         throw new Error(`PROTONDRIVE_PUBLISHABLE names only folders of PROTONDRIVE_FROZEN, not ${notFrozen.join(', ')}`);
     }
-    return { only, frozen, publishable };
+    const mounted = nameList(env.PROTONDRIVE_MOUNTED, 'PROTONDRIVE_MOUNTED') ?? [];
+    if (mounted.some((folder) => folder.split('/').includes('*'))) {
+        throw new Error('PROTONDRIVE_MOUNTED names folders, not patterns: no "*" in them');
+    }
+    return { only, frozen, publishable, mounted };
 }
 
 // Why the sync folder can't be used with this scope (null: it can): a home folder, or a folder holding one, synced
@@ -91,7 +115,47 @@ function namesOf(relPath: string): string[] {
 
 // Whether a path is outside what syncs (see above)
 export function outsideSyncScope(relPath: string): boolean {
-    return outsideSyncOnly(relPath) || frozenEntryHolding(relPath) !== null;
+    return outsideSyncOnly(relPath) || unmountedFolderHolding(relPath) !== null || frozenEntryHolding(relPath) !== null;
+}
+
+// The folder of PROTONDRIVE_MOUNTED that holds a path (the path itself, or a folder it is in) and has nothing mounted
+// there now, or null. Without a way to look (no engine yet), every one is taken for unmounted: nothing in it syncs.
+export function unmountedFolderHolding(relPath: string): string | null {
+    const names = namesOf(relPath);
+    for (const folder of scope.mounted ?? []) {
+        const levels = folder.split('/');
+        if (names.length < levels.length || !levels.every((level, i) => level === names[i])) continue;
+        if (isMounted === null || !isMounted(folder)) return folder;
+    }
+    return null;
+}
+
+// The folders of PROTONDRIVE_MOUNTED with nothing mounted there now
+export function unmountedFolders(): string[] {
+    return (scope.mounted ?? []).filter((folder) => isMounted === null || !isMounted(folder));
+}
+
+// The mount points of this computer, from the kernel's list (/proc/self/mountinfo, its fifth field, \ooo escapes
+// undone), read at most once a second: every path the engine looks at asks
+let mountPointsRead: { at: number; points: Set<string> } | null = null;
+export function mountPoints(now = Date.now(), read = () => readFileSync('/proc/self/mountinfo', 'utf8')): Set<string> {
+    if (mountPointsRead !== null && now - mountPointsRead.at < 1000 && now >= mountPointsRead.at) {
+        return mountPointsRead.points;
+    }
+    let points = new Set<string>();
+    try {
+        points = new Set(
+            read()
+                .split('\n')
+                .map((line) => line.split(' ')[4])
+                .filter((field): field is string => field !== undefined && field !== '')
+                .map((field) => field.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)))),
+        );
+    } catch {
+        // Unreadable: nothing is taken for mounted, so nothing in a mounted folder syncs
+    }
+    mountPointsRead = { at: now, points };
+    return points;
 }
 
 // The entry made here of a frozen folder that keeps a path on this computer (the path itself, or the entry it is in;

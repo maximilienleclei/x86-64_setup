@@ -20,8 +20,9 @@ On top of what it was built from, it adds:
 - a sync scope: the sync folder can be a home folder, only the top-level folders named in `PROTONDRIVE_SYNC_ONLY`
   syncing (a home folder is refused without it), and in the folders named in `PROTONDRIVE_FROZEN` only the entries
   the cloud has sync, those made on a computer staying on it; in those of them also named in `PROTONDRIVE_PUBLISHABLE`
-  (none when unset), `proton_drive publish <path>` uploads one such entry, with all it holds (all comma-separated;
-  `src/sync/syncScope.ts`);
+  (none when unset), `proton_drive publish <path>` uploads one such entry, with all it holds; a folder named in
+  `PROTONDRIVE_MOUNTED` is another disk's, mounted there, and while nothing is mounted there it is left out, both ways,
+  until the disk is back (all comma-separated; `src/sync/syncScope.ts`);
 - a file made on this computer in a folder hidden from it (a download saved there, say) shows the folder again, as
   ticking it in Choose files would, and uploads; what the folder holds in Proton Drive stays online only;
 - guards against stale answers, so an older listing never undoes a newer change;

@@ -35,6 +35,39 @@ class UsbAutomountTests(unittest.TestCase):
         self.assertNotIn("ID_PART_ENTRY_NUMBER", rules)
 
 
+class ProtonDriveOnDriveTests(unittest.TestCase):
+    """A Proton Drive folder kept on a drive: the drive's folder bind-mounted at its place in the home."""
+
+    def _fstab(self, on_drive: dict[str, str]) -> str:
+        volumes = [VolumeStorageConfig(path="/dev/disk/by-id/ata-HDD-part1", filesystem="ext4",
+                                       mount_name="SATA_HDD_8000GB")]
+        with fake_build() as build:
+            build.path("/etc").mkdir(parents=True)
+            storage_step.p_setup_storage(volumes, "max", on_drive)
+            return build.read("/etc/fstab")
+
+    def test_mounted_after_the_home_and_the_drive_and_never_holding_up_the_boot(self) -> None:
+        fstab = self._fstab({"consume/listen/content": "~/mnt/SATA_HDD_8000GB/listen#content"})
+        line = fstab.splitlines()[-1]
+        self.assertEqual(
+            line,
+            "/home/max/mnt/SATA_HDD_8000GB/listen\\043content /home/max/consume/listen/content none "
+            "bind,nofail,x-systemd.requires=mount-persisting-dirs.service,"
+            "x-systemd.requires-mounts-for=/home/max/mnt/SATA_HDD_8000GB 0 0",
+        )
+        # After the drive's own line
+        self.assertLess(fstab.index("/dev/disk/by-id/ata-HDD-part1"), fstab.index("listen\\043content"))
+
+    def test_a_folder_on_no_configured_drive_stops_the_build(self) -> None:
+        with self.assertRaisesRegex(ValueError, "none of the configured drives"):
+            self._fstab({"consume/listen/content": "~/mnt/OTHER/listen#content"})
+        with self.assertRaisesRegex(ValueError, "Proton Drive path"):
+            self._fstab({"/consume/x": "~/mnt/SATA_HDD_8000GB/x"})
+
+    def test_none_configured_adds_nothing(self) -> None:
+        self.assertNotIn(" bind,", self._fstab({}))
+
+
 if __name__ == "__main__":
     unittest.main()
 

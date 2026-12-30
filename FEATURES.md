@@ -29,7 +29,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 ## Data and backups
 
 - **Hourly snapshots** of the persisted data, kept 48 hours; the game library is left out, so a deleted game frees its room at once.
-- **Hard drives kept fast**: each night, files in pieces are put back in one and scattered games, series and albums rewritten side by side.
+- **Hard drives kept fast**: each night, files in pieces are put back in one and scattered games, series and albums rewritten side by side (not those Proton Drive syncs).
 - **Nightly backups** to Proton Drive, a week kept, restored with one command to any of those days.
 - **Backup guard**: nothing is packed or deleted if half the files suddenly disappeared.
 - **Backup size warning**: a notification names the largest folders when a backup is larger than usual.
@@ -49,6 +49,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Local by default where wanted**: in chosen folders, new files upload only when published.
 - **Conflict guards**: a file changed elsewhere isn't lost to a deletion here.
 - **Missing folder guard**: a synced folder gone, emptied or replaced by another (a disk not mounted) deletes nothing in Proton Drive until it is back or you say what to do.
+- **Folders on another drive**: a synced folder can live on a hard drive; while that drive is missing, the folder is left out, both ways.
 - **Disk space reserve**: downloads leave 5 GB free; one that doesn't fit waits, said in the tray, until something is deleted.
 
 ## App sandboxes
@@ -194,6 +195,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Torrent search** inside qBittorrent, switched on by the build; the search plugins are yours to choose.
 - **Downloads tidied by a coding agent**: a skill that proposes names and folders, and applies what you approve.
 - **Nicotine+ for music**: a sandboxed Soulseek client, good for rare, live and out-of-print recordings.
+- **One music library**: on the HDD, where Jellyfin reads it and Nicotine+ downloads to it, synced through Proton Drive **(desktop)**.
 - **Brave without the extras**: no rewards, wallet, AI, news or telemetry.
 - **Web apps**: websites with their own menu entry and icon.
 - **Media rankings published** from browser bookmarks to a public repository **(desktop)**.

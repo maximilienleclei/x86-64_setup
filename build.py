@@ -254,6 +254,7 @@ if __name__ == "__main__":
         p_setup_storage(
             config.volume_storage,
             config.username,
+            config.proton_drive_on_drive,
         )
         q_setup_drivers(config.hostname)
         r_prune_caches(config.username)

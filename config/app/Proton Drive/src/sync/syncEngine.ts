@@ -51,8 +51,10 @@ import {
     frozenEntryHolding,
     isFrozenEntry,
     isPublishableEntry,
+    mountPoints,
     outsideSyncOnly,
     scopeFromEnv,
+    unmountedFolders,
     unsafeRootReason,
 } from './syncScope';
 import { ObservedMap, ObservedSet } from './observed';
@@ -921,6 +923,8 @@ export class ProtonDriveSyncEngine {
             };
             // The free bytes of the disk a folder is on (statfs by default; for tests, see roomToDownload)
             diskFree?: (dir: string) => Promise<number>;
+            // The computer's mount points, absolute paths (the kernel's list by default; for tests, see PROTONDRIVE_MOUNTED)
+            mountPoints?: () => Set<string>;
             // For tests: the clock a timed pause is timed by, and how its end is scheduled (see setPaused)
             pauseClock?: {
                 now?: () => number;
@@ -936,6 +940,7 @@ export class ProtonDriveSyncEngine {
             scopeFromEnv(),
             (relPath) => this.index.getByPath(relPath) !== null,
             (relPath) => this.published.has(relPath),
+            (relPath) => (options.mountPoints ?? mountPoints)().has(path.join(this.localRoot(), relPath)),
         );
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
@@ -1167,6 +1172,38 @@ export class ProtonDriveSyncEngine {
             this.noteSkippedSymlink(link);
         }
     }
+
+    // A folder of PROTONDRIVE_MOUNTED with nothing mounted there is left out of the sync until its disk is back
+    // (syncScope.ts): said once each time it goes, in the log and by a notification, at the start of a pass
+    private tellUnmounted(): void {
+        const now = unmountedFolders();
+        for (const folder of now) {
+            if (this.unmountedSaid.has(folder)) continue;
+            const message = `${quotedName(folder)} is a disk's folder, and nothing is mounted there: it is left out of the sync until the disk is back. Nothing in it is uploaded, downloaded or deleted.`;
+            this.logger.warn(message);
+            this.stateDb.logActivity({ action: 'error', localRelPath: folder, details: message });
+            sendDesktopNotification({
+                title: 'Proton Drive: a disk is missing',
+                body: message,
+                urgency: 'critical',
+                enabled: this.stateDb.getSettings().notificationsEnabled,
+            });
+        }
+        const back = [...this.unmountedSaid].filter((folder) => !now.includes(folder));
+        for (const folder of back) {
+            this.logger.info(`${quotedName(folder)} is mounted again: it syncs as before`);
+        }
+        this.unmountedSaid = new Set(now);
+        if (back.length > 0) {
+            // Its disk's files were never watched nor walked: the watchers start afresh, and the next pass walks them
+            this.loseConsistency();
+            if (this.unsubscribeDriveEvents) {
+                this.watcher.stop();
+                void this.watcher.start().catch(() => {});
+            }
+        }
+    }
+    private unmountedSaid = new Set<string>();
 
     // The records under paths the ignore patterns now cover, as a path synced before it was ignored leaves them (a folder
     // another app syncs now, say): dropped, so nothing acts on them any more. Above all a delete in Proton Drive, which
@@ -2549,6 +2586,7 @@ export class ProtonDriveSyncEngine {
         if (this.filesGone(true)) {
             return; // Looked at again at the next pass
         }
+        this.tellUnmounted();
         // This pass takes the items the user confirmed as deleted for deletes, and uses the confirmation up (unless an
         // item it touches failed: then the next pass does)
         const confirmation = this.missingConfirmed;
