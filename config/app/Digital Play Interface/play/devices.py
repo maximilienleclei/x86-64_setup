@@ -593,21 +593,11 @@ def login(host: str, account: str, on_progress: Progress, cancel: threading.Even
                               on_progress, cancel)
 
 
-_RSYNC = ["rsync", "-a", "--partial", "--no-inc-recursive", "--info=progress2"]
+_RSYNC = ["-a", "--partial", "--no-inc-recursive", "--info=progress2"]
 
 
 def _rsync(source: str, target: str, size: int, on_progress: Progress, cancel: threading.Event):
-    def on_line(line: str):
-        m = storage._RSYNC_PROGRESS.match(line)
-        if m:
-            done = int(m.group(1).replace(",", ""))
-            on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
-
-    code = storage._run([*_RSYNC, "-e", " ".join(SSH), source, target], on_line, cancel)
-    if cancel.is_set():
-        raise Cancelled()
-    if code != 0:
-        raise JobError(f"rsync failed (exit code {code})")
+    storage.rsync([*_RSYNC, "-e", " ".join(SSH), source, target], size, on_progress, cancel)
 
 
 def copy_to(src: Path, loc: RemoteLocation, on_progress: Progress, cancel: threading.Event) -> Path:

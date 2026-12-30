@@ -912,6 +912,30 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
 _RSYNC_PROGRESS = re.compile(r"^([\d,]+)B?\s+(\d+)%\s+(\S+/s)")
 
 
+def rsync(args: list[str], size: int, on_progress: Progress, cancel: threading.Event):
+    """Run rsync with args (--info=progress2 among them), its progress shown against size. Failed: JobError
+    with what rsync said (its messages logged, the last but its "rsync error:" summary in the error)."""
+    said: list[str] = []
+
+    def on_line(line: str):
+        m = _RSYNC_PROGRESS.match(line)
+        if m:
+            done = int(m.group(1).replace(",", ""))
+            on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
+        elif not re.match(r"^[\d,]+B?\s+\d+%", line):  # (A progress line cut short isn't a message)
+            said.append(line)
+            del said[:-20]
+
+    code = _run(["rsync", *args], on_line, cancel)
+    if cancel.is_set():
+        raise Cancelled()
+    if code != 0:
+        for line in said:
+            log.warning(f"rsync: {line}")
+        why = [line for line in said if not line.startswith("rsync error:")] or said  # (Not its summary, if more)
+        raise JobError(f"rsync failed (exit code {code}{': ' + why[-1] if why else ''})")
+
+
 def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
     on_progress(None, "Measuring...")
     size = folder_size(src)
@@ -961,20 +985,12 @@ def _copy_one(src: Path, dest_loc: Location, on_progress: Progress, cancel: thre
     size = _check_space(src, dest_loc.path, on_progress)
     partial = partial_path(dest)
 
-    def on_line(line: str):
-        m = _RSYNC_PROGRESS.match(line)
-        if m:
-            done = int(m.group(1).replace(",", ""))
-            on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
-
     try:
         if partial.exists() and partial.is_dir() != src.is_dir():
             _remove(partial)  # (Left by something else of that name)
         # --delete: a partial copy left by a crash is completed, exactly
         pair = [f"{src}/", f"{partial}/"] if src.is_dir() else [str(src), str(partial)]
-        code = _run(["rsync", "-a", "--delete", "--no-inc-recursive", "--info=progress2", *pair], on_line, cancel)
-        if code != 0:
-            raise JobError(f"rsync failed (exit code {code})")
+        rsync(["-a", "--delete", "--no-inc-recursive", "--info=progress2", *pair], size, on_progress, cancel)
         on_progress(None, "Verifying...")
         if tree_stats(src) != tree_stats(partial):
             raise JobError("The copy differs from the original (size or file count)")

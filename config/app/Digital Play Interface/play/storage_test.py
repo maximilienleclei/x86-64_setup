@@ -688,3 +688,12 @@ def test_the_login_terminal_waits_for_the_game_to_end(monkeypatch):
     with pytest.raises(Cancelled):
         storage.wait_for_terminal(["konsole"], "Log in...", lambda f, t: None, cancel)
     assert not opened
+
+
+def test_a_failed_rsync_says_why(tmp_path, caplog):
+    """What rsync said is in the error and the log, not only its exit code."""
+    with pytest.raises(JobError) as error:
+        storage.rsync(["-a", "--info=progress2", f"{tmp_path / 'missing'}/", f"{tmp_path / 'there'}/"], 0,
+                      lambda fraction, text: None, threading.Event())
+    assert "exit code 23" in str(error.value) and "No such file or directory" in str(error.value)
+    assert any("No such file or directory" in r.message for r in caplog.records)
