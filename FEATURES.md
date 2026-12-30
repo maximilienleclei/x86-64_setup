@@ -43,6 +43,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 
 - **Two-way sync** with a plain folder, or chosen folders of the home.
 - **Choose files**: a window to tick what is kept on this computer; the rest stays online.
+- **Nothing left behind**: a folder made online-only leaves no empty folders, a Mac's `.DS_Store` files in it going too.
 - **Tray icon** with the sync status, telling files moving from a mere check for changes, and a command line (`proton_drive`).
 - **Fast propagation**: machines tell each other when something changed.
 - **Local by default where wanted**: in chosen folders, new files upload only when published.

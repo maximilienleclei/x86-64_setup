@@ -1918,6 +1918,34 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(await files.exists('Code/main.ts')).toBe(false);
         });
 
+        test('free removes the .DS_Store files a Mac left, so a folder that held only them goes too', async () => {
+            const { engine, calls, files } = await downloaded(
+                { 'Games/Fear/www/a.png': 'a', 'Games/Fear/www/js/b.js': 'b', 'Games/Other/c.txt': 'c' },
+                'vol~root',
+            );
+            await files.writeLocal('Games/Fear/www/.DS_Store', 'how Finder showed www'); // ignored, so never uploaded
+            await files.writeLocal('Games/Fear/www/js/.DS_Store', 'how Finder showed js');
+            await files.writeLocal('Games/Other/d.part', 'a download in progress'); // ignored too: it stays
+            await files.writeLocal('Games/Other/.DS_Store/x', 'a folder of that name: not Finder\'s'); // stays
+
+            const fear = await engine.setAvailability('Games/Fear', 'free');
+            const other = await engine.setAvailability('Games/Other', 'free');
+
+            expect(await files.exists('Games/Fear')).toBe(false);
+            expect(fear.kept ?? []).toEqual([]);
+            expect(await files.exists('Games/Other/c.txt')).toBe(false);
+            expect(await readFile(local('Games/Other/d.part'), 'utf8')).toBe('a download in progress');
+            expect(await readFile(local('Games/Other/.DS_Store/x'), 'utf8')).toBe('a folder of that name: not Finder\'s');
+            expect(other.kept).toEqual(expect.arrayContaining(['Games/Other/d.part', 'Games/Other/.DS_Store']));
+            await files.expectNoRecordWithoutFile('Games');
+
+            // Freed, not deleted: nothing is trashed, uploaded or brought back
+            await engine.reconcileNow();
+            expect(calls.trashed).toEqual([]);
+            expect(calls.uploads).toEqual([]);
+            expect(await files.exists('Games/Fear')).toBe(false);
+        });
+
         test('a free asked while a pin is being applied stops its download', async () => {
             const { engine, add, calls, files } = setup();
             add('Work/Docs/a.txt', 'a');
@@ -2532,7 +2560,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         test('a sync that hashed a file before Free removed it does not record it afterwards', async () => {
             const { engine, nodes, calls, files } = await downloaded({ 'Docs/a.txt': 'a' }, 'vol~Docs');
-            await files.writeLocal('Docs/.DS_Store', 'ignored, so Free keeps it and the folder');
+            await files.writeLocal('Docs/c.part', 'ignored, so Free keeps it and the folder');
             await utimes(local('Docs/a.txt'), new Date(), new Date(Date.now() + 60_000));
             // The sync's hash of a.txt reads the file as it is now, then is held until Free has run
             let release!: () => void;
@@ -2735,7 +2763,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         test('a sync about to hash a file that Free then removes carries on', async () => {
             const { engine, calls, files } = await downloaded({ 'Docs/a.txt': 'a', 'Docs/z.txt': 'z' }, 'vol~Docs');
-            await files.writeLocal('Docs/.DS_Store', 'ignored, so Free keeps it and the folder');
+            await files.writeLocal('Docs/c.part', 'ignored, so Free keeps it and the folder');
             await utimes(local('Docs/a.txt'), new Date(), new Date(Date.now() + 60_000));
             // The sync's hash of a.txt opens the file only once Free has removed it
             let release!: () => void;

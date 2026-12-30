@@ -64,3 +64,15 @@ export async function isDisposable(syncDir: string, item: LocalOnlyItem, run: Ru
             return false;
     }
 }
+
+// What a free may remove although it exists only on this computer: a .DS_Store file, which a Mac's Finder writes in each
+// folder it shows (how it showed it), never the user's own. A free keeps everything else that isn't in Proton Drive, and
+// the folders holding it: without this, a folder that came from a Mac would stay after its free, its files gone, empty
+// but for these.
+export async function isFreeDisposable(syncDir: string, item: LocalOnlyItem): Promise<boolean> {
+    if (item.reason !== 'ignored' || path.posix.basename(item.relPath) !== '.DS_Store') {
+        return false;
+    }
+    const st = await lstat(localPathIn(syncDir, item.relPath)).catch(() => null);
+    return st?.isFile() ?? false;
+}

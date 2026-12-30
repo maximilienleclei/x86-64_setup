@@ -40,7 +40,7 @@ import { type CloudVersion, cloudChangedSince, RecentOwnChanges } from './ownCha
 import { gioTrash, type MoveToDesktopTrash } from './desktopTrash';
 import { type MoveSeams, pathsOverlap, relocateFiles, SYNC_DIR_MOVING } from './folderMove';
 import { DriveOpError } from './driveOps';
-import { isDisposable } from './disposable';
+import { isDisposable, isFreeDisposable } from './disposable';
 import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
@@ -9321,11 +9321,22 @@ export class ProtonDriveSyncEngine {
                 }
             }
         }
+        // What exists only here is kept, but a Mac's .DS_Store files (isFreeDisposable), removed as the rest is: only while
+        // unchanged since the scan
+        const keep = new Set<string>();
+        for (const item of scan.localOnly) {
+            if (!(await isFreeDisposable(this.localRoot(), item))) {
+                keep.add(item.relPath);
+            }
+        }
+        if (!current()) {
+            return this.availabilityResult(relPath);
+        }
         const removal = await this.whileRemoving(async (records) => {
             const result = await removeScannedEntries({
                 syncDir: this.localRoot(),
                 entries,
-                keep: new Set(scan.localOnly.map((item) => item.relPath)),
+                keep,
                 mode: 'keep-changed',
                 dropRecord: records.drop,
                 shouldContinue: () => current() && !this.policy.isPinned(relPath),
