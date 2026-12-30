@@ -25,3 +25,13 @@ body:has(#moviesPage:not(.hide), #tvRecommendedPage:not(.hide)) .headerTabs,
 body:has(#moviesPage:not(.hide), #tvshowsPage:not(.hide)) [aria-controls="library-view-menu"] {
     display: none !important;
 }
+
+/* No favorites: the heart buttons (classic layout: emby-ratingbutton, on item pages, cards,
+   lists and the player; newer layout: by their title, Jellyfin's English), the links to
+   Home's Favorites tab (side menu), and Home's tabs, which leaves Home alone (#indexPage) */
+button[is="emby-ratingbutton"],
+button:is([title="Add to favorites"], [title="Favorite"]),
+a[href$="home?tab=1"],
+body:has(#indexPage:not(.hide)) .headerTabs {
+    display: none !important;
+}
