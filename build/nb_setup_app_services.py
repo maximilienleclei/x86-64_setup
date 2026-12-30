@@ -142,6 +142,12 @@ WantedBy=default.target
         build_path("/usr/local/bin/x86-64-setup-jellyfin-mirror"),
         mode=0o755,
     )
+    # The settings this repository keeps, which the mirror puts back whenever Jellyfin's differ
+    for name in ("custom.css", "settings.toml"):
+        copy_project_file(
+            f"config/app/Jellyfin/settings/{name}",
+            build_path(f"/usr/local/lib/x86-64-setup/jellyfin/{name}"),
+        )
     mirror_content = """[Unit]
 Description=Mirror Jellyfin's state into Proton Drive
 After=jellyfin.service x86-64-setup-proton-drive-ready.service

@@ -98,7 +98,8 @@ class MirrorPassTests(unittest.TestCase):
         self.local = root / "app/Jellyfin/mirror"
         for patch in (mock.patch.object(mirror, "LOCAL_DIR", self.local),
                       mock.patch.object(mirror, "CONFIG_DIR", root / "app/Jellyfin/.config/jellyfin"),
-                      mock.patch.object(mirror, "DATA_DIR", root / "app/Jellyfin/.local/share/jellyfin")):
+                      mock.patch.object(mirror, "DATA_DIR", root / "app/Jellyfin/.local/share/jellyfin"),
+                      mock.patch.object(mirror, "SETTINGS_DIR", root / "no-settings")):
             patch.start()
             self.addCleanup(patch.stop)
         mirror.write_json(self.mirror_dir / "state.json", mirror.empty_state())
@@ -194,6 +195,125 @@ class MirrorPassTests(unittest.TestCase):
 
         self.assertEqual(new.posted, [])
         self.assertIn("Primary.jpg", state["items"]["movie:tmdb=862"]["art"])  # Not overwritten meanwhile
+
+
+class SettingsJellyfin:
+    """Jellyfin as the repository's settings see it: CSS, user views, libraries, plugins."""
+
+    def __init__(self, css="", excludes=(), views=("Music", "Playlists"), lyrics=(), plugins=("LrcLib Lyrics",)):
+        self.branding = {"CustomCss": css, "SplashscreenEnabled": False}
+        self.config = {"MyMediaExcludes": list(excludes), "PlayDefaultAudioTrack": True}
+        self.views = {name: f"view-{name}" for name in views}
+        self.options = {"LyricFetcherOrder": list(lyrics), "EnableRealtimeMonitor": True}
+        self.plugins = list(plugins)
+        self.calls = []
+
+    def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
+        params = params or {}
+        if method == "POST":
+            self.calls.append(path)
+        if path == "/System/Configuration/branding":
+            if method == "POST":
+                self.branding = body
+            return self.branding
+        if path == "/UserViews":
+            return {"Items": [{"Name": n, "Id": i} for n, i in self.views.items()
+                              if i not in self.config["MyMediaExcludes"]]}
+        if path == "/Users/Configuration":
+            assert params.get("userId") == "user"
+            self.config = body
+            return None
+        if path == "/Library/VirtualFolders":
+            return [{"Name": "Music", "ItemId": "music", "CollectionType": "music", "LibraryOptions": self.options}]
+        if path == "/Library/VirtualFolders/LibraryOptions":
+            assert body["Id"] == "music"
+            self.options = body["LibraryOptions"]
+            return None
+        if path == "/Plugins":
+            return [{"Name": n} for n in self.plugins]
+        if path == "/Packages":
+            return [{"name": "LrcLib Lyrics", "guid": "g", "versions": [{"version": "5.0.0.0", "repositoryUrl": "r"}]}]
+        if path.startswith("/Packages/Installed/"):
+            self.installed = (path, params)
+            self.plugins.append("LrcLib Lyrics")
+            return None
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def get(self, path, **params):
+        return self.request("GET", path, params)
+
+    def post(self, path, body=None, **params):
+        return self.request("POST", path, params, body)
+
+
+class RepositorySettingsTests(unittest.TestCase):
+    """config/app/Jellyfin/settings/: put back whenever Jellyfin's differ."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.settings = self.root / "settings"
+        self.settings.mkdir()
+        (self.settings / "custom.css").write_text("/* hide */\n.x { display: none; }\n")
+        (self.settings / "settings.toml").write_text(
+            'plugins = ["LrcLib Lyrics"]\n[user]\nhidden_libraries = ["Playlists"]\n'
+            '[library.Music]\nLyricFetcherOrder = ["LrcLib Lyrics"]\n')
+        for patch in (mock.patch.object(mirror, "SETTINGS_DIR", self.settings),
+                      mock.patch.object(mirror, "LOCAL_DIR", self.root / "mirror")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def apply(self, jellyfin, known=None):
+        apply = mirror.Pass.__new__(mirror.Pass)
+        apply.api, apply.user, apply.known = jellyfin, "user", known if known is not None else {}
+        restarted = apply.apply_settings(mirror.read_settings(), {"Id": "user", "Configuration": jellyfin.config})
+        return apply.known, restarted
+
+    def test_settings_that_differ_are_put_back_and_the_rest_is_kept(self):
+        jellyfin = SettingsJellyfin(css=".old {}")
+        self.apply(jellyfin)
+        self.assertEqual(jellyfin.branding, {"CustomCss": "/* hide */\n.x { display: none; }", "SplashscreenEnabled": False})
+        self.assertEqual(jellyfin.config, {"MyMediaExcludes": ["view-Playlists"], "PlayDefaultAudioTrack": True})
+        self.assertEqual(jellyfin.options, {"LyricFetcherOrder": ["LrcLib Lyrics"], "EnableRealtimeMonitor": True})
+
+    def test_settings_already_right_change_nothing(self):
+        jellyfin = SettingsJellyfin(css="/* hide */\n.x { display: none; }", lyrics=["LrcLib Lyrics"])
+        known, _ = self.apply(jellyfin)
+        jellyfin.calls.clear()
+        self.apply(jellyfin, known)  # The hidden view is no longer listed
+        self.assertEqual(jellyfin.calls, [])
+
+    def test_a_library_taken_off_the_list_shows_again_and_one_hidden_by_hand_stays_hidden(self):
+        jellyfin = SettingsJellyfin(excludes=["view-Music"], views=("Music", "Playlists", "Movies"))
+        known, _ = self.apply(jellyfin)
+        (self.settings / "settings.toml").write_text('[user]\nhidden_libraries = ["Movies"]\n')
+        self.apply(jellyfin, known)
+        self.assertEqual(jellyfin.config["MyMediaExcludes"], ["view-Music", "view-Movies"])
+
+    def test_a_missing_plugin_is_installed_from_the_catalog_then_jellyfin_restarts_once(self):
+        jellyfin = SettingsJellyfin(plugins=())
+        with mock.patch.object(mirror.subprocess, "run") as run:
+            _, restarted = self.apply(jellyfin)
+            self.assertTrue(restarted)
+            self.assertEqual(jellyfin.installed, ("/Packages/Installed/LrcLib%20Lyrics",
+                                                  {"assemblyGuid": "g", "version": "5.0.0.0", "repositoryUrl": "r"}))
+            run.assert_called_once_with(["systemctl", "--user", "restart", "jellyfin.service"], check=False)
+            _, restarted = self.apply(jellyfin)  # Listed now, waiting for the restart
+            self.assertFalse(restarted)
+            run.assert_called_once()
+
+    def test_the_settings_in_the_repository_are_valid_and_installed(self):
+        for name in ("custom.css", "settings.toml"):
+            (self.settings / name).write_text((PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
+        settings = mirror.read_settings()
+        self.assertIn("LrcLib Lyrics", settings["plugins"])
+        self.assertEqual(settings["css"].count("{"), settings["css"].count("}"))
+        with fake_build() as build:
+            app_services.setup_jellyfin("max")
+            for name in ("custom.css", "settings.toml"):
+                self.assertEqual(build.read(f"/usr/local/lib/x86-64-setup/jellyfin/{name}"),
+                                 (PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
 
 
 class MirrorKeyTests(unittest.TestCase):

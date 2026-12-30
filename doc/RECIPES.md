@@ -517,6 +517,24 @@ terminal). The FortiGate VPN's login window gets no session bus at all.
 The **system** bus is passed
 through unchanged where a launcher binds it; polkit guards it.
 
+## Change a Jellyfin setting
+
+Jellyfin's settings are its own (the dashboard), except those in
+`config/app/Jellyfin/settings/`, which the Jellyfin mirror puts back about once a minute
+whenever they differ, a fresh Jellyfin included; a change made there in the dashboard is
+undone. Change them in the repository, then rebuild the desktop:
+
+| What | Where |
+| --- | --- |
+| Hide a part of the interface, in every client | `custom.css`: find the element's class or id in jellyfin-web (`podman exec jellyfin grep -o '...' /jellyfin/jellyfin-web/*.js`); scope a rule to one page with `body:has(#<pageId>:not(.hide))` |
+| A plugin from Jellyfin's catalog | `plugins` in `settings.toml`, its catalog name; Jellyfin restarts to load it |
+| Hide a library from Home and the menu | `[user] hidden_libraries`, by name |
+| A library's setting | `[library.<name>]`, the key as in Jellyfin's `LibraryOptions` (`GET /Library/VirtualFolders`) |
+
+To try a CSS rule before committing it, paste it in *Dashboard → General → Branding*: the
+mirror puts the repository's back within a minute, so stop it meanwhile
+(`systemctl --user stop jellyfin-mirror.service`, then `start`).
+
 ## Script the running qBittorrent
 
 To act on many torrents at once (rename, recategorize, list files), use

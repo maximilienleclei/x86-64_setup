@@ -1,0 +1,27 @@
+/* Jellyfin's custom CSS (Dashboard -> General -> Branding), which every client that
+   draws Jellyfin's web interface loads: Jellyfin Desktop, browsers, the phone apps.
+   The Jellyfin mirror puts it back whenever it differs (config/app/Jellyfin/jellyfin_mirror.py):
+   change it here, not in the dashboard. It only hides; nothing is turned off in the server.
+   The selectors are jellyfin-web's own: check them again when an update breaks one. */
+
+/* Item pages: no "More from <artist>", "More from Season N" or "More Like This" */
+.moreFromArtistSection,
+.moreFromSeasonSection,
+#similarCollapsible {
+    display: none !important;
+}
+
+/* Libraries: music keeps Albums, Artists, Playlists and Songs; movies and shows keep only their
+   main view (Movies, Shows), so their tabs (classic layout) or view menu (newer layout) go.
+   A page is the one shown when it lacks .hide: the classic layout keeps visited pages around. */
+
+/* Music. Classic tabs: Albums, Suggestions, Album Artists, Artists, Playlists, Songs, Genres.
+   Newer layout's menu: Albums, Suggestions, Album Artists, Artists, Playlists, Songs, Genres, Collections. */
+body:has(#musicRecommendedPage:not(.hide)) .emby-tab-button:is([data-index="1"], [data-index="2"], [data-index="6"]),
+body:has(#musicPage:not(.hide)) #library-view-menu li:is(:nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8)),
+/* Movies and shows: the classic layout's tabs, the newer layout's menu button
+   (each page id is only in its own layout, but #moviesPage is in both) */
+body:has(#moviesPage:not(.hide), #tvRecommendedPage:not(.hide)) .headerTabs,
+body:has(#moviesPage:not(.hide), #tvshowsPage:not(.hide)) [aria-controls="library-view-menu"] {
+    display: none !important;
+}

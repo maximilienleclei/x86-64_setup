@@ -1,0 +1,22 @@
+# Jellyfin's settings kept in this repository. The Jellyfin mirror
+# (config/app/Jellyfin/jellyfin_mirror.py) puts each one back whenever Jellyfin's differs,
+# a fresh Jellyfin included: change them here, not in the dashboard. Everything else
+# stays Jellyfin's own (and the mirror keeps it in Proton Drive).
+# The custom CSS is beside this file, in custom.css.
+
+# Plugins from Jellyfin's catalog, installed when missing (Jellyfin then restarts)
+plugins = [
+    "LrcLib Lyrics",  # Lyrics from lrclib.net, most of them synced
+]
+
+# The account the devices log in with (`max`)
+[user]
+# Libraries left out of Home and the menu, by name. Playlists: every playlist lives there,
+# wherever it was made; the music library's Playlists tab lists them.
+hidden_libraries = ["Playlists"]
+
+# A library's settings, by its name (Jellyfin's LibraryOptions)
+[library.Music]
+LyricFetcherOrder = ["LrcLib Lyrics"]
+DisabledLyricFetchers = []
+SaveLyricsWithMedia = false  # The media is mounted read-only (config/app/Jellyfin/Jellyfin.sh)

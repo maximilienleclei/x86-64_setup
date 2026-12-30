@@ -284,3 +284,9 @@ hand over a change that depends on those.
   administrator and is locked after 3 failed logins; `admin` is the
   administrator, refused from the internet (Jellyfin's *remote access* off), its
   password in `private/secrets/jellyfin_admin_password`.
+  The settings this repository decides are in `config/app/Jellyfin/settings/`: its custom
+  CSS (`custom.css`, which hides parts of the interface in every client), the plugins, the
+  libraries hidden from `max` and some library settings (`settings.toml`). The Jellyfin
+  mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
+  in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
+  decides, and the mirror keeps it in Proton Drive.

@@ -14,13 +14,18 @@ downloaded again under other names):
                      branding.xml: its custom CSS)
         plugins/     the installed plugins and their settings
 
+What this repository decides is put back instead, whenever Jellyfin's differs
+(config/app/Jellyfin/settings/, installed in /usr/local/lib/x86-64-setup/jellyfin):
+custom.css, the custom CSS every client loads; settings.toml, the plugins, the
+libraries hidden from the user and some library settings.
+
 Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
               put the settings and plugins back; give Jellyfin this mirror's API
               key (written into its database while it is stopped).
-    run       The service: every minute, give each item Jellyfin shows for the
-              first time the state saved for it, then write what Jellyfin shows
-              into the mirror. Jellyfin is the truth for what it shows; what it
+    run       The service: every minute, put back the repository's settings, give
+              each item Jellyfin shows for the first time the state saved for it,
+              then write what Jellyfin shows into the mirror. Jellyfin is the truth for what it shows; what it
               doesn't show (media not on the disk yet) is kept.
     once      One pass of `run`.
     init      Create an empty mirror (once, for a Jellyfin that has none yet).
@@ -42,6 +47,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +61,7 @@ DATA_DIR = JELLYFIN_HOME / ".local/share/jellyfin"
 DATABASE = DATA_DIR / "data/jellyfin.db"
 LOCAL_DIR = JELLYFIN_HOME / "mirror"
 MIRROR_DIR = Path("/home/max/consume/app/Jellyfin")  # Only the desktop runs Jellyfin
+SETTINGS_DIR = Path("/usr/local/lib/x86-64-setup/jellyfin")  # config/app/Jellyfin/settings/
 SERVER = "http://127.0.0.1:8096"  # Plus its Base URL (server_url())
 SERVICE = "jellyfin.service"
 
@@ -63,7 +70,7 @@ INTERVAL = 60  # Seconds between passes
 # devices log in with (not an administrator; doc/ARCHITECTURE.md, Jellyfin)
 USER = "max"
 ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Proton Drive
-RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour
+RESTART_EVERY = 3600  # At most one Jellyfin restart (API key, new plugin) per hour
 CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml", "branding.xml")
 API_KEY_NAME = "x86-64-setup mirror"
 
@@ -86,6 +93,16 @@ log = logging.getLogger("jellyfin-mirror")
 
 def mirror_dir() -> Path:
     return MIRROR_DIR
+
+
+def read_settings() -> dict | None:
+    """The repository's settings (config/app/Jellyfin/settings/), None if not installed."""
+    try:
+        settings = tomllib.loads((SETTINGS_DIR / "settings.toml").read_text(encoding="utf-8"))
+        settings["css"] = (SETTINGS_DIR / "custom.css").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return settings
 
 
 def read_json(path: Path, default):
@@ -395,10 +412,14 @@ class Pass:
         self.tags = read_json(LOCAL_DIR / "image_tags.json", {})  # Jellyfin item id -> {image name: tag}
 
     def run(self) -> None:
-        self.user = next((u["Id"] for u in self.api.get("/Users") if u["Name"] == USER), None)
-        if self.user is None:
+        user = next((u for u in self.api.get("/Users") if u["Name"] == USER), None)
+        if user is None:
             log.info("No Jellyfin user %s yet (add it in Dashboard -> Users): waiting", USER)
             return
+        self.user = user["Id"]
+        settings = read_settings()
+        if settings is not None and self.apply_settings(settings, user):
+            return  # Jellyfin restarts
         self.sync_libraries()
         scanning = self.library_scan_running()
         items = self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes=ITEM_TYPES,
@@ -414,6 +435,71 @@ class Pass:
         """New items only get their IDs from the scan's metadata fetch: match them after it."""
         return any(t.get("Key") == "RefreshLibrary" and t.get("State") != "Idle"
                    for t in self.api.get("/ScheduledTasks"))
+
+    # The repository's settings
+    def apply_settings(self, settings: dict, user: dict) -> bool:
+        """True when Jellyfin restarts (for a new plugin)."""
+        self.apply_css(settings["css"])
+        self.apply_hidden_libraries(user, settings.get("user", {}).get("hidden_libraries", []))
+        self.apply_library_options(settings.get("library", {}))
+        return self.apply_plugins(settings.get("plugins", []))
+
+    def apply_css(self, css: str) -> None:
+        branding = self.api.get("/System/Configuration/branding")
+        if (branding.get("CustomCss") or "").strip() == css.strip():
+            return
+        log.info("Putting back the custom CSS")
+        self.api.post("/System/Configuration/branding", {**branding, "CustomCss": css.strip()})
+
+    def apply_hidden_libraries(self, user: dict, names: list[str]) -> None:
+        """A view once hidden is no longer listed, so its ID is remembered: a name taken
+        off the list shows it again. A view hidden by hand stays hidden."""
+        config = user["Configuration"]
+        excludes = list(config.get("MyMediaExcludes") or [])
+        hidden = self.known.setdefault("hidden_views", {})  # View ID -> name, hidden for settings.toml
+        for view_id, name in list(hidden.items()):
+            if name not in names:
+                del hidden[view_id]
+                if view_id in excludes:
+                    excludes.remove(view_id)
+        for view in self.api.get("/UserViews", userId=self.user)["Items"]:
+            if view["Name"] in names:
+                hidden[view["Id"]] = view["Name"]
+                if view["Id"] not in excludes:
+                    excludes.append(view["Id"])
+        if excludes != list(config.get("MyMediaExcludes") or []):
+            log.info("Hiding the libraries %s from %s", sorted(set(hidden.values())), USER)
+            self.api.post("/Users/Configuration", {**config, "MyMediaExcludes": excludes}, userId=self.user)
+
+    def apply_library_options(self, wanted: dict[str, dict]) -> None:
+        for folder in self.api.get("/Library/VirtualFolders"):
+            settings = wanted.get(folder["Name"])
+            options = folder.get("LibraryOptions") or {}
+            if not settings or all(options.get(k) == v for k, v in settings.items()):
+                continue
+            log.info("Putting back the settings of the library %s", folder["Name"])
+            self.api.post("/Library/VirtualFolders/LibraryOptions",
+                          {"Id": folder["ItemId"], "LibraryOptions": {**options, **settings}})
+
+    def apply_plugins(self, names: list[str]) -> bool:
+        """A plugin just installed is listed, waiting for the restart, so it is installed once."""
+        installed = {p["Name"] for p in self.api.get("/Plugins")}
+        missing = [n for n in names if n not in installed]
+        if not missing:
+            return False
+        packages = {p["name"]: p for p in self.api.get("/Packages")}
+        queued = False
+        for name in missing:
+            package = packages.get(name)
+            if not package or not package.get("versions"):
+                log.warning("The plugin %s is not in Jellyfin's catalog", name)
+                continue
+            version = package["versions"][0]
+            log.info("Installing the plugin %s %s", name, version["version"])
+            self.api.post(f"/Packages/Installed/{urllib.parse.quote(name)}", {}, assemblyGuid=package["guid"],
+                          version=version["version"], repositoryUrl=version["repositoryUrl"])
+            queued = True
+        return queued and restart_jellyfin("so that it loads its new plugins")
 
     # Libraries
     def sync_libraries(self) -> None:
@@ -629,16 +715,23 @@ def wizard_completed() -> bool:
 def restart_for_key() -> None:
     """Jellyfin doesn't know the key yet (fresh machine, just set up): restart it,
     the launcher then adds the key while it is stopped."""
+    restart_jellyfin("so that it loads the mirror's API key")
+
+
+def restart_jellyfin(reason: str) -> bool:
+    """At most once an hour, so that a restart that doesn't help isn't repeated every pass.
+    True when it restarts."""
     stamp = LOCAL_DIR / "restarted_at"
     try:
         if time.time() - float(stamp.read_text()) < RESTART_EVERY:
-            return
+            return False
     except (OSError, ValueError):
         pass
     LOCAL_DIR.mkdir(parents=True, exist_ok=True)
     stamp.write_text(str(time.time()))
-    log.info("Restarting Jellyfin so that it loads the mirror's API key")
+    log.info("Restarting Jellyfin %s", reason)
     subprocess.run(["systemctl", "--user", "restart", SERVICE], check=False)
+    return True
 
 
 def one_pass() -> None:
