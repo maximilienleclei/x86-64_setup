@@ -186,7 +186,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 
 - **Jellyfin server** in a rootless container, updated daily **(desktop)**.
 - **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
-- **Jellyfin pared down** for every client: no "More from" or "More Like This", music with only Albums, Artists, Playlists and Songs, movies, shows and Home with no tabs, no Playlists library, no favorites **(desktop)**.
+- **Jellyfin pared down** for every client: no "More from" or "More Like This", music with only Albums, Artists (the artist folders, not every featured artist), Playlists and Songs, movies, shows and Home with no tabs, no Playlists library, no favorites **(desktop)**.
 - **Lyrics for the music** from lrclib.net, most of them synced **(desktop)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.

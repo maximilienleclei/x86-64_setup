@@ -16,14 +16,34 @@
    A page is the one shown when it lacks .hide: the classic layout keeps visited pages around. */
 
 /* Music. Classic tabs: Albums, Suggestions, Album Artists, Artists, Playlists, Songs, Genres.
-   Newer layout's menu: Albums, Suggestions, Album Artists, Artists, Playlists, Songs, Genres, Collections. */
-body:has(#musicRecommendedPage:not(.hide)) .emby-tab-button:is([data-index="1"], [data-index="2"], [data-index="6"]),
-body:has(#musicPage:not(.hide)) #library-view-menu li:is(:nth-child(2), :nth-child(3), :nth-child(7), :nth-child(8)),
+   Newer layout's menu: Albums, Suggestions, Album Artists, Artists, Playlists, Songs, Genres, Collections.
+   Artists lists every artist of every track, featured ones included: Album Artists takes its
+   place, named Artists (below), and lists the artist folders (settings.toml, [music]). */
+body:has(#musicRecommendedPage:not(.hide)) .emby-tab-button:is([data-index="1"], [data-index="3"], [data-index="6"]),
+body:has(#musicPage:not(.hide)) #library-view-menu li:is(:nth-child(2), :nth-child(4), :nth-child(7), :nth-child(8)),
 /* Movies and shows: the classic layout's tabs, the newer layout's menu button
    (each page id is only in its own layout, but #moviesPage is in both) */
 body:has(#moviesPage:not(.hide), #tvRecommendedPage:not(.hide)) .headerTabs,
 body:has(#moviesPage:not(.hide), #tvshowsPage:not(.hide)) [aria-controls="library-view-menu"] {
     display: none !important;
+}
+
+/* Music's Album Artists, named Artists: its own label hidden, the new one in the same font
+   and colour (Jellyfin's English) */
+body:has(#musicRecommendedPage:not(.hide)) .emby-tab-button[data-index="2"] .emby-button-foreground {
+    display: none;
+}
+body:has(#musicRecommendedPage:not(.hide)) .emby-tab-button[data-index="2"]::after {
+    content: "Artists";
+    position: relative;
+    z-index: 1;
+}
+body:has(#musicPage:not(.hide)) #library-view-menu li:nth-child(3) {
+    font-size: 0;
+}
+body:has(#musicPage:not(.hide)) #library-view-menu li:nth-child(3)::after {
+    content: "Artists";
+    font-size: 1rem;
 }
 
 /* No favorites: the heart buttons (classic layout: emby-ratingbutton, on item pages, cards,

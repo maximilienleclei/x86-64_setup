@@ -17,7 +17,8 @@ downloaded again under other names):
 What this repository decides is put back instead, whenever Jellyfin's differs
 (config/app/Jellyfin/settings/, installed in /usr/local/lib/x86-64-setup/jellyfin):
 custom.css, the custom CSS every client loads; settings.toml, the plugins, the
-libraries hidden from the user and some library settings.
+libraries hidden from the user, some library settings, and music's album artists
+(each album's and track's the artist folder it is in).
 
 Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
@@ -327,6 +328,19 @@ class Api:
         return self.request("POST", path, params, body)
 
 
+def folder_artist(path: str | None, roots: list[Path]) -> str | None:
+    """The artist folder of a music item's path (<root>/<Artist>/<Album>/...)."""
+    if not path:
+        return None
+    for root in roots:
+        try:
+            parts = Path(path).relative_to(root).parts
+        except ValueError:
+            continue
+        return parts[0] if len(parts) >= 2 else None
+    return None
+
+
 # --- prepare: before Jellyfin starts ---
 
 def prepare() -> None:
@@ -442,6 +456,8 @@ class Pass:
         self.apply_css(settings["css"])
         self.apply_hidden_libraries(user, settings.get("user", {}).get("hidden_libraries", []))
         self.apply_library_options(settings.get("library", {}))
+        if settings.get("music", {}).get("album_artist_from_folder"):
+            self.apply_folder_album_artists()
         return self.apply_plugins(settings.get("plugins", []))
 
     def apply_css(self, css: str) -> None:
@@ -480,6 +496,23 @@ class Pass:
             log.info("Putting back the settings of the library %s", folder["Name"])
             self.api.post("/Library/VirtualFolders/LibraryOptions",
                           {"Id": folder["ItemId"], "LibraryOptions": {**options, **settings}})
+
+    def apply_folder_album_artists(self) -> None:
+        """Each music album's and track's album artist: the folder it is in, under one of the
+        music libraries' folders. Locked, so that a scan doesn't read the tags' back."""
+        roots = [Path(location) for f in self.api.get("/Library/VirtualFolders") if f.get("CollectionType") == "music"
+                 for location in f.get("Locations", [])]
+        if not roots:
+            return
+        items = self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes="MusicAlbum,Audio",
+                             fields="Path")["Items"]
+        for item in items:
+            artist = folder_artist(item.get("Path"), roots)
+            if artist is None or [a["Name"] for a in item.get("AlbumArtists") or []] == [artist]:
+                continue
+            full = self.api.get(f"/Items/{item['Id']}", userId=self.user)
+            log.info("Album artist of %s: %s", item.get("Path"), artist)
+            self.api.post(f"/Items/{item['Id']}", {**full, "AlbumArtists": [{"Name": artist}], "LockData": True})
 
     def apply_plugins(self, names: list[str]) -> bool:
         """A missing plugin is installed; once Jellyfin has it, listed as waiting for a

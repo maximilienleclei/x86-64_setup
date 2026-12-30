@@ -20,3 +20,11 @@ hidden_libraries = ["Playlists"]
 LyricFetcherOrder = ["LrcLib Lyrics"]
 DisabledLyricFetchers = []
 SaveLyricsWithMedia = false  # The media is mounted read-only (config/app/Jellyfin/Jellyfin.sh)
+
+# Music
+[music]
+# Each album's and track's album artist is the artist folder it is in (<Artist>/<Album>/...),
+# whatever the files' tags say, so that the Artists tab lists the folders and not every
+# featured artist. Set in Jellyfin's database and the item locked, so that a scan keeps it:
+# the files stay as they are (some are a torrent's, which seeds them).
+album_artist_from_folder = true

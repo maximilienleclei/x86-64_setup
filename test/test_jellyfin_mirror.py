@@ -206,6 +206,7 @@ class SettingsJellyfin:
         self.views = {name: f"view-{name}" for name in views}
         self.options = {"LyricFetcherOrder": list(lyrics), "EnableRealtimeMonitor": True}
         self.plugins = list(plugins)
+        self.music = {}  # Item id -> music album or track
         self.calls = []
 
     def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
@@ -224,7 +225,16 @@ class SettingsJellyfin:
             self.config = body
             return None
         if path == "/Library/VirtualFolders":
-            return [{"Name": "Music", "ItemId": "music", "CollectionType": "music", "LibraryOptions": self.options}]
+            return [{"Name": "Music", "ItemId": "music", "CollectionType": "music", "LibraryOptions": self.options,
+                     "Locations": ["/media/listen"]}]
+        if method == "GET" and path == "/Items":
+            assert params["includeItemTypes"] == "MusicAlbum,Audio" and params["userId"] == "user"
+            return {"Items": [dict(i) for i in self.music.values()]}
+        if path.startswith("/Items/"):
+            if method == "GET":
+                return {**self.music[path.split("/")[2]], "Genres": ["Rap"]}
+            self.music[path.split("/")[2]] = body
+            return None
         if path == "/Library/VirtualFolders/LibraryOptions":
             assert body["Id"] == "music"
             self.options = body["LibraryOptions"]
@@ -291,6 +301,30 @@ class RepositorySettingsTests(unittest.TestCase):
         (self.settings / "settings.toml").write_text('[user]\nhidden_libraries = ["Movies"]\n')
         self.apply(jellyfin, known)
         self.assertEqual(jellyfin.config["MyMediaExcludes"], ["view-Music", "view-Movies"])
+
+    def test_music_s_album_artist_is_its_artist_folder_and_locked(self):
+        (self.settings / "settings.toml").write_text("[music]\nalbum_artist_from_folder = true\n")
+        jellyfin = SettingsJellyfin()
+        jellyfin.music = {
+            "album": {"Id": "album", "Type": "MusicAlbum", "Path": "/media/listen/Lil Peep/castles",
+                      "AlbumArtists": [{"Name": "Lil Peep"}, {"Name": "Lil Tracy"}]},
+            "single": {"Id": "single", "Type": "Audio", "Path": "/media/listen/Lil Peep/Singles/01 - a.flac",
+                       "AlbumArtists": [{"Name": "Antwon"}], "Artists": ["Antwon", "Lil Peep"]},
+            "right": {"Id": "right", "Type": "Audio", "Path": "/media/listen/Gojira/Fortitude/01 - b.m4a",
+                      "AlbumArtists": [{"Name": "Gojira"}]},
+            "elsewhere": {"Id": "elsewhere", "Type": "Audio", "Path": "/other/x.flac", "AlbumArtists": []},
+        }
+        self.apply(jellyfin)
+        for jid in ("album", "single"):
+            self.assertEqual(jellyfin.music[jid]["AlbumArtists"], [{"Name": "Lil Peep"}])
+            self.assertTrue(jellyfin.music[jid]["LockData"])
+            self.assertEqual(jellyfin.music[jid]["Genres"], ["Rap"])  # The rest of the item sent back as it was
+        self.assertEqual(jellyfin.music["single"]["Artists"], ["Antwon", "Lil Peep"])
+        self.assertNotIn("LockData", jellyfin.music["right"])
+        self.assertEqual(jellyfin.music["elsewhere"]["AlbumArtists"], [])
+        jellyfin.calls.clear()
+        self.apply(jellyfin)
+        self.assertEqual(jellyfin.calls, [])
 
     def test_a_missing_plugin_is_installed_then_jellyfin_restarts_once_it_has_it(self):
         jellyfin = SettingsJellyfin(plugins=())

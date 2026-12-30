@@ -286,7 +286,9 @@ hand over a change that depends on those.
   password in `private/secrets/jellyfin_admin_password`.
   The settings this repository decides are in `config/app/Jellyfin/settings/`: its custom
   CSS (`custom.css`, which hides parts of the interface in every client), the plugins, the
-  libraries hidden from `max` and some library settings (`settings.toml`). The Jellyfin
+  libraries hidden from `max`, some library settings, and music's album artists, each
+  album's and track's the artist folder it is in, set in Jellyfin's database and locked
+  so that the files (some a torrent's) stay untouched (`settings.toml`). The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
   decides, and the mirror keeps it in Proton Drive.
