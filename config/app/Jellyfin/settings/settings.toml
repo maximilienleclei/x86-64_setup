@@ -5,9 +5,7 @@
 # The custom CSS is beside this file, in custom.css.
 
 # Plugins from Jellyfin's catalog, installed when missing (Jellyfin then restarts)
-plugins = [
-    "LrcLib Lyrics",  # Lyrics from lrclib.net, most of them synced
-]
+plugins = []
 
 # The account the devices log in with (`max`)
 [user]
@@ -17,8 +15,7 @@ hidden_libraries = ["Playlists"]
 
 # A library's settings, by its name (Jellyfin's LibraryOptions)
 [library.Music]
-LyricFetcherOrder = ["LrcLib Lyrics"]
-DisabledLyricFetchers = []
+LyricFetcherOrder = []  # No plugin fetches lyrics: the mirror does ([music], below)
 SaveLyricsWithMedia = false  # The media is mounted read-only (config/app/Jellyfin/Jellyfin.sh)
 
 # Music
@@ -28,3 +25,6 @@ SaveLyricsWithMedia = false  # The media is mounted read-only (config/app/Jellyf
 # featured artist. Set in Jellyfin's database and the item locked, so that a scan keeps it:
 # the files stay as they are (some are a torrent's, which seeds them).
 album_artist_from_folder = true
+# Lyrics from lrclib.net, most of them synced, for every track without any: fetched as soon
+# as Jellyfin has the track (within a minute or two of its arrival), never while it plays.
+lyrics_from_lrclib = true

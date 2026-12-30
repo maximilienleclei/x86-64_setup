@@ -228,8 +228,17 @@ class SettingsJellyfin:
             return [{"Name": "Music", "ItemId": "music", "CollectionType": "music", "LibraryOptions": self.options,
                      "Locations": ["/media/listen"]}]
         if method == "GET" and path == "/Items":
-            assert params["includeItemTypes"] == "MusicAlbum,Audio" and params["userId"] == "user"
-            return {"Items": [dict(i) for i in self.music.values()]}
+            assert params["includeItemTypes"] in ("MusicAlbum,Audio", "Audio") and params["userId"] == "user"
+            return {"Items": [dict(i) for i in self.music.values()
+                              if params["includeItemTypes"] != "Audio" or i["Type"] == "Audio"]}
+        if path.startswith("/Audio/") and path.endswith("/Lyrics"):
+            self.lyrics = getattr(self, "lyrics", {})
+            self.lyrics[path.split("/")[2]] = (params["fileName"], body.decode(), content_type)
+            return None
+        if path.startswith("/Items/") and path.endswith("/Refresh"):
+            jid = path.split("/")[2]
+            self.music[jid]["HasLyrics"] = jid in getattr(self, "lyrics", {})
+            return None
         if path.startswith("/Items/"):
             if method == "GET":
                 return {**self.music[path.split("/")[2]], "Genres": ["Rap"]}
@@ -326,6 +335,52 @@ class RepositorySettingsTests(unittest.TestCase):
         self.apply(jellyfin)
         self.assertEqual(jellyfin.calls, [])
 
+    def lyrics_jellyfin(self):
+        (self.settings / "settings.toml").write_text("[music]\nlyrics_from_lrclib = true\n")
+        jellyfin = SettingsJellyfin()
+        track = lambda jid, name, **extra: {"Id": jid, "Type": "Audio", "Name": name, "AlbumArtist": "Linkin Park",
+                                            "Album": "Hybrid Theory", "RunTimeTicks": 1_560_000_000,
+                                            "Path": f"/media/listen/Linkin Park/Hybrid Theory/{name}.flac", **extra}
+        jellyfin.music = {"a": track("a", "One Step Closer"), "b": track("b", "Cure for the Itch"),
+                          "c": track("c", "Unknown"), "d": track("d", "Papercut", HasLyrics=True)}
+        return jellyfin
+
+    def fake_lrclib(self, endpoint, **params):
+        self.asked.append((endpoint, params["track_name"]))
+        if params["track_name"] == "One Step Closer" and endpoint == "get":
+            return {"syncedLyrics": "[00:20.88] I cannot take this anymore", "plainLyrics": "I cannot take this anymore"}
+        if params["track_name"] == "Cure for the Itch" and endpoint == "search":
+            return [{"duration": 300, "plainLyrics": "far off"}, {"duration": 157, "instrumental": True}]
+        return None if endpoint == "get" else []
+
+    def test_lyrics_are_fetched_for_tracks_without_any_and_misses_wait_a_week(self):
+        jellyfin = self.lyrics_jellyfin()
+        self.asked = []
+        with mock.patch.object(mirror, "lrclib_get", self.fake_lrclib), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
+            self.apply(jellyfin)
+            self.assertEqual(jellyfin.lyrics, {"a": ("One Step Closer.lrc", "[00:20.88] I cannot take this anymore", "text/plain")})
+            self.assertTrue(jellyfin.music["a"]["HasLyrics"])
+            self.assertNotIn(("get", "Papercut"), self.asked)  # It has lyrics already
+            self.asked.clear()
+            self.apply(jellyfin)
+            self.assertEqual(self.asked, [])  # The instrumental and the unknown one: not asked again so soon
+            tried = json.loads((self.root / "mirror/lyrics.json").read_text())
+            self.assertEqual({k: v["result"] for k, v in tried.items()}, {"b": "instrumental", "c": "missing"})
+            tried["c"]["at"] -= mirror.LYRICS_RETRY + 1
+            tried["b"]["at"] -= mirror.LYRICS_RETRY + 1
+            (self.root / "mirror/lyrics.json").write_text(json.dumps(tried))
+            self.apply(jellyfin)
+            self.assertEqual(self.asked, [("get", "Unknown"), ("search", "Unknown")])  # A week later; never the instrumental
+
+    def test_lyrics_wait_for_the_next_pass_when_lrclib_refuses(self):
+        jellyfin = self.lyrics_jellyfin()
+        def refused(endpoint, **params):
+            raise OSError("HTTP Error 429: Too Many Requests")
+        with mock.patch.object(mirror, "lrclib_get", refused), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
+            self.apply(jellyfin)
+        self.assertFalse(getattr(jellyfin, "lyrics", {}))
+        self.assertEqual(json.loads((self.root / "mirror/lyrics.json").read_text()), {})  # Nothing marked missing
+
     def test_a_missing_plugin_is_installed_then_jellyfin_restarts_once_it_has_it(self):
         jellyfin = SettingsJellyfin(plugins=())
         with mock.patch.object(mirror.subprocess, "run") as run:
@@ -342,7 +397,7 @@ class RepositorySettingsTests(unittest.TestCase):
         for name in ("custom.css", "settings.toml"):
             (self.settings / name).write_text((PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
         settings = mirror.read_settings()
-        self.assertIn("LrcLib Lyrics", settings["plugins"])
+        self.assertTrue(settings["music"]["lyrics_from_lrclib"])
         self.assertEqual(settings["css"].count("{"), settings["css"].count("}"))
         with fake_build() as build:
             app_services.setup_jellyfin("max")

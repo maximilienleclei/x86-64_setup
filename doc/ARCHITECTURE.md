@@ -288,7 +288,9 @@ hand over a change that depends on those.
   CSS (`custom.css`, which hides parts of the interface in every client), the plugins, the
   libraries hidden from `max`, some library settings, and music's album artists, each
   album's and track's the artist folder it is in, set in Jellyfin's database and locked
-  so that the files (some a torrent's) stay untouched (`settings.toml`). The Jellyfin
+  so that the files (some a torrent's) stay untouched, and lyrics from lrclib.net for every
+  track without any, a few each pass and slowly, so a new album has them before it is played
+  (`settings.toml`). The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
   decides, and the mirror keeps it in Proton Drive.

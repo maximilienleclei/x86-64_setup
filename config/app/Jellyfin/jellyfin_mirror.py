@@ -17,8 +17,9 @@ downloaded again under other names):
 What this repository decides is put back instead, whenever Jellyfin's differs
 (config/app/Jellyfin/settings/, installed in /usr/local/lib/x86-64-setup/jellyfin):
 custom.css, the custom CSS every client loads; settings.toml, the plugins, the
-libraries hidden from the user, some library settings, and music's album artists
-(each album's and track's the artist folder it is in).
+libraries hidden from the user, some library settings, music's album artists
+(each album's and track's the artist folder it is in), and music's lyrics, fetched
+from lrclib.net for each track as soon as Jellyfin has it, so before it is played.
 
 Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
@@ -74,6 +75,12 @@ ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through 
 RESTART_EVERY = 3600  # At most one Jellyfin restart (API key, new plugin) per hour
 CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml", "branding.xml")
 API_KEY_NAME = "x86-64-setup mirror"
+LRCLIB = "https://lrclib.net/api"
+LRCLIB_PAUSE = 1  # Seconds between two lrclib.net requests: it refuses bursts
+LYRICS_PER_PASS = 30  # Tracks asked about per pass: a new album in one pass, the backlog in a few
+LYRICS_RETRY = 7 * 24 * 3600  # A track lrclib.net doesn't know is asked again a week later
+LYRICS_DURATION_SLACK = 3  # Seconds a search result's length may differ from the track's
+USER_AGENT = "x86-64-setup jellyfin-mirror"
 
 ITEM_TYPES = "Movie,Series,Season,Episode,Video,MusicVideo,BoxSet"
 PLAYABLE = {"Movie", "Episode", "Video", "MusicVideo"}
@@ -328,6 +335,40 @@ class Api:
         return self.request("POST", path, params, body)
 
 
+def lrclib_lyrics(item: dict):
+    """(text, synced), "instrumental", or None when lrclib.net doesn't know the track: first
+    its exact match (artist, title, album, length), then a search by artist and title for one
+    of about the same length. OSError when it refuses or can't be reached."""
+    artist = item.get("AlbumArtist") or next(iter(item.get("Artists") or []), "")
+    duration = round((item.get("RunTimeTicks") or 0) / 10_000_000)
+    exact = lrclib_get("get", artist_name=artist, track_name=item["Name"], album_name=item.get("Album") or "",
+                       duration=duration)
+    candidates = [exact] if exact else [
+        r for r in lrclib_get("search", artist_name=artist, track_name=item["Name"]) or []
+        if abs((r.get("duration") or 0) - duration) <= LYRICS_DURATION_SLACK]
+    if not candidates:
+        return None
+    for record in candidates:
+        if record.get("syncedLyrics"):
+            return record["syncedLyrics"], True
+    for record in candidates:
+        if record.get("plainLyrics"):
+            return record["plainLyrics"], False
+    return "instrumental" if any(r.get("instrumental") for r in candidates) else None
+
+
+def lrclib_get(endpoint: str, **params):
+    """lrclib.net's answer, None for a 404 (it doesn't know the track)."""
+    url = f"{LRCLIB}/{endpoint}?" + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=30) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
 def folder_artist(path: str | None, roots: list[Path]) -> str | None:
     """The artist folder of a music item's path (<root>/<Artist>/<Album>/...)."""
     if not path:
@@ -458,6 +499,8 @@ class Pass:
         self.apply_library_options(settings.get("library", {}))
         if settings.get("music", {}).get("album_artist_from_folder"):
             self.apply_folder_album_artists()
+        if settings.get("music", {}).get("lyrics_from_lrclib"):
+            self.apply_lyrics()
         return self.apply_plugins(settings.get("plugins", []))
 
     def apply_css(self, css: str) -> None:
@@ -513,6 +556,42 @@ class Pass:
             full = self.api.get(f"/Items/{item['Id']}", userId=self.user)
             log.info("Album artist of %s: %s", item.get("Path"), artist)
             self.api.post(f"/Items/{item['Id']}", {**full, "AlbumArtists": [{"Name": artist}], "LockData": True})
+
+    def apply_lyrics(self) -> None:
+        """Lyrics from lrclib.net for the music tracks that have none, synced ones first, a
+        few at a time and slowly (lrclib.net refuses bursts, which is what made Jellyfin's own
+        plugin give up on most). Jellyfin saves them in its metadata folder, then a refresh of
+        the track shows them. A track lrclib.net doesn't know is asked again a week later; an
+        instrumental never."""
+        tried = read_json(LOCAL_DIR / "lyrics.json", {})  # Item ID -> {"at": time, "result": missing|instrumental}
+        now = time.time()
+        budget = LYRICS_PER_PASS
+        for item in self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes="Audio",
+                                 fields="Path")["Items"]:
+            seen = tried.get(item["Id"])
+            if item.get("HasLyrics") or (seen and (seen["result"] == "instrumental" or now - seen["at"] < LYRICS_RETRY)):
+                continue
+            if budget == 0:
+                break
+            budget -= 1
+            try:
+                found = lrclib_lyrics(item)
+            except OSError as error:  # Refused or unreachable: the next pass tries again
+                log.info("lrclib.net: %s, waiting for the next pass", error)
+                break
+            finally:
+                time.sleep(LRCLIB_PAUSE)
+            if found is None or found == "instrumental":
+                tried[item["Id"]] = {"at": now, "result": found or "missing"}
+                continue
+            text, synced = found
+            name = Path(item.get("Path") or item["Name"]).stem + (".lrc" if synced else ".txt")
+            self.api.request("POST", f"/Audio/{item['Id']}/Lyrics", {"fileName": name}, text.encode(),
+                             content_type="text/plain")
+            self.api.post(f"/Items/{item['Id']}/Refresh", {}, metadataRefreshMode="Default", imageRefreshMode="None")
+            tried.pop(item["Id"], None)
+            log.info("Lyrics (%s) for %s", "synced" if synced else "plain", item.get("Path"))
+        write_json(LOCAL_DIR / "lyrics.json", tried)
 
     def apply_plugins(self, names: list[str]) -> bool:
         """A missing plugin is installed; once Jellyfin has it, listed as waiting for a
