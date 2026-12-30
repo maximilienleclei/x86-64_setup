@@ -372,6 +372,21 @@ class RepositorySettingsTests(unittest.TestCase):
             self.apply(jellyfin)
             self.assertEqual(self.asked, [("get", "Unknown"), ("search", "Unknown")])  # A week later; never the instrumental
 
+    def test_another_artist_s_single_in_an_artist_folder_is_asked_by_its_own_artist(self):
+        asked = []
+        def lrclib(endpoint, **params):
+            asked.append((endpoint, params["artist_name"], params["track_name"]))
+            if endpoint == "search" and params["artist_name"] == "Big E" and params["track_name"] == "Cocaina Pearls":
+                return [{"duration": 160, "syncedLyrics": "[00:01.00] la"}]
+            return None if endpoint == "get" else []
+        item = {"Name": "Cocaina Pearls (feat. Lil Peep)", "Artists": ["Big E", "916Frosty", "Lil Peep"],
+                "AlbumArtist": "Lil Peep", "Album": "Cocaina Pearls", "RunTimeTicks": 1_610_000_000}
+        with mock.patch.object(mirror, "lrclib_get", lrclib), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
+            self.assertEqual(mirror.lrclib_lyrics(item), ("[00:01.00] la", True))
+        self.assertEqual([a for a in asked if a[0] == "get"], [("get", "Big E", "Cocaina Pearls (feat. Lil Peep)"),
+                                                               ("get", "Big E", "Cocaina Pearls")])
+        self.assertNotIn("Lil Peep", {a[1] for a in asked})  # Found before the album artist's turn
+
     def test_lyrics_wait_for_the_next_pass_when_lrclib_refuses(self):
         jellyfin = self.lyrics_jellyfin()
         def refused(endpoint, **params):

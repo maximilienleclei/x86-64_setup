@@ -81,6 +81,7 @@ LYRICS_PER_PASS = 30  # Tracks asked about per pass: a new album in one pass, th
 LYRICS_RETRY = 7 * 24 * 3600  # A track lrclib.net doesn't know is asked again a week later
 LYRICS_DURATION_SLACK = 3  # Seconds a search result's length may differ from the track's
 USER_AGENT = "x86-64-setup jellyfin-mirror"
+FEATURING = re.compile(r"\s*[(\[](?:feat\.?|ft\.?|featuring|with) [^)\]]*[)\]]", re.IGNORECASE)
 
 ITEM_TYPES = "Movie,Series,Season,Episode,Video,MusicVideo,BoxSet"
 PLAYABLE = {"Movie", "Episode", "Video", "MusicVideo"}
@@ -336,16 +337,27 @@ class Api:
 
 
 def lrclib_lyrics(item: dict):
-    """(text, synced), "instrumental", or None when lrclib.net doesn't know the track: first
-    its exact match (artist, title, album, length), then a search by artist and title for one
-    of about the same length. OSError when it refuses or can't be reached."""
-    artist = item.get("AlbumArtist") or next(iter(item.get("Artists") or []), "")
+    """(text, synced), "instrumental", or None when lrclib.net doesn't know the track. Asked
+    by the track's own first artist, then its album artist (the artist folder: another
+    artist's single there is theirs), by its title, then without its "(feat. ...)": first
+    lrclib.net's exact match (with album and length), then a search for one of about the same
+    length. OSError when it refuses or can't be reached."""
+    artists = list(dict.fromkeys(a for a in (next(iter(item.get("Artists") or []), ""), item.get("AlbumArtist")) if a))
+    titles = list(dict.fromkeys(t for t in (item["Name"], FEATURING.sub("", item["Name"]).strip()) if t))
     duration = round((item.get("RunTimeTicks") or 0) / 10_000_000)
-    exact = lrclib_get("get", artist_name=artist, track_name=item["Name"], album_name=item.get("Album") or "",
-                       duration=duration)
-    candidates = [exact] if exact else [
-        r for r in lrclib_get("search", artist_name=artist, track_name=item["Name"]) or []
-        if abs((r.get("duration") or 0) - duration) <= LYRICS_DURATION_SLACK]
+    candidates = []
+    for artist in artists or [""]:
+        for title in titles:
+            exact = lrclib_get("get", artist_name=artist, track_name=title, album_name=item.get("Album") or "",
+                               duration=duration)
+            candidates = [exact] if exact else [
+                r for r in lrclib_get("search", artist_name=artist, track_name=title) or []
+                if abs((r.get("duration") or 0) - duration) <= LYRICS_DURATION_SLACK]
+            if candidates:
+                break
+            time.sleep(LRCLIB_PAUSE)
+        if candidates:
+            break
     if not candidates:
         return None
     for record in candidates:
