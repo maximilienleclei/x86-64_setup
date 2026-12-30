@@ -137,6 +137,11 @@ def diagnose(text: str) -> Diagnosis:
     return Diagnosis(f"It crashed, {where}.", tuple(_guesses(files, part)[:GUESSES]))
 
 
+def out_of_memory(text: str) -> bool:
+    """DXVK or VKD3D-Proton said the graphics card's memory ran out (play/vram.py)."""
+    return bool(_NO_MEMORY.search(text))
+
+
 def examine(path: Path) -> Diagnosis | None:
     """The game's log. A copy stays beside it (<title>.failed.log): the next start writes a new one."""
     try:

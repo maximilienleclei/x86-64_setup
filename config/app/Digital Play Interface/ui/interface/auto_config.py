@@ -87,11 +87,11 @@ class AutoConfigJob(BackgroundWorker):
 
     def _with_choice(self, config: LaunchConfig) -> LaunchConfig:
         """With the game's Proton build here: the newest, or the one chosen for it (launch.json's: any machine's, long
-        ago), and its launch options (the Proton button, play/proton.py)."""
+        ago), and its launch options (the Proton button, play/proton.py; those that save graphics memory, play/vram.py)."""
         choice = proton_choice(self._game) if config.proton_version else None
         if choice is None or choice.used is None:
             return config
-        return replace(config, proton_version=choice.used, options=choice.options,
+        return replace(config, proton_version=choice.used, options=choice.launch_options,
                        logged=not choice.proven)
 
     def _through_steam(self, config: LaunchConfig | None) -> bool:

@@ -45,7 +45,7 @@ def test_the_controller_picks_a_version_and_done_keeps_it(app):
     dialog.handle_nav_action(A.DOWN)
     dialog.handle_nav_action(A.DOWN)
     dialog.handle_nav_action(A.SELECT)
-    assert taken == [("GE-Proton11-12", ())] and not dialog.isVisible()
+    assert taken == [("GE-Proton11-12", (), False)] and not dialog.isVisible()
 
 
 def test_newest_follows_later_builds(app):
@@ -53,14 +53,14 @@ def test_newest_follows_later_builds(app):
     assert _marks(dialog) == "○●"
     dialog.rows[0].click()
     dialog.done_btn.click()
-    assert taken == [(None, ())]
+    assert taken == [(None, (), False)]
 
 
 def test_after_a_failed_start_the_other_one_is_ready_to_pick(app):
     dialog, taken = _open(Choice(NEW, OLD, NEW, failed=True))
     dialog.handle_nav_action(A.SELECT)
     dialog.done_btn.click()
-    assert taken == [("GE-Proton11-12", ())]
+    assert taken == [("GE-Proton11-12", (), False)]
 
 
 def test_back_or_done_without_a_change_changes_nothing(app):
@@ -84,13 +84,13 @@ def test_options_go_together_and_with_any_version(app):
         row.click()
     assert _marks(dialog) == "○●☑☑"
     dialog.done_btn.click()
-    assert taken == [("GE-Proton9-20", ("--launcher-skip", "PROTON_ENABLE_WAYLAND=1"))]
+    assert taken == [("GE-Proton9-20", ("--launcher-skip", "PROTON_ENABLE_WAYLAND=1"), False)]
     dialog, taken = _open(Choice(NEW, None, NEW, options=taken[0][1], missing="GE-Proton9-20",
                                   suggested=(older, skip, wayland)))
     assert _marks(dialog) == "○●☑☑"  # On its way
     dialog.rows[2].click()
     dialog.done_btn.click()
-    assert taken == [("GE-Proton9-20", ("PROTON_ENABLE_WAYLAND=1",))]
+    assert taken == [("GE-Proton9-20", ("PROTON_ENABLE_WAYLAND=1",), False)]
 
 
 def test_an_option_turns_off_those_it_cannot_go_with(app):
@@ -127,7 +127,7 @@ def test_single_players_fixes_are_folded_until_it_fails(app):
     option.click()
     build.click()
     dialog.done_btn.click()
-    assert taken == [("GE-Proton10-5", ("-dx11",))]
+    assert taken == [("GE-Proton10-5", ("-dx11",), False)]
     dialog, _ = _open(Choice(NEW, None, NEW, options=("-dx11",), missing="GE-Proton10-5", fixes=fixes))
     assert [r.text()[0] for r in dialog.rows] == ["○", "▾", "☑", "●", "D"] and dialog.rows[2].isVisible()  # Each once
     dialog, _ = _open(Choice(NEW, None, NEW, failed=True, fixes=fixes))
@@ -140,4 +140,20 @@ def test_why_it_failed_and_what_is_worth_a_try(app):
     assert any("The graphics didn't start." in label.text() for label in dialog.findChildren(QLabel))
     dialog.handle_nav_action(A.SELECT)  # Ready to try
     dialog.done_btn.click()
-    assert taken == [(None, ("PROTON_USE_WINED3D=1",))]
+    assert taken == [(None, ("PROTON_USE_WINED3D=1",), False)]
+
+
+def test_saving_graphics_memory_is_said_and_can_be_undone(app):
+    dialog, taken = _open(Choice(NEW, None, NEW, saving=2, saving_why="Proton said the graphics card ran out of memory.",
+                                 card=12227))
+    assert dialog.saving_row.text() == ("☑  Step 2 of 3: told the graphics card has 85% of its memory\n"
+                                        "      VKD3D_CONFIG=no_upload_hvv, DXVK_CONFIG=dxgi.maxDeviceMemory=10392")
+    dialog.done_btn.click()
+    assert taken == []  # Nothing changed
+    dialog, taken = _open(Choice(NEW, None, NEW, saving=1))
+    dialog.saving_row.click()
+    assert dialog.saving_row.text().startswith("☐  Step 1 of 3")
+    dialog.done_btn.click()
+    assert taken == [(None, (), False)]
+    dialog, _ = _open(Choice(NEW, None, NEW))
+    assert dialog.saving_row is None

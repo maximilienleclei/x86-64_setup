@@ -7,6 +7,7 @@ from library import Game
 from play.player_fixes import Fix
 from play.proton import Choice, find, label
 from play.proton_options import clash, known
+from play import vram
 from ...input.gamepad import GamepadAction
 from ...theme import BACKGROUND, BACKGROUND_HOVER, BACKGROUND_LIGHT, BORDER, TEXT, TEXT_SECONDARY
 
@@ -19,7 +20,8 @@ class ProtonPickerDialog(QDialog):
     """The versions, one picked; the options, any ticked; Done keeps them.
     Controller/keyboard (NavigationManager): Up/Down, A presses the row, B closes and changes nothing."""
 
-    chosen = pyqtSignal(object, object)  # The build to play with (None: always the newest), launch options (a tuple)
+    # The build to play with (None: always the newest), launch options (a tuple), whether it still saves graphics memory
+    chosen = pyqtSignal(object, object, bool)
 
     def __init__(self, game: Game, choice: Choice, parent=None):
         super().__init__(parent)
@@ -55,6 +57,8 @@ class ProtonPickerDialog(QDialog):
             else _release(choice.missing or choice.used)
         self._ticked = [*choice.options]
         self._was_ticked = choice.options
+        self._saving = self._was_saving = choice.saving > 0
+        self.saving_row: QPushButton | None = None
 
         self._add_heading("Proton version (pick one)")
         texts = self._version_texts(choice)
@@ -83,6 +87,17 @@ class ProtonPickerDialog(QDialog):
         for option in choice.guesses:
             what = known(option) or option
             self._options[self._add_row(f"{what[0].upper()}{what[1:]}\n      {option}", lambda _, option=option: self._tick(option))] = option
+        if choice.saving:
+            self._add_heading("It ran out of graphics memory here, so it saves some")
+            self.saving_row = self._add_row(
+                f"Step {choice.saving} of {vram.STEPS}: {vram.describe(choice.saving)}\n      "
+                f"{', '.join(vram.options(choice.saving, choice.card))}", self._tick_saving)
+            if choice.saving_why:
+                said = QLabel(choice.saving_why)
+                said.setTextFormat(Qt.TextFormat.PlainText)
+                said.setWordWrap(True)
+                said.setStyleSheet(f"color: {TEXT_SECONDARY}; padding: 0px 12px 6px 12px;")
+                layout.addWidget(said)
         if choice.suggested or choice.fixes:
             credit = QLabel("Players' suggestions: ProtonDB.com (Open Database License)")
             credit.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px;")
@@ -178,9 +193,14 @@ class ProtonPickerDialog(QDialog):
             self._ticked = [o for o in self._ticked if not clash(o, option)] + [option]
         self._show_state()
 
+    def _tick_saving(self):
+        """Off: it plays as before it ran out of memory (from step 1 again if it does once more)."""
+        self._saving = not self._saving
+        self._show_state()
+
     def _done(self):
-        if self._build != self._was_build or set(self._ticked) != set(self._was_ticked):
-            self.chosen.emit(self._build, tuple(self._ticked))
+        if self._build != self._was_build or set(self._ticked) != set(self._was_ticked) or self._saving != self._was_saving:
+            self.chosen.emit(self._build, tuple(self._ticked), self._saving)
         self.accept()
 
     def _show_state(self):
@@ -188,6 +208,8 @@ class ProtonPickerDialog(QDialog):
             row.setText(f"{'●' if build == self._build else '○'}  {row.property('says')}")
         for row, option in self._options.items():
             row.setText(f"{'☑' if option in self._ticked else '☐'}  {row.property('says')}")
+        if self.saving_row is not None:
+            self.saving_row.setText(f"{'☑' if self._saving else '☐'}  {self.saving_row.property('says')}")
 
     def _show_focus(self):
         for i, row in enumerate(self.rows):

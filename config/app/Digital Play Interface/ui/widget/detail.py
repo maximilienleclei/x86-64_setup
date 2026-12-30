@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 import paths
 from art.util import get_logo_position, set_logo_position
 from library import Game
-from play import launchers, other_system, proton
+from play import launchers, other_system, proton, vram
 from play.config import proton_choice
 from play.online import can_go_online, plays_online
 from play.storage import format_size
@@ -669,6 +669,8 @@ class GameDetail(QScrollArea):
             says.append(f"{proton.label(choice.missing)} isn't here yet")
         if choice.failed:
             says.append("it closed right after starting")
+        if choice.saving:
+            says.append(f"saves graphics memory, it ran out of it (step {choice.saving} of {vram.STEPS})")
         if choice.tips:
             says.append("players suggest something")
         self.proton_btn.setToolTip(", ".join(says))

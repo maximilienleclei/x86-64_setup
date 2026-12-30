@@ -22,7 +22,11 @@ VARIABLES = {
     "SteamDeck": ("1", "the game takes this for a Steam Deck"),
     "WINE_CPU_TOPOLOGY": (r"\d{1,2}:\d{1,2}(,\d{1,2})*", "fewer processor cores"),
     "VKD3D_CONFIG": (r"[a-z0-9_]+(,[a-z0-9_]+)*", "DirectX 12 translation settings"),
+    # (Only what play/vram.py puts in: DXVK reads several settings from it)
+    "DXVK_CONFIG": (r"dxgi\.maxDeviceMemory=\d{3,6}", "the game is told of less graphics memory"),
 }
+# One value of VKD3D_CONFIG alone, said better than "DirectX 12 translation settings"
+_VKD3D = {"nodxr": "without ray tracing", "no_upload_hvv": "DirectX 12's uploads kept out of graphics memory"}
 # Suggested for many games that run well without it: rather a taste than a repair
 TASTE = "PROTON_ENABLE_WAYLAND=1"
 # The game's own arguments (any letter case)
@@ -40,8 +44,8 @@ def known(option: str) -> str | None:
     """What the option does; None: not one of these."""
     name, equals, value = option.partition("=")
     if equals:
-        if option == "VKD3D_CONFIG=nodxr":
-            return "without ray tracing"
+        if name == "VKD3D_CONFIG" and value in _VKD3D:
+            return _VKD3D[value]
         allowed, what = VARIABLES.get(name, (None, None))
         return what if allowed and re.fullmatch(allowed, value, re.ASCII) else None
     return ARGUMENTS.get(option.lower())
