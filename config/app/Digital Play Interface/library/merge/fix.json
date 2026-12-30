@@ -1,4 +1,7 @@
 {
+  "titles": {
+    "Call of Duty®": "Call of Duty HQ"
+  },
   "merges": {
     "crossout remastered": "crossout",
     "idleon - the incremental mmo": "idleon",
@@ -269,6 +272,12 @@
     "final fantasy 10/10-2 hd remaster": [
       "Final Fantasy X",
       "Final Fantasy X-2"
+    ],
+    "call of duty hq": [
+      "Call of Duty: Modern Warfare II (2022)",
+      "Call of Duty: Modern Warfare III (2023)",
+      "Call of Duty: Black Ops 6",
+      "Call of Duty: Black Ops 7"
     ]
   }
 }

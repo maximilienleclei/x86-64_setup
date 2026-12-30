@@ -107,6 +107,9 @@ def main() -> None:
     with open(FIX_FILE, "r", encoding="utf-8") as f:
         aliases = json.load(f)
 
+    # Exact scraped titles that stand for another game, before normalizing: those only a symbol
+    # tells apart (Steam's "Call of Duty®", today's games, isn't the 2003 "Call of Duty")
+    titles = aliases.get("titles", {})
     deletes = set(normalize_title(t) for t in aliases.get("deletes", []))
     merges = {normalize_title(k): normalize_title(v) for k, v in aliases.get("merges", {}).items()}
     renames = {normalize_title(k): v for k, v in aliases.get("renames", {}).items()}
@@ -135,7 +138,7 @@ def main() -> None:
         merged_count = 0
 
         for entry in entries:
-            original_title = entry["title"]
+            original_title = titles.get(entry["title"], entry["title"])
             normalized = normalize_title(original_title)
 
             # Skip if in deletes list

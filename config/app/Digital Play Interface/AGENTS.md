@@ -88,7 +88,7 @@ config/app/Digital Play Interface/
 │   │   └── utils.py
 │   ├── merge/
 │   │   ├── run.py                       # Combines scraped rankings into merge.json (ranks only, no game list)
-│   │   ├── fix.json                     # Title aliases and corrections (also used to match games.tsv names to merge.json); "collections": collection -> member games, members get the collection's ranks
+│   │   ├── fix.json                     # Title aliases and corrections (also used to match games.tsv names to merge.json); "titles": an exact scraped title -> the one it stands for, before normalizing (only a symbol tells "Call of Duty®", the Call of Duty HQ, from the 2003 game); "collections": collection -> member games, members get the collection's ranks
 │   │   └── merge.json                   # Scraped ranks per game
 │   ├── registry.py                      # Builds games from games.tsv, ranks looked up in merge.json (Game.name = games.tsv name, Game.title/normalized_title = merge.json identity for prefixes/launch config; Game.save_name = games.tsv name (+ year when shared) for save backups; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
 │   └── registry_test.py

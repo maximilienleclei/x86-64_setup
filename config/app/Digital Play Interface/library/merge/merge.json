@@ -2568,21 +2568,6 @@
     "display_title": "Call of Duty",
     "collections": [
       {
-        "source": "gamalytic_copies_sold",
-        "curr_rank": 15,
-        "prev_rank": 10
-      },
-      {
-        "source": "gamalytic_revenue",
-        "curr_rank": 15,
-        "prev_rank": 14
-      },
-      {
-        "source": "steam250_num_reviews",
-        "curr_rank": 22,
-        "prev_rank": 22
-      },
-      {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 3,
         "prev_rank": 3
@@ -2621,6 +2606,26 @@
         "source": "wikipedia_franchise_sales",
         "curr_rank": 3,
         "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty hq": {
+    "display_title": "Call of Duty HQ",
+    "collections": [
+      {
+        "source": "gamalytic_copies_sold",
+        "curr_rank": 15,
+        "prev_rank": 10
+      },
+      {
+        "source": "gamalytic_revenue",
+        "curr_rank": 15,
+        "prev_rank": 14
+      },
+      {
+        "source": "steam250_num_reviews",
+        "curr_rank": 22,
+        "prev_rank": 22
       }
     ]
   },
