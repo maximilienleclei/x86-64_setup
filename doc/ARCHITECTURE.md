@@ -290,3 +290,7 @@ hand over a change that depends on those.
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
   decides, and the mirror keeps it in Proton Drive.
+- `config/app/Jellyfin Desktop/` (legion only): the desktop's Jellyfin's player, sandboxed, for
+  the Dolby passthrough to the TV. Its launcher first puts `settings/settings.toml` (passthrough,
+  the HDMI output, Jellyfin's classic layout) into each of its profiles' `jellyfin-desktop.conf`
+  (`settings/apply_settings.py`); the rest of that file, and the sign-in, stay the app's.

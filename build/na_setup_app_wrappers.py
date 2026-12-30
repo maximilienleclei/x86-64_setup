@@ -71,6 +71,13 @@ def install_app_wrappers() -> None:
         (PROJECT_ROOT / _SWITCH_CONTROLLERS_SOURCE).read_text(),
         mode=0o755,
     )
+    # Jellyfin Desktop's settings, put in its profiles by its launcher before it starts
+    for name, mode in (("apply_settings.py", 0o755), ("settings.toml", 0o644)):
+        write_file(
+            build_path(f"/usr/local/lib/x86-64-setup/jellyfin-desktop/{name}"),
+            (PROJECT_ROOT / "config/app/Jellyfin Desktop/settings" / name).read_text(),
+            mode=mode,
+        )
     for command, relative_source in app_wrappers().items():
         write_file(
             build_path(f"/usr/local/bin/{command}"),

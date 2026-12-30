@@ -19,6 +19,11 @@ sandbox_require_session "Jellyfin Desktop"
 
 mkdir -p "$app_home"
 
+# The settings this repository keeps (config/app/Jellyfin Desktop/settings/): passthrough,
+# the classic layout. Written before the app starts, which reads them then.
+/usr/local/lib/x86-64-setup/jellyfin-desktop/apply_settings.py ||
+    printf 'Jellyfin Desktop: the repository settings were not applied\n' >&2
+
 # Qt takes Wayland when WAYLAND_DISPLAY is set, X11 otherwise.
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then

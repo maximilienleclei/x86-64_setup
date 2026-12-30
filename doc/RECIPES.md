@@ -530,6 +530,7 @@ undone. Change them in the repository, then rebuild the desktop:
 | A plugin from Jellyfin's catalog | `plugins` in `settings.toml`, its catalog name; Jellyfin restarts to load it |
 | Hide a library from Home and the menu | `[user] hidden_libraries`, by name |
 | A library's setting | `[library.<name>]`, the key as in Jellyfin's `LibraryOptions` (`GET /Library/VirtualFolders`) |
+| A setting of Jellyfin Desktop, the player on legion | `config/app/Jellyfin Desktop/settings/settings.toml`, section and key as in its `jellyfin-desktop.conf`; rebuild legion, it applies at the app's next start |
 
 To try a CSS rule before committing it, paste it in *Dashboard → General → Branding*: the
 mirror puts the repository's back within a minute, so stop it meanwhile

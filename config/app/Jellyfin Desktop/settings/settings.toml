@@ -1,0 +1,23 @@
+# Jellyfin Desktop's settings kept in this repository: its launcher puts them in its
+# profiles' jellyfin-desktop.conf before every start (apply_settings.py). Change them here,
+# not in the app's settings (they come back at its next start). The rest stays the app's.
+# Sections and keys are the conf file's (~/app/Jellyfin Desktop/.local/share/jellyfin-desktop/
+# profiles/<profile>/jellyfin-desktop.conf); the app makes a profile at its first start.
+
+[main]
+# Jellyfin's classic layout: its music library lists every playlist (the newer layout's
+# Playlists view asks for those inside the library, and there are none: they all live in
+# Jellyfin's own Playlists folder). The app hands it to Jellyfin's web interface as its default.
+layout = "desktop-legacy"
+
+[audio]
+# Dolby and DTS to the TV untouched (Atmos included), through the HDMI output's passthrough
+# (config/host/legion/home/.config/wireplumber/)
+devicetype = "hdmi"
+device = "pipewire/alsa_output.pci-0000_01_00.1.hdmi-surround"
+channels = "5.1,2.0"
+"passthrough.ac3" = true
+"passthrough.eac3" = true
+"passthrough.truehd" = true
+"passthrough.dts" = true
+"passthrough.dts-hd" = true
