@@ -230,12 +230,13 @@ class SettingsJellyfin:
             self.options = body["LibraryOptions"]
             return None
         if path == "/Plugins":
-            return [{"Name": n} for n in self.plugins]
+            return [{"Name": n, "Status": "Active"} if isinstance(n, str) else {"Name": n[0], "Status": n[1]}
+                    for n in self.plugins]
         if path == "/Packages":
             return [{"name": "LrcLib Lyrics", "guid": "g", "versions": [{"version": "5.0.0.0", "repositoryUrl": "r"}]}]
         if path.startswith("/Packages/Installed/"):
             self.installed = (path, params)
-            self.plugins.append("LrcLib Lyrics")
+            self.plugins.append(("LrcLib Lyrics", "Restart"))
             return None
         raise AssertionError(f"unexpected call {method} {path}")
 
@@ -291,16 +292,16 @@ class RepositorySettingsTests(unittest.TestCase):
         self.apply(jellyfin, known)
         self.assertEqual(jellyfin.config["MyMediaExcludes"], ["view-Music", "view-Movies"])
 
-    def test_a_missing_plugin_is_installed_from_the_catalog_then_jellyfin_restarts_once(self):
+    def test_a_missing_plugin_is_installed_then_jellyfin_restarts_once_it_has_it(self):
         jellyfin = SettingsJellyfin(plugins=())
         with mock.patch.object(mirror.subprocess, "run") as run:
-            _, restarted = self.apply(jellyfin)
-            self.assertTrue(restarted)
+            self.assertFalse(self.apply(jellyfin)[1])
             self.assertEqual(jellyfin.installed, ("/Packages/Installed/LrcLib%20Lyrics",
                                                   {"assemblyGuid": "g", "version": "5.0.0.0", "repositoryUrl": "r"}))
+            run.assert_not_called()  # Still downloading
+            self.assertTrue(self.apply(jellyfin)[1])  # Downloaded: waiting for the restart
             run.assert_called_once_with(["systemctl", "--user", "restart", "jellyfin.service"], check=False)
-            _, restarted = self.apply(jellyfin)  # Listed now, waiting for the restart
-            self.assertFalse(restarted)
+            self.assertFalse(self.apply(jellyfin)[1])  # At most one restart an hour
             run.assert_called_once()
 
     def test_the_settings_in_the_repository_are_valid_and_installed(self):

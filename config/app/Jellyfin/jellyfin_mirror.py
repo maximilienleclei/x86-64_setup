@@ -482,13 +482,15 @@ class Pass:
                           {"Id": folder["ItemId"], "LibraryOptions": {**options, **settings}})
 
     def apply_plugins(self, names: list[str]) -> bool:
-        """A plugin just installed is listed, waiting for the restart, so it is installed once."""
-        installed = {p["Name"] for p in self.api.get("/Plugins")}
-        missing = [n for n in names if n not in installed]
+        """A missing plugin is installed; once Jellyfin has it, listed as waiting for a
+        restart, Jellyfin restarts (not before: the download takes a while)."""
+        plugins = {p["Name"]: p for p in self.api.get("/Plugins")}
+        if any(plugins[n].get("Status") == "Restart" for n in names if n in plugins):
+            return restart_jellyfin("so that it loads its new plugins")
+        missing = [n for n in names if n not in plugins]
         if not missing:
             return False
         packages = {p["name"]: p for p in self.api.get("/Packages")}
-        queued = False
         for name in missing:
             package = packages.get(name)
             if not package or not package.get("versions"):
@@ -498,8 +500,7 @@ class Pass:
             log.info("Installing the plugin %s %s", name, version["version"])
             self.api.post(f"/Packages/Installed/{urllib.parse.quote(name)}", {}, assemblyGuid=package["guid"],
                           version=version["version"], repositoryUrl=version["repositoryUrl"])
-            queued = True
-        return queued and restart_jellyfin("so that it loads its new plugins")
+        return False
 
     # Libraries
     def sync_libraries(self) -> None:
