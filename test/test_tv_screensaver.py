@@ -52,6 +52,14 @@ class PicturesTests(unittest.TestCase):
             self.assertEqual(tv_screensaver.random_pictures(), ["https://thumb/File:Lake.jpg"])
         self.assertEqual(commons.call_args.kwargs["gsrsort"], "random")
 
+    def test_each_search_is_a_new_request(self) -> None:
+        """Commons answers a request it has seen with the same pictures: no two searches alike."""
+        with mock.patch.object(tv_screensaver, "commons", return_value={}) as commons:
+            tv_screensaver.random_pictures()
+            tv_screensaver.random_pictures()
+        first, second = (call.kwargs for call in commons.call_args_list)
+        self.assertNotEqual(first, second)
+
     def shown(self, commons, fetch=None):
         """The pictures emitted within 10 seconds, and the Pictures that emitted them."""
         shown = threading.Event()

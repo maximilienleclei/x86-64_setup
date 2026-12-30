@@ -15,8 +15,8 @@ The pictures: Commons' Featured pictures (voted the best of Commons), Quality im
 (voted technically good: sharp, well exposed) and Valued images (voted the most useful
 of their subject) that are photographs (a JPEG with its camera's make or model) in
 landscape, at least MIN_WIDTH wide: about 250,000. They are picked at random by Commons'
-search (BATCH at a time) as they are needed: about one repeat in two hours of pictures
-(picks don't know of each other). Each is downloaded scaled to MIN_WIDTH while the one
+search (BATCH at a time, each search made unlike the last: Commons would give the same answer
+again) as they are needed: about one repeat in two hours of pictures (picks don't know of each other). Each is downloaded scaled to MIN_WIDTH while the one
 before it is shown, and kept in memory only: nothing is listed or downloaded beforehand,
 nothing written to disk. Offline, the screen stays black and Commons is tried again
 every OFFLINE_RETRY seconds: one line in the log.
@@ -151,8 +151,11 @@ def suits(info: dict) -> bool:
 def random_pictures() -> list[str]:
     """The addresses, scaled to MIN_WIDTH, of the pictures that suit among BATCH pictures
     Commons' search picks at random."""
+    # Commons gives the same answer to the same request for a while, random sort or not: requestid,
+    # new each time, makes every search a new one (else the same BATCH pictures come again and again)
     answer = commons(generator="search", gsrsearch=SEARCH, gsrnamespace=6, gsrsort="random", gsrlimit=BATCH,
-                     prop="imageinfo", iiprop="size|mime|commonmetadata|url", iiurlwidth=MIN_WIDTH)
+                     prop="imageinfo", iiprop="size|mime|commonmetadata|url", iiurlwidth=MIN_WIDTH,
+                     requestid=random.getrandbits(64))
     infos = ((page.get("imageinfo") or [None])[0] for page in answer.get("query", {}).get("pages", []))
     return [info["thumburl"] for info in infos if info and info.get("thumburl") and suits(info)]
 
