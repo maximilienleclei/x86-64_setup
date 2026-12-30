@@ -142,9 +142,7 @@ class MainWindow(QMainWindow):
         self._upload_check = QTimer(self)
         self._upload_check.setInterval(UPLOAD_CHECK_MS)
         self._upload_check.timeout.connect(self._check_uploads)
-        # A Proton game running: its build, its prefix's before, since when (monotonic, and Unix for the kernel's
-        # messages), its name
-        self._proton_run: tuple[str, str | None, float, float, str] | None = None
+        self._proton_run: tuple[str, str | None, float] | None = None  # A Proton game running: its build, its prefix's before, since when
         self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
         self._setup_window(fullscreen)
@@ -264,7 +262,6 @@ class MainWindow(QMainWindow):
         # A Proton build a game is given, installed; the players' suggestions, kept up to date
         self.proton_service = ProtonService(self)
         self.proton_service.installed.connect(lambda *_: self.game_detail.refresh_proton())
-        self.proton_service.memory_saved.connect(lambda *_: self.game_detail.refresh_proton())
         self.proton_service.start()
 
         if self.games:
@@ -599,7 +596,7 @@ class MainWindow(QMainWindow):
 
     def _on_proton(self, game: Game):
         dialog = ProtonPickerDialog(game, proton_choice(game), self)
-        dialog.chosen.connect(lambda version, options, saving: proton.choose(game.normalized_title, version, options, saving))
+        dialog.chosen.connect(lambda version, options: proton.choose(game.normalized_title, version, options))
         self._exec_blurred(dialog)
         missing = proton_choice(game).missing
         if missing:  # The game plays with the newest one until it's here
@@ -868,7 +865,7 @@ class MainWindow(QMainWindow):
         error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
                                        config=config)
         if not error and config is not None and config.proton_version and config.proton_prefix:
-            self._proton_run = (config.proton_version, before, time.monotonic(), time.time(), game.name)
+            self._proton_run = (config.proton_version, before, time.monotonic())
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)
@@ -891,11 +888,10 @@ class MainWindow(QMainWindow):
         self.save_watcher.stop()
         self._playing = None
         if self._proton_run is not None:  # Whether the game works with that Proton build (play/proton.py)
-            version, before, since, started, name = self._proton_run
+            version, before, since = self._proton_run
             self._proton_run = None
             proton.record_run(normalized_title, version, time.monotonic() - since, before,
                               lambda: crash_log.examine(log_files.game_log(normalized_title)))
-            self.proton_service.check_memory(normalized_title, name, started, time.time())
         self.game_detail.refresh_proton()
         self._post_game_backup()
         played = self._retroarch_played

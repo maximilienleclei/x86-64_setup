@@ -6,8 +6,7 @@ card are. Per game (normalized title): {"worked": [builds the game ran PROVEN_SE
 "use": the build chosen for it (absent: the newest), "options": the players' launch options chosen for it
 (play/proton_options.py), "failed": the build it last closed right after starting with,
 "why" and "guesses": what its log said then (play/crash_log.py), "tried": the options it has failed with since it last
-ran, "saving": how far it saves graphics memory since it ran out of it (play/vram.py), "saving_why": what was seen
-the last time, "card": the graphics card's memory then (MiB)}.
+ran}.
 x86-64_setup's build reads it too, to keep the builds the games need (config/app/Proton/drop_old_versions.py)."""
 
 import json
@@ -18,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import paths
-from play import proton_options, vram
+from play import proton_options
 from play.player_fixes import Fix
 from play.player_suggestions import Suggestion
 
@@ -119,19 +118,11 @@ class Choice:
     proven: bool = False         # It has worked here with the build it plays with
     why: str = ""                # It failed: why, as far as its log says
     guesses: tuple[str, ...] = ()  # And the options that may be worth a try, those above and those tried left out
-    saving: int = 0              # The step of play/vram.py it plays with: it ran out of graphics memory (0: never)
-    saving_why: str = ""         # What was seen then
-    card: int | None = None      # The graphics card's memory then (MiB)
-
-    @property
-    def launch_options(self) -> tuple[str, ...]:
-        """What it starts with: the players' options chosen for it, and those that save graphics memory."""
-        return vram.merged(self.options, vram.options(self.saving, self.card))
 
     @property
     def changed(self) -> bool:
         """Not just the newest build."""
-        return self.used != self.newest or bool(self.options) or self.missing is not None or self.saving > 0
+        return self.used != self.newest or bool(self.options) or self.missing is not None
 
     @property
     def tips(self) -> bool:
@@ -160,30 +151,15 @@ def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, 
     failed = game.get("failed") == used
     known = {*options, *(o for s in suggested for o in s.options), *(f.option for f in fixes), *game.get("tried", [])}
     guesses = tuple(g for g in game.get("guesses", []) if g not in known and proton_options.known(g)) if failed else ()
-    saving = game.get("saving") if isinstance(game.get("saving"), int) else 0
-    card = game.get("card") if isinstance(game.get("card"), int) else None
     return Choice(builds[-1], previous, used, failed, options, missing,
                   tuple(s for s in suggested if s.build is None or find(s.build) != builds[-1]), fixes,
-                  used in game.get("worked", []), game.get("why", "") if failed else "", guesses,
-                  max(0, min(saving, vram.STEPS)), str(game.get("saving_why", "")), card)
+                  used in game.get("worked", []), game.get("why", "") if failed else "", guesses)
 
 
-def choose(title: str, version: str | None, options: tuple[str, ...] = (), saving: bool = True):
+def choose(title: str, version: str | None, options: tuple[str, ...] = ()):
     """The game plays with version from now on (None or the newest: always the newest one, of later builds too),
-    and these launch options. saving False: no longer saves graphics memory (play/vram.py), as it did before it ran
-    out of it."""
-    off = {} if saving else {"saving": None, "saving_why": None, "card": None}
-    _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None,
-            failed=None, **off)
-
-
-def ran_out_of_memory(title: str, why: str, card: int | None) -> int:
-    """It ran out of graphics memory (what said so: why): it saves one step more from its next start on, up to
-    play/vram.py's last. The step it's at now."""
-    game = _load().get(title, {})
-    step = min((game.get("saving") if isinstance(game.get("saving"), int) else 0) + 1, vram.STEPS)
-    _change(title, saving=step, saving_why=why, card=card if card else game.get("card"))
-    return step
+    and these launch options."""
+    _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None, failed=None)
 
 
 def record_run(title: str, version: str, seconds: float, before: str | None = None, diagnose=None):
