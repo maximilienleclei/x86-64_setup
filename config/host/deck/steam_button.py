@@ -1,7 +1,8 @@
 #!/usr/bin/python
 """The Deck's Steam button opens the Digital Play Interface, fullscreen, when it isn't open already; View + Menu (Select +
-Start) closes the window in front, as every other controller's Start + Select does
-(config/service/controller_close/controller_close.py, which leaves the Deck's own controls to this).
+Start) closes the window in front, as every other controller's Home and Start + Select do
+(config/service/controller_close/controller_close.py, which leaves the Deck's own controls to this and does both
+for it: `x86-64-setup-controller-close open` and `... close`).
 
 The controller's raw HID interface (hidraw) sends its state about 250 times a second, in desktop (lizard) mode too:
 its evdev gamepad (hid-steam) reports nothing in that mode. This only reads those reports, it never writes to the
@@ -23,9 +24,8 @@ STEAM_BUTTON = (9, 0x20)  # Byte and bit of the Steam button (hid-steam: BTN_MOD
 SELECT_BUTTON = (9, 0x10)  # View (hid-steam: BTN_SELECT)
 START_BUTTON = (9, 0x40)  # Menu (hid-steam: BTN_START)
 CLOSE_WINDOW = ["/usr/local/bin/x86-64-setup-controller-close", "close"]
-INTERFACE = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
-LAUNCH = ["/usr/bin/bash", f"{INTERFACE}/run.sh", "--fullscreen"]
-SETTLE_SECONDS = 5  # After a launch, presses are ignored while the interface starts
+OPEN_INTERFACE = ["/usr/local/bin/x86-64-setup-controller-close", "open"]  # Unless it's open already
+SETTLE_SECONDS = 2  # After a press, the Steam button does nothing for this long: one press, one start
 RETRY_SECONDS = 5
 
 
@@ -45,24 +45,6 @@ def steam_pressed(report: bytes) -> bool:
 def close_pressed(report: bytes) -> bool:
     """View and Menu (Select and Start) both held."""
     return pressed(report, SELECT_BUTTON) and pressed(report, START_BUTTON)
-
-
-def is_interface(args: list[str]) -> bool:
-    """Whether a process's arguments are the interface's: run.sh, or the Python it starts (main.py)."""
-    if any(arg.endswith("/Digital Play Interface/run.sh") for arg in args):
-        return True
-    return bool(args) and args[0].endswith("/Digital Play Interface/venv/bin/python") and "main.py" in args[1:]
-
-
-def interface_running(proc: Path = Path("/proc")) -> bool:
-    for cmdline in proc.glob("[0-9]*/cmdline"):
-        try:
-            args = cmdline.read_bytes().decode(errors="replace").split("\0")
-        except OSError:
-            continue
-        if is_interface([arg for arg in args if arg]):
-            return True
-    return False
 
 
 def deck_hidraws() -> list[Path]:
@@ -92,15 +74,6 @@ def open_controller() -> int | None:
     return None
 
 
-def launch() -> None:
-    # In a scope of its own, like Plasma starts apps: it outlives a restart of this service.
-    subprocess.Popen(
-        ["systemd-run", "--user", "--scope", "--quiet", f"--unit=app-DigitalPlayInterface-{time.time_ns()}", *LAUNCH],
-        stdin=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-
-
 def watch(fd: int) -> None:
     held = close_held = False
     quiet_until = 0.0
@@ -114,11 +87,7 @@ def watch(fd: int) -> None:
         close_held = closing
         pressed = steam_pressed(report)
         if pressed and not held and time.monotonic() >= quiet_until:
-            if interface_running():
-                print("Steam button: the interface is already open", flush=True)
-            else:
-                print("Steam button: opening the interface", flush=True)
-                launch()
+            subprocess.Popen(OPEN_INTERFACE, stdin=subprocess.DEVNULL)
             quiet_until = time.monotonic() + SETTLE_SECONDS
         held = pressed
 

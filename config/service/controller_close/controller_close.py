@@ -1,20 +1,22 @@
 #!/usr/bin/python
 """Start + Select on any controller closes the window in front, as Alt+F4 does, but never the Digital Play
-Interface (close_window.js, a KWin script run once per press).
+Interface (close_window.js, a KWin script run once per press). Home (Xbox's guide button, 8BitDo's house)
+opens the interface, fullscreen; open already, it comes to the front, fullscreen (raise_interface.js).
 
 The one combo that closes a game, whatever started it, RetroArch's included: its own
 input_quit_gamepad_combo, which adds up all the controllers' buttons, is off on the PCs
 (config/app/RetroArch/pc-settings.cfg; the Android devices keep it).
 Read from every joystick's evdev node, which the session's user may read (uaccess), whatever else has
 the controller open (the game, SDL, Proton): only read, never grabbed. Each controller on its own: one
-player's Start and another's Select don't add up. Which of a controller's buttons are its Start and Select
-is SDL's to say, as for the games: its mapping of that controller (SDL's own list and the session's
+player's Start and another's Select don't add up. Which of a controller's buttons are its Start, Select
+and Home is SDL's to say, as for the games: its mapping of that controller (SDL's own list and the session's
 SDL_GAMECONTROLLERCONFIG_FILE) names them by SDL's numbers of the evdev buttons (a HORIPAD's − and + are
-BTN_TL2 and BTN_TR2); a controller SDL has no mapping for, by BTN_SELECT and BTN_START. SDL only reads
+BTN_TL2 and BTN_TR2); a controller SDL has no mapping for, by BTN_SELECT, BTN_START and BTN_MODE. SDL only reads
 what the controllers are here (HIDAPI off: it never talks to one), it doesn't read their buttons.
 A controller connected is watched as udev makes its node readable (inotify on /dev/input).
 The Steam Deck's own controls are left to x86-64-setup-steam-button (config/host/deck/steam_button.py),
-which reads its hidraw and runs `x86-64-setup-controller-close close`: its evdev node goes silent once a
+which reads its hidraw and runs `x86-64-setup-controller-close close` (View + Menu) and `... open` (the
+Steam button): its evdev node goes silent once a
 program opens its hidraw. Read its log with journalctl --user -t x86-64-setup-controller-close.
 """
 
@@ -33,11 +35,16 @@ EVENT = struct.Struct("llHHi")  # struct input_event: time (2 longs), type, code
 EV_KEY = 0x01
 BTN_SELECT = 0x13A
 BTN_START = 0x13B
+BTN_MODE = 0x13C  # Home
 BTN_JOYSTICK = 0x120  # SDL numbers the buttons from this one up, then those below it
 KEY_MAX = 0x2FF
 DECK_CONTROLLER = ("28de", "1205")  # Valve's Steam Deck controller: the Deck's watcher reads it
 QUIET_SECONDS = 2  # After a close, nothing for this long: one press closes one window
+OPEN_QUIET_SECONDS = 2  # After a press, Home does nothing for this long: one press, one start
+INTERFACE = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
+LAUNCH = ["/usr/bin/bash", f"{INTERFACE}/run.sh", "--fullscreen"]
 CLOSE_SCRIPT = "/usr/local/lib/x86-64-setup/controller_close_window.js"  # close_window.js
+RAISE_SCRIPT = "/usr/local/lib/x86-64-setup/controller_raise_interface.js"  # raise_interface.js
 SCRIPT_NAME = "x86-64-setup-controller-close"
 SCRIPTING = ["busctl", "--user", "call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting"]
 SDL_INIT_GAMEPAD = 0x2000
@@ -69,14 +76,15 @@ def buttons(capabilities: str) -> list[int]:
     return [code for code in keys if code >= BTN_JOYSTICK] + [code for code in keys if code < BTN_JOYSTICK]
 
 
-def combo_codes(mapping: str | None, device_buttons: list[int]) -> tuple[int, int]:
-    """The evdev codes of a controller's Select and Start, from SDL's mapping of it ("back:b8,start:b9")."""
-    found = dict(re.findall(r"(?:^|,)(back|start):b(\d+)", mapping or ""))
+def button_codes(mapping: str | None, device_buttons: list[int]) -> tuple[int, int, int]:
+    """The evdev codes of a controller's Select, Start and Home, from SDL's mapping of it
+    ("back:b6,start:b7,guide:b8")."""
+    found = dict(re.findall(r"(?:^|,)(back|start|guide):b(\d+)", mapping or ""))
     codes = []
-    for name, default in (("back", BTN_SELECT), ("start", BTN_START)):
+    for name, default in (("back", BTN_SELECT), ("start", BTN_START), ("guide", BTN_MODE)):
         index = int(found[name]) if name in found else -1
         codes.append(device_buttons[index] if 0 <= index < len(device_buttons) else default)
-    return codes[0], codes[1]
+    return codes[0], codes[1], codes[2]
 
 
 def sdl_mappings() -> dict[str, str]:
@@ -111,39 +119,82 @@ def sdl_mappings() -> dict[str, str]:
     return mappings
 
 
-class Combo:
-    """One controller's Start and Select (their evdev codes: combo_codes)."""
+class Buttons:
+    """One controller's Start, Select and Home (their evdev codes: button_codes)."""
 
-    def __init__(self, select_code: int = BTN_SELECT, start_code: int = BTN_START):
-        self.select_code, self.start_code = select_code, start_code
+    def __init__(self, select_code: int = BTN_SELECT, start_code: int = BTN_START, home_code: int = BTN_MODE):
+        self.select_code, self.start_code, self.home_code = select_code, start_code, home_code
         self.start = self.select = False
 
-    def press(self, event_type: int, code: int, value: int) -> bool:
-        """Take one event; True when it completes Start + Select (a new press, not a key repeat)."""
-        if event_type != EV_KEY or code not in (self.start_code, self.select_code):
-            return False
+    def press(self, event_type: int, code: int, value: int) -> str | None:
+        """Take one event: "close" when it completes Start + Select, "open" when it is Home (a new press,
+        not a release or a key repeat), else None."""
+        if event_type != EV_KEY:
+            return None
+        if code == self.home_code:
+            return "open" if value == 1 else None
+        if code not in (self.start_code, self.select_code):
+            return None
         if code == self.start_code:
             self.start = value != 0
         else:
             self.select = value != 0
-        return value == 1 and self.start and self.select
+        return "close" if value == 1 and self.start and self.select else None
 
 
 def kwin(*args: str) -> str:
     return subprocess.run(args, capture_output=True, text=True, check=True).stdout.strip()
 
 
-def close_window() -> None:
-    """Run close_window.js once: load it, run it, unload it."""
-    print("Start + Select: closing the window in front", flush=True)
+def run_kwin_script(script: str) -> None:
+    """Run a KWin script once: load it, run it, unload it."""
     subprocess.run([*SCRIPTING, "unloadScript", "s", SCRIPT_NAME], capture_output=True)  # A run left half-done
     try:
-        script_id = kwin(*SCRIPTING, "loadScript", "ss", CLOSE_SCRIPT, SCRIPT_NAME).split()[-1]  # "i 3"
+        script_id = kwin(*SCRIPTING, "loadScript", "ss", script, SCRIPT_NAME).split()[-1]  # "i 3"
         kwin("busctl", "--user", "call", "org.kde.KWin", f"/Scripting/Script{script_id}", "org.kde.kwin.Script", "run")
     except (subprocess.CalledProcessError, IndexError) as error:
         print(f"KWin didn't run the script: {getattr(error, 'stderr', error)}", flush=True)
     finally:
         subprocess.run([*SCRIPTING, "unloadScript", "s", SCRIPT_NAME], capture_output=True)
+
+
+def close_window() -> None:
+    print("Start + Select: closing the window in front", flush=True)
+    run_kwin_script(CLOSE_SCRIPT)
+
+
+def is_interface(args: list[str]) -> bool:
+    """Whether a process's arguments are the interface's: run.sh, or the Python it starts (main.py)."""
+    if any(arg.endswith("/Digital Play Interface/run.sh") for arg in args):
+        return True
+    return bool(args) and args[0].endswith("/Digital Play Interface/venv/bin/python") and "main.py" in args[1:]
+
+
+def interface_running(proc: Path = Path("/proc")) -> bool:
+    for cmdline in proc.glob("[0-9]*/cmdline"):
+        try:
+            args = cmdline.read_bytes().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        if is_interface([arg for arg in args if arg]):
+            return True
+    return False
+
+
+def open_interface() -> None:
+    """Start the interface, fullscreen; open already, bring it to the front, fullscreen. Started in a scope of
+    its own, as Plasma starts apps: it outlives a restart of this service. setsid --fork returns at once:
+    nothing is left to wait for."""
+    if interface_running():
+        print("Home: bringing the interface to the front", flush=True)
+        run_kwin_script(RAISE_SCRIPT)
+        return
+    print("Home: opening the interface", flush=True)
+    unit = f"--unit=app-DigitalPlayInterface-{time.time_ns()}"
+    subprocess.run(
+        ["setsid", "--fork", "systemd-run", "--user", "--scope", "--quiet", unit, *LAUNCH],
+        stdin=subprocess.DEVNULL,
+    )
 
 
 def watch_nodes() -> int:
@@ -155,8 +206,8 @@ def watch_nodes() -> int:
     return fd
 
 
-def open_new(devices: dict[int, tuple[str, Combo]]) -> None:
-    """Watch the joysticks not watched yet, each with its own Start and Select."""
+def open_new(devices: dict[int, tuple[str, Buttons]]) -> None:
+    """Watch the joysticks not watched yet, each with its own Start, Select and Home."""
     open_paths = {path for path, _ in devices.values()}
     new = [path for path in joysticks() if path not in open_paths]
     if not new:
@@ -168,16 +219,16 @@ def open_new(devices: dict[int, tuple[str, Combo]]) -> None:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         except OSError:
             continue  # Not readable yet: udev's permissions come with an IN_ATTRIB
-        select_code, start_code = combo_codes(mappings.get(path), buttons(capabilities))
-        devices[fd] = (path, Combo(select_code, start_code))
-        print(f"Watching {path}: Select {select_code:#x}, Start {start_code:#x}", flush=True)
+        select_code, start_code, home_code = button_codes(mappings.get(path), buttons(capabilities))
+        devices[fd] = (path, Buttons(select_code, start_code, home_code))
+        print(f"Watching {path}: Select {select_code:#x}, Start {start_code:#x}, Home {home_code:#x}", flush=True)
 
 
 def main() -> None:
-    devices: dict[int, tuple[str, Combo]] = {}  # fd -> (path, its combo)
+    devices: dict[int, tuple[str, Buttons]] = {}  # fd -> (path, its buttons)
     nodes = watch_nodes()
     open_new(devices)
-    quiet_until = 0.0
+    quiet_until = open_quiet_until = 0.0
     while True:
         ready, _, _ = select.select([nodes, *devices], [], [])
         for fd in ready:
@@ -190,7 +241,7 @@ def main() -> None:
                         break
                 open_new(devices)
                 continue
-            path, combo = devices[fd]
+            path, controller = devices[fd]
             try:
                 data = os.read(fd, EVENT.size * 64)
             except BlockingIOError:
@@ -204,14 +255,20 @@ def main() -> None:
                 continue
             for offset in range(0, len(data) - EVENT.size + 1, EVENT.size):
                 _, _, event_type, code, value = EVENT.unpack_from(data, offset)
-                if combo.press(event_type, code, value) and time.monotonic() >= quiet_until:
+                action = controller.press(event_type, code, value)
+                if action == "close" and time.monotonic() >= quiet_until:
                     quiet_until = time.monotonic() + QUIET_SECONDS
                     close_window()
+                elif action == "open" and time.monotonic() >= open_quiet_until:
+                    open_quiet_until = time.monotonic() + OPEN_QUIET_SECONDS
+                    open_interface()
 
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] == ["close"]:  # The Deck's watcher: its own Start + Select
+    if sys.argv[1:] == ["close"]:  # The Deck's watcher: its own View + Menu
         close_window()
+    elif sys.argv[1:] == ["open"]:  # The Deck's watcher: its Steam button
+        open_interface()
     else:
         main()

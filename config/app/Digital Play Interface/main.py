@@ -12,7 +12,7 @@ log = logging.getLogger("main")
 
 
 def main():
-    # --fullscreen: the window opens fullscreen (the Deck's Steam button starts it so)
+    # --fullscreen: the window opens fullscreen (a controller's Home and the Deck's Steam button start it so)
     fullscreen = "--fullscreen" in sys.argv[1:]
 
     from ui.app import create_app

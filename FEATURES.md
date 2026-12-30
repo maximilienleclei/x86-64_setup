@@ -139,7 +139,8 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Every player in Rewired games** (Boomerang Fu, ...): up to 8, not 4, set up by itself before the game starts.
 - **Two Joy-Cons, one controller**: a left and a right pair as they connect, nothing to press, in the games as above Play.
 - **Pointer hidden in games** after 5 s without moving the mouse, so it isn't left over a game played with a controller.
-- **Steam button opens the game library (deck)**.
+- **Home opens the game library**, fullscreen, on any controller (the Steam button on the Deck); open already, it comes
+  to the front, fullscreen.
 - **TV profile**: a Sony TV gets its display settings whichever input format it reports.
 - **VRR in games, HDR in games that draw in it**: on the AOC monitor **(desktop)** and the built-in screen on mains
   power **(legion)**; on the Sony TV, both only in games that draw in HDR (VRR alone costs it its sound).

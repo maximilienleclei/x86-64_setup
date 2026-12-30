@@ -497,8 +497,9 @@ def setup_git_checkouts() -> None:
 
 
 def setup_controller_close() -> None:
-    """Start + Select on any controller closes the window in front, as Alt+F4 does
-    (config/service/controller_close/controller_close.py), with every Plasma session."""
+    """Start + Select on any controller closes the window in front, as Alt+F4 does, and Home opens the Digital
+    Play Interface, fullscreen, or brings it to the front (config/service/controller_close/controller_close.py),
+    with every Plasma session."""
     copy_project_file(
         "config/service/controller_close/controller_close.py",
         build_path("/usr/local/bin/x86-64-setup-controller-close"),
@@ -507,6 +508,10 @@ def setup_controller_close() -> None:
     copy_project_file(
         "config/service/controller_close/close_window.js",
         build_path("/usr/local/lib/x86-64-setup/controller_close_window.js"),
+    )
+    copy_project_file(
+        "config/service/controller_close/raise_interface.js",
+        build_path("/usr/local/lib/x86-64-setup/controller_raise_interface.js"),
     )
     unit = "x86-64-setup-controller-close.service"
     copy_project_file(f"config/service/controller_close/{unit}", build_path(f"/etc/systemd/user/{unit}"))

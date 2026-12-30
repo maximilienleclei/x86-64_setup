@@ -1,7 +1,6 @@
 """config/host/deck/steam_button.py: the Deck's Steam button opens the Digital Play Interface, on the Deck only."""
 
 import importlib.util
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -34,30 +33,9 @@ class SteamButtonTests(unittest.TestCase):
         self.assertFalse(steam_button.close_pressed(report(0x10 | 0x40, kind=0x04)))
         self.assertEqual(steam_button.CLOSE_WINDOW, ["/usr/local/bin/x86-64-setup-controller-close", "close"])
 
-    def test_the_interface_is_recognized_by_its_launcher_or_its_python(self) -> None:
-        interface = "/home/max/produce/x86-64_setup/config/app/Digital Play Interface"
-        self.assertTrue(steam_button.is_interface(["/usr/bin/bash", f"{interface}/run.sh"]))
-        self.assertTrue(
-            steam_button.is_interface(["/home/max/app/Digital Play Interface/venv/bin/python", "main.py"])
-        )
-        self.assertFalse(steam_button.is_interface(["/usr/bin/python", "main.py"]))
-        self.assertFalse(steam_button.is_interface(["/usr/local/bin/x86-64-setup-steam-button"]))
-        self.assertFalse(steam_button.is_interface([]))
-
-    def test_running_processes_are_looked_up_in_proc(self) -> None:
-        with tempfile.TemporaryDirectory() as proc:
-            (Path(proc) / "12").mkdir()
-            (Path(proc) / "12/cmdline").write_bytes(b"/usr/bin/kate\0notes.txt\0")
-            self.assertFalse(steam_button.interface_running(Path(proc)))
-            (Path(proc) / "34").mkdir()
-            (Path(proc) / "34/cmdline").write_bytes(b"/home/max/app/Digital Play Interface/venv/bin/python\0main.py\0")
-            self.assertTrue(steam_button.interface_running(Path(proc)))
-
-    def test_the_launch_is_the_menu_entrys_fullscreen(self) -> None:
-        entry = (ROOT / "config/home/.local/share/applications/DigitalPlayInterface.desktop").read_text()
-        exec_line = next(line for line in entry.splitlines() if line.startswith("Exec="))
-        self.assertEqual(exec_line, f'Exec={steam_button.LAUNCH[0]} "{steam_button.LAUNCH[1]}"')
-        self.assertEqual(steam_button.LAUNCH[2:], ["--fullscreen"])
+    def test_the_steam_button_opens_the_interface_as_every_controllers_home(self) -> None:
+        # controller_close.py starts it, or brings it to the front (test_controller_close.py)
+        self.assertEqual(steam_button.OPEN_INTERFACE, ["/usr/local/bin/x86-64-setup-controller-close", "open"])
 
     def test_only_the_deck_runs_it_with_its_session(self) -> None:
         import build.lg_watch_deck_steam_button as step

@@ -1,7 +1,7 @@
-# Start + Select on any controller closes the window in front (config/service/controller_close/controller_close.py).
-# With every Plasma session.
+# Start + Select on any controller closes the window in front, Home opens the Digital Play Interface
+# (config/service/controller_close/controller_close.py). With every Plasma session.
 [Unit]
-Description=Start + Select on a controller closes the window in front
+Description=Start + Select on a controller closes the window in front, Home opens the game library
 PartOf=graphical-session.target
 After=plasma-workspace.target
 
