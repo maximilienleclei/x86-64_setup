@@ -81,6 +81,9 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   in its folder, or by name and confirmed), a guess only for a game Steam doesn't know.
 - **Games that only run in Windows**: Play restarts into the plugged-in USB SSD's Windows, once it has asked; Fortnite's into the Easy Anti-Cheat boot entry **(desktop, legion)**.
 - **The newest Proton with each build**, and a button per game to go back to the last one that worked, saves kept.
+- **The newest DLSS or FSR 4 in every Windows game**, chosen from the game's own files at each start, offline too:
+  NVIDIA's newest DLSS in place of a game's older one **(legion)**; FSR 4 in place of FSR 3.1, and through OptiScaler
+  (offline, picked as DLSS in the game) in a game without it **(desktop)**. Never NVIDIA's neural rendering.
 - **What other players suggest** for a Windows game that won't run well (ProtonDB): a Proton version and launch options, to pick and combine; a dot on the button says there are some. And, for one that won't start, the fixes single players found, why it closed and what's worth a try.
 - **Automatic setup**: finds the game's executable and runs its redistributables.
 - **Games that need no installer**: put the folder in the library, and Play finds what to run.

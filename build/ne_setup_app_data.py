@@ -306,6 +306,14 @@ def setup_proton(username: str) -> None:
     chroot_user(command, username)
 
 
+def setup_proton_upscalers(username: str, upgrade: str) -> None:
+    """Fill GE-Proton's cache with the newest upscaler files of the machine's upgrade (config/hosts.py
+    UPSCALER_UPGRADES): config/app/Proton/upscalers.py. Games started offline get them from there."""
+    script = str(Path(_PROTON_SETUP).parent / "upscalers.py")
+    copy_project_file("config/app/Proton/upscalers.py", build_path(script))
+    chroot_user(shlex.join(["python3", "-I", script, f"/home/{username}/app/Proton", upgrade]), username)
+
+
 def _remove_codex_installer_path(username: str) -> None:
     """Keep the raw Codex binary behind the app wrapper in shell PATH.
 

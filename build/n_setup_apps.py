@@ -14,6 +14,7 @@ import build.ne_setup_app_data as app_data
 import build.nf_cleanup_app_files as cleanup
 import build.ng_install_post_install_check as post_install_check
 from config.config import ProtonDriveSetup
+from config.hosts import UPSCALER_UPGRADES
 from util.shell import HostName
 
 if TYPE_CHECKING:
@@ -46,6 +47,8 @@ def n_setup_apps(
     app_data.install_native_cli_tools(username)
     app_data.setup_claude_code_settings(username)
     app_data.setup_proton(username)
+    if hostname in UPSCALER_UPGRADES:
+        app_data.setup_proton_upscalers(username, UPSCALER_UPGRADES[hostname])
     app_data.setup_sandboxed_qt_dark_theme(username)
     app_data.setup_steam_library_dirs(username, volume_storage)
     app_data.setup_qbittorrent(username, hostname)

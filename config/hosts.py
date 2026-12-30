@@ -31,3 +31,11 @@ PLASMA_PANEL_OUTPUT: dict[str, str] = {"desktop": "DP-1"}
 #: Hosts that keep the repositories' KWin, without this setup's patches
 #: (building KWin takes hours there): it can't blur what is behind a window.
 REPOSITORY_KWIN_HOSTS = frozenset({"macbook"})
+
+#: Hosts whose Windows games get the newest upscaler of their graphics card through
+#: Proton, and which one: "dlss" (NVIDIA's DLSS in place of the game's older one) or
+#: "fsr4" (AMD's FSR 4 in place of FSR 3.1, and through OptiScaler in place of DLSS
+#: in a game without FSR 3.1). The build fills Proton's cache with those files
+#: (config/app/Proton/upscalers.py), the Digital Play Interface turns them on
+#: (its play/upscalers.py).
+UPSCALER_UPGRADES: dict[str, str] = {"legion": "dlss", "desktop": "fsr4"}

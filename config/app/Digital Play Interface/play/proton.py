@@ -6,7 +6,8 @@ card are. Per game (normalized title): {"worked": [builds the game ran PROVEN_SE
 "use": the build chosen for it (absent: the newest), "options": the players' launch options chosen for it
 (play/proton_options.py), "failed": the build it last closed right after starting with,
 "why" and "guesses": what its log said then (play/crash_log.py), "tried": the options it has failed with since it last
-ran}.
+ran}, "optiscaler": "refused" when it closed within FAILED_SECONDS with OptiScaler (play/upscalers.py: it starts
+without it from then on, until a choice of the Proton button)}.
 x86-64_setup's build reads it too, to keep the builds the games need (config/app/Proton/drop_old_versions.py)."""
 
 import json
@@ -159,12 +160,22 @@ def choice(title: str, prefix: Path | None = None, suggested: tuple[Suggestion, 
 def choose(title: str, version: str | None, options: tuple[str, ...] = ()):
     """The game plays with version from now on (None or the newest: always the newest one, of later builds too),
     and these launch options."""
-    _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None, failed=None)
+    _change(title, use=None if version is None or find(version) == newest() else version, options=list(options) or None, failed=None,
+            optiscaler=None)
 
 
-def record_run(title: str, version: str, seconds: float, before: str | None = None, diagnose=None):
+def refused_optiscaler(title: str) -> bool:
+    """The game closed right after starting with OptiScaler: it starts without it."""
+    return _load().get(title, {}).get("optiscaler") == "refused"
+
+
+def record_run(title: str, version: str, seconds: float, before: str | None = None, diagnose=None,
+               optiscaler: bool = False):
     """The game ran that long with that build. before: the build its prefix was used with until then.
-    diagnose: called if it failed, for its play.crash_log.Diagnosis."""
+    diagnose: called if it failed, for its play.crash_log.Diagnosis. optiscaler: it ran with OptiScaler."""
+    if optiscaler and seconds < FAILED_SECONDS:
+        log.info(f"{title} closed {seconds:.0f} s after starting with OptiScaler: it starts without it from now on")
+        _change(title, optiscaler="refused")
     game = _load().get(title, {})
     worked = game.get("worked") or ([before] if before else [])
     if seconds >= PROVEN_SECONDS:

@@ -88,3 +88,20 @@ def test_a_steam_game_not_bought_there_gets_its_app_id(app, tmp_path, monkeypatc
     monkeypatch.setattr(auto_config.steam_id, "of", lambda names, folders, index=None: (529950, None))
     game, config, made, _ = _result(app, GAME)
     assert config.steam_app_id == 529950 and made  # (Saved with it)
+
+
+def test_a_proton_game_starts_with_the_newer_upscaler_its_files_call_for(app, tmp_path, monkeypatch):
+    folder = tmp_path / "G"
+    (folder / "bin").mkdir(parents=True)
+    (folder / "bin/g.exe").write_text("")
+    (folder / "bin/nvngx_dlss.dll").write_text("")
+    kept = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(folder / "bin/g.exe"), proton_version="P",
+                        proton_prefix=str(tmp_path / "prefix"))
+    monkeypatch.setattr(auto_config, "get_config", lambda title: kept)
+    monkeypatch.setattr(auto_config, "proton_choice", lambda game: auto_config.proton.Choice("P", used="P"))
+    for host, online, upscaler in (("legion", True, "dlss"), ("desktop", False, "optiscaler"),
+                                   ("desktop", True, None), ("deck", False, None)):
+        monkeypatch.setattr("play.storage.this_host", lambda host=host: host)
+        monkeypatch.setattr(auto_config, "plays_online", lambda game, online=online: online)
+        monkeypatch.setattr(auto_config, "through_steam", lambda app_id, folders: False)
+        assert _result(app, GAME, [str(folder)])[1].upscaler == upscaler

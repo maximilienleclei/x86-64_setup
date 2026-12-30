@@ -76,11 +76,12 @@ class LaunchConfig:
     working_dir: str | None = None
     options: tuple[str, ...] = ()  # Players' launch options (play/proton_options.py), put in for one start: not saved
     logged: bool = False  # Proton says what goes wrong (play/crash_log.py); not saved either
+    upscaler: str | None = None  # The newer upscaler it starts with (play/upscalers.py), for one start: not saved
 
     def to_dict(self) -> dict:
         data = asdict(self)
         data["launch_type"] = self.launch_type.value
-        del data["options"], data["logged"]
+        del data["options"], data["logged"], data["upscaler"]
         result = {k: v for k, v in data.items() if v is not None}
         for key in ("executable_path", "proton_prefix", "steam_home", "working_dir"):
             if key in result:
@@ -130,7 +131,9 @@ class LaunchConfig:
                 env = (f'export PROTONPATH={_q(str(Path(proton_path).parent))} '
                        f'WINEPREFIX={_q(self.proton_prefix)} '
                        f'GAMEID=umu-{self.steam_app_id or 0} && ')
+                from play.upscalers import environment
                 variables, arguments = proton_options.parse(list(self.options))
+                variables = {**environment(self.upscaler), **variables}
                 if variables:
                     env += f'export {" ".join(f"{name}={_q(value)}" for name, value in variables.items())} && '
                 exe = " ".join([exe, *map(_q, arguments)])

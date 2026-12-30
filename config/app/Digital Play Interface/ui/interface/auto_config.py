@@ -5,12 +5,14 @@ background thread (it looks at the game's folders, on drives that may be asleep)
 
 import logging
 from dataclasses import replace
+from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
 
 from library.registry import Game
-from play.config import LaunchConfig, config_to_play, get_config, guessed_config, is_usable, proton_choice
-from play import launchers, rewired, steam_id, steam_launch
+from play.config import (LaunchConfig, config_to_play, game_folder_of, get_config, guessed_config, is_usable,
+                         proton_choice)
+from play import launchers, proton, rewired, steam_id, steam_launch, upscalers
 from play.exe_guess import load_index
 from play.online import plays_online, through_steam
 
@@ -87,12 +89,26 @@ class AutoConfigJob(BackgroundWorker):
 
     def _with_choice(self, config: LaunchConfig) -> LaunchConfig:
         """With the game's Proton build here: the newest, or the one chosen for it (launch.json's: any machine's, long
-        ago), and its launch options (the Proton button, play/proton.py)."""
+        ago), its launch options (the Proton button, play/proton.py) and the newer upscaler it gets (play/upscalers.py)."""
         choice = proton_choice(self._game) if config.proton_version else None
         if choice is None or choice.used is None:
             return config
         return replace(config, proton_version=choice.used, options=choice.options,
-                       logged=not choice.proven)
+                       logged=not choice.proven, upscaler=self._upscaler(config))
+
+    def _upscaler(self, config: LaunchConfig) -> str | None:
+        if not config.executable_path:
+            return None
+        try:
+            folder = game_folder_of(Path(config.executable_path), self._folders)
+            chosen = upscalers.choose(folder, plays_online(self._game),
+                                      optiscaler=not proton.refused_optiscaler(self._game.normalized_title))
+        except Exception:  # (Never leave Play waiting on it)
+            log.exception(f"The upscalers of '{self._game.name}' unchecked")
+            return None
+        if chosen:
+            log.info(f"'{self._game.name}' starts with {chosen}")
+        return chosen
 
     def _through_steam(self, config: LaunchConfig | None) -> bool:
         if config is None or not plays_online(self._game):

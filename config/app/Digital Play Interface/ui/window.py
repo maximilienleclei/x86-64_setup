@@ -31,7 +31,7 @@ from play.emulator import (
     uses_setup, saves_folders as emulator_saves_folders,
 )
 import log_files
-from play import crash_log, devices, launchers, other_system, proton, scan as install_scan
+from play import crash_log, devices, launchers, other_system, proton, scan as install_scan, upscalers
 from play.online import plays_online, set_online
 from save import proton_drive
 from save.ludusavi import sanitize_game_title
@@ -142,7 +142,8 @@ class MainWindow(QMainWindow):
         self._upload_check = QTimer(self)
         self._upload_check.setInterval(UPLOAD_CHECK_MS)
         self._upload_check.timeout.connect(self._check_uploads)
-        self._proton_run: tuple[str, str | None, float] | None = None  # A Proton game running: its build, its prefix's before, since when
+        # A Proton game running: its build, its prefix's before, since when, with OptiScaler (play/upscalers.py)
+        self._proton_run: tuple[str, str | None, float, bool] | None = None
         self._retroarch_played: tuple[Game, float] | None = None  # A RetroArch game running: since when
 
         self._setup_window(fullscreen)
@@ -865,7 +866,7 @@ class MainWindow(QMainWindow):
         error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam,
                                        config=config)
         if not error and config is not None and config.proton_version and config.proton_prefix:
-            self._proton_run = (config.proton_version, before, time.monotonic())
+            self._proton_run = (config.proton_version, before, time.monotonic(), config.upscaler == upscalers.OPTISCALER)
         if not error and self._tracks_saves(game):
             self._playing = game
             self.save_watcher.start(game.save_name, game.steam_app_id, game.name)
@@ -888,10 +889,10 @@ class MainWindow(QMainWindow):
         self.save_watcher.stop()
         self._playing = None
         if self._proton_run is not None:  # Whether the game works with that Proton build (play/proton.py)
-            version, before, since = self._proton_run
+            version, before, since, optiscaler = self._proton_run
             self._proton_run = None
             proton.record_run(normalized_title, version, time.monotonic() - since, before,
-                              lambda: crash_log.examine(log_files.game_log(normalized_title)))
+                              lambda: crash_log.examine(log_files.game_log(normalized_title)), optiscaler)
         self.game_detail.refresh_proton()
         self._post_game_backup()
         played = self._retroarch_played

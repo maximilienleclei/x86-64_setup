@@ -21,6 +21,7 @@ uploaded.
 Standard library only (no Qt); the blocking calls are for worker threads.
 """
 
+import functools
 import importlib.util
 import json
 import logging
@@ -58,12 +59,18 @@ def this_host() -> str:
     return storage.this_host()
 
 
-def hosts() -> tuple[str, ...]:
-    """Every machine: x86-64_setup's one list of them (config/hosts.py, import-free)."""
+@functools.cache
+def setup_hosts():
+    """x86-64_setup's config/hosts.py (import-free): its machines and what some of them get."""
     spec = importlib.util.spec_from_file_location("x86_64_setup_hosts", Path(__file__).resolve().parents[3] / "hosts.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return tuple(module.HOSTS)
+    return module
+
+
+def hosts() -> tuple[str, ...]:
+    """Every machine: x86-64_setup's one list of them (config/hosts.py)."""
+    return tuple(setup_hosts().HOSTS)
 
 
 @dataclass(frozen=True)

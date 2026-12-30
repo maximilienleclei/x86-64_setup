@@ -83,6 +83,18 @@ def test_closing_right_after_starting():
     assert proton.choice("g") == Choice(V19, V12, V12, proven=True)
 
 
+def test_a_game_closing_right_after_starting_with_optiscaler_starts_without_it():
+    _install(V19)
+    proton.record_run("g", V19, PROVEN_SECONDS, optiscaler=True)
+    assert not proton.refused_optiscaler("g")
+    proton.record_run("g", V19, FAILED_SECONDS - 1)                   # Without it: says nothing of it
+    assert not proton.refused_optiscaler("g")
+    proton.record_run("g", V19, FAILED_SECONDS - 1, optiscaler=True)
+    assert proton.refused_optiscaler("g")
+    proton.choose("g", None)                                          # The Proton button: tried again
+    assert not proton.refused_optiscaler("g")
+
+
 def test_a_game_played_before_this_was_kept(tmp_path):
     _install(V12, V19)
     prefix = _prefix(tmp_path / "prefix/G", V12, "old")

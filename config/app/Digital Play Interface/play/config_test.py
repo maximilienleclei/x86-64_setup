@@ -213,3 +213,11 @@ def test_a_game_not_proven_yet_is_logged(tmp_path, monkeypatch):
     assert "WINEDEBUG" not in config.get_command()
     command = replace(config, logged=True).get_command()
     assert "; WINEDEBUG=-all,err+all,+loaddll DXVK_LOG_LEVEL=warn" in command and "logged" not in config.to_dict()
+
+
+def test_the_newer_upscaler_is_told_to_proton_for_that_start_only(tmp_path, monkeypatch):
+    from dataclasses import replace
+    config, *_ = _proton_game(tmp_path, monkeypatch)
+    assert "UPGRADE" not in config.get_command()
+    command = replace(config, upscaler="dlss").get_command()
+    assert "PROTON_DLSS_UPGRADE=1" in command and "upscaler" not in replace(config, upscaler="dlss").to_dict()
