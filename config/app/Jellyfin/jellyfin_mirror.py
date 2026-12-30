@@ -10,7 +10,8 @@ downloaded again under other names):
         state.json   libraries, collections, and per film/series/episode:
                      watched, play count, resume position, favourite, art list
         art/         every image Jellyfin shows (posters, backdrops, logos, ...)
-        config/      the server settings (system.xml, encoding.xml, network.xml)
+        config/      the server settings (system.xml, encoding.xml, network.xml,
+                     branding.xml: its custom CSS)
         plugins/     the installed plugins and their settings
 
 Commands:
@@ -63,7 +64,7 @@ INTERVAL = 60  # Seconds between passes
 USER = "max"
 ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Proton Drive
 RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour
-CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml")
+CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml", "branding.xml")
 API_KEY_NAME = "x86-64-setup mirror"
 
 ITEM_TYPES = "Movie,Series,Season,Episode,Video,MusicVideo,BoxSet"
