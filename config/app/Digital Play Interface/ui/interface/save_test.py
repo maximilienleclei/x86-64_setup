@@ -21,7 +21,7 @@ def app():
 @pytest.fixture
 def service(app, tmp_path, monkeypatch):
     monkeypatch.setattr(save_mod, "BACKUP_PATH", tmp_path)
-    monkeypatch.setattr(save_mod, "ensure_config", lambda *a, **k: False)
+    monkeypatch.setattr(save_mod, "update_config", lambda: None)
     monkeypatch.setattr(save_mod, "machine_name", lambda: "desktop")
     monkeypatch.setattr(save_mod, "find_name", lambda title, steam_id=None, name=None: title.title())
     return save_mod.SavesService()

@@ -316,6 +316,17 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path, steam_path: Pat
     return True
 
 
+def update_config():
+    """The config for this machine's prefixes as they are now: before each Ludusavi run
+    (a game played for the first time makes its prefix, which Ludusavi only searches
+    once the config lists it). Reads a folder: not on the UI thread."""
+    from paths import PROTON_PREFIXES, SAVE_BACKUPS, STEAM_SANDBOXED
+    try:
+        ensure_config(SAVE_BACKUPS, PROTON_PREFIXES, STEAM_SANDBOXED)
+    except Exception as e:
+        log.warning(f"Failed to ensure ludusavi config: {e}")
+
+
 def sanitize_game_title(title: str) -> str:
     """Sanitize a game title for use as a folder name (Linux)."""
     return title.replace('/', '_')

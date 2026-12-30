@@ -8,7 +8,7 @@ import logging
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
-from paths import PROTON_PREFIXES, SAVE_BACKUPS, STEAM_SANDBOXED
+from paths import SAVE_BACKUPS
 from save import proton_drive
 from save.backup import Backup, BackupStore, SyncState, machine_name
 from save.ludusavi import (
@@ -17,14 +17,12 @@ from save.ludusavi import (
     restore_game,
     find_name,
     OperationResult,
-    ensure_config,
+    update_config,
 )
 
 log = logging.getLogger("ui.interface.saves")
 
 BACKUP_PATH = SAVE_BACKUPS
-PREFIXES_PATH = PROTON_PREFIXES
-STEAM_PATH = STEAM_SANDBOXED
 NOT_ALL_HERE = "The backup isn't all here yet"  # A restore's error while Proton Drive still brings it
 
 
@@ -45,6 +43,7 @@ class _BackupWorker(QThread):
     def run(self):
         try:
             self._store.convert(self.game_title)  # (A folder from before: Ludusavi's files where it backs up)
+            update_config()  # (Its prefix may be new)
             ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
             result = backup_game(self.game_title, backup_base_path=BACKUP_PATH, ludusavi_name=ludusavi_name)
             if result.success:
@@ -76,6 +75,7 @@ class _RestoreWorker(QThread):
     def run(self):
         try:
             self._store.convert(self.game_title)
+            update_config()
             if not self._store.all_here(self.game_title, self._backup):
                 result = OperationResult(success=False, error_message=NOT_ALL_HERE)
             else:
@@ -101,11 +101,6 @@ class SavesService(QObject):
         self._workers: list[QThread] = []
         self._busy: dict[str, str] = {}  # Title -> "backup" / "restore" running on its saves
         self._store = BackupStore(BACKUP_PATH, machine_name())
-
-        try:
-            ensure_config(BACKUP_PATH, PREFIXES_PATH, STEAM_PATH)
-        except Exception as e:
-            log.warning(f"Failed to ensure ludusavi config: {e}")
 
     @property
     def is_available(self) -> bool:

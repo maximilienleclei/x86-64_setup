@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QFileSystemWatcher, QObject, QTimer, pyqtSignal
 
-from save.ludusavi import find_name, save_files
+from save.ludusavi import find_name, save_files, update_config
 
 log = logging.getLogger("ui.interface.save_watch")
 
@@ -43,6 +43,7 @@ class SaveWatcher(QObject):
 
         def look_up():
             try:
+                update_config()  # (A game played for the first time: its prefix is new)
                 files = save_files(find_name(game_title, steam_id, name))
             except Exception as e:
                 log.warning(f"Couldn't find the save files of '{game_title}': {e}")

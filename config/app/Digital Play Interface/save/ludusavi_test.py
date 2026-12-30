@@ -55,3 +55,18 @@ def test_find_name_by_name_then_title_best_score(monkeypatch):
 def test_find_name_falls_back_to_the_title(monkeypatch):
     _fake_find(monkeypatch, {})
     assert ludusavi.find_name("unknown game") == "unknown game"
+
+
+def test_update_config_adds_a_prefix_made_after_startup(tmp_path, monkeypatch):
+    """A game played for the first time makes its prefix: the next Ludusavi run searches it."""
+    import yaml
+    prefixes = tmp_path / "prefix"
+    monkeypatch.setattr("paths.PROTON_PREFIXES", prefixes)
+    monkeypatch.setattr("paths.SAVE_BACKUPS", tmp_path / "backups")
+    monkeypatch.setattr("paths.STEAM_SANDBOXED", tmp_path / "no-steam")
+    (prefixes / "Old Game" / "drive_c").mkdir(parents=True)
+    ludusavi.update_config()
+    (prefixes / "New Game" / "drive_c").mkdir(parents=True)
+    ludusavi.update_config()
+    roots = yaml.safe_load(ludusavi.LUDUSAVI_CONFIG_PATH.read_text())["roots"]
+    assert {r["path"] for r in roots} == {str(prefixes / "Old Game"), str(prefixes / "New Game")}
