@@ -1,0 +1,11 @@
+# qBittorrent's web interface out of its own tunnel (webui_bridge.sh).
+[Unit]
+Description=qBittorrent's web interface, out of its tunnel
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-qbittorrent-webui
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

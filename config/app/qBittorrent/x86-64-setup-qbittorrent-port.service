@@ -1,0 +1,12 @@
+# Gives qBittorrent the port its own Proton VPN tunnel forwards (tunnel.sh,
+# config/service/forwarded_port/forwarded_port.py), asked from inside that tunnel.
+[Unit]
+Description=qBittorrent's own tunnel's forwarded port
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-qbittorrent-netns /usr/local/bin/x86-64-setup-forwarded-port tunnel
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

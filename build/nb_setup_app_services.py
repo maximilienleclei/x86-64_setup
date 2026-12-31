@@ -368,6 +368,37 @@ def setup_forwarded_port() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
+QBITTORRENT_WIREGUARD = PROJECT_ROOT / "private/secrets/qbittorrent_wireguard.conf"
+
+
+def setup_qbittorrent_tunnel() -> None:
+    """qBittorrent's own Proton VPN tunnel: the port it forwards is qBittorrent's, the main
+    connection's Nicotine+'s, both open at once (config/app/qBittorrent/tunnel.sh).
+
+    Its WireGuard configuration is one Proton's site made for it (a P2P server, NAT-PMP on), kept in
+    private/secrets/qbittorrent_wireguard.conf (git-ignored, synced by Proton Drive). Without it
+    qBittorrent shares the main connection's port with Nicotine+, as on the other machines.
+    """
+    if not QBITTORRENT_WIREGUARD.is_file():
+        logger.warning("%s missing: qBittorrent shares the VPN's port with Nicotine+", QBITTORRENT_WIREGUARD)
+        return
+    # wg-quick names the interface after the file.
+    write_file(build_path("/etc/x86-64-setup/wg-qbittorrent.conf"), QBITTORRENT_WIREGUARD.read_text(), mode=0o600)
+    copy_project_file("config/app/qBittorrent/resolv.conf", build_path("/etc/x86-64-setup/qbittorrent-resolv.conf"))
+    for script, command in (
+        ("tunnel.sh", "x86-64-setup-qbittorrent-tunnel"),
+        ("netns.sh", "x86-64-setup-qbittorrent-netns"),
+        ("webui_bridge.sh", "x86-64-setup-qbittorrent-webui"),
+    ):
+        copy_project_file(f"config/app/qBittorrent/{script}", build_path(f"/usr/local/bin/{command}"), mode=0o755)
+    unit = "x86-64-setup-qbittorrent-tunnel.service"
+    copy_project_file(f"config/app/qBittorrent/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    enable_unit(build_path("/etc/systemd/system"), "multi-user.target", unit)
+    for unit in ("x86-64-setup-qbittorrent-webui.service", "x86-64-setup-qbittorrent-port.service"):
+        copy_project_file(f"config/app/qBittorrent/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+        enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
+
+
 def setup_vpn_watchdog() -> None:
     """Restart Proton VPN's app when its connection hangs (config/app/Proton VPN/vpn_watchdog.py)."""
     copy_project_file(

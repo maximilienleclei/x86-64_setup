@@ -99,6 +99,7 @@ extra = [
     "jq", # Reads Porkbun's API key for lego (config/app/Headscale/headscale_cert.sh)
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "caddy", # Jellyfin from the internet, under its secret path (config/app/Jellyfin)
+    "wireguard-tools", # qBittorrent's own Proton VPN tunnel (config/app/qBittorrent/tunnel.sh)
     # Easy Anti-Cheat (Fortnite): CachyOS's signed kernel, in a boot entry of its own, and what signs
     # the others for Secure Boot (build/s_sign_boot_files.py, doc/BOOT_SAFETY.md)
     "linux-cachyos-eac",

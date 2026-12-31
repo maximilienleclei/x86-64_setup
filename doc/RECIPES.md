@@ -168,6 +168,7 @@ features you want. What needs a missing file is skipped, most with a warning in 
 | `jellyfin_path` | The secret address Jellyfin answers at from the internet | 32 or more of `A-Z a-z 0-9 _ -`: `openssl rand -hex 32` |
 | `jellyfin_admin_password` | Only a note of it: nothing reads it | |
 | `steamgriddb_key` | The game library's artwork | A free API key from your SteamGridDB account's preferences |
+| `qbittorrent_wireguard.conf` | qBittorrent's own Proton VPN tunnel and forwarded port (desktop) | On Proton's site, *Downloads → WireGuard configuration*: GNU/Linux, a P2P server, NAT-PMP on |
 | `syncthing_devices.json` | The Android devices Syncthing shares with | `{"<name>": "<device ID>"}`, the ID as the device's Syncthing shows it |
 | `git_remotes/`, `state/` | What each machine records of itself | Made by the machines |
 
@@ -544,7 +545,9 @@ qBittorrent's Web API, not its files. Nothing to build: this works on the
 running app.
 
 - The sandbox (`config/app/qBittorrent/qBittorrent.sh`) shares the host network, so the API is
-  at `http://127.0.0.1:8085` from outside it.
+  at `http://127.0.0.1:8085` from outside it. On the desktop qBittorrent runs in its own
+  tunnel's network namespace (`config/app/qBittorrent/tunnel.sh`), and
+  `x86-64-setup-qbittorrent-webui.service` brings the API to the same address.
 - `config/service/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
   web interface on before each start, with user `admin` and a new random
   password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password

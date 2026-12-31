@@ -78,6 +78,7 @@ def n_setup_apps(
         services.setup_pi_remote()
         services.setup_adb_tunnel()
         services.setup_media_ranking_export()
+        services.setup_qbittorrent_tunnel()
     else:
         services.setup_clipboard_sync_client(username, hostname)
     # The hub is the host of the branch above: Headscale, Jellyfin, Syncthing, the

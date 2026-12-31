@@ -1,0 +1,14 @@
+# qBittorrent's own Proton VPN tunnel (tunnel.sh): the user's network namespace that holds it,
+# kept by an idle process.
+[Unit]
+Description=qBittorrent's own Proton VPN tunnel
+
+[Service]
+User=max
+ExecStart=/usr/bin/unshare --user --map-current-user --net /usr/bin/sleep infinity
+ExecStartPost=+/usr/local/bin/x86-64-setup-qbittorrent-tunnel $MAINPID
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

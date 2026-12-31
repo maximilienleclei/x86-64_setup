@@ -3,7 +3,9 @@
 
 Proton VPN forwards one port, another one with each connection. Only one
 program can listen on it: Nicotine+ while it is connected, qBittorrent while
-it is disconnected or closed.
+it is disconnected or closed. Where qBittorrent has a tunnel of its own (the
+desktop: config/app/qBittorrent/tunnel.sh), that tunnel forwards it another:
+the main connection's is Nicotine+'s alone.
 
   nicotine <config> [--at-login]
                          Nicotine+'s launcher, before it starts (at login:
@@ -11,6 +13,7 @@ it is disconnected or closed.
   watch                  Nicotine+'s output, from its launcher
   qbittorrent <conf>     qBittorrent's launcher, before it starts
   run                    the user service: keeps qBittorrent's port current
+  tunnel                 the same, in qBittorrent's own tunnel
 
 Nicotine+ closes its port when it disconnects. Told to connect again while
 qBittorrent has the port, it says so and tries again after a few seconds:
@@ -48,6 +51,9 @@ WANTED_FOR = 120  # Seconds it has to connect
 INTERVAL = 10
 REFUSED_WAIT = 3600  # qBittorrent's ban of an address after refused logins
 CANNOT_LISTEN = "Cannot listen on port"  # Nicotine+'s words (its sandbox is English)
+# Installed where qBittorrent has a tunnel of its own (config/app/qBittorrent/netns.sh)
+OWN_TUNNEL = Path("/usr/local/bin/x86-64-setup-qbittorrent-netns")
+TUNNEL_TRIES = 3  # Unanswered requests before the tunnel's service starts again, in its newest namespace
 
 
 def forwarded_port(gateway: tuple[str, int] = GATEWAY) -> int | None:
@@ -165,7 +171,8 @@ def password_hash(password: str, salt: bytes) -> str:
 def release() -> None:
     """The port is Nicotine+'s: qBittorrent lets go of it, if it has it."""
     WANTED.touch()
-    set_qbittorrent_port(DEFAULT_PORT)
+    if not OWN_TUNNEL.exists():  # Otherwise it has its own
+        set_qbittorrent_port(DEFAULT_PORT)
 
 
 def watch(lines) -> None:
@@ -202,7 +209,8 @@ def prepare_nicotine(config: Path, at_login: bool = False) -> None:
 def prepare_qbittorrent(conf: Path) -> None:
     if not conf.exists() or is_running("qbittorrent"):
         return
-    port = None if nicotine_has_it() else forwarded_port()
+    # Where it has a tunnel of its own, this runs in it (its launcher).
+    port = forwarded_port() if OWN_TUNNEL.exists() else None if nicotine_has_it() else forwarded_port()
     password = secrets.token_urlsafe(32)
     text = set_key(conf.read_text(), "BitTorrent", "Session\\Port", str(port or DEFAULT_PORT))
     for key, value in {
@@ -294,9 +302,22 @@ def run() -> None:
             if port != started_with:
                 told = port
                 subprocess.run(["notify-send", "Nicotine+", f"Proton VPN forwards another port now ({port}): restart Nicotine+ to use it."])
-        if port and not nicotine_has_it():
+        if port and not OWN_TUNNEL.exists() and not nicotine_has_it():
             set_qbittorrent_port(port)
         time.sleep(INTERVAL)
+
+
+def run_in_tunnel() -> None:
+    """qBittorrent's own tunnel's port, asked from inside it: also renews it (NAT-PMP's 60 s lease). Ends
+    when the tunnel stops answering: it may have started again, in another namespace."""
+    unanswered = 0
+    while unanswered < TUNNEL_TRIES:
+        port = forwarded_port()
+        unanswered = 0 if port else unanswered + 1
+        if port:
+            set_qbittorrent_port(port)
+        time.sleep(INTERVAL)
+    sys.exit("qBittorrent's tunnel does not answer")
 
 
 if __name__ == "__main__":
@@ -307,5 +328,7 @@ if __name__ == "__main__":
         watch(sys.stdin)
     elif command == "qbittorrent":
         prepare_qbittorrent(Path(rest[0]))
+    elif command == "tunnel":
+        run_in_tunnel()
     else:
         run()
