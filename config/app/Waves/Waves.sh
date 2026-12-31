@@ -122,8 +122,9 @@ bwrap \
     "${namespace_args[@]}" \
     -- /opt/waves/Waves "$@" || status=$?
 
-# Once it has quit: "Dolby Atmos" out of the titles and names of the tracks it saved, which it
-# has no setting for (config/app/Waves/atmos_titles.py)
-/usr/local/lib/x86-64-setup/waves/atmos_titles.py ||
-    printf 'Waves: the Dolby Atmos titles were not cleaned\n' >&2
+# Once it has quit: the edition labels ("Dolby Atmos", "Explicit Version", "Deluxe", ...) out
+# of the albums' and tracks' titles and names, which it has no setting for
+# (config/app/Waves/tidy_titles.py)
+/usr/local/lib/x86-64-setup/waves/tidy_titles.py ||
+    printf 'Waves: the titles were not tidied\n' >&2
 exit "$status"

@@ -99,7 +99,7 @@ extra = [
     "jq", # Reads Porkbun's API key for lego (config/app/Headscale/headscale_cert.sh)
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "waves", # Music from the user's TIDAL account, with its covers and lyrics (config/app/Waves)
-    "python-mutagen", # Takes "Dolby Atmos" out of Waves's track titles (config/app/Waves/atmos_titles.py)
+    "python-mutagen", # Takes the edition labels out of Waves's titles (config/app/Waves/tidy_titles.py)
     "lavender", # Synced lyrics for the music library, and Waves's (config/app/Lavender)
     "caddy", # Jellyfin from the internet, under its secret path (config/app/Jellyfin)
     "wireguard-tools", # Nicotine+'s own Proton VPN tunnel (config/app/Nicotine+/tunnel.sh)

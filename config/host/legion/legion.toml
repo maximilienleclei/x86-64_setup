@@ -42,7 +42,7 @@ core = [
 
 extra = [
     "waves", # Music from the user's TIDAL account, with its covers and lyrics (config/app/Waves)
-    "python-mutagen", # Takes "Dolby Atmos" out of Waves's track titles (config/app/Waves/atmos_titles.py)
+    "python-mutagen", # Takes the edition labels out of Waves's titles (config/app/Waves/tidy_titles.py)
     "lavender", # Synced lyrics for the music library, and Waves's (config/app/Lavender)
     "jellyfin-desktop", # The desktop's Jellyfin with Atmos passthrough to the TV (config/app/Jellyfin Desktop/package/, config/app/Jellyfin Desktop/Jellyfin Desktop.sh)
     "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)

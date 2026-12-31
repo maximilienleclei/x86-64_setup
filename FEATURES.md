@@ -191,7 +191,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Jellyfin pared down** for every client: no "More from" or "More Like This", music with only Albums, Artists (the artist folders, not every featured artist), Playlists and Songs, movies, shows and Home with no tabs, no Playlists library, no favorites **(desktop)**.
 - **New music in Jellyfin within two minutes** of it arriving, however long the downloads keep going **(desktop)**.
 - **Albums named after their folder** in Jellyfin, each under its artist folder **(desktop)**.
-- **Waves for music**: a sandboxed app that saves albums from your own TIDAL account into the library, each with its cover at its original size beside its tracks and inside them, synced lyrics inside them too, track numbers of two digits and neither 🅴 nor "Dolby Atmos" in titles **(desktop, legion)**.
+- **Waves for music**: a sandboxed app that saves albums from your own TIDAL account into the library, each with its cover at its original size beside its tracks and inside them, synced lyrics inside them too, track numbers of two digits and no 🅴 or edition labels ("Dolby Atmos", "Explicit Version", "Deluxe") in titles **(desktop, legion)**.
 - **Lavender for lyrics**: synced lyrics for the whole library, written inside each track; Waves asks it first **(desktop, legion)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
