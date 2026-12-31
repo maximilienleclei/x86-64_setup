@@ -117,7 +117,8 @@ preset in the sandbox, Claude on the host) and relays the conversation; its docs
 - The web tools work: their approval questions (and a local session's switch to Claude) appear on the phone,
   not in the desktop's dialog; no answer within about 3 minutes blocks.
 - The preset loads with the first message, as in a terminal. A session unused for 15 minutes is closed; the model
-  then stops as usual when no other Pi session uses it. The history is saved like any Pi session's.
+  then stops as usual when no other Pi session uses it. The history is saved like any Pi session's. An ended
+  session stays listed for an hour. The hub wakes for these at each session's next deadline, not on a timer.
 - Listens on the tailnet address only (port 1766, as KRDP): nothing open to the internet or the home network,
   so the phone uses it from its profile on the tailnet. Clipboard Sync's certificates on top (the hub's, pinned by the app, and a client certificate per device). A device is accepted only while its
   name is in `/home/max/app/Pi/remote-devices`, a list of its own: such a device can run anything Pi can.
