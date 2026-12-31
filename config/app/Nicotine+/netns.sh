@@ -1,11 +1,11 @@
 #!/bin/bash
-# Runs a command in qBittorrent's network namespace (tunnel.sh): its own Proton VPN tunnel and
+# Runs a command in Nicotine+'s network namespace (tunnel.sh): its own Proton VPN tunnel and
 # nothing else, so nothing gets out without it. Fails while that tunnel is down.
 set -euo pipefail
 
-unit=x86-64-setup-qbittorrent-tunnel.service
+unit=x86-64-setup-nicotine-tunnel.service
 if [ "$(systemctl show --property=ActiveState --value "$unit")" != active ]; then
-    echo "qBittorrent's Proton VPN tunnel is down ($unit)" >&2
+    echo "Nicotine+'s Proton VPN tunnel is down ($unit)" >&2
     exit 1
 fi
 pid=$(systemctl show --property=MainPID --value "$unit")

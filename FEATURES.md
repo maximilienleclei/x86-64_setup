@@ -173,7 +173,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
   **(desktop)**.
 - **Tailscale and Proton VPN together**, Tailscale's traffic going through the VPN.
 - **VPN watchdog**: reconnects Proton VPN when it hangs, or within minutes once the network is back.
-- **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it; on the **desktop**, qBittorrent has a
+- **Forwarded port** handed to Nicotine+ or qBittorrent, whichever needs it; on the **desktop**, Nicotine+ has a
   Proton VPN tunnel and a forwarded port of its own, so both take incoming connections at once.
 - **Post-quantum SSH host keys** between the machines.
 - **No trust in eMudhra's certificates**, a compromised authority.

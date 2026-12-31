@@ -27,7 +27,7 @@ OWN_TUNNEL = ports.OWN_TUNNEL  # The real one: patched below
 class ForwardedPortTests(unittest.TestCase):
     def setUp(self) -> None:
         # qBittorrent shares the port with Nicotine+, whatever machine the tests run on.
-        shared = patch.object(ports, "OWN_TUNNEL", Path("/nonexistent/x86-64-setup-qbittorrent-netns"))
+        shared = patch.object(ports, "OWN_TUNNEL", Path("/nonexistent/x86-64-setup-nicotine-netns"))
         shared.start()
         self.addCleanup(shared.stop)
 
@@ -212,7 +212,7 @@ class ForwardedPortTests(unittest.TestCase):
 
 
 class OwnTunnelTests(unittest.TestCase):
-    """Where qBittorrent has a Proton VPN tunnel of its own (the desktop): the main one's port is Nicotine+'s."""
+    """Where Nicotine+ has a Proton VPN tunnel of its own (the desktop): the main one's port is qBittorrent's."""
 
     def setUp(self) -> None:
         directory = TemporaryDirectory()
@@ -234,12 +234,12 @@ class OwnTunnelTests(unittest.TestCase):
             patch.object(ports, "STARTED", self.directory / "started"),
             patch.object(ports, "is_running", return_value=False),
         ):
-            ports.prepare_nicotine(config)
+            ports.prepare_nicotine(config)  # In its tunnel: that tunnel's port
             ports.watch(["Cannot listen on port 4000. Ensure\n"])
         set_port.assert_not_called()
         self.assertIn("portrange=(4000, 4000)\n", config.read_text())
 
-    def test_qbittorrent_gets_its_tunnel_s_port_whatever_nicotine_does(self) -> None:
+    def test_qbittorrent_keeps_the_main_port_whatever_nicotine_does(self) -> None:
         conf, secret = self.directory / "conf", self.directory / "secret"
         conf.write_text("[BitTorrent]\n")
         with (
@@ -251,33 +251,50 @@ class OwnTunnelTests(unittest.TestCase):
             ports.prepare_qbittorrent(conf)
         self.assertIn("Session\\Port=5000\n", conf.read_text())
 
-    def test_the_tunnel_s_service_ends_once_the_tunnel_stops_answering(self) -> None:
-        answers = iter([5000, None, 5000] + [None] * ports.TUNNEL_TRIES)
+    def test_the_main_service_gives_qbittorrent_the_port_and_leaves_nicotine_be(self) -> None:
+        with (
+            patch.object(ports, "forwarded_port", return_value=5000),
+            patch.object(ports, "nicotine_has_it", return_value=True),
+            patch.object(ports, "set_qbittorrent_port") as set_port,
+            patch.object(ports, "tell_nicotine") as tell,
+            patch.object(ports.time, "sleep", side_effect=[None, StopIteration]),
+            self.assertRaises(StopIteration),
+        ):
+            ports.run()
+        self.assertEqual(set_port.call_count, 2)
+        tell.assert_not_called()
+
+    def test_the_tunnel_s_service_tells_of_another_port_and_ends_once_unanswered(self) -> None:
+        started = self.directory / "started"
+        started.write_text("5000")
+        answers = iter([5000, 6000, None, 6000] + [None] * ports.TUNNEL_TRIES)
         with (
             patch.object(ports, "forwarded_port", lambda: next(answers)),
-            patch.object(ports, "set_qbittorrent_port") as set_port,
+            patch.object(ports, "STARTED", started),
+            patch.object(ports, "is_running", return_value=True),
+            patch.object(ports.subprocess, "run") as notify,
             patch.object(ports.time, "sleep"),
             self.assertRaises(SystemExit),
         ):
             ports.run_in_tunnel()
-        self.assertEqual(set_port.call_count, 2)
+        self.assertEqual(notify.call_count, 1)  # 6000, once
+        self.assertIn("(6000)", notify.call_args.args[0][-1])
         self.assertIsNone(next(answers, None))  # Every answer asked for
 
     def test_the_build_installs_it_with_its_configuration_only(self) -> None:
-        secret = self.directory / "qbittorrent_wireguard.conf"
-        with fake_build() as build, patch.object(app_services, "QBITTORRENT_WIREGUARD", secret):
-            app_services.setup_qbittorrent_tunnel()
-            self.assertFalse(build.path("/usr/local/bin/x86-64-setup-qbittorrent-netns").exists())
+        secret = self.directory / "nicotine_wireguard.conf"
+        with fake_build() as build, patch.object(app_services, "NICOTINE_WIREGUARD", secret):
+            app_services.setup_nicotine_tunnel()
+            self.assertFalse(build.path(str(OWN_TUNNEL)).exists())
             secret.write_text("[Interface]\nAddress = 10.2.0.2/32\n")
-            app_services.setup_qbittorrent_tunnel()
-            conf = build.path("/etc/x86-64-setup/wg-qbittorrent.conf")
+            app_services.setup_nicotine_tunnel()
+            conf = build.path("/etc/x86-64-setup/wg-nicotine.conf")
             self.assertEqual(conf.stat().st_mode & 0o777, 0o600)
             # The launcher and this script know it from this file.
             self.assertEqual(build.path(str(OWN_TUNNEL)).stat().st_mode & 0o777, 0o755)
-            self.assertIn(str(OWN_TUNNEL), (PROJECT_ROOT / "config/app/qBittorrent/qBittorrent.sh").read_text())
+            self.assertIn(str(OWN_TUNNEL), (PROJECT_ROOT / "config/app/Nicotine+/Nicotine+.sh").read_text())
             for link in (
-                "/etc/systemd/system/multi-user.target.wants/x86-64-setup-qbittorrent-tunnel.service",
-                "/etc/systemd/user/default.target.wants/x86-64-setup-qbittorrent-webui.service",
-                "/etc/systemd/user/default.target.wants/x86-64-setup-qbittorrent-port.service",
+                "/etc/systemd/system/multi-user.target.wants/x86-64-setup-nicotine-tunnel.service",
+                "/etc/systemd/user/graphical-session.target.wants/x86-64-setup-nicotine-port.service",
             ):
                 self.assertTrue(build.path(link).is_symlink(), link)

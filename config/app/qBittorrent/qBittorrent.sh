@@ -62,31 +62,13 @@ sandbox_require_proton_drive "qBittorrent"
 # The build cannot make this folder (Proton Drive is not synced then).
 mkdir -p "$qbit_synced_state"
 
-# Where qBittorrent has a Proton VPN tunnel of its own (the desktop:
-# config/app/qBittorrent/tunnel.sh), it runs in that tunnel's network
-# namespace, which has nothing else: no connection without the tunnel. It is
-# not started while the tunnel is down.
-own_tunnel=/usr/local/bin/x86-64-setup-qbittorrent-netns
-in_tunnel=()
-resolv_conf=/etc/resolv.conf
-if [ -x "$own_tunnel" ]; then
-    if ! "$own_tunnel" true; then
-        notify-send qBittorrent "Its Proton VPN tunnel is down: qBittorrent does not start." || true
-        exit 0  # Not started again every few seconds (its service's Restart=on-failure)
-    fi
-    in_tunnel=("$own_tunnel")
-    # The tunnel's DNS server: the machine's (127.0.0.53) is out of its reach.
-    resolv_conf=/etc/x86-64-setup/qbittorrent-resolv.conf
-fi
-
-# Listen on the port Proton VPN forwards, if it does and Nicotine+ has not got
-# it (or its own tunnel's: asked from inside it).
-"${in_tunnel[@]}" /usr/local/bin/x86-64-setup-forwarded-port qbittorrent "$qbit_config/qBittorrent.conf" || true
+# Listen on the port Proton VPN forwards, if it does and Nicotine+ has not got it.
+/usr/local/bin/x86-64-setup-forwarded-port qbittorrent "$qbit_config/qBittorrent.conf" || true
 
 # qBittorrent is a network client, so the network namespace remains shared
-# with the host (or is its own tunnel's, above). Filesystem, process, IPC,
-# UTS, and cgroup namespaces are isolated below; only qBittorrent's state and
-# explicit content trees are writable.
+# with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
+# isolated below; only qBittorrent's state and explicit content trees are
+# writable.
 display_binds=()
 qt_platform=""
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -143,11 +125,10 @@ etc_binds=()
 for path in \
     /etc/ca-certificates /etc/fonts /etc/hosts /etc/ld.so.cache \
     /etc/locale.conf /etc/localtime /etc/machine-id /etc/nsswitch.conf \
-    /etc/ssl /etc/xdg
+    /etc/resolv.conf /etc/ssl /etc/xdg
 do
     [ -e "$path" ] && etc_binds+=(--ro-bind "$path" "$path")
 done
-[ -e "$resolv_conf" ] && etc_binds+=(--ro-bind "$resolv_conf" /etc/resolv.conf)
 
 content_rw_binds=()
 persist_content_dirs=()
@@ -219,7 +200,6 @@ exec /usr/bin/systemd-run \
     --property=MemorySwapMax=4G \
     --property=OOMPolicy=stop \
     -- \
-    "${in_tunnel[@]}" \
     bwrap \
     --clearenv \
     --setenv PATH /usr/bin \

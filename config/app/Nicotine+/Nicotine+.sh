@@ -58,8 +58,23 @@ if grep -q "/home/max/cloud/Proton Drive/" "$synced_state/config/config" 2>/dev/
     sed -i 's#/home/max/cloud/Proton Drive/#/home/max/#g' "$synced_state/config/config"
 fi
 
-# Listen on the port Proton VPN forwards, if it does.
-/usr/local/bin/x86-64-setup-forwarded-port nicotine "$synced_state/config/config" "${at_login[@]}" || true
+# Where Nicotine+ has a Proton VPN tunnel of its own (the desktop:
+# config/app/Nicotine+/tunnel.sh), it runs in that tunnel's network namespace,
+# which has nothing else: no connection without the tunnel. It is not started
+# while the tunnel is down.
+own_tunnel=/usr/local/bin/x86-64-setup-nicotine-netns
+in_tunnel=()
+if [ -x "$own_tunnel" ]; then
+    if ! "$own_tunnel" true; then
+        notify-send Nicotine+ "Its Proton VPN tunnel is down: Nicotine+ does not start." || true
+        exit 1
+    fi
+    in_tunnel=("$own_tunnel")
+fi
+
+# Listen on the port Proton VPN forwards, if it does (its own tunnel's: asked
+# from inside it).
+"${in_tunnel[@]}" /usr/local/bin/x86-64-setup-forwarded-port nicotine "$synced_state/config/config" "${at_login[@]}" || true
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -98,10 +113,15 @@ sandbox_session_bus "Nicotine+" \
 
 sandbox_environment_args
 sandbox_etc_binds
+if [ ${#in_tunnel[@]} -gt 0 ]; then
+    # The tunnel's DNS server: the machine's (127.0.0.53) is out of its reach.
+    etc_binds+=(--ro-bind /etc/x86-64-setup/nicotine-resolv.conf /etc/resolv.conf)
+fi
 sandbox_namespace_args
 
-# Peer-to-peer: the network stays shared with the host.
-exec bwrap \
+# Peer-to-peer: the network stays shared with the host (or is its own
+# tunnel's, above).
+exec "${in_tunnel[@]}" bwrap \
     "${environment_args[@]}" \
     --setenv PYTHONUNBUFFERED 1 \
     "${usr_binds[@]}" \

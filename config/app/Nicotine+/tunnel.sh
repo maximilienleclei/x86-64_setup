@@ -1,17 +1,17 @@
 #!/bin/bash
-# qBittorrent's own Proton VPN tunnel (the desktop): its WireGuard interface, alone in the
-# network namespace x86-64-setup-qbittorrent-tunnel.service holds, so the port that tunnel
-# forwards is qBittorrent's while Nicotine+ keeps the main connection's. Run as root, with the
-# holder's PID, once it started.
+# Nicotine+'s own Proton VPN tunnel (the desktop): its WireGuard interface, alone in the network
+# namespace x86-64-setup-nicotine-tunnel.service holds, so the port that tunnel forwards is
+# Nicotine+'s while qBittorrent keeps the main connection's. Run as root, with the holder's PID,
+# once it started.
 #
-# The namespace is the user's (the holder made it), so qBittorrent's launcher joins it without
+# The namespace is the user's (the holder made it), so Nicotine+'s launcher joins it without
 # root (netns.sh). The interface's own socket stays out here: the tunnel's packets go through
 # the main Proton VPN connection, like everything else (its kill switch is permanent).
 set -euo pipefail
 
 pid=$1
-conf=/etc/x86-64-setup/wg-qbittorrent.conf
-link=wg-qbittorrent
+conf=/etc/x86-64-setup/wg-nicotine.conf
+link=wg-nicotine
 # The main tunnel's MTU (1420) less WireGuard's 60 bytes over IPv4.
 mtu=1360
 
