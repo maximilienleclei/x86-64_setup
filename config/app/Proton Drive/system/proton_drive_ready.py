@@ -4,7 +4,9 @@
 Run by x86-64-setup-proton-drive-ready.service, which the client's service
 upholds, at every login; the services that use the folder start after it. It
 never gives up (a first sign-in can take any time). Nothing runs it on a
-schedule: --apply runs it again by hand.
+schedule: --apply runs it again by hand. Nor does it ask on a timer: it waits
+for the daemon's status stream to say what it waits for, and for inotify to tell
+of the daemon's control socket and the folder appearing.
 
 Proton Drive is a plain folder (the package has no FUSE helper), synced both
 ways. What this machine has of it is said by inclusion, and nothing else is
@@ -43,6 +45,8 @@ under git on every machine at once: each git command on one of them rewrote
 .git/index and its siblings everywhere, and made conflict copies.
 """
 
+import ctypes
+import errno
 import http.client
 import json
 import os
@@ -99,7 +103,9 @@ BACKUP_FOLDER = "produce/x86-64_setup/backup"
 NEXTCLOUD_FOLDER = "produce/artificial_sapience_research"
 IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**",
            NEXTCLOUD_FOLDER, f"{NEXTCLOUD_FOLDER}/**"]
-POLL_S = 2
+# The daemon's TCP API (its DEFAULT_DAEMON_PORT): what reads, the status stream among it
+DAEMON = ("127.0.0.1", int(os.environ.get("PROTON_DRIVE_DAEMON_PORT") or 49152))
+SETTLE_S = 0.2  # Once its socket is made, for the daemon to listen on it
 GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
 
 
@@ -118,15 +124,100 @@ class _UnixConnection(http.client.HTTPConnection):
         self.sock.connect(str(self._path))
 
 
+IN_MOVED_TO, IN_CREATE, IN_DELETE_SELF, IN_MOVE_SELF = 0x80, 0x100, 0x400, 0x800
+
+
+def _nearest_folder(path: Path) -> Path:
+    while not path.is_dir() and path != path.parent:
+        path = path.parent
+    return path
+
+
+class Watch:
+    """inotify on the folder a path is to appear in, or the nearest one above it that is there: wait() returns
+    once something was made or moved there (the path, or a folder on the way to it), or the folder went. Armed
+    from the start, so what comes between a look and wait() wakes it all the same."""
+
+    def __init__(self, path: Path):
+        self._folder = Path(path).parent
+        self._libc = ctypes.CDLL(None, use_errno=True)
+        self._fd = self._libc.inotify_init1(os.O_CLOEXEC)
+        if self._fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self._wd = -1
+        self._arm()
+
+    def _arm(self) -> None:
+        """On the nearest folder there, again until none below it came meanwhile."""
+        while True:
+            folder = _nearest_folder(self._folder)
+            wd = self._libc.inotify_add_watch(self._fd, os.fsencode(folder),
+                                              IN_CREATE | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF)
+            if wd < 0:
+                if ctypes.get_errno() == errno.ENOENT:  # Gone meanwhile
+                    continue
+                raise OSError(ctypes.get_errno(), f"inotify_add_watch {folder}")
+            if 0 <= self._wd != wd:
+                self._libc.inotify_rm_watch(self._fd, self._wd)
+            self._wd = wd
+            if _nearest_folder(self._folder) == folder:
+                return
+
+    def wait(self) -> None:
+        os.read(self._fd, 1 << 16)
+        self._arm()
+
+    def close(self) -> None:
+        os.close(self._fd)
+
+    def __enter__(self) -> "Watch":
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.close()
+
+
+def wait_for_folder(folder: Path) -> None:
+    if folder.is_dir():
+        return
+    with Watch(folder) as watch:
+        while not folder.is_dir():
+            watch.wait()
+
+
+class StreamRefused(Exception):
+    """The daemon's TCP port took the connection but gave no status stream (it went meanwhile, or answered an
+    error): waited on as a daemon not up, so once it is made anew."""
+
+
+DOWN = (FileNotFoundError, ConnectionRefusedError, StreamRefused)
+
+
+def when_up(attempt):
+    """attempt()'s answer once the daemon is up. It makes its control socket once it is (after its TCP port),
+    also anew after a restart, where the one of before stays until then: tried again each time something is made
+    in the socket's folder. Just started, the daemon can answer its status before the socket is there (or
+    listening): waited for, as a sign-in is."""
+    try:
+        return attempt()
+    except DOWN:
+        pass
+    said = False
+    with Watch(SOCKET) as watch:
+        while True:
+            try:
+                return attempt()
+            except DOWN as error:
+                if not said:
+                    log(f"Waiting for Proton Drive to start ({error or type(error).__name__})")
+                    said = True
+                watch.wait()
+                time.sleep(SETTLE_S)
+
+
 def control(method: str, route: str, body: dict | None = None) -> dict:
-    """One request on the daemon's control socket (the only way to its settings).
-    Just started, the daemon can answer its status before the socket is there
-    (or listening): waited for, as a sign-in is."""
-    while True:
-        try:
-            return _control_once(method, route, body)
-        except (FileNotFoundError, ConnectionRefusedError):
-            time.sleep(POLL_S)
+    """One request on the daemon's control socket (the only way to its settings)."""
+    return when_up(lambda: _control_once(method, route, body))
 
 
 def _control_once(method: str, route: str, body: dict | None) -> dict:
@@ -160,20 +251,29 @@ OFFLINE = "try again once online"
 
 
 def protondrive(*args: str) -> str:
-    """A change waits for the network instead of failing: at boot the client can be up before it."""
+    """A change waits for the network instead of failing: at boot the client can be up before it. Refused, it
+    is tried once more as the status stream opens, then again each time the daemon's status changes (its pass
+    reaching Proton, its account read)."""
     timeout = None if args[0] in CHANGES else 300
     said = False
-    while True:
-        result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=timeout)
-        if result.returncode == 0:
-            return result.stdout
-        error = (result.stderr or result.stdout).strip()
-        if args[0] not in CHANGES or OFFLINE not in error:
-            raise RuntimeError(f"proton_drive {' '.join(args)}: {error}")
-        if not said:
-            log(f"Waiting for Proton Drive to be online: {error}")
-            said = True
-        time.sleep(POLL_S)
+    statuses = None
+    try:
+        while True:
+            result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=timeout)
+            if result.returncode == 0:
+                return result.stdout
+            error = (result.stderr or result.stdout).strip()
+            if args[0] not in CHANGES or OFFLINE not in error:
+                raise RuntimeError(f"proton_drive {' '.join(args)}: {error}")
+            if not said:
+                log(f"Waiting for Proton Drive to be online: {error}")
+                said = True
+            if statuses is None:
+                statuses = status_stream()
+            next(statuses)
+    finally:
+        if statuses is not None:
+            statuses.close()
 
 
 def status() -> dict | None:
@@ -184,16 +284,53 @@ def status() -> dict | None:
         return None
 
 
+def _open_stream() -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+    connection = http.client.HTTPConnection(*DAEMON, timeout=60)
+    try:
+        connection.request("GET", "/api/status/stream")
+        sock = connection.sock  # The response's, which a reply to close takes from the connection
+        response = connection.getresponse()
+        if response.status != 200:
+            raise StreamRefused(f"the status stream answered {response.status}")
+        sock.settimeout(None)  # A line comes only when the status changes
+        return connection, response
+    except (ConnectionRefusedError, StreamRefused):
+        connection.close()
+        raise
+    except (OSError, http.client.HTTPException) as error:
+        connection.close()
+        raise StreamRefused(f"the status stream: {error!r}") from error
+
+
+def status_stream():
+    """The daemon's status (what `proton_drive status --json` says) at once, then each time it changes: its GET
+    /api/status/stream, which sends a line only then. Lost (the daemon restarting), it is opened again once the
+    daemon is up."""
+    while True:
+        connection, response = when_up(_open_stream)
+        try:
+            while line := response.readline():
+                if line.strip():
+                    yield json.loads(line)
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+
+
 def wait_for(what: str, condition) -> dict:
     said = False
-    while True:
-        answer = status()
-        if answer is not None and condition(answer):
-            return answer
-        if not said:
-            log(f"Waiting for Proton Drive: {what}")
-            said = True
-        time.sleep(POLL_S)
+    statuses = status_stream()
+    try:
+        for answer in statuses:
+            if condition(answer):
+                return answer
+            if not said:
+                log(f"Waiting for Proton Drive: {what}")
+                said = True
+    finally:
+        statuses.close()
+    raise AssertionError("the status stream never ends")
 
 
 def read_lines(path: Path) -> list[str]:
@@ -617,8 +754,7 @@ def main() -> None:
         log("First sync started")
     if "--apply" in sys.argv[1:]:
         return
-    while not (FOLDER / "produce/x86-64_setup").is_dir():
-        time.sleep(POLL_S)
+    wait_for_folder(FOLDER / "produce/x86-64_setup")
     log(f"Proton Drive is ready at {FOLDER}")
 
 
