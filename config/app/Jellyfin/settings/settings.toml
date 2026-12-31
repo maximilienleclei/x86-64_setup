@@ -23,8 +23,16 @@ SaveLyricsWithMedia = false  # The media is mounted read-only (config/app/Jellyf
 # Each album's and track's album artist is the artist folder it is in (<Artist>/<Album>/...),
 # whatever the files' tags say, so that the Artists tab lists the folders and not every
 # featured artist. Set in Jellyfin's database and the item locked, so that a scan keeps it:
-# the files stay as they are (some are a torrent's, which seeds them).
+# the audio files stay as they are.
 album_artist_from_folder = true
+# Each album's name is its folder's, whatever the tracks' tags say (in a Singles folder each
+# track names its own single, and Jellyfin took the first). Set and locked the same way.
+album_name_from_folder = true
 # Lyrics from lrclib.net, most of them synced, for every track without any: fetched as soon
 # as Jellyfin has the track (within a minute or two of its arrival), never while it plays.
 lyrics_from_lrclib = true
+# Each album's official cover, from Apple Music's catalogue (the label's own artwork, square, at
+# its largest), written into the album's folder as cover.jpg in place of its own cover files, as
+# soon as Jellyfin has the album; a Singles folder gets the artist's photo. An album the
+# catalogue doesn't have keeps its own cover. Once written, a cover is left alone.
+covers_from_apple_music = true

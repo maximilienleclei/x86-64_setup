@@ -4,6 +4,8 @@ import importlib.util
 import json
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -207,6 +209,8 @@ class SettingsJellyfin:
         self.options = {"LyricFetcherOrder": list(lyrics), "EnableRealtimeMonitor": True}
         self.plugins = list(plugins)
         self.music = {}  # Item id -> music album or track
+        self.locations = ["/media/listen"]
+        self.artists = {}  # Artist name -> (item id, photo bytes or None)
         self.calls = []
 
     def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
@@ -226,17 +230,27 @@ class SettingsJellyfin:
             return None
         if path == "/Library/VirtualFolders":
             return [{"Name": "Music", "ItemId": "music", "CollectionType": "music", "LibraryOptions": self.options,
-                     "Locations": ["/media/listen"]}]
+                     "Locations": self.locations}]
         if method == "GET" and path == "/Items":
-            assert params["includeItemTypes"] in ("MusicAlbum,Audio", "Audio") and params["userId"] == "user"
-            return {"Items": [dict(i) for i in self.music.values()
-                              if params["includeItemTypes"] != "Audio" or i["Type"] == "Audio"]}
+            assert params["includeItemTypes"] in ("MusicAlbum,Audio", "Audio", "MusicAlbum") and params["userId"] == "user"
+            types = params["includeItemTypes"].split(",")
+            return {"Items": [dict(i) for i in self.music.values() if i["Type"] in types]}
+        if method == "GET" and path.startswith("/Artists/"):
+            name = urllib.parse.unquote(path.removeprefix("/Artists/"))
+            if name not in self.artists:
+                raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            jid, photo = self.artists[name]
+            return {"Id": jid, "Name": name, "ImageTags": {"Primary": "tag"} if photo else {}}
+        if method == "GET" and path.endswith("/Images/Primary/0"):
+            jid = path.split("/")[2]
+            return next(photo for i, photo in self.artists.values() if i == jid), "image/jpeg"
         if path.startswith("/Audio/") and path.endswith("/Lyrics"):
             self.lyrics = getattr(self, "lyrics", {})
             self.lyrics[path.split("/")[2]] = (params["fileName"], body.decode(), content_type)
             return None
         if path.startswith("/Items/") and path.endswith("/Refresh"):
             jid = path.split("/")[2]
+            self.refreshed = [*getattr(self, "refreshed", []), (jid, params)]
             self.music[jid]["HasLyrics"] = jid in getattr(self, "lyrics", {})
             return None
         if path.startswith("/Items/"):
@@ -334,6 +348,104 @@ class RepositorySettingsTests(unittest.TestCase):
         jellyfin.calls.clear()
         self.apply(jellyfin)
         self.assertEqual(jellyfin.calls, [])
+
+    def test_music_s_album_name_is_its_folder_s_and_locked(self):
+        (self.settings / "settings.toml").write_text("[music]\nalbum_name_from_folder = true\n")
+        jellyfin = SettingsJellyfin()
+        jellyfin.music = {
+            "singles": {"Id": "singles", "Type": "MusicAlbum", "Name": "4 Gold Chains",
+                        "Path": "/media/listen/Lil Peep/Singles"},
+            "japan": {"Id": "japan", "Type": "MusicAlbum", "Name": "Reanimation (Japan)",
+                      "Path": "/media/listen/Linkin Park/Reanimation"},
+            "right": {"Id": "right", "Type": "MusicAlbum", "Name": "Fortitude", "Path": "/media/listen/Gojira/Fortitude"},
+            "elsewhere": {"Id": "elsewhere", "Type": "MusicAlbum", "Name": "X", "Path": "/other/Y"},
+            "track": {"Id": "track", "Type": "Audio", "Name": "4 Gold Chains", "Path": "/media/listen/Lil Peep/Singles/a.flac"},
+        }
+        self.apply(jellyfin)
+        self.assertEqual([jellyfin.music[j]["Name"] for j in ("singles", "japan")], ["Singles", "Reanimation"])
+        self.assertTrue(jellyfin.music["singles"]["LockData"])
+        self.assertEqual(jellyfin.music["singles"]["Genres"], ["Rap"])  # The rest sent back as it was
+        self.assertNotIn("LockData", jellyfin.music["right"])
+        self.assertEqual((jellyfin.music["elsewhere"]["Name"], jellyfin.music["track"]["Name"]), ("X", "4 Gold Chains"))
+        jellyfin.calls.clear()
+        self.apply(jellyfin)
+        self.assertEqual(jellyfin.calls, [])
+
+    def covers_jellyfin(self):
+        (self.settings / "settings.toml").write_text("[music]\ncovers_from_apple_music = true\n")
+        library = self.root / "listen"
+        jellyfin = SettingsJellyfin()
+        jellyfin.locations = [str(library)]
+        albums = {"meteora": "Linkin Park/Meteora", "course": "Linkin Park/Collision Course",
+                  "singles": "Linkin Park/Singles", "peep": "Lil Peep/Singles", "demo": "Linkin Park/Demos"}
+        for jid, rel in albums.items():
+            (library / rel).mkdir(parents=True)
+            jellyfin.music[jid] = {"Id": jid, "Type": "MusicAlbum", "Name": rel, "Path": str(library / rel), "ChildCount": 13}
+        (library / "Linkin Park/Meteora/Cover.jpg").write_bytes(b"cd photo")
+        (library / "Linkin Park/Meteora/folder.png").write_bytes(b"scan")
+        (library / "Linkin Park/Meteora/01 - Foreword.flac").write_bytes(b"audio")
+        (library / "Linkin Park/Demos/cover.jpg").write_bytes(b"their own")
+        jellyfin.artists = {"Linkin Park": ("lp", b"band photo")}  # Lil Peep's has no photo
+        releases = {"Linkin Park": [
+            {"collectionName": "Meteora (Deluxe Edition)", "trackCount": 15, "artworkUrl100": "https://a/deluxe/100x100bb.jpg"},
+            {"collectionName": "Meteora", "trackCount": 13, "collectionExplicitness": "cleaned",
+             "artworkUrl100": "https://a/clean/100x100bb.jpg"},
+            {"collectionName": "Meteora", "trackCount": 13, "artworkUrl100": "https://a/meteora/100x100bb.jpg"},
+            {"collectionName": "Collision Course - EP", "trackCount": 6, "artworkUrl100": "https://a/course/100x100bb.jpg"},
+        ]}
+        self.looked_up = []
+        def apple_albums(artist):
+            self.looked_up.append(artist)
+            return releases.get(artist, [])
+        for patch in (mock.patch.object(mirror, "apple_albums", apple_albums),
+                      mock.patch.object(mirror, "download", lambda url: (f"art {url}".encode(), "image/jpeg"))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return jellyfin, library
+
+    def test_each_album_gets_its_official_cover_in_its_folder_and_singles_the_artist_s_photo(self):
+        jellyfin, library = self.covers_jellyfin()
+        self.apply(jellyfin)
+        meteora = library / "Linkin Park/Meteora"
+        # The exact name, explicit, at its largest; the album's other cover files gone, its tracks kept
+        self.assertEqual(sorted(p.name for p in meteora.iterdir()), ["01 - Foreword.flac", "cover.jpg"])
+        self.assertEqual((meteora / "cover.jpg").read_bytes(), b"art https://a/meteora/3000x3000bb.jpg")
+        self.assertEqual((library / "Linkin Park/Collision Course/cover.jpg").read_bytes(),
+                         b"art https://a/course/3000x3000bb.jpg")  # " - EP" left out
+        self.assertEqual((library / "Linkin Park/Singles/cover.jpg").read_bytes(), b"band photo")
+        self.assertEqual(list((library / "Lil Peep/Singles").iterdir()), [])  # No photo: nothing
+        self.assertEqual((library / "Linkin Park/Demos/cover.jpg").read_bytes(), b"their own")  # Not in the catalogue
+        self.assertEqual(self.looked_up, ["Linkin Park"])  # One lookup per artist
+        self.assertIn(("meteora", {"metadataRefreshMode": "Default", "imageRefreshMode": "FullRefresh",
+                                   "replaceAllImages": "true"}), jellyfin.refreshed)
+        # Done once: a cover changed by hand afterwards stays, and a miss waits a week
+        (meteora / "cover.jpg").write_bytes(b"mine")
+        jellyfin.calls.clear()
+        self.looked_up.clear()
+        self.apply(jellyfin)
+        self.assertEqual((jellyfin.calls, self.looked_up, (meteora / "cover.jpg").read_bytes()), ([], [], b"mine"))
+        covers = json.loads((self.root / "mirror/covers.json").read_text())
+        for folder in covers.values():
+            folder["at"] -= mirror.COVERS_RETRY
+        (self.root / "mirror/covers.json").write_text(json.dumps(covers))
+        self.apply(jellyfin)
+        self.assertEqual(self.looked_up, ["Linkin Park"])  # The Demos looked up again; Meteora not
+
+    def test_covers_wait_for_the_next_pass_when_the_catalogue_refuses(self):
+        jellyfin, library = self.covers_jellyfin()
+        with mock.patch.object(mirror, "apple_albums", side_effect=urllib.error.URLError("refused")):
+            self.apply(jellyfin)
+        self.assertEqual((library / "Linkin Park/Meteora/Cover.jpg").read_bytes(), b"cd photo")
+        self.assertNotIn(str(library / "Linkin Park/Meteora"), json.loads((self.root / "mirror/covers.json").read_text()))
+
+    def test_the_catalogue_s_names_are_matched_as_the_folders_spell_them(self):
+        self.assertEqual(mirror.normalized("JAŸ-Z & LINKIN PARK"), "jay z and linkin park")
+        self.assertEqual(mirror.normalized("WOR$T GIRL IN AMERICA"), mirror.normalized("wor$t girl in america"))
+        releases = [{"collectionName": "Come Over When You're Sober, Pt. 2", "artworkUrl100": "https://a/pt2/100x100bb.jpg"},
+                    {"collectionName": "Hybrid Theory (20th Anniversary Edition)", "artworkUrl100": "https://a/ht/100x100bb.jpg"}]
+        # A version the folder names is no edition of another: none found rather than the wrong cover
+        self.assertIsNone(mirror.apple_cover(releases, "Come Over When You're Sober, Pt. 2 (OG Version)", 10))
+        self.assertEqual(mirror.apple_cover(releases, "Hybrid Theory", 12), "https://a/ht/3000x3000bb.jpg")
 
     def lyrics_jellyfin(self):
         (self.settings / "settings.toml").write_text("[music]\nlyrics_from_lrclib = true\n")

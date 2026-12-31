@@ -18,8 +18,10 @@ What this repository decides is put back instead, whenever Jellyfin's differs
 (config/app/Jellyfin/settings/, installed in /usr/local/lib/x86-64-setup/jellyfin):
 custom.css, the custom CSS every client loads; settings.toml, the plugins, the
 libraries hidden from the user, some library settings, music's album artists
-(each album's and track's the artist folder it is in), and music's lyrics, fetched
-from lrclib.net for each track as soon as Jellyfin has it, so before it is played.
+(each album's and track's the artist folder it is in) and album names (its folder's),
+music's lyrics, fetched from lrclib.net for each track as soon as Jellyfin has it, so
+before it is played, and each album's official cover, from Apple Music's catalogue,
+written into the album's folder (a Singles folder's: the artist's photo).
 
 Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
@@ -50,6 +52,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -81,6 +84,18 @@ LYRICS_PER_PASS = 30  # Tracks asked about per pass: a new album in one pass, th
 LYRICS_RETRY = 7 * 24 * 3600  # A track lrclib.net doesn't know is asked again a week later
 LYRICS_DURATION_SLACK = 3  # Seconds a search result's length may differ from the track's
 USER_AGENT = "x86-64-setup jellyfin-mirror"
+ITUNES = "https://itunes.apple.com"  # Apple Music's catalogue: the labels' own artwork
+ITUNES_PAUSE = 3  # Seconds between two queries: it allows about 20 a minute
+COVERS_PER_PASS = 10  # Albums looked up per pass: a new album at once, the backlog in a few passes
+COVERS_RETRY = 7 * 24 * 3600  # An album the catalogue doesn't have is looked up again a week later
+COVER_SIZE = 3000  # Pixels asked for: Apple sends its largest up to that
+SINGLES = "Singles"  # An artist's folder of loose singles: no album cover, the artist's photo
+# An album's cover files, which the official one replaces (Jellyfin takes the first it finds)
+COVER_FILE = re.compile(r"(?:cover|folder|front|albumart|album)\.(?:jpe?g|png|webp)", re.IGNORECASE)
+# What the catalogue adds to an album's name that the folder's leaves out ("(Deluxe Edition)", " - EP")
+EDITION = re.compile(r"\s*[(\[][^)\]]*\b(?:deluxe|edition|remaster(?:ed)?|expanded|anniversary|bonus|explicit|clean|"
+                     r"reissue)\b[^)\]]*[)\]]", re.IGNORECASE)
+RELEASE_KIND = re.compile(r"\s+-\s+(?:EP|Single)$", re.IGNORECASE)
 FEATURING = re.compile(r"\s*[(\[](?:feat\.?|ft\.?|featuring|with) [^)\]]*[)\]]", re.IGNORECASE)
 
 ITEM_TYPES = "Movie,Series,Season,Episode,Video,MusicVideo,BoxSet"
@@ -381,6 +396,60 @@ def lrclib_get(endpoint: str, **params):
         raise
 
 
+def normalized(text: str) -> str:
+    """A name as compared: accents, case and punctuation left out, "&" as "and"."""
+    text = unicodedata.normalize("NFKD", text.replace("&", " and "))
+    text = "".join(c for c in text if not unicodedata.combining(c)).casefold()
+    return " ".join(re.findall(r"[^\W_]+", text))
+
+
+def itunes(endpoint: str, **params) -> list[dict]:
+    """The results of one of Apple Music catalogue's queries (search, lookup). OSError when it
+    refuses or can't be reached."""
+    url = f"{ITUNES}/{endpoint}?" + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=30) as r:
+            return json.loads(r.read()).get("results", [])
+    finally:
+        time.sleep(ITUNES_PAUSE)
+
+
+def apple_albums(artist: str) -> list[dict]:
+    """Every release of the catalogue's artists of that name (several may share it), albums,
+    EPs and singles, those they share with others included. Its search by words leaves many
+    out; an artist's own list doesn't."""
+    want = normalized(artist)
+    ids = [r["artistId"] for r in itunes("search", term=artist, entity="musicArtist", limit=10)
+           if normalized(r.get("artistName", "")) == want]
+    return [r for artist_id in ids for r in itunes("lookup", id=artist_id, entity="album", limit=200)
+            if r.get("wrapperType") == "collection"]
+
+
+def apple_cover(releases: list[dict], album: str, tracks: int) -> str | None:
+    """The address of an album's cover among an artist's releases (apple_albums), at its
+    largest, or None when none has the folder's name: an exact name first, then one with an
+    edition added ("(Deluxe Edition)"), the explicit release before a clean one, the track
+    count closest to the folder's."""
+    want = normalized(album)
+    found = []
+    for release in releases:
+        title = RELEASE_KIND.sub("", release.get("collectionName", ""))
+        exact = normalized(title) == want
+        if not release.get("artworkUrl100") or (not exact and normalized(EDITION.sub("", title)) != want):
+            continue
+        rank = (not exact, release.get("collectionExplicitness") == "cleaned",
+                abs((release.get("trackCount") or 0) - tracks))
+        found.append((rank, release["artworkUrl100"]))
+    if not found:
+        return None
+    return re.sub(r"/\d+x\d+bb\.", f"/{COVER_SIZE}x{COVER_SIZE}bb.", min(found)[1])
+
+
+def download(url: str) -> tuple[bytes, str]:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=60) as r:
+        return r.read(), r.headers.get("Content-Type", "").split(";")[0]
+
+
 def folder_artist(path: str | None, roots: list[Path]) -> str | None:
     """The artist folder of a music item's path (<root>/<Artist>/<Album>/...)."""
     if not path:
@@ -509,10 +578,15 @@ class Pass:
         self.apply_css(settings["css"])
         self.apply_hidden_libraries(user, settings.get("user", {}).get("hidden_libraries", []))
         self.apply_library_options(settings.get("library", {}))
-        if settings.get("music", {}).get("album_artist_from_folder"):
+        music = settings.get("music", {})
+        if music.get("album_artist_from_folder"):
             self.apply_folder_album_artists()
-        if settings.get("music", {}).get("lyrics_from_lrclib"):
+        if music.get("album_name_from_folder"):
+            self.apply_folder_album_names()
+        if music.get("lyrics_from_lrclib"):
             self.apply_lyrics()
+        if music.get("covers_from_apple_music"):
+            self.apply_covers()
         return self.apply_plugins(settings.get("plugins", []))
 
     def apply_css(self, css: str) -> None:
@@ -555,8 +629,7 @@ class Pass:
     def apply_folder_album_artists(self) -> None:
         """Each music album's and track's album artist: the folder it is in, under one of the
         music libraries' folders. Locked, so that a scan doesn't read the tags' back."""
-        roots = [Path(location) for f in self.api.get("/Library/VirtualFolders") if f.get("CollectionType") == "music"
-                 for location in f.get("Locations", [])]
+        roots = self.music_roots()
         if not roots:
             return
         items = self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes="MusicAlbum,Audio",
@@ -568,6 +641,85 @@ class Pass:
             full = self.api.get(f"/Items/{item['Id']}", userId=self.user)
             log.info("Album artist of %s: %s", item.get("Path"), artist)
             self.api.post(f"/Items/{item['Id']}", {**full, "AlbumArtists": [{"Name": artist}], "LockData": True})
+
+    def music_roots(self) -> list[Path]:
+        return [Path(location) for f in self.api.get("/Library/VirtualFolders") if f.get("CollectionType") == "music"
+                for location in f.get("Locations", [])]
+
+    def apply_folder_album_names(self) -> None:
+        """Each music album's name: its folder's, whatever the tracks' tags say (a Singles folder's
+        tracks each name their own single). Locked, so that a scan doesn't read the tags' back."""
+        roots = self.music_roots()
+        for album in self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes="MusicAlbum",
+                                  fields="Path")["Items"]:
+            if folder_artist(album.get("Path"), roots) is None:
+                continue
+            name = Path(album["Path"]).name
+            if album["Name"] == name:
+                continue
+            full = self.api.get(f"/Items/{album['Id']}", userId=self.user)
+            log.info("Album name of %s: %s", album["Path"], name)
+            self.api.post(f"/Items/{album['Id']}", {**full, "Name": name, "LockData": True})
+
+    def apply_covers(self) -> None:
+        """Each music album's official cover, from Apple Music's catalogue (a Singles folder's: the
+        artist's photo, as Jellyfin has it), written into its folder as cover.<ext>, its other cover
+        files deleted, then the album refreshed to show it. A few albums per pass, slowly. Once an
+        album has its official cover it is left alone, even if the file is changed by hand; one
+        the catalogue doesn't have keeps its cover and is looked up again a week later."""
+        roots = self.music_roots()
+        done = read_json(LOCAL_DIR / "covers.json", {})  # Album folder -> {"at": time, "result": official|missing}
+        self.releases: dict[str, list[dict]] = {}
+        now = time.time()
+        budget = COVERS_PER_PASS
+        for album in self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes="MusicAlbum",
+                                  fields="Path,ChildCount")["Items"]:
+            artist = folder_artist(album.get("Path"), roots)
+            folder = Path(album.get("Path") or "")
+            seen = done.get(str(folder))
+            if artist is None or not folder.is_dir() or (seen and (seen["result"] == "official" or now - seen["at"] < COVERS_RETRY)):
+                continue
+            if budget == 0:
+                break
+            budget -= 1
+            try:
+                found = self.artist_photo(artist) if folder.name == SINGLES else self.official_cover(artist, folder.name, album)
+            except OSError as error:  # Refused or unreachable: the next pass tries again
+                log.info("Covers: %s, waiting for the next pass", error)
+                break
+            if found is None:
+                done[str(folder)] = {"at": now, "result": "missing"}
+                log.info("No official cover for %s: it keeps its own", folder)
+                continue
+            data, mime = found
+            name = f"cover.{IMAGE_EXTENSIONS.get(mime, 'jpg')}"
+            for old in folder.iterdir():
+                if old.name != name and COVER_FILE.fullmatch(old.name) and old.is_file():
+                    old.unlink()
+            write_bytes(folder / name, data)
+            self.api.post(f"/Items/{album['Id']}/Refresh", {}, metadataRefreshMode="Default",
+                          imageRefreshMode="FullRefresh", replaceAllImages="true")
+            done[str(folder)] = {"at": now, "result": "official"}
+            log.info("Official cover for %s", folder)
+        write_json(LOCAL_DIR / "covers.json", done)
+
+    def official_cover(self, artist: str, album: str, item: dict) -> tuple[bytes, str] | None:
+        releases = self.releases.get(artist)
+        if releases is None:  # One lookup per artist and pass
+            releases = self.releases[artist] = apple_albums(artist)
+        url = apple_cover(releases, album, item.get("ChildCount") or 0)
+        return download(url) if url else None
+
+    def artist_photo(self, artist: str) -> tuple[bytes, str] | None:
+        try:
+            found = self.api.get(f"/Artists/{urllib.parse.quote(artist, safe='')}", userId=self.user)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            raise
+        if not (found.get("ImageTags") or {}).get("Primary"):
+            return None
+        return self.api.request("GET", f"/Items/{found['Id']}/Images/Primary/0", raw=True)
 
     def apply_lyrics(self) -> None:
         """Lyrics from lrclib.net for the music tracks that have none, synced ones first, a

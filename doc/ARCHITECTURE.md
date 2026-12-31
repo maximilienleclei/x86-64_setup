@@ -292,10 +292,12 @@ hand over a change that depends on those.
   password in `private/secrets/jellyfin_admin_password`.
   The settings this repository decides are in `config/app/Jellyfin/settings/`: its custom
   CSS (`custom.css`, which hides parts of the interface in every client), the plugins, the
-  libraries hidden from `max`, some library settings, and music's album artists, each
-  album's and track's the artist folder it is in, set in Jellyfin's database and locked
-  so that the files (some a torrent's) stay untouched, and lyrics from lrclib.net for every
-  track without any, a few each pass and slowly, so a new album has them before it is played
+  libraries hidden from `max`, some library settings, music's album artists (each
+  album's and track's the artist folder it is in) and album names (the album folder's), set
+  in Jellyfin's database and locked so that the audio files stay untouched, lyrics from
+  lrclib.net for every track without any, a few each pass and slowly, so a new album has them
+  before it is played, and each album's official cover from Apple Music's catalogue (a
+  Singles folder's: the artist's photo), written into the album's folder as `cover.jpg` once
   (`settings.toml`). The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin

@@ -189,6 +189,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
 - **Jellyfin pared down** for every client: no "More from" or "More Like This", music with only Albums, Artists (the artist folders, not every featured artist), Playlists and Songs, movies, shows and Home with no tabs, no Playlists library, no favorites **(desktop)**.
 - **Lyrics for the music** from lrclib.net, most of them synced, fetched as soon as a song arrives, so they're there the first time it plays **(desktop)**.
+- **Official album covers** from Apple Music, written into each album's folder as soon as it arrives; albums named after their folder, a Singles folder showing the artist **(desktop)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
 - **qBittorrent gives the hard drives way**: nothing moves while they are repaired at night or Jellyfin plays; otherwise 8 MB/s up.
