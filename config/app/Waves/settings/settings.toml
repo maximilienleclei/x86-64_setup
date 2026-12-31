@@ -16,11 +16,12 @@ lyrics_file = false
 lyrics_use_lavender = true
 lyrics_prefer_lrclib = true
 
-# Each album's cover beside its tracks as cover.jpg, which Jellyfin shows, at TIDAL's largest
-# (the embedded one keeps its own size)
+# Each album's cover beside its tracks as cover.jpg, which Jellyfin shows, at its original size
+# (PxORIGIN; the app knows Px160 to Px1280 too, not a bare number). The
+# embedded one keeps its own size.
 cover_album_file = true
 cover_file_name = "cover"
-metadata_cover_file_dimension = "1280"
+metadata_cover_file_dimension = "PxORIGIN"
 
 # Track numbers of at least two digits (01. ...), as the library is laid out
 # (.claude/skills/clean-torrents/library-layout.md); the app's default is one
