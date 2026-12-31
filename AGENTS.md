@@ -136,6 +136,10 @@ Read these two files before changing anything non-trivial:
    a process ending: its pidfd; D-Bus: the service's signal, `PropertiesChanged` for a property;
    the kernel's messages: `journalctl --follow`). A one-off delay for a burst to settle is fine;
    a loop that wakes every few seconds or minutes, or a timer more often than daily, is not.
+   What is temporary is fine too: a start waiting for a server (with a deadline), a retry that ends
+   once a service is back. `test/test_no_pollers.py` fails on any timer more often than daily and
+   any `while True` loop that sleeps, unless it is listed there with what ends it (or why no event
+   exists): list a new one only if it is not permanent.
 
 ## Pending
 
