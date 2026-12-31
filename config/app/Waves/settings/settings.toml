@@ -1,7 +1,9 @@
-# Waves's settings kept in this repository: its launcher puts them in its settings.json
-# (~/app/Waves/.config/Waves/settings.json) before every start (apply_settings.py). Change them
-# here, not in the app's settings (they come back at its next start). The rest stays the app's:
-# the folder and file names' format, the quality, the sign-in. Keys and values are settings.json's.
+# Waves's settings kept in this repository: its launcher puts them in its settings files
+# (~/app/Waves/.config/Waves/) before every start (apply_settings.py). Change them here, not in
+# the app's settings (they come back at its next start). The rest stays the app's: the folder
+# and file names' format, the quality, the sign-in. The keys at the top are settings.json's (the
+# downloads), those under [app] waves.json's (the window); a key in the wrong file is dropped by
+# the app at its start.
 
 # Into the music library, which Jellyfin reads (on the desktop: the HDD's; elsewhere through
 # Proton Drive). The desktop's Jellyfin finds new albums within two minutes
@@ -33,6 +35,7 @@ album_track_num_pad_min = 2
 # of its own, which stays)
 mark_explicit = false
 
+[app]
 # The window's close button quits Waves, never leaving it running in the background ("ask" by
 # default; the other value is "background")
 close_action = "exit"

@@ -1,10 +1,11 @@
 #!/usr/bin/python
-"""Put this repository's Waves settings into its settings.json, before it starts.
+"""Put this repository's Waves settings into its settings files, before it starts.
 
 Run by its launcher (config/app/Waves/Waves.sh) while the app is stopped: settings.json
-gets the values of settings.toml (installed beside this script), every other setting is left
-as the app wrote it. Before the app's first start there is none yet: one is made with these
-alone, the app adds its defaults. Never stops the app from starting.
+gets the top-level values of settings.toml (installed beside this script), waves.json those
+of its [app] table; every other setting is left as the app wrote it. Before the app's first
+start there is none yet: one is made with these alone, the app adds its defaults. Never stops
+the app from starting.
 """
 
 import json
@@ -13,7 +14,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-SETTINGS_JSON = Path("/home/max/app/Waves/.config/Waves/settings.json")
+SETTINGS_JSON = Path("/home/max/app/Waves/.config/Waves/settings.json")  # The downloads'
+APP_JSON = Path("/home/max/app/Waves/.config/Waves/waves.json")  # The window's
 SETTINGS = Path(__file__).resolve().with_name("settings.toml")
 
 
@@ -38,11 +40,13 @@ def apply(path: Path, wanted: dict) -> bool:
 
 def main() -> None:
     wanted = tomllib.loads(SETTINGS.read_text(encoding="utf-8"))
-    try:
-        if apply(SETTINGS_JSON, wanted):
-            print(f"Waves: put the repository's settings in {SETTINGS_JSON}", file=sys.stderr)
-    except (OSError, ValueError) as error:
-        print(f"Waves: left {SETTINGS_JSON} as it is: {error}", file=sys.stderr)
+    app = wanted.pop("app", {})
+    for path, values in ((SETTINGS_JSON, wanted), (APP_JSON, app)):
+        try:
+            if values and apply(path, values):
+                print(f"Waves: put the repository's settings in {path}", file=sys.stderr)
+        except (OSError, ValueError) as error:
+            print(f"Waves: left {path} as it is: {error}", file=sys.stderr)
 
 
 if __name__ == "__main__":

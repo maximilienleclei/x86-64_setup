@@ -23,10 +23,13 @@ class WavesSettingsTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / ".config/Waves/settings.json"
-        patch = mock.patch.object(apply_settings, "SETTINGS_JSON", self.path)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.app_path = Path(temporary.name) / ".config/Waves/waves.json"
+        for name, path in (("SETTINGS_JSON", self.path), ("APP_JSON", self.app_path)):
+            patch = mock.patch.object(apply_settings, name, path)
+            patch.start()
+            self.addCleanup(patch.stop)
         self.wanted = tomllib.loads((SETTINGS / "settings.toml").read_text())
+        self.app = self.wanted.pop("app")
 
     def test_the_repository_values_are_set_and_the_app_s_own_kept(self):
         self.path.parent.mkdir(parents=True)
@@ -41,6 +44,15 @@ class WavesSettingsTests(unittest.TestCase):
     def test_before_the_first_start_a_file_with_them_alone_is_made(self):
         apply_settings.main()
         self.assertEqual(json.loads(self.path.read_text()), self.wanted)
+        self.assertEqual(json.loads(self.app_path.read_text()), self.app)
+
+    def test_the_window_s_settings_go_to_waves_json_not_settings_json(self):
+        self.app_path.parent.mkdir(parents=True)
+        self.app_path.write_text(json.dumps({"close_action": "ask", "logo_eq": "water"}))
+        apply_settings.main()
+        app = json.loads(self.app_path.read_text())
+        self.assertEqual((app["close_action"], app["logo_eq"]), ("exit", "water"))
+        self.assertNotIn("close_action", json.loads(self.path.read_text()))
 
     def test_a_file_already_right_is_not_rewritten_and_a_broken_one_is_left_alone(self):
         apply_settings.main()
