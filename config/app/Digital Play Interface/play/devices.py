@@ -251,7 +251,7 @@ def measure_link(host: str) -> float | None:
 
 
 # The other machines answering that SSH reaches over a direct cable now (refresh_online(): the desktop and the
-# legion's, x86-64_setup's config/system/llm_direct_link), not over the tailnet: a copy from them is fast
+# legion's, x86-64_setup's config/system/legtop_link), not over the tailnet: a copy from them is fast
 DIRECT: set[str] = set()
 
 

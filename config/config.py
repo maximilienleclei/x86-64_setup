@@ -97,7 +97,7 @@ class Config:
     # lists together; build/j_configure_system.py)
     machine_state: list[str] = field(default_factory=list)
     # {interface, address}: the Ethernet cable between the desktop and the legion
-    llm_direct_link: dict[str, str] | None = None
+    legtop_link: dict[str, str] | None = None
     # RetroArch cores to download (config/emulator.toml's ``cores``, the first
     # retroarch_level of them; build/hd_retroarch_cores.py). Set by the loader.
     retroarch_cores: list[str] = field(default_factory=list)

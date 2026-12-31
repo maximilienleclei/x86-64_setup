@@ -1,5 +1,5 @@
 # The direct cable between the desktop and the legion kept at full speed
-# (config/system/llm_direct_link/link_speed.py): %i is the host's llm_direct_link interface.
+# (config/system/legtop_link/link_speed.py): %i is the host's legtop_link interface.
 [Unit]
 Description=Direct cable at full speed (%i)
 After=NetworkManager.service

@@ -92,7 +92,7 @@ class FrameworkTests(unittest.TestCase):
         def areas(config):
             return {c.area for c in check.CHECKS if c.applies(config)}
 
-        hub = areas({"hub": True, "llm_direct_link": {"interface": "enp16s0", "address": "10.42.0.1/24"}})
+        hub = areas({"hub": True, "legtop_link": {"interface": "enp16s0", "address": "10.42.0.1/24"}})
         laptop = areas({"hub": False})
 
         self.assertTrue({"Headscale", "Jellyfin", "Syncthing", "Cable link to the other LLM machine"} <= hub)
@@ -322,7 +322,7 @@ class InstallTests(unittest.TestCase):
                 self.assertTrue(command.stat().st_mode & 0o111)
                 settings = json.loads(build.read("/etc/x86-64-setup/post-install-check"))
                 self.assertEqual(settings["host"], host)
-                self.assertEqual(settings["llm_direct_link"], config.llm_direct_link)
+                self.assertEqual(settings["legtop_link"], config.legtop_link)
                 self.assertIn("private/secrets/login_password_hash", settings["secrets"])
                 self.assertIn(f"private/secrets/disk_password/{host}.enc", settings["secrets"])
                 # The hub's secrets only where the hub's services are installed

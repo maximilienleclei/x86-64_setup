@@ -26,7 +26,7 @@ def n_setup_apps(
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
     proton_drive: ProtonDriveSetup | None = None,
-    llm_direct_link: dict[str, str] | None = None,
+    legtop_link: dict[str, str] | None = None,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
     wrappers.make_app_scripts_executable()
@@ -84,5 +84,5 @@ def n_setup_apps(
     # The hub is the host of the branch above: Headscale, Jellyfin, Syncthing, the
     # hubs of Clipboard Sync and Pi Remote, adb Tunnel's relay
     post_install_check.install_post_install_check(
-        hostname, hub=hostname == "desktop", llm_direct_link=llm_direct_link
+        hostname, hub=hostname == "desktop", legtop_link=legtop_link
     )

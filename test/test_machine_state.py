@@ -150,10 +150,10 @@ class MachineStateTests(unittest.TestCase):
             signal.signal(signal.SIGTERM, previous)
 
 
-class LlmDirectLinkTests(unittest.TestCase):
+class LegtopLinkTests(unittest.TestCase):
     def test_the_cable_is_a_connection_on_the_hosts_with_one(self) -> None:
         with fake_build() as build:
-            j_configure_system._install_llm_direct_link("desktop", {"interface": "enp16s0", "address": "10.42.0.1/24"})
+            j_configure_system._install_legtop_link("desktop", {"interface": "enp16s0", "address": "10.42.0.1/24"})
             path = "/etc/NetworkManager/system-connections/legtop.nmconnection"
             text = build.read(path)
             self.assertIn("interface-name=enp16s0", text)
@@ -162,7 +162,7 @@ class LlmDirectLinkTests(unittest.TestCase):
             self.assertEqual(build.path(path).stat().st_mode & 0o777, 0o600)  # NetworkManager reads no other
 
         with fake_build() as build:
-            j_configure_system._install_llm_direct_link("deck", None)
+            j_configure_system._install_legtop_link("deck", None)
             self.assertFalse(build.path("/etc/NetworkManager/system-connections/legtop.nmconnection").exists())
 
 

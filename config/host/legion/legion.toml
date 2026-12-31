@@ -26,7 +26,7 @@ proton_drive_include = [
 ]
 
 # The cable to the desktop, for the local LLM split across both (config/app/LLM Serve)
-llm_direct_link = { interface = "enp6s0", address = "10.42.0.2/24" }
+legtop_link = { interface = "enp6s0", address = "10.42.0.2/24" }
 
 persisting_dirs = [
     "/var/lib/x86-64-setup-secure-boot", # Its Secure Boot keys: the firmware knows these

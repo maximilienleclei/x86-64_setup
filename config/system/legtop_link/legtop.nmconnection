@@ -1,5 +1,5 @@
 # The Ethernet cable between the desktop and the legion (config/app/LLM Serve): written
-# by build/j_configure_system.py with the host's llm_direct_link.
+# by build/j_configure_system.py with the host's legtop_link.
 [connection]
 id=legtop
 uuid={uuid}

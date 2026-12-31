@@ -1,4 +1,4 @@
-"""The direct cable kept at full speed (config/system/llm_direct_link/link_speed.py)."""
+"""The direct cable kept at full speed (config/system/legtop_link/link_speed.py)."""
 
 import importlib
 import importlib.util
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SCRIPT = Path(__file__).resolve().parents[1] / "config/system/llm_direct_link/link_speed.py"
+_SCRIPT = Path(__file__).resolve().parents[1] / "config/system/legtop_link/link_speed.py"
 _spec = importlib.util.spec_from_file_location("link_speed", _SCRIPT)
 link_speed = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(link_speed)
@@ -83,7 +83,7 @@ class InstallTests(unittest.TestCase):
         from util.testing import fake_build
 
         with fake_build() as build:
-            j_configure_system._install_llm_direct_link("legion", {"interface": "enp6s0", "address": "10.42.0.2/24"})
+            j_configure_system._install_legtop_link("legion", {"interface": "enp6s0", "address": "10.42.0.2/24"})
             command = build.path("/usr/local/bin/x86-64-setup-direct-link-speed")
             self.assertTrue(command.stat().st_mode & 0o111)
             unit = build.read("/etc/systemd/system/x86-64-setup-direct-link-speed@.service")
@@ -94,7 +94,7 @@ class InstallTests(unittest.TestCase):
         from util.testing import fake_build
 
         with fake_build() as build:
-            j_configure_system._install_llm_direct_link("macbook", None)
+            j_configure_system._install_legtop_link("macbook", None)
             self.assertFalse(build.path("/usr/local/bin/x86-64-setup-direct-link-speed").exists())
             self.assertEqual(build.chroot_commands, [])
 

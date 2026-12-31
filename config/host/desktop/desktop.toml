@@ -76,7 +76,7 @@ machine_state = [
 ]
 
 # The cable to the legion, for the local LLM split across both (config/app/LLM Serve)
-llm_direct_link = { interface = "enp16s0", address = "10.42.0.1/24" }
+legtop_link = { interface = "enp16s0", address = "10.42.0.1/24" }
 
 persisting_dirs = [
     "/var/lib/private/headscale",

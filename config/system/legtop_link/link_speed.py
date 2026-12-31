@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Keep the direct cable between the desktop and the legion at its full speed (config/system/llm_direct_link/).
+"""Keep the direct cable between the desktop and the legion at its full speed (config/system/legtop_link/).
 
 Its two 2.5 Gb/s ports sometimes agree on 100 Mb/s instead, after a suspend: the LLM's split and the copies
 between the machines then crawl, until the link is taken down and up again, which agrees on 2.5 Gb/s.
@@ -9,7 +9,7 @@ a lesser speed) is tried TRIES times, then left alone until it comes up at full 
 told so (a notification in their session, once each time it stays slow). Both machines
 run this: a slow link is looked at again a moment later, so that one's reset isn't undone by the other's.
 
-x86-64-setup-direct-link-speed <interface>: the host's llm_direct_link interface (x86-64-setup-direct-link-speed@).
+x86-64-setup-direct-link-speed <interface>: the host's legtop_link interface (x86-64-setup-direct-link-speed@).
 """
 
 import re

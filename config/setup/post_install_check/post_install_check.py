@@ -694,7 +694,7 @@ def codeberg_result(output: str) -> Result:
 # Cable link
 
 def check_cable_link(config: dict) -> list[Result]:
-    link = config.get("llm_direct_link")
+    link = config.get("legtop_link")
     interface, address = link["interface"], link["address"].split("/")[0]
     connections = run("nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active", timeout=10).stdout
     known = run("nmcli", "-t", "-f", "NAME", "connection", "show", timeout=10).stdout.split()
@@ -996,7 +996,7 @@ CHECKS = [
     Check("Git checkouts in Proton Drive", check_git_checkouts),
     Check("Backups", check_backup),
     Check("SSH", check_ssh),
-    Check("Cable link to the other LLM machine", check_cable_link, lambda config: bool(config.get("llm_direct_link"))),
+    Check("Cable link to the other LLM machine", check_cable_link, lambda config: bool(config.get("legtop_link"))),
     Check("Clipboard Sync", check_clipboard_client, lambda config: "hub" in config and not is_hub(config)),
     Check("Headscale", check_headscale, is_hub, timeout=60),
     Check("Jellyfin", check_jellyfin, is_hub),

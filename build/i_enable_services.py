@@ -45,7 +45,7 @@ def _own_ssh_hosts() -> list[str]:
     the direct links between them."""
     links = []
     for host in HOSTS:
-        link = load_config(host).llm_direct_link
+        link = load_config(host).legtop_link
         if link:
             links.append(link["address"].split("/")[0])
     return [*HOSTS, _TAILNET_PATTERN, *sorted(links)]
@@ -53,17 +53,17 @@ def _own_ssh_hosts() -> list[str]:
 
 def direct_link_ssh(hostname: HostName) -> str | None:
     """~/.ssh/config.d/direct-link (included by config/home/.ssh/config, before its Host entries): the
-    machines at the other end of this one's direct cable (config/system/llm_direct_link) reached over it while
+    machines at the other end of this one's direct cable (config/system/legtop_link) reached over it while
     this one has its address on it (the cable plugged in and up), else as before (the tailnet). Over it SSH
     alone encrypts (not Tailscale too), with AES, which the processors do in hardware: a game copied by the
     Digital Play Interface (rsync over SSH) comes at 230 MB/s instead of 131 over Wi-Fi. None: no cable."""
-    own = load_config(hostname).llm_direct_link if hostname in HOSTS else None
+    own = load_config(hostname).legtop_link if hostname in HOSTS else None
     if own is None:
         return None
     own_address = own["address"].split("/")[0]
     blocks = []
     for peer in HOSTS:
-        link = load_config(peer).llm_direct_link if peer != hostname else None
+        link = load_config(peer).legtop_link if peer != hostname else None
         if link is None:
             continue
         blocks.append(

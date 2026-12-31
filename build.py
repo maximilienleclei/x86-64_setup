@@ -232,7 +232,7 @@ if __name__ == "__main__":
         )
         h_install_packages(config.packages.extra, config.username, config.retroarch_cores, config.hostname)
         i_enable_services(config.username, config.hostname)
-        j_configure_system(config.hostname, config.username, config.machine_state, config.llm_direct_link)
+        j_configure_system(config.hostname, config.username, config.machine_state, config.legtop_link)
         k_configure_gpu(config.gpu_env_vars)
         l_configure_hardware(config.hostname, config.kernel)
         m_copy_home_files(config.username, config.hostname)
@@ -241,7 +241,7 @@ if __name__ == "__main__":
             config.hostname,
             config.volume_storage,
             config.proton_drive,
-            config.llm_direct_link,
+            config.legtop_link,
         )
         o_configure_session(
             config.username,

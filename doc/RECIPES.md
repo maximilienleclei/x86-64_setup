@@ -830,7 +830,7 @@ Drive (signed in, syncing, conflicts, the ready unit, the selection list);
 Tailscale (running, this machine's address of `~/.ssh/config`, the other
 machines online); git checkouts in Proton Drive without `.git`; the last
 backup; the SSH key and whether Codeberg accepts it; the cable link where
-`llm_direct_link` is set. On the desktop also: Headscale (its certificate,
+`legtop_link` is set. On the desktop also: Headscale (its certificate,
 the DNS records on the home's IP, the router's forwarded ports), Jellyfin
 (answers, set up, its users), Syncthing's devices, the device lists of
 Clipboard Sync and Pi Remote, and the media ranking's last publish.

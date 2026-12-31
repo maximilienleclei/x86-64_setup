@@ -17,7 +17,7 @@ ROOT = Path(__file__).parents[1]
 
 def _ruleset(hostname: str) -> tuple[str, list[str]]:
     with fake_build() as build:
-        j_configure_system._install_firewall(hostname, load_config(hostname).llm_direct_link)
+        j_configure_system._install_firewall(hostname, load_config(hostname).legtop_link)
         return build.read("/etc/x86-64-setup/firewall.nft"), build.chroot_commands
 
 
@@ -69,7 +69,7 @@ class FirewallTests(unittest.TestCase):
 
     def test_the_direct_link_is_let_in_on_its_two_ends_only(self) -> None:
         for hostname in HOSTS:
-            link = load_config(hostname).llm_direct_link
+            link = load_config(hostname).legtop_link
             ruleset, _ = _ruleset(hostname)
             if link is None:
                 self.assertNotIn("direct link's cable", ruleset, hostname)

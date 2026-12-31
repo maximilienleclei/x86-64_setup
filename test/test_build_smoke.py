@@ -83,7 +83,7 @@ def _run_configuration_steps(config) -> None:
         ssh_key_comment="smoke",
     )
     build.i_enable_services(config.username, host)
-    build.j_configure_system(host, config.username, config.machine_state, config.llm_direct_link)
+    build.j_configure_system(host, config.username, config.machine_state, config.legtop_link)
     build.k_configure_gpu(config.gpu_env_vars)
     build.l_configure_hardware(host, config.kernel)
     build.m_copy_home_files(config.username, host)
@@ -92,7 +92,7 @@ def _run_configuration_steps(config) -> None:
         host,
         config.volume_storage,
         config.proton_drive,
-        config.llm_direct_link,
+        config.legtop_link,
     )
     build.o_configure_session(
         config.username,

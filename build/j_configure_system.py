@@ -18,7 +18,7 @@ def j_configure_system(
     hostname: HostName,
     username: str,
     machine_state: list[str],
-    llm_direct_link: dict[str, str] | None,
+    legtop_link: dict[str, str] | None,
 ) -> None:
     """Configure system hostname, locale, and timezone."""
     _set_hostname(hostname)
@@ -32,8 +32,8 @@ def j_configure_system(
     _install_persist_snapshots()
     _install_hard_drive_upkeep()
     _install_machine_state(hostname, username, machine_state)
-    _install_llm_direct_link(hostname, llm_direct_link)
-    _install_firewall(hostname, llm_direct_link)
+    _install_legtop_link(hostname, legtop_link)
+    _install_firewall(hostname, legtop_link)
     _disable_llmnr()
 
 
@@ -66,7 +66,7 @@ def _install_machine_state(hostname: HostName, username: str, paths: list[str]) 
     chroot("systemctl enable x86-64-setup-machine-state-restore.service x86-64-setup-machine-state-save.path")
 
 
-def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) -> None:
+def _install_legtop_link(hostname: HostName, link: dict[str, str] | None) -> None:
     """The Ethernet cable between the desktop and the legion (config/app/LLM Serve), as
     a NetworkManager connection: written into its persisted folder, so it was
     lost with /persist on 2026-12-01 when it was made by hand."""
@@ -76,7 +76,7 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
     # The same UUID at every build: NetworkManager sees one connection, changed (its seed is the
     # connection's name until 2026-12-30, llm-direct: kept, so the renamed one stays the same)
     connection_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"llm-direct.{hostname}")
-    template = read_project_file("config/system/llm_direct_link/legtop.nmconnection")
+    template = read_project_file("config/system/legtop_link/legtop.nmconnection")
     write_file(
         path,
         template.format(uuid=connection_uuid, interface=link["interface"], address=link["address"]),
@@ -84,12 +84,12 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
     )
     # Its ports sometimes agree on 100 Mb/s after a suspend: taken down and up again, they agree on 2.5 Gb/s
     copy_project_file(
-        "config/system/llm_direct_link/link_speed.py",
+        "config/system/legtop_link/link_speed.py",
         build_path("/usr/local/bin/x86-64-setup-direct-link-speed"),
         mode=0o755,
     )
     unit = "x86-64-setup-direct-link-speed@.service"
-    copy_project_file(f"config/system/llm_direct_link/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    copy_project_file(f"config/system/legtop_link/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot(f"systemctl enable x86-64-setup-direct-link-speed@{link['interface']}.service")
 
 
@@ -104,7 +104,7 @@ def _install_firewall(hostname: HostName, link: dict[str, str] | None) -> None:
         ruleset += "\n" + host_rules.read_text()
     if link is not None:
         ruleset += (
-            "\n# The direct link's cable (config/system/llm_direct_link): only the other machine\n"
+            "\n# The direct link's cable (config/system/legtop_link): only the other machine\n"
             f'table inet x86_64_setup {{\n    chain host_input {{\n        iifname "{link["interface"]}" accept\n    }}\n}}\n'
         )
     write_file(build_path("/etc/x86-64-setup/firewall.nft"), ruleset)

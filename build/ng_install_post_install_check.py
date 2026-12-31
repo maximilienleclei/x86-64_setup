@@ -55,7 +55,7 @@ def _relative(path: Path) -> Path:
 
 
 def install_post_install_check(
-    hostname: HostName, hub: bool, llm_direct_link: dict[str, str] | None
+    hostname: HostName, hub: bool, legtop_link: dict[str, str] | None
 ) -> None:
     """Install x86-64-setup-check and what it should find on this host.
 
@@ -73,6 +73,6 @@ def install_post_install_check(
         "checkout": str(MAIN_CHECKOUT),
         "hub": hub,
         "secrets": needed_secrets(hostname, hub),
-        "llm_direct_link": llm_direct_link,
+        "legtop_link": legtop_link,
     }
     write_file(build_path(SETTINGS), json.dumps(settings, indent=1) + "\n")
