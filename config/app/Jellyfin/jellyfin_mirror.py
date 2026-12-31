@@ -49,6 +49,10 @@ What wakes `run` (nothing on a timer but a daily pass, for the slow retries):
       Jellyfin started (also how the first pass waits for it).
     - inotify: the mirror's folder (state and art arriving through Proton Drive), Jellyfin's
       settings files (a setting changed in the dashboard).
+    - inotify: every folder of the music libraries. Jellyfin's own watcher rescans a folder only
+      after a minute without any change in it, and a download that never pauses that long (an
+      album after another, through Proton Drive) postponed it for hours: the mirror asks for the
+      scan itself, MUSIC_DELAY after a file arrives, at most every MUSIC_EVERY.
 A pass that leaves work for the next (lyrics, covers: a few each) is followed by another at
 once. Changes come in bursts: a pass starts once they have settled (SETTLE).
 """
@@ -93,6 +97,8 @@ DAILY = 24 * 3600  # A pass at least this often: the retries of lyrics, covers a
 SETTLE = 5  # Seconds without a change before a pass starts
 SETTLE_MAX = 60  # However busy, a pass starts after this
 FOLLOW_UP = 120  # Seconds after an item added: its metadata (its IDs) fetched, it is looked at again
+MUSIC_DELAY = 30  # Seconds after a file arrives in a music library before Jellyfin is asked to scan it
+MUSIC_EVERY = 120  # However busy the downloads, at most one such scan this often
 WEBHOOK_PORT = 47128  # On 127.0.0.1: where Jellyfin's Webhook plugin posts (Jellyfin is on the host's network)
 WEBHOOK_PLUGIN = "Webhook"
 WEBHOOK_NAME = "x86-64-setup mirror"
@@ -1098,8 +1104,9 @@ def one_pass() -> "Pass | None":
 
 # --- run: what wakes it ---
 
-IN_MODIFY, IN_CLOSE_WRITE, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x2, 0x8, 0x80, 0x100, 0x200
-IN_Q_OVERFLOW = 0x4000
+IN_MODIFY, IN_CLOSE_WRITE, IN_MOVED_FROM, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x2, 0x8, 0x40, 0x80, 0x100, 0x200
+IN_Q_OVERFLOW, IN_IGNORED, IN_ONLYDIR, IN_ISDIR = 0x4000, 0x8000, 0x1000000, 0x40000000
+MUSIC_EVENTS = IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_ONLYDIR
 _INOTIFY_EVENT = struct.Struct("iIII")
 
 
@@ -1131,9 +1138,14 @@ class Watch:
         self.changed = threading.Condition()
         self.reasons: list[tuple[str, Path | None]] = []  # Why, and the file changed if a file
         self.follow_up: float | None = None  # When an item added is looked at again
+        self.music_scan: float | None = None  # When the music libraries are scanned for a file arrived
+        self.music_scanned = -MUSIC_EVERY  # When they last were
         self.libc = ctypes.CDLL(None, use_errno=True)
         self.inotify = self.libc.inotify_init1(os.O_CLOEXEC)
         self.watched: dict[int, Path] = {}
+        self.music_inotify = self.libc.inotify_init1(os.O_CLOEXEC)
+        self.music_watched: dict[int, Path] = {}  # Every folder of the music libraries
+        self.music_lock = threading.Lock()  # music_watched: changed by the run loop and the reader
         self.own: dict[Path, str] = {}  # A file the mirror wrote -> its content's digest then
 
     def note_own(self, files: list[Path]) -> None:
@@ -1157,14 +1169,24 @@ class Watch:
                 self.follow_up = time.monotonic() + FOLLOW_UP
             self.changed.notify_all()
 
+    def music_arrived(self) -> None:
+        """A file arrived in (or left) a music library: its scan, unless one is due already."""
+        with self.changed:
+            if self.music_scan is None:
+                self.music_scan = max(time.monotonic() + MUSIC_DELAY, self.music_scanned + MUSIC_EVERY)
+                self.changed.notify_all()
+
     def wait(self, timeout: float = DAILY, settle: float = SETTLE, settle_max: float = SETTLE_MAX) -> list[str]:
-        """The reasons to pass, once they have settled; ["daily"] or ["follow-up"] when nothing
-        came before then."""
+        """The reasons to pass, once they have settled; ["music"] when the music libraries are to
+        be scanned, ["daily"] or ["follow-up"] when nothing came before then."""
         with self.changed:
             deadline = time.monotonic() + timeout
             while True:
                 while not self.reasons:
-                    due = deadline if self.follow_up is None else min(deadline, self.follow_up)
+                    if self.music_scan is not None and time.monotonic() >= self.music_scan:
+                        self.music_scan, self.music_scanned = None, time.monotonic()
+                        return ["music"]
+                    due = min(t for t in (deadline, self.follow_up, self.music_scan) if t is not None)
                     if time.monotonic() >= due:
                         if self.follow_up is not None and time.monotonic() >= self.follow_up:
                             self.follow_up = None
@@ -1250,6 +1272,64 @@ class Watch:
         threading.Thread(target=read, daemon=True).start()
 
 
+    # The music libraries' files
+    def watch_music(self, roots: list[Path]) -> None:
+        """Watch every folder under these (and no other): the folders made later too, as they come."""
+        with self.music_lock:
+            for wd, folder in list(self.music_watched.items()):
+                if not any(folder == root or root in folder.parents for root in roots):
+                    self.libc.inotify_rm_watch(self.music_inotify, wd)
+                    del self.music_watched[wd]
+        for root in roots:
+            self.watch_music_tree(root)
+
+    def watch_music_tree(self, top: Path) -> None:
+        for folder, _dirs, _files in os.walk(top):
+            with self.music_lock:
+                wd = self.libc.inotify_add_watch(self.music_inotify, os.fsencode(folder), MUSIC_EVENTS)
+                if wd >= 0:  # The same folder again (renamed): the same watch, under its new name
+                    self.music_watched[wd] = Path(folder)
+
+    def follow_music(self) -> None:
+        def read():
+            while True:
+                select.select([self.music_inotify], [], [])
+                data, offset = os.read(self.music_inotify, 65536), 0
+                while offset + _INOTIFY_EVENT.size <= len(data):
+                    wd, mask, _cookie, length = _INOTIFY_EVENT.unpack_from(data, offset)
+                    offset += _INOTIFY_EVENT.size
+                    name = os.fsdecode(data[offset:offset + length].rstrip(b"\0"))
+                    offset += length
+                    with self.music_lock:
+                        folder = self.music_watched.get(wd)
+                        if mask & IN_IGNORED:  # Its folder deleted (or no longer watched)
+                            self.music_watched.pop(wd, None)
+                            continue
+                    if folder is not None and mask & IN_ISDIR and mask & (IN_CREATE | IN_MOVED_TO):
+                        self.watch_music_tree(folder / name)
+                    # A file being written (Proton Drive's .proton-drive-tmp-*) is not there yet
+                    if mask & IN_Q_OVERFLOW or not name.startswith((".", "~")):
+                        self.music_arrived()
+        threading.Thread(target=read, daemon=True).start()
+
+
+def scan_music(api: "Api") -> None:
+    """Have Jellyfin scan its music libraries for files added, moved or deleted (as its own
+    Scan Library of one library does): queued, it adds what is new, which posts ItemAdded."""
+    for folder in api.get("/Library/VirtualFolders"):
+        if folder.get("CollectionType") == "music":
+            log.info("Scanning the library %s for its new files", folder["Name"])
+            api.post(f"/Items/{folder['ItemId']}/Refresh", {}, recursive="true", metadataRefreshMode="Default",
+                     imageRefreshMode="Default", replaceAllMetadata="false", replaceAllImages="false")
+
+
+def music_folders(done: "Pass | None") -> list[Path]:
+    try:
+        return done.music_roots() if done is not None else []
+    except OSError:
+        return []
+
+
 def watched_folders(done: "Pass | None") -> list[Path]:
     """The folders whose changes wake the mirror: its own (state arriving through Proton
     Drive), the art folders of the items waiting for theirs, Jellyfin's settings files and
@@ -1271,9 +1351,17 @@ def run() -> None:
     watch.serve_webhook()
     watch.follow_journal()
     watch.follow_files()
+    watch.follow_music()
     reasons = ["start"]
     while True:
         log.debug("Pass for %s", ", ".join(reasons[:5]))
+        if reasons == ["music"]:
+            try:
+                scan_music(Api(api_key()))
+            except Exception:
+                log.exception("Music scan failed")
+            reasons = watch.wait()
+            continue
         done = None
         try:
             done = one_pass()
@@ -1281,6 +1369,8 @@ def run() -> None:
             log.exception("Pass failed")
         watch.note_own([mirror_dir() / "state.json"])
         watch.watch_files(watched_folders(done))
+        if done is not None:  # Jellyfin up: its music libraries' folders
+            watch.watch_music(music_folders(done))
         reasons = ["more"] if done is not None and done.more else watch.wait()
 
 

@@ -660,6 +660,47 @@ class WatchTests(unittest.TestCase):
             watch.watch_files([other])
             self.assertEqual(list(watch.watched.values()), [other])
 
+    def test_files_arriving_in_the_music_libraries_have_them_scanned_however_busy_the_downloads(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(mirror, "MUSIC_DELAY", 0.2), mock.patch.object(mirror, "MUSIC_EVERY", 1.0):
+            music = Path(tmp) / "listen"
+            (music / "Artist").mkdir(parents=True)
+            watch = mirror.Watch()
+            watch.watch_music([music])
+            watch.follow_music()
+            (music / "Artist" / ".proton-drive-tmp-1").write_text("x")  # Being written: not there yet
+            self.assertEqual(watch.wait(timeout=0.4, settle=0.01), ["daily"])
+            album = music / "Artist" / "2016 | Album"  # A folder made later is watched too
+            album.mkdir()
+            time.sleep(0.1)
+            (album / "1. Artist - Song.flac").write_text("x")
+            start = time.monotonic()
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["music"])
+            self.assertGreaterEqual(time.monotonic() - start, 0.05)  # MUSIC_DELAY after the folder came
+            # Files keep coming: the next scan waits for MUSIC_EVERY, not for a pause
+            start = time.monotonic()
+            for n in range(2, 5):
+                (album / f"{n}. Artist - Song.flac").write_text("x")
+                time.sleep(0.05)
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["music"])
+            self.assertGreaterEqual(time.monotonic() - start, 0.7)
+            # A renamed album is still watched, under its new name
+            renamed = album.rename(music / "Artist" / "2016 | Album (Explicit)")
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["music"])
+            time.sleep(0.1)
+            self.assertIn(renamed, watch.music_watched.values())
+            watch.watch_music([])
+            self.assertEqual(watch.music_watched, {})
+
+    def test_a_music_scan_is_asked_of_the_music_libraries_only(self):
+        api = mock.Mock()
+        api.get.return_value = [{"Name": "Music", "CollectionType": "music", "ItemId": "m1"},
+                                {"Name": "Movies", "CollectionType": "movies", "ItemId": "v1"}]
+        mirror.scan_music(api)
+        api.post.assert_called_once_with("/Items/m1/Refresh", {}, recursive="true", metadataRefreshMode="Default",
+                                         imageRefreshMode="Default", replaceAllMetadata="false",
+                                         replaceAllImages="false")
+
     def test_a_pass_with_work_left_is_followed_by_another_at_once(self):
         passes = [mock.Mock(more=True), mock.Mock(more=False)]
         watch = mock.Mock()
