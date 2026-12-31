@@ -1,6 +1,7 @@
 import importlib
 import importlib.util
 import json
+import math
 import threading
 import socket
 import os
@@ -176,7 +177,7 @@ class DesktopSessionTests(unittest.TestCase):
             self.assertEqual(self.hub.mirror({"op": "inbox", "key": "0a1b2c3d"}), {"status": 204})
 
     def test_it_ends_in_the_terminal_or_when_it_goes_silent(self) -> None:
-        self.assertFalse(self.session.idle(time.monotonic() + remote.IDLE_S * 10))
+        self.assertEqual(self.session.due()[1], "end")  # never closed for being idle
         self.hub.tidy()
         self.assertFalse(self.session.ended)
         with patch.object(remote.time, "monotonic", return_value=time.monotonic() + remote.MIRROR_LOST_S + 1):
@@ -391,9 +392,84 @@ class SessionTests(unittest.TestCase):
         self.assertIn(["--session", "abc123"], [argv[-2:] for argv in starts])
         self.assertEqual(session.summary()["title"], "earlier question")
 
-    def test_an_unused_session_counts_as_idle(self) -> None:
-        self.assertFalse(self.session.idle(time.monotonic()))
-        self.assertTrue(self.session.idle(time.monotonic() + remote.IDLE_S + 1))
+    def test_an_unused_session_is_due_to_close(self) -> None:
+        when, action = self.session.due()
+        self.assertEqual(action, "close")
+        self.assertAlmostEqual(when, self.session.used + remote.IDLE_S)
+        self.session.close()
+        self.assertEqual(self.session.due()[0], math.inf)
+
+    def scheduled(self) -> "remote.Hub":
+        """A hub holding the session, its scheduler running."""
+        hub = remote.Hub()
+        hub.add(self.session)
+        threading.Thread(target=hub.tidy_forever, daemon=True).start()
+        return hub
+
+    def test_the_scheduler_closes_an_unused_session_on_time(self) -> None:
+        with patch.object(remote, "IDLE_S", 0.5):
+            started = time.monotonic()
+            self.scheduled()
+            state = self.until(lambda s: s["ended"])
+        self.assertGreaterEqual(time.monotonic() - started, 0.5)
+        self.assertTrue(state["ended"])
+
+    def test_a_busy_session_stays_and_settling_wakes_the_scheduler(self) -> None:
+        with patch.object(remote, "IDLE_S", 0.5):
+            self.scheduled()
+            self.session.prompt("slow")
+            self.until(lambda s: s["partial"])
+            time.sleep(1)
+            self.assertFalse(self.session.ended)
+            settled = time.monotonic()
+            self.session.abort()
+            # Sleeping with nothing due, the scheduler only learns of the new deadline from Pi's agent_settled.
+            self.until(lambda s: s["ended"])
+        self.assertGreaterEqual(time.monotonic() - settled, 0.5)
+
+    def test_a_prompt_puts_the_close_off(self) -> None:
+        with patch.object(remote, "IDLE_S", 1.0):
+            self.scheduled()
+            time.sleep(0.7)
+            self.session.prompt("hello")
+            prompted = time.monotonic()
+            self.until(lambda s: s["ended"], timeout=5)
+        self.assertGreaterEqual(time.monotonic() - prompted, 1.0)
+
+
+class SchedulerTests(unittest.TestCase):
+    def test_with_no_session_nothing_is_due(self) -> None:
+        self.assertEqual(remote.Hub().tidy(), math.inf)
+
+    def test_only_a_sooner_deadline_wakes_it(self) -> None:
+        hub = remote.Hub()
+        hub.planned = 100.0
+        hub.reschedule(200.0)
+        hub.reschedule(math.inf)
+        self.assertFalse(hub.woken)
+        hub.reschedule(50.0)
+        self.assertTrue(hub.woken)
+
+    def test_a_silent_desktop_session_ends_then_is_forgotten(self) -> None:
+        hub = remote.Hub()
+        with patch.multiple(remote, MIRROR_LOST_S=0.4, ENDED_S=0.4, MIRROR_WAIT_S=0.1):
+            threading.Thread(target=hub.tidy_forever, daemon=True).start()
+            hub.mirror({"op": "start", "key": "0a1b2c3d", "cwd": "/repo", "model": "m", "messages": []})
+            session = hub.get("0a1b2c3d")
+            for _ in range(6):  # polling keeps it: 0.6 s past its first deadline
+                hub.mirror({"op": "inbox", "key": "0a1b2c3d"})
+            self.assertFalse(session.ended)
+            silent = time.monotonic()
+            deadline = silent + 5
+            while not session.ended and time.monotonic() < deadline:
+                time.sleep(0.02)
+            ended = time.monotonic()
+            self.assertGreaterEqual(ended - silent, 0.4)
+            self.assertLess(ended - silent, 1.5)
+            while hub.get("0a1b2c3d") is not None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertIsNone(hub.get("0a1b2c3d"))
+            self.assertGreaterEqual(time.monotonic() - ended, 0.4)
 
 
 if __name__ == "__main__":

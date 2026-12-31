@@ -32,6 +32,8 @@ the conversation.
   watches them, prompts and stops them, but closes them only in the terminal.
 - A session nobody used for IDLE_S is closed: its model stops when no other
   Pi session uses it (pi.py), and its history stays saved like any Pi session.
+- Nothing wakes on a timer: Hub.tidy_forever sleeps until the soonest of the
+  sessions' deadlines (Session.due()), told of a sooner one by Hub.reschedule.
 
 Listens on the tailnet address only (port 1766), as KRDP does: nothing is
 open to the internet or the home network, and the phone reaches it from its
@@ -43,6 +45,7 @@ can, so that list is separate from Clipboard Sync's and empty by default.
 """
 
 import json
+import math
 import os
 import re
 import secrets
@@ -179,6 +182,9 @@ class Session:
     """One `pi --mode rpc` process and what the phone sees of it."""
 
     origin = "phone"
+    # Told the session's next deadline (due()) after any change to it: the hub's
+    # Hub.reschedule once it holds the session.
+    reschedule = staticmethod(lambda deadline: None)
 
     def __init__(self, folder: str, preset: str, resume: str | None = None, title: str = "") -> None:
         self._setup(secrets.token_hex(4), folder, preset, title)
@@ -215,6 +221,8 @@ class Session:
         self.busy = False
         self.ended = False
         self.ended_at = 0.0
+        # Asked to end (stdin closed): no longer closed for being idle.
+        self.closing = False
         self.statuses: dict[str, str] = {}
         self.tool: str | None = None
 
@@ -234,6 +242,7 @@ class Session:
             self.used = time.monotonic()
             if not self.title:
                 self.title = " ".join(text.split())[:80]
+            self.reschedule(self.due()[0])
         # Steered in if Pi is busy: delivered after the tool calls under way.
         return self.send({"type": "prompt", "message": text, "streamingBehavior": "steer"})
 
@@ -279,8 +288,10 @@ class Session:
         """Closing stdin asks Pi to end; pi.py then stops the model if no
         other session uses it."""
         with self.lock:
+            self.closing = True
             for question in self.approvals.values():
                 question["event"].set()
+            self.reschedule(self.due()[0])
         try:
             self.process.stdin.close()
         except OSError:
@@ -314,9 +325,11 @@ class Session:
                 self.stderr = [*self.stderr[-49:], line.decode(errors="replace").rstrip()]
 
     def changed(self) -> None:
-        """Called with the lock held after any change the phone should see."""
+        """Called with the lock held after any change the phone should see
+        (and after any change to what due() reads)."""
         self.version += 1
         self.lock.notify_all()
+        self.reschedule(self.due()[0])
 
     def handle(self, record: dict) -> None:
         """One RPC record; called with the lock held."""
@@ -447,9 +460,16 @@ class Session:
                 ],
             }
 
-    def idle(self, now: float) -> bool:
+    def due(self) -> tuple[float, str]:
+        """When the hub next acts on this session (monotonic time, math.inf
+        for never) and how: "close" (unused for IDLE_S), "end" (a desktop
+        session gone silent) or "forget" (ended ENDED_S ago)."""
         with self.lock:
-            return not self.ended and not self.busy and now - self.used > IDLE_S
+            if self.ended:
+                return self.ended_at + ENDED_S, "forget"
+            if self.busy or self.closing:
+                return math.inf, ""
+            return self.used + IDLE_S, "close"
 
 
 class DesktopSession(Session):
@@ -493,6 +513,7 @@ class DesktopSession(Session):
         deadline = time.monotonic() + timeout
         with self.lock:
             self.polled = time.monotonic()
+            self.reschedule(self.due()[0])
             while not self.inbox and not self.ended:
                 left = deadline - time.monotonic()
                 if left <= 0:
@@ -500,6 +521,7 @@ class DesktopSession(Session):
                 self.lock.wait(left)
             commands, self.inbox = self.inbox, []
             self.polled = time.monotonic()
+            self.reschedule(self.due()[0])
             return commands
 
     def end(self) -> None:
@@ -511,29 +533,49 @@ class DesktopSession(Session):
             self.blocks.append(block("info", "Session ended on the desktop."))
             self.changed()
 
-    def vanished(self, now: float) -> bool:
-        """The add-on stopped polling (its Pi died without saying so)."""
+    def due(self) -> tuple[float, str]:
+        """Never idle; ended once the add-on stops polling (its Pi died
+        without saying so)."""
         with self.lock:
-            return not self.ended and now - self.polled > MIRROR_LOST_S
+            if self.ended:
+                return self.ended_at + ENDED_S, "forget"
+            return self.polled + MIRROR_LOST_S, "end"
 
     def close(self) -> None:
         with self.lock:
             for question in self.approvals.values():
                 question["event"].set()
 
-    def idle(self, now: float) -> bool:
-        return False
-
 
 class Hub:
     def __init__(self) -> None:
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
+        # tidy_forever sleeps on `wake` until `planned` (the earliest deadline it
+        # saw, math.inf while it looks or when there's none) or until `woken`.
+        # Taken after a session's lock, never before one.
+        self.wake = threading.Condition()
+        self.planned = math.inf
+        self.woken = False
+
+    def add(self, session: Session) -> None:
+        with self.lock:
+            self.sessions[session.id] = session
+        with session.lock:
+            session.reschedule = self.reschedule
+            self.reschedule(session.due()[0])
+
+    def reschedule(self, deadline: float) -> None:
+        """A session's deadline may have moved: wake tidy_forever if it is
+        sooner than planned (a later one just makes for a wake with nothing due)."""
+        with self.wake:
+            if deadline < self.planned:
+                self.woken = True
+                self.wake.notify_all()
 
     def start(self, folder: str, preset: str, resume: str | None = None, title: str = "") -> Session:
         session = Session(folder, preset, resume, title)
-        with self.lock:
-            self.sessions[session.id] = session
+        self.add(session)
         return session
 
     def open_conversation(self, saved_id: str) -> bool:
@@ -556,19 +598,29 @@ class Hub:
             sessions = list(self.sessions.values())
         return sorted((s.summary() for s in sessions), key=lambda s: -s["started"])
 
-    def tidy(self) -> None:
-        """Close idle sessions; forget long-ended ones."""
+    def tidy(self) -> float:
+        """Close idle sessions, end silent desktop ones, forget long-ended
+        ones; returns the next deadline (math.inf: none)."""
         now = time.monotonic()
         with self.lock:
             sessions = list(self.sessions.values())
+        soonest = math.inf
         for session in sessions:
-            if session.idle(now):
+            when, action = session.due()
+            if when > now:
+                soonest = min(soonest, when)
+                continue
+            if action == "close":
                 session.close()
-            elif session.origin == "desktop" and session.vanished(now):
+            elif action == "end":
                 session.end()
-            elif session.ended and now - session.ended_at > ENDED_S:
+            elif action == "forget":
                 with self.lock:
-                    self.sessions.pop(session.id, None)
+                    if self.sessions.get(session.id) is session:
+                        del self.sessions[session.id]
+                continue
+            soonest = min(soonest, session.due()[0])
+        return soonest
 
     def close_all(self, timeout: float) -> None:
         """Ends every session the way closing it does, and waits for them:
@@ -598,8 +650,7 @@ class Hub:
             folder, model, messages = question.get("cwd"), question.get("model"), question.get("messages")
             if not isinstance(folder, str) or not isinstance(model, str) or not isinstance(messages, list):
                 return {"status": 400}
-            with self.lock:
-                self.sessions[key] = DesktopSession(key, folder, model or "?", messages)
+            self.add(DesktopSession(key, folder, model or "?", messages))
             return {"status": 200}
         if not isinstance(session, DesktopSession) or session.ended:
             return {"status": 404}
@@ -615,9 +666,20 @@ class Hub:
         return {"status": 400}
 
     def tidy_forever(self) -> None:
+        """tidy() at each session's next deadline: asleep while none is due,
+        for good with no session."""
         while True:
-            time.sleep(60)
-            self.tidy()
+            with self.wake:
+                self.planned, self.woken = math.inf, False
+            soonest = self.tidy()
+            with self.wake:
+                if not self.woken:
+                    self.planned = soonest
+                while not self.woken:
+                    left = self.planned - time.monotonic()
+                    if left <= 0:
+                        break
+                    self.wake.wait(None if left == math.inf else left)
 
 
 class Approvals(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
