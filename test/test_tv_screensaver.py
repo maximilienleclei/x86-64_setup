@@ -63,12 +63,22 @@ class PicturesTests(unittest.TestCase):
     def shown(self, commons, fetch=None):
         """The pictures emitted within 10 seconds, and the Pictures that emitted them."""
         shown = threading.Event()
+        # Its thread starts downloading at once: no picture before ready is connected, or one
+        # emitted in between (a busy machine) is never seen
+        connected = threading.Event()
+        download = fetch or (lambda url: jpeg())
+
+        def fetch_once_connected(url):
+            connected.wait(10)
+            return download(url)
+
         with mock.patch.object(tv_screensaver, "commons", commons), \
-                mock.patch.object(tv_screensaver, "fetch", fetch or (lambda url: jpeg())), \
+                mock.patch.object(tv_screensaver, "fetch", fetch_once_connected), \
                 mock.patch.object(tv_screensaver, "OFFLINE_RETRY", 0.05), \
                 mock.patch.object(tv_screensaver, "FAILED_PAUSE", 0.05):
             pictures = tv_screensaver.Pictures()
             pictures.ready.connect(lambda _: shown.set(), Qt.ConnectionType.DirectConnection)
+            connected.set()
             try:
                 return shown.wait(10)
             finally:

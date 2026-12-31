@@ -180,8 +180,12 @@ Other conventions:
 
 ## 5. Tests
 
-`python test.py` (or `python -m unittest discover -s test`) runs
-everything in about 20 seconds without root, network or side effects.
+`python test.py` runs everything in about 15 seconds without root, network or
+side effects: each test class in one of a pool of processes, side by side (the
+Digital Play Interface's pytest split in parts, `test/test_digital_play_interface.py`).
+A class therefore shares no state with another: a test that needs some sets it up
+itself. `python test.py -j1` (or `python -m unittest discover -s test`) runs them
+one after the other.
 
 - `util/testing.py:fake_build()` gives a test a temporary build root and
   records every command instead of running it. It works for any step.
