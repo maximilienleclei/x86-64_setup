@@ -27,29 +27,46 @@ Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
               put the settings and plugins back; give Jellyfin this mirror's API
               key (written into its database while it is stopped).
-    run       The service: every minute, put back the repository's settings, give
-              each item Jellyfin shows for the first time the state saved for it,
-              then write what Jellyfin shows into the mirror. Jellyfin is the truth for what it shows; what it
-              doesn't show (media not on the disk yet) is kept.
+    run       The service: a pass whenever something changed (Watch, below), which puts
+              back the repository's settings, gives each item Jellyfin shows for the
+              first time the state saved for it, then writes what Jellyfin shows into the
+              mirror. Jellyfin is the truth for what it shows; what it doesn't show (media
+              not on the disk yet) is kept.
     once      One pass of `run`.
     init      Create an empty mirror (once, for a Jellyfin that has none yet).
 
 The bookkeeping of this machine (API key, which Jellyfin items were already
 matched) is in ~/app/Jellyfin/mirror, next to Jellyfin's own state: a fresh
 Jellyfin comes with a fresh one, so everything it shows is matched again.
+
+What wakes `run` (nothing on a timer but a daily pass, for the slow retries):
+    - Jellyfin's Webhook plugin (installed and set up by the mirror): an item added or
+      deleted, a user's watched state or favourite saved, a playback stopped, a user made;
+      it posts them to WEBHOOK_PORT on this machine. An item added is looked at again a
+      little later (FOLLOW_UP), once its metadata (its IDs) is in.
+    - Jellyfin's journal: a task done (a library scan: new items are matched after it), and
+      Jellyfin started (also how the first pass waits for it).
+    - inotify: the mirror's folder (state and art arriving through Proton Drive), Jellyfin's
+      settings files (a setting changed in the dashboard).
+A pass that leaves work for the next (lyrics, covers: a few each) is followed by another at
+once. Changes come in bursts: a pass starts once they have settled (SETTLE).
 """
 
 import base64
+import ctypes
 import hashlib
 import json
 import logging
 import os
 import re
 import secrets
+import select
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import unicodedata
@@ -57,6 +74,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -70,7 +88,18 @@ SETTINGS_DIR = Path("/usr/local/lib/x86-64-setup/jellyfin")  # config/app/Jellyf
 SERVER = "http://127.0.0.1:8096"  # Plus its Base URL (server_url())
 SERVICE = "jellyfin.service"
 
-INTERVAL = 60  # Seconds between passes
+DAILY = 24 * 3600  # A pass at least this often: the retries of lyrics, covers and art
+SETTLE = 5  # Seconds without a change before a pass starts
+SETTLE_MAX = 60  # However busy, a pass starts after this
+FOLLOW_UP = 120  # Seconds after an item added: its metadata (its IDs) fetched, it is looked at again
+WEBHOOK_PORT = 47128  # On 127.0.0.1: where Jellyfin's Webhook plugin posts (Jellyfin is on the host's network)
+WEBHOOK_PLUGIN = "Webhook"
+WEBHOOK_NAME = "x86-64-setup mirror"
+# What Jellyfin tells: the changes the mirror keeps or acts on (a playback's progress is not one:
+# its stop is)
+WEBHOOK_TYPES = ["ItemAdded", "ItemDeleted", "UserDataSaved", "PlaybackStop", "UserCreated"]
+# Jellyfin's journal lines that wake the mirror: a task done, Jellyfin started
+JOURNAL_WAKE = re.compile(r"TaskManager: .+ Completed after|Main: Startup complete")
 # Whose watched state, resume positions and favourites are mirrored: the user the
 # devices log in with (not an administrator; doc/ARCHITECTURE.md, Jellyfin)
 USER = "max"
@@ -546,6 +575,7 @@ class Pass:
         self.known.setdefault("libraries", [])
         self.known.setdefault("waiting", {})      # Jellyfin item id -> when it started waiting for its art
         self.tags = read_json(LOCAL_DIR / "image_tags.json", {})  # Jellyfin item id -> {image name: tag}
+        self.more = False  # Work left for the next pass (lyrics, covers: a few each)
 
     def run(self) -> None:
         user = next((u for u in self.api.get("/Users") if u["Name"] == USER), None)
@@ -587,7 +617,30 @@ class Pass:
             self.apply_lyrics()
         if music.get("covers_from_apple_music"):
             self.apply_covers()
-        return self.apply_plugins(settings.get("plugins", []))
+        if self.apply_plugins([WEBHOOK_PLUGIN, *settings.get("plugins", [])]):
+            return True
+        self.apply_webhook()
+        return False
+
+    def apply_webhook(self) -> None:
+        """The Webhook plugin's entry that tells the mirror of Jellyfin's changes (Watch); the
+        plugin's other entries are left as they are."""
+        plugin = next((p for p in self.api.get("/Plugins") if p["Name"] == WEBHOOK_PLUGIN
+                       and p.get("Status") == "Active"), None)
+        if plugin is None:
+            return  # Not installed yet
+        config = self.api.get(f"/Plugins/{plugin['Id']}/Configuration")
+        others = [o for o in config.get("GenericOptions") or [] if o.get("WebhookName") != WEBHOOK_NAME]
+        ours = {"WebhookName": WEBHOOK_NAME, "WebhookUri": f"http://127.0.0.1:{WEBHOOK_PORT}/",
+                "NotificationTypes": WEBHOOK_TYPES, "EnableWebhook": True, "SendAllProperties": True,
+                "SkipEmptyMessageBody": False, "TrimWhitespace": False, "Template": "", "UserFilter": [],
+                "Headers": [], "Fields": [], **{f"Enable{kind}": True for kind in
+                                                 ("Movies", "Episodes", "Series", "Seasons", "Albums", "Songs", "Videos")}}
+        current = next((o for o in config.get("GenericOptions") or [] if o.get("WebhookName") == WEBHOOK_NAME), None)
+        if current is not None and all(current.get(k) == v for k, v in ours.items()):
+            return
+        log.info("Setting up Jellyfin's webhook to the mirror")
+        self.api.post(f"/Plugins/{plugin['Id']}/Configuration", {**config, "GenericOptions": [*others, ours]})
 
     def apply_css(self, css: str) -> None:
         branding = self.api.get("/System/Configuration/branding")
@@ -680,6 +733,7 @@ class Pass:
             if artist is None or not folder.is_dir() or (seen and (seen["result"] == "official" or now - seen["at"] < COVERS_RETRY)):
                 continue
             if budget == 0:
+                self.more = True  # The rest in the next pass, at once
                 break
             budget -= 1
             try:
@@ -741,6 +795,7 @@ class Pass:
             if item.get("HasLyrics") or (seen and (seen["result"] == "instrumental" or now - seen["at"] < LYRICS_RETRY)):
                 continue
             if budget == 0:
+                self.more = True  # The rest in the next pass, at once
                 break
             budget -= 1
             try:
@@ -1016,30 +1071,202 @@ def restart_jellyfin(reason: str) -> bool:
     return True
 
 
-def one_pass() -> None:
+def one_pass() -> "Pass | None":
+    """One pass; None when there was none (no mirror yet, Jellyfin not up or without the key)."""
     mirror = mirror_dir()
     if not (mirror / "state.json").is_file():
         log.info("No %s (Proton Drive not synced yet, or `init` never run): waiting", mirror / "state.json")
-        return
+        return None
     api = Api(api_key())
     try:
         api.get("/System/Info")
     except urllib.error.HTTPError as e:
         if e.code == 401 and wizard_completed():
             restart_for_key()
-        return
+        return None
     except OSError:
-        return  # Jellyfin not up (yet)
-    Pass(api, mirror).run()
+        return None  # Jellyfin not up (yet): its journal says when it is
+    done = Pass(api, mirror)
+    done.run()
+    return done
+
+
+# --- run: what wakes it ---
+
+IN_MODIFY, IN_CLOSE_WRITE, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x2, 0x8, 0x80, 0x100, 0x200
+IN_Q_OVERFLOW = 0x4000
+_INOTIFY_EVENT = struct.Struct("iIII")
+
+
+def webhook_wakes(payload: dict) -> str | None:
+    """Why a post of Jellyfin's Webhook plugin wakes the mirror, None when it doesn't: a
+    playback's progress, saved every few seconds while something plays, is no change to
+    keep (its stop is)."""
+    kind = payload.get("NotificationType")
+    if not kind or (kind == "UserDataSaved" and payload.get("SaveReason") == "PlaybackProgress"):
+        return None
+    return f"{kind} {payload.get('Name') or ''}".strip()
+
+
+class Watch:
+    """What wakes the mirror: Jellyfin's webhook posts, its journal, files changed, each
+    noted with why (wake); the run loop waits for them (wait). Threads, one per source."""
+
+    def __init__(self) -> None:
+        self.changed = threading.Condition()
+        self.reasons: list[tuple[str, Path | None]] = []  # Why, and the file changed if a file
+        self.follow_up: float | None = None  # When an item added is looked at again
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.inotify = self.libc.inotify_init1(os.O_CLOEXEC)
+        self.watched: dict[int, Path] = {}
+        self.own: dict[Path, str] = {}  # A file the mirror wrote -> its content's digest then
+
+    def note_own(self, files: list[Path]) -> None:
+        """These files as the mirror left them: their change by the mirror itself wakes nothing."""
+        for path in files:
+            try:
+                self.own[path] = sha1(path.read_bytes())
+            except OSError:
+                self.own.pop(path, None)
+
+    def is_own(self, path: Path) -> bool:
+        try:
+            return path in self.own and sha1(path.read_bytes()) == self.own[path]
+        except OSError:
+            return False
+
+    def wake(self, reason: str, path: Path | None = None) -> None:
+        with self.changed:
+            self.reasons.append((reason, path))
+            if reason.startswith("ItemAdded") and self.follow_up is None:
+                self.follow_up = time.monotonic() + FOLLOW_UP
+            self.changed.notify_all()
+
+    def wait(self, timeout: float = DAILY, settle: float = SETTLE, settle_max: float = SETTLE_MAX) -> list[str]:
+        """The reasons to pass, once they have settled; ["daily"] or ["follow-up"] when nothing
+        came before then."""
+        with self.changed:
+            deadline = time.monotonic() + timeout
+            while True:
+                while not self.reasons:
+                    due = deadline if self.follow_up is None else min(deadline, self.follow_up)
+                    if time.monotonic() >= due:
+                        if self.follow_up is not None and time.monotonic() >= self.follow_up:
+                            self.follow_up = None
+                            return ["follow-up"]
+                        return ["daily"]
+                    self.changed.wait(due - time.monotonic())
+                first, count = time.monotonic(), -1
+                while count != len(self.reasons) and time.monotonic() - first < settle_max:
+                    count = len(self.reasons)
+                    self.changed.wait(min(settle, settle_max - (time.monotonic() - first)))
+                found, self.reasons = self.reasons, []
+                # Looked at now, the pass that wrote them over: the mirror's own files are no change
+                reasons = [reason for reason, path in found if path is None or not self.is_own(path)]
+                if reasons:
+                    return list(dict.fromkeys(reasons))  # A file written: created, then closed
+
+    # Jellyfin's Webhook plugin
+    def serve_webhook(self, port: int = WEBHOOK_PORT) -> ThreadingHTTPServer:
+        watch = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(204)
+                self.end_headers()
+                try:
+                    reason = webhook_wakes(json.loads(body))
+                except ValueError:
+                    return
+                if reason:
+                    watch.wake(reason)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+    # Jellyfin's journal
+    def follow_journal(self, command: list[str] | None = None) -> None:
+        command = command or ["journalctl", "--user", "--unit", SERVICE, "--follow", "--lines", "0", "--output", "cat"]
+        journal = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, errors="replace")
+
+        def read():
+            for line in journal.stdout:
+                found = JOURNAL_WAKE.search(line)
+                if found:
+                    self.wake(found.group(0))
+        threading.Thread(target=read, daemon=True).start()
+
+    # Files
+    def watch_files(self, folders: list[Path]) -> None:
+        """Watch these folders (those not there: their nearest parent there), and these only."""
+        wanted = set()
+        for folder in folders:
+            while not folder.is_dir() and folder != folder.parent:
+                folder = folder.parent
+            wanted.add(folder)
+        for wd, folder in list(self.watched.items()):
+            if folder not in wanted:
+                self.libc.inotify_rm_watch(self.inotify, wd)
+                del self.watched[wd]
+        for folder in wanted - set(self.watched.values()):
+            wd = self.libc.inotify_add_watch(self.inotify, os.fsencode(folder),
+                                             IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE)
+            if wd >= 0:
+                self.watched[wd] = folder
+
+    def follow_files(self) -> None:
+        def read():
+            while True:
+                select.select([self.inotify], [], [])
+                data, offset = os.read(self.inotify, 65536), 0
+                while offset + _INOTIFY_EVENT.size <= len(data):
+                    wd, mask, _cookie, length = _INOTIFY_EVENT.unpack_from(data, offset)
+                    offset += _INOTIFY_EVENT.size
+                    name = os.fsdecode(data[offset:offset + length].rstrip(b"\0"))
+                    offset += length
+                    path = self.watched.get(wd, Path("?")) / name
+                    if mask & IN_Q_OVERFLOW or not name.startswith((".", "~")):  # Not a file being written
+                        self.wake(f"file {path}", path)
+        threading.Thread(target=read, daemon=True).start()
+
+
+def watched_folders(done: "Pass | None") -> list[Path]:
+    """The folders whose changes wake the mirror: its own (state arriving through Proton
+    Drive), the art folders of the items waiting for theirs, Jellyfin's settings files and
+    each library's (its options.xml)."""
+    mirror = mirror_dir()
+    folders = [mirror, CONFIG_DIR, DATA_DIR / "root/default"]
+    try:
+        folders += [p for p in (DATA_DIR / "root/default").iterdir() if p.is_dir()]
+    except OSError:
+        pass
+    if done is not None:
+        folders += [done.art_dir(done.known["items"].get(jid, "")) for jid in done.known.get("waiting", {})
+                    if done.known["items"].get(jid)]
+    return folders
 
 
 def run() -> None:
+    watch = Watch()
+    watch.serve_webhook()
+    watch.follow_journal()
+    watch.follow_files()
+    reasons = ["start"]
     while True:
+        log.debug("Pass for %s", ", ".join(reasons[:5]))
+        done = None
         try:
-            one_pass()
+            done = one_pass()
         except Exception:
             log.exception("Pass failed")
-        time.sleep(INTERVAL)
+        watch.note_own([mirror_dir() / "state.json"])
+        watch.watch_files(watched_folders(done))
+        reasons = ["more"] if done is not None and done.more else watch.wait()
 
 
 def init() -> None:

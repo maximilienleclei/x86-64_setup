@@ -301,7 +301,11 @@ hand over a change that depends on those.
   (`settings.toml`). The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
-  decides, and the mirror keeps it in Proton Drive.
+  decides, and the mirror keeps it in Proton Drive. A pass runs when something changed, never
+  on a timer but once a day: Jellyfin's Webhook plugin (which the mirror installs and points at
+  itself, `127.0.0.1:47128`) posts each item added or deleted, watched state or favourite
+  saved and playback stopped; Jellyfin's journal says when a task (a scan) is done or Jellyfin
+  has started; inotify, when the mirror's folder or Jellyfin's settings files change.
 - `config/app/Jellyfin Desktop/` (legion only): the desktop's Jellyfin's player, sandboxed, for
   the Dolby passthrough to the TV. Its launcher first puts `settings/settings.toml` (passthrough,
   the HDMI output, Jellyfin's classic layout) into each of its profiles' `jellyfin-desktop.conf`

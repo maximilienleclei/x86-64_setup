@@ -3,9 +3,12 @@ import importlib
 import importlib.util
 import json
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -212,6 +215,8 @@ class SettingsJellyfin:
         self.locations = ["/media/listen"]
         self.artists = {}  # Artist name -> (item id, photo bytes or None)
         self.listed = {}  # Artist item id -> the photos its providers have (URLs)
+        self.webhook = {"ServerUrl": "", "GenericOptions": [{"WebhookName": "Theirs", "WebhookUri": "http://x/"}],
+                        "DiscordOptions": []}
         self.calls = []
 
     def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
@@ -272,8 +277,12 @@ class SettingsJellyfin:
             self.options = body["LibraryOptions"]
             return None
         if path == "/Plugins":
-            return [{"Name": n, "Status": "Active"} if isinstance(n, str) else {"Name": n[0], "Status": n[1]}
-                    for n in self.plugins]
+            return [{"Name": n, "Id": f"id-{n}", "Status": "Active"} if isinstance(n, str)
+                    else {"Name": n[0], "Id": f"id-{n[0]}", "Status": n[1]} for n in self.plugins]
+        if path == "/Plugins/id-Webhook/Configuration":
+            if method == "POST":
+                self.webhook = body
+            return self.webhook
         if path == "/Packages":
             return [{"name": "LrcLib Lyrics", "guid": "g", "versions": [{"version": "5.0.0.0", "repositoryUrl": "r"}]}]
         if path.startswith("/Packages/Installed/"):
@@ -536,6 +545,23 @@ class RepositorySettingsTests(unittest.TestCase):
             self.assertFalse(self.apply(jellyfin)[1])  # At most one restart an hour
             run.assert_called_once()
 
+    def test_the_webhook_plugin_is_installed_and_tells_the_mirror_of_jellyfin_s_changes(self):
+        jellyfin = SettingsJellyfin(plugins=("Webhook",))
+        self.apply(jellyfin)
+        theirs, ours = jellyfin.webhook["GenericOptions"]
+        self.assertEqual(theirs, {"WebhookName": "Theirs", "WebhookUri": "http://x/"})  # Another's, kept
+        self.assertEqual((ours["WebhookUri"], ours["NotificationTypes"], ours["SendAllProperties"], ours["EnableSongs"]),
+                         (f"http://127.0.0.1:{mirror.WEBHOOK_PORT}/", mirror.WEBHOOK_TYPES, True, True))
+        self.assertEqual(jellyfin.webhook["DiscordOptions"], [])  # The rest of its settings as they were
+        jellyfin.calls.clear()
+        self.apply(jellyfin)
+        self.assertEqual(jellyfin.calls, [])
+        # Not installed: it is, before anything else is asked of it
+        jellyfin = SettingsJellyfin(plugins=())
+        with mock.patch.object(mirror, "log") as log:
+            self.apply(jellyfin)
+        self.assertIn(mock.call("The plugin %s is not in Jellyfin's catalog", "Webhook"), log.warning.call_args_list)
+
     def test_the_settings_in_the_repository_are_valid_and_installed(self):
         for name in ("custom.css", "settings.toml"):
             (self.settings / name).write_text((PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
@@ -547,6 +573,95 @@ class RepositorySettingsTests(unittest.TestCase):
             for name in ("custom.css", "settings.toml"):
                 self.assertEqual(build.read(f"/usr/local/lib/x86-64-setup/jellyfin/{name}"),
                                  (PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
+
+
+class WatchTests(unittest.TestCase):
+    """What wakes the mirror's run loop: nothing on a timer but a daily pass."""
+
+    def test_changes_are_passed_on_once_they_have_settled(self):
+        watch = mirror.Watch()
+        def burst():
+            for reason in ("UserDataSaved a", "UserDataSaved b", "PlaybackStop c"):
+                watch.wake(reason)
+                time.sleep(0.02)
+        threading.Thread(target=burst).start()
+        self.assertEqual(watch.wait(timeout=5, settle=0.2), ["UserDataSaved a", "UserDataSaved b", "PlaybackStop c"])
+
+    def test_nothing_happening_means_a_daily_pass_and_an_item_added_one_more_later(self):
+        watch = mirror.Watch()
+        self.assertEqual(watch.wait(timeout=0.05), ["daily"])
+        with mock.patch.object(mirror, "FOLLOW_UP", 0.1):
+            watch.wake("ItemAdded Fortitude")
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["ItemAdded Fortitude"])
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["follow-up"])
+        self.assertEqual(watch.wait(timeout=0.05), ["daily"])
+
+    def test_a_playback_s_progress_wakes_nothing_its_stop_and_a_watched_mark_do(self):
+        self.assertIsNone(mirror.webhook_wakes({"NotificationType": "UserDataSaved", "SaveReason": "PlaybackProgress"}))
+        self.assertEqual(mirror.webhook_wakes({"NotificationType": "UserDataSaved", "SaveReason": "TogglePlayed",
+                                               "Name": "Pilot"}), "UserDataSaved Pilot")
+        self.assertEqual(mirror.webhook_wakes({"NotificationType": "PlaybackStop"}), "PlaybackStop")
+        self.assertIsNone(mirror.webhook_wakes({}))
+
+    def test_jellyfin_s_posts_wake_it(self):
+        watch = mirror.Watch()
+        server = watch.serve_webhook(port=0)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        for payload in ({"NotificationType": "UserDataSaved", "SaveReason": "PlaybackProgress"},
+                        {"NotificationType": "ItemAdded", "Name": "Meteora"}):
+            request = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 204)
+        self.assertEqual(watch.wait(timeout=5, settle=0.05), ["ItemAdded Meteora"])
+
+    def test_jellyfin_s_journal_wakes_it_when_a_task_is_done_or_it_has_started(self):
+        watch = mirror.Watch()
+        lines = ("[INF] Emby.Server.Implementations.ScheduledTasks.TaskManager: Scan Media Library Completed after 0 minute(s)\n"
+                 "[INF] Jellyfin.Server.Startup: Storage path checked\n"
+                 "[INF] Main: Startup complete 0:00:03.59\n")
+        watch.follow_journal(["printf", lines])
+        self.assertEqual(watch.wait(timeout=5, settle=0.2),
+                         ["TaskManager: Scan Media Library Completed after", "Main: Startup complete"])
+
+    def test_files_changed_in_the_watched_folders_wake_it_not_those_being_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, other = Path(tmp) / "config", Path(tmp) / "other"
+            folder.mkdir()
+            other.mkdir()
+            watch = mirror.Watch()
+            watch.watch_files([folder, Path(tmp) / "art/missing/key"])  # Not there yet: its nearest parent
+            self.assertEqual(sorted(watch.watched.values()), [Path(tmp), folder])
+            watch.follow_files()
+            (folder / ".branding.xml.tmp").write_text("x")
+            (other / "unwatched.xml").write_text("x")
+            (folder / "branding.xml").write_text("<css/>")
+            reasons = watch.wait(timeout=5, settle=0.2)
+            self.assertEqual(reasons, [f"file {folder}/branding.xml"])
+            # The mirror's own file, as it left it: no change; changed by another (Proton Drive), a change
+            (folder / "state.json").write_text("mine")
+            watch.wait(timeout=5, settle=0.2)
+            (folder / "state.json").write_text("theirs")
+            watch.note_own([folder / "state.json"])
+            (folder / "state.json").write_text("theirs")  # Written again as it was: the mirror's
+            self.assertEqual(watch.wait(timeout=0.5, settle=0.2), ["daily"])
+            (folder / "state.json").write_text("from another machine")
+            self.assertEqual(watch.wait(timeout=5, settle=0.2), [f"file {folder}/state.json"])
+            watch.watch_files([other])
+            self.assertEqual(list(watch.watched.values()), [other])
+
+    def test_a_pass_with_work_left_is_followed_by_another_at_once(self):
+        passes = [mock.Mock(more=True), mock.Mock(more=False)]
+        watch = mock.Mock()
+        watch.wait.side_effect = SystemExit  # The loop's end, for the test
+        with mock.patch.object(mirror, "Watch", return_value=watch), \
+                mock.patch.object(mirror, "one_pass", side_effect=passes) as one_pass, \
+                mock.patch.object(mirror, "watched_folders", return_value=[]), \
+                mock.patch.object(mirror, "mirror_dir", return_value=Path("/nonexistent")):
+            with self.assertRaises(SystemExit):
+                mirror.run()
+        self.assertEqual(one_pass.call_count, 2)
+        watch.wait.assert_called_once_with()
 
 
 class MirrorKeyTests(unittest.TestCase):

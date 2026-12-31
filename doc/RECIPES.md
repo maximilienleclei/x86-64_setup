@@ -521,9 +521,9 @@ through unchanged where a launcher binds it; polkit guards it.
 ## Change a Jellyfin setting
 
 Jellyfin's settings are its own (the dashboard), except those in
-`config/app/Jellyfin/settings/`, which the Jellyfin mirror puts back about once a minute
-whenever they differ, a fresh Jellyfin included; a change made there in the dashboard is
-undone. Change them in the repository, then rebuild the desktop:
+`config/app/Jellyfin/settings/`, which the Jellyfin mirror puts back whenever they differ, a
+fresh Jellyfin included; a change made there in the dashboard is undone at the mirror's next
+pass (one runs whenever Jellyfin changes something, and at least once a day). Change them in the repository, then rebuild the desktop:
 
 | What | Where |
 | --- | --- |
@@ -535,7 +535,7 @@ undone. Change them in the repository, then rebuild the desktop:
 | A setting of Jellyfin Desktop, the player on legion | `config/app/Jellyfin Desktop/settings/settings.toml`, section and key as in its `jellyfin-desktop.conf`; rebuild legion, it applies at the app's next start |
 
 To try a CSS rule before committing it, paste it in *Dashboard → General → Branding*: the
-mirror puts the repository's back within a minute, so stop it meanwhile
+mirror puts the repository's back within seconds (it watches Jellyfin's settings files), so stop it meanwhile
 (`systemctl --user stop jellyfin-mirror.service`, then `start`).
 
 ## Script the running qBittorrent
