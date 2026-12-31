@@ -58,6 +58,11 @@ if grep -q "/home/max/cloud/Proton Drive/" "$synced_state/config/config" 2>/dev/
     sed -i 's#/home/max/cloud/Proton Drive/#/home/max/#g' "$synced_state/config/config"
 fi
 
+# Each Dolby Atmos album it shares, shared once more as "<Artist> - <Album> [Dolby Atmos]", so
+# that a search for Atmos finds it (config/app/Nicotine+/atmos_shares.py)
+/usr/local/lib/x86-64-setup/nicotine/atmos_shares.py "$synced_state/config/config" \
+    || printf 'Nicotine+: the Dolby Atmos shares were not updated\n' >&2
+
 # Where Nicotine+ has a Proton VPN tunnel of its own (the desktop:
 # config/app/Nicotine+/tunnel.sh), it runs in that tunnel's network namespace,
 # which has nothing else: no connection without the tunnel. It is not started

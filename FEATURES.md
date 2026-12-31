@@ -197,6 +197,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Torrent search** inside qBittorrent, switched on by the build; the search plugins are yours to choose.
 - **Downloads tidied by a coding agent**: a skill that proposes names and folders, and applies what you approve.
 - **Nicotine+ for music**: a sandboxed Soulseek client, good for rare, live and out-of-print recordings.
+- **Dolby Atmos albums findable on Soulseek**: each is shared once more as "<Artist> - <Album> [Dolby Atmos]", the folders left as they are.
 - **One music library**: on the HDD, where Jellyfin reads it and Nicotine+ downloads to it, synced through Proton Drive **(desktop)**.
 - **Brave without the extras**: no rewards, wallet, AI, news or telemetry.
 - **Web apps**: websites with their own menu entry and icon.

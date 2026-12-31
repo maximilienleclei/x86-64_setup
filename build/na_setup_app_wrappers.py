@@ -78,6 +78,12 @@ def install_app_wrappers() -> None:
             (PROJECT_ROOT / "config/app/Jellyfin Desktop/settings" / name).read_text(),
             mode=mode,
         )
+    # Nicotine+'s shares of the Dolby Atmos albums, made by its launcher before it starts
+    write_file(
+        build_path("/usr/local/lib/x86-64-setup/nicotine/atmos_shares.py"),
+        (PROJECT_ROOT / "config/app/Nicotine+/atmos_shares.py").read_text(),
+        mode=0o755,
+    )
     for command, relative_source in app_wrappers().items():
         write_file(
             build_path(f"/usr/local/bin/{command}"),
