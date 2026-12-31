@@ -1,4 +1,6 @@
 import fnmatch
+import http.server
+import itertools
 import importlib
 import json
 import importlib.util
@@ -393,7 +395,7 @@ class ProtonDriveReadyTests(unittest.TestCase):
             patch.object(ready, "control", self.daemon.control),
             patch.object(ready, "protondrive", self.daemon.protondrive),
             patch.object(ready, "status", self.daemon.status),
-            patch.object(ready, "POLL_S", 0),
+            patch.object(ready, "status_stream", lambda: (self.daemon.status() for _ in itertools.count())),
             patch.object(ready, "log", lambda message: None),
             patch.object(sys, "argv", ["x86-64-setup-proton-drive-ready", *args]),
         ):
@@ -478,36 +480,132 @@ class ProtonDriveReadyTests(unittest.TestCase):
         self.assertNotIn("resume", d.events)
 
 
+def _in_thread(test: unittest.TestCase, run) -> list:
+    """run()'s answer, run in a thread that must end within 10 s (a wait that missed its event hangs)."""
+    answer = []
+    thread = threading.Thread(target=lambda: answer.append(run()), daemon=True)
+    thread.start()
+    thread.join(10)
+    test.assertFalse(thread.is_alive(), "still waiting")
+    return answer
+
+
+def _serve_socket(path: Path, body: bytes = b'{"ok":true}') -> socket.socket:
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)
+
+    def answer() -> None:
+        connection, _ = server.accept()
+        connection.recv(65536)
+        connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+        connection.close()
+    threading.Thread(target=answer, daemon=True).start()
+    return server
+
+
 class ProtonDriveReadyControlTests(unittest.TestCase):
+    """What it waits on: the daemon's control socket made (inotify), its status stream, a folder made (inotify)."""
+
+    def setUp(self) -> None:
+        self.ready = _load_ready_script()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.sock_path = self.root / "protondrive/control.sock"
+        self.servers = []
+        for patcher in (patch.object(self.ready, "SOCKET", self.sock_path), patch.object(self.ready, "SETTLE_S", 0),
+                        patch.object(self.ready, "log", lambda message: None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        for server in self.servers:
+            server.close()
+        self.tmp.cleanup()
+
+    def _later(self, run, after: float = 0.2) -> None:
+        timer = threading.Timer(after, run)
+        timer.start()
+        self.addCleanup(timer.cancel)
+
     def test_a_control_socket_not_there_yet_is_waited_for(self) -> None:
         # Legion, just booted: the client answered its status (signed in)
         # before its control socket was there, and the script ended on
-        # FileNotFoundError until systemd stopped restarting it.
-        ready = _load_ready_script()
-        with tempfile.TemporaryDirectory() as directory:
-            sock_path = Path(directory) / "control.sock"
-            server = None
-            attempts = []
+        # FileNotFoundError until systemd stopped restarting it. Its folder isn't there either.
+        def start() -> None:
+            self.sock_path.parent.mkdir()
+            self.servers.append(_serve_socket(self.sock_path))
+        self._later(start)
+        self.assertEqual(_in_thread(self, lambda: self.ready.control("GET", "/drive/settings")), [{"ok": True}])
 
-            def sleep(_seconds: float) -> None:
-                nonlocal server
-                attempts.append(_seconds)
-                if len(attempts) == 2:  # The daemon gets there
-                    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    server.bind(str(sock_path))
-                    server.listen(1)
-                    threading.Thread(target=answer, daemon=True).start()
+    def test_the_socket_of_a_daemon_before_is_waited_on_until_made_anew(self) -> None:
+        self.sock_path.parent.mkdir()
+        stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stale.bind(str(self.sock_path))
+        stale.close()  # Left behind: refused
 
-            def answer() -> None:
-                connection, _ = server.accept()
-                connection.recv(65536)
-                connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}")
-                connection.close()
+        def restart() -> None:
+            self.sock_path.unlink()
+            self.servers.append(_serve_socket(self.sock_path))
+        self._later(restart)
+        self.assertEqual(_in_thread(self, lambda: self.ready.control("GET", "/drive/settings")), [{"ok": True}])
 
-            with patch.object(ready, "SOCKET", sock_path), patch.object(ready.time, "sleep", sleep):
-                self.assertEqual(ready.control("GET", "/drive/settings"), {"ok": True})
-            server.close()
-            self.assertEqual(len(attempts), 2)
+    def _daemon(self, statuses: list[dict], after: float) -> int:
+        """A daemon's TCP API whose status stream sends statuses, the first at once, the next ones `after` apart."""
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                assert self.path == "/api/status/stream", self.path
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.end_headers()
+                for index, status in enumerate(statuses):
+                    if index:
+                        threading.Event().wait(after)
+                    self.wfile.write(json.dumps(status).encode() + b"\n")
+                    self.wfile.flush()
+                threading.Event().wait(30)  # Open: nothing more changes
+
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server.server_address[1]
+
+    def test_a_sign_in_is_waited_for_on_the_status_stream(self) -> None:
+        port = self._daemon([{"loggedIn": False}, {"loggedIn": False, "state": "x"}, {"loggedIn": True}], 0.1)
+        with patch.object(self.ready, "DAEMON", ("127.0.0.1", port)):
+            got = _in_thread(self, lambda: self.ready.wait_for("sign-in", lambda s: s.get("loggedIn")))
+        self.assertEqual(got, [{"loggedIn": True}])
+
+    def test_a_daemon_not_up_yet_is_waited_for_before_its_status(self) -> None:
+        with socket.socket() as probe:  # A port nothing listens on yet
+            probe.bind(("127.0.0.1", 0))
+            free = probe.getsockname()[1]
+        ports = {}
+
+        def start() -> None:  # Its TCP port, then its control socket
+            ports["daemon"] = self._daemon([{"loggedIn": True}], 0)
+            self.ready.DAEMON = ("127.0.0.1", ports["daemon"])
+            self.sock_path.parent.mkdir()
+            self.servers.append(_serve_socket(self.sock_path))
+        with patch.object(self.ready, "DAEMON", ("127.0.0.1", free)):
+            self._later(start)
+            got = _in_thread(self, lambda: self.ready.wait_for("sign-in", lambda s: s.get("loggedIn")))
+        self.assertEqual(got, [{"loggedIn": True}])
+
+    def test_a_folder_is_waited_for_as_it_and_those_above_it_are_made(self) -> None:
+        folder = self.root / "home/produce/x86-64_setup"
+
+        def make() -> None:
+            (self.root / "home").mkdir()
+            threading.Event().wait(0.1)
+            folder.mkdir(parents=True)  # Two levels at once
+        self._later(make)
+        self.assertEqual(_in_thread(self, lambda: self.ready.wait_for_folder(folder)), [None])
+        self.assertTrue(folder.is_dir())
 
 
 class ProtonDriveReadyCommandTests(unittest.TestCase):
@@ -529,3 +627,30 @@ class ProtonDriveReadyCommandTests(unittest.TestCase):
         self.assertEqual({a: limits[a] for a in ("hide", "unhide", "pin", "keep", "unpin")},
                          dict.fromkeys(("hide", "unhide", "pin", "keep", "unpin")))
         self.assertIsNotNone(limits["ls"])
+
+class ProtonDriveReadyOfflineTests(unittest.TestCase):
+    def test_a_change_refused_offline_is_tried_again_as_the_status_changes(self) -> None:
+        ready = _load_ready_script()
+        tries, statuses = [], []
+        closed = threading.Event()
+
+        def run(args, **kwargs):
+            tries.append(args)
+            if len(tries) < 3:
+                return ready.subprocess.CompletedProcess(args, 1, "", f"proton_drive: {ready.OFFLINE}")
+            return ready.subprocess.CompletedProcess(args, 0, "done", "")
+
+        def stream():
+            try:
+                while True:
+                    statuses.append(len(tries))
+                    yield {"state": "idle"}
+            finally:
+                closed.set()
+
+        with (patch.object(ready.subprocess, "run", run), patch.object(ready, "status_stream", stream),
+              patch.object(ready, "log", lambda message: None)):
+            self.assertEqual(ready.protondrive("pin", "/my-files/a"), "done")
+        # Once more as the stream opened (the status then), then at its change
+        self.assertEqual(statuses, [1, 2])
+        self.assertTrue(closed.is_set())
