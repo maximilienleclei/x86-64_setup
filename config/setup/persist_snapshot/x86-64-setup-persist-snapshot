@@ -1,5 +1,9 @@
 #!/bin/bash
-# Take a read-only snapshot of @persist and delete those older than 48 hours.
+# Take a read-only snapshot of @persist and delete those older than 48 hours,
+# and the oldest ones sooner while the disk has less than min_free_gib free:
+# a snapshot keeps every file changed or deleted since, and a full disk stops
+# the machine (on 2026-12-30 legion's did: its log, Plasma, the time zone's
+# file could no longer be written). The one just taken always stays.
 #
 # The snapshots are in @persist.snapshots/ at the Btrfs top level, which is
 # mounted nowhere: nothing that deletes through /persist or its bind mounts
@@ -9,7 +13,8 @@
 set -euo pipefail
 
 keep_hours=48
-top=/run/x86-64-setup-persist-snapshot
+min_free_gib=50
+top="${X86_64_SETUP_SNAPSHOT_TOP:-/run/x86-64-setup-persist-snapshot}"  # Elsewhere only in a test
 
 mkdir -p "$top"
 mount -o subvolid=5 /dev/mapper/root "$top"
@@ -31,4 +36,20 @@ for snapshot in "$snapshots"/*; do
     if [[ "$name" < "$cutoff" ]]; then
         btrfs subvolume delete "$snapshot"
     fi
+done
+
+free_gib() {
+    btrfs filesystem usage -b "$top" | awk '/Free \(estimated\)/ { print int($3 / 1024^3); exit }'
+}
+
+# Oldest first (the names sort by time); the newest, the one just taken, stays
+while (( $(free_gib) < min_free_gib )); do
+    oldest=()
+    for snapshot in "$snapshots"/*; do
+        [[ "${snapshot##*/}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$ ]] && oldest+=("$snapshot")
+    done
+    (( ${#oldest[@]} > 1 )) || break
+    echo "Less than $min_free_gib GiB free: deleting ${oldest[0]##*/}"
+    btrfs subvolume delete "${oldest[0]}"
+    btrfs subvolume sync "$top"  # Its room is free once btrfs has cleaned it up
 done

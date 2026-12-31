@@ -798,7 +798,9 @@ sudo umount /run/snapshots
 ```
 
 A file deleted from `/persist` keeps its disk space until the last snapshot
-holding it is deleted, at most 48 hours later. The game library
+holding it is deleted, at most 48 hours later. While the disk has less than
+50 GiB free, each hourly run deletes the oldest snapshots, down to the one it
+just took, so the snapshots never fill it. The game library
 (`~/consume/play/digital/content`) is not in the snapshots: it is a btrfs
 subvolume of its own (`proton_drive_unsnapshotted` in `config/base.toml`), as
 a new machine makes it before its first sync. On a machine whose library is a

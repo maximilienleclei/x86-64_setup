@@ -15,7 +15,7 @@ Every machine has one LUKS-encrypted Btrfs partition with these subvolumes:
 | `@failed` | Root left by a boot that failed, kept when the previous build is started instead. |
 | `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/system/mkinitcpio/impermanence/hook`). |
 | `@persist` | Data that survives reboots. Mounted at `/persist`. |
-| `@persist.snapshots/` | Read-only snapshots of `@persist`, one an hour, kept 48 hours (`x86-64-setup-persist-snapshot.timer`). Mounted nowhere, so nothing that deletes through `/persist` reaches them. |
+| `@persist.snapshots/` | Read-only snapshots of `@persist`, one an hour, kept 48 hours, the oldest deleted sooner while the disk has less than 50 GiB free (`x86-64-setup-persist-snapshot.timer`). Mounted nowhere, so nothing that deletes through `/persist` reaches them. |
 | `@build` | Exists only while `build.py` runs; becomes the next `@clean`. |
 
 Consequences that every change must respect:
