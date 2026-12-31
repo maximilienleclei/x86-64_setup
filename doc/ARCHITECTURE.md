@@ -306,6 +306,10 @@ hand over a change that depends on those.
   itself, `127.0.0.1:47128`) posts each item added or deleted, watched state or favourite
   saved and playback stopped; Jellyfin's journal says when a task (a scan) is done or Jellyfin
   has started; inotify, when the mirror's folder or Jellyfin's settings files change.
+  The plugin's other entry the mirror sets up posts each playback's start, progress and stop to
+  qBittorrent's speeds (`config/app/qBittorrent/transfer_speed.py`, `127.0.0.1:47129`), which
+  stop torrents while something plays; the upkeep's and Jellyfin's units' `ActiveState`
+  (systemd's `PropertiesChanged`) and inotify on qBittorrent's password file and log tell it the rest.
 - `config/app/Jellyfin Desktop/` (legion only): the desktop's Jellyfin's player, sandboxed, for
   the Dolby passthrough to the TV. Its launcher first puts `settings/settings.toml` (passthrough,
   the HDMI output, Jellyfin's classic layout) into each of its profiles' `jellyfin-desktop.conf`

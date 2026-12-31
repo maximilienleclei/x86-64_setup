@@ -545,17 +545,27 @@ class RepositorySettingsTests(unittest.TestCase):
             self.assertFalse(self.apply(jellyfin)[1])  # At most one restart an hour
             run.assert_called_once()
 
-    def test_the_webhook_plugin_is_installed_and_tells_the_mirror_of_jellyfin_s_changes(self):
+    @mock.patch.object(mirror.subprocess, "run")  # The restart for a plugin installed: not this machine's Jellyfin
+    def test_the_webhook_plugin_is_installed_and_tells_the_mirror_of_jellyfin_s_changes(self, _run):
         jellyfin = SettingsJellyfin(plugins=("Webhook",))
         self.apply(jellyfin)
-        theirs, ours = jellyfin.webhook["GenericOptions"]
+        theirs, ours, speed = jellyfin.webhook["GenericOptions"]
         self.assertEqual(theirs, {"WebhookName": "Theirs", "WebhookUri": "http://x/"})  # Another's, kept
         self.assertEqual((ours["WebhookUri"], ours["NotificationTypes"], ours["SendAllProperties"], ours["EnableSongs"]),
                          (f"http://127.0.0.1:{mirror.WEBHOOK_PORT}/", mirror.WEBHOOK_TYPES, True, True))
+        # qBittorrent's speeds hear of each playback, music's too
+        self.assertEqual((speed["WebhookName"], speed["WebhookUri"], speed["NotificationTypes"],
+                          speed["SendAllProperties"], speed["EnableSongs"]),
+                         (mirror.PLAYBACK_WEBHOOK[0], f"http://127.0.0.1:{mirror.PLAYBACK_WEBHOOK[1]}/",
+                          ["PlaybackStart", "PlaybackProgress", "PlaybackStop"], True, True))
         self.assertEqual(jellyfin.webhook["DiscordOptions"], [])  # The rest of its settings as they were
         jellyfin.calls.clear()
         self.apply(jellyfin)
         self.assertEqual(jellyfin.calls, [])
+        # The mirror's entry alone (set up before the second one came): the second added, the first not twice
+        jellyfin.webhook["GenericOptions"] = [theirs, ours]
+        self.apply(jellyfin)
+        self.assertEqual(jellyfin.webhook["GenericOptions"], [theirs, ours, speed])
         # Not installed: it is, before anything else is asked of it
         jellyfin = SettingsJellyfin(plugins=())
         with mock.patch.object(mirror, "log") as log:

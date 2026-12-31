@@ -43,7 +43,8 @@ What wakes `run` (nothing on a timer but a daily pass, for the slow retries):
     - Jellyfin's Webhook plugin (installed and set up by the mirror): an item added or
       deleted, a user's watched state or favourite saved, a playback stopped, a user made;
       it posts them to WEBHOOK_PORT on this machine. An item added is looked at again a
-      little later (FOLLOW_UP), once its metadata (its IDs) is in.
+      little later (FOLLOW_UP), once its metadata (its IDs) is in. (Its other entry the mirror
+      sets up, PLAYBACK_WEBHOOK, tells qBittorrent's speeds of each playback.)
     - Jellyfin's journal: a task done (a library scan: new items are matched after it), and
       Jellyfin started (also how the first pass waits for it).
     - inotify: the mirror's folder (state and art arriving through Proton Drive), Jellyfin's
@@ -98,6 +99,10 @@ WEBHOOK_NAME = "x86-64-setup mirror"
 # What Jellyfin tells: the changes the mirror keeps or acts on (a playback's progress is not one:
 # its stop is)
 WEBHOOK_TYPES = ["ItemAdded", "ItemDeleted", "UserDataSaved", "PlaybackStop", "UserCreated"]
+# The Webhook plugin's other entry of this setup's: each playback's start, progress and stop, to
+# qBittorrent's speeds (config/app/qBittorrent/transfer_speed.py's PLAYBACK_PORT), which then give the
+# hard drive to the film
+PLAYBACK_WEBHOOK = ("x86-64-setup qBittorrent speed", 47129, ["PlaybackStart", "PlaybackProgress", "PlaybackStop"])
 # Jellyfin's journal lines that wake the mirror: a task done, Jellyfin started
 JOURNAL_WAKE = re.compile(r"TaskManager: .+ Completed after|Main: Startup complete")
 # Whose watched state, resume positions and favourites are mirrored: the user the
@@ -623,24 +628,24 @@ class Pass:
         return False
 
     def apply_webhook(self) -> None:
-        """The Webhook plugin's entry that tells the mirror of Jellyfin's changes (Watch); the
-        plugin's other entries are left as they are."""
+        """The Webhook plugin's entries that tell the mirror of Jellyfin's changes (Watch) and
+        qBittorrent's speeds of its playbacks (PLAYBACK_WEBHOOK); the plugin's other entries are left
+        as they are."""
         plugin = next((p for p in self.api.get("/Plugins") if p["Name"] == WEBHOOK_PLUGIN
                        and p.get("Status") == "Active"), None)
         if plugin is None:
             return  # Not installed yet
         config = self.api.get(f"/Plugins/{plugin['Id']}/Configuration")
-        others = [o for o in config.get("GenericOptions") or [] if o.get("WebhookName") != WEBHOOK_NAME]
-        ours = {"WebhookName": WEBHOOK_NAME, "WebhookUri": f"http://127.0.0.1:{WEBHOOK_PORT}/",
-                "NotificationTypes": WEBHOOK_TYPES, "EnableWebhook": True, "SendAllProperties": True,
-                "SkipEmptyMessageBody": False, "TrimWhitespace": False, "Template": "", "UserFilter": [],
-                "Headers": [], "Fields": [], **{f"Enable{kind}": True for kind in
-                                                 ("Movies", "Episodes", "Series", "Seasons", "Albums", "Songs", "Videos")}}
-        current = next((o for o in config.get("GenericOptions") or [] if o.get("WebhookName") == WEBHOOK_NAME), None)
-        if current is not None and all(current.get(k) == v for k, v in ours.items()):
+        options = config.get("GenericOptions") or []
+        ours = [webhook_entry(name, port, types) for name, port, types in
+                ((WEBHOOK_NAME, WEBHOOK_PORT, WEBHOOK_TYPES), PLAYBACK_WEBHOOK)]
+        current = {o.get("WebhookName"): o for o in options}
+        if all(all(current.get(o["WebhookName"], {}).get(k) == v for k, v in o.items()) for o in ours):
             return
-        log.info("Setting up Jellyfin's webhook to the mirror")
-        self.api.post(f"/Plugins/{plugin['Id']}/Configuration", {**config, "GenericOptions": [*others, ours]})
+        log.info("Setting up Jellyfin's webhooks to the mirror and qBittorrent's speeds")
+        names = {o["WebhookName"] for o in ours}
+        others = [o for o in options if o.get("WebhookName") not in names]
+        self.api.post(f"/Plugins/{plugin['Id']}/Configuration", {**config, "GenericOptions": [*others, *ours]})
 
     def apply_css(self, css: str) -> None:
         branding = self.api.get("/System/Configuration/branding")
@@ -1096,6 +1101,16 @@ def one_pass() -> "Pass | None":
 IN_MODIFY, IN_CLOSE_WRITE, IN_MOVED_TO, IN_CREATE, IN_DELETE = 0x2, 0x8, 0x80, 0x100, 0x200
 IN_Q_OVERFLOW = 0x4000
 _INOTIFY_EVENT = struct.Struct("iIII")
+
+
+def webhook_entry(name: str, port: int, types: list[str]) -> dict:
+    """A Webhook plugin's entry posting these notifications, every property, about every kind of item,
+    to this port on this machine."""
+    return {"WebhookName": name, "WebhookUri": f"http://127.0.0.1:{port}/", "NotificationTypes": types,
+            "EnableWebhook": True, "SendAllProperties": True, "SkipEmptyMessageBody": False,
+            "TrimWhitespace": False, "Template": "", "UserFilter": [], "Headers": [], "Fields": [],
+            **{f"Enable{kind}": True for kind in ("Movies", "Episodes", "Series", "Seasons", "Albums", "Songs",
+                                                   "Videos")}}
 
 
 def webhook_wakes(payload: dict) -> str | None:
