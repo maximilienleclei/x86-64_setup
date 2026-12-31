@@ -12,7 +12,7 @@ mark what only some have. How it works: [`doc/ARCHITECTURE.md`](doc/ARCHITECTURE
 - **Previous build in the boot menu**: one entry back if the new one doesn't work, with the failed boot's logs.
 - **Easy Anti-Cheat boot entry**: CachyOS's signed kernel beside the usual one, for Secure Boot **(desktop, legion)**.
 - **Restart into Windows**: in the menu while a disk with Windows is plugged in; it starts once, then the usual boot menu is back.
-- **The right time after Windows**: the hardware clock keeps local time, as Windows sets it.
+- **The right time after Windows**: the hardware clock keeps local time, as Windows sets it; Linux writes it back at each shutdown once the network's time came.
 - **The time zone follows you**: the country the Wi-Fi access points around say they are in, at each network
   joined; in a country of several zones, a Wi-Fi position, else you're asked once.
 - **Disk encryption**: LUKS2, with Btrfs on it.

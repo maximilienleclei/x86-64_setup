@@ -2,8 +2,10 @@ import importlib
 import importlib.machinery
 import importlib.util
 import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from config.hosts import HOSTS
 from config.loader import load_config
@@ -28,6 +30,23 @@ class HardwareClockTests(unittest.TestCase):
 
             self.assertEqual(build.read("/etc/adjtime").splitlines()[2], "LOCAL")
             self.assertEqual(build.chroot_commands, [])
+
+    def test_shutdown_writes_the_clock_in_local_time_once_the_networks_time_came(self) -> None:
+        with fake_build() as build:
+            j_configure_system._install_timezone_follower()
+            unit = build.read("/etc/systemd/system/x86-64-setup-timezone-restore.service")
+        self.assertIn("ExecStop=/usr/local/bin/x86-64-setup-timezone save", unit)
+        self.assertIn("Conflicts=shutdown.target", unit)
+
+        script = _timezone_script()
+        with tempfile.TemporaryDirectory() as tmp:
+            flag = Path(tmp) / "synchronized"
+            with mock.patch.object(script, "SYNCHRONIZED", flag), mock.patch.object(script.subprocess, "run") as run:
+                script.save()
+                run.assert_not_called()  # The clock's own time, wrong or not, is kept
+                flag.touch()
+                script.save()
+                run.assert_called_once_with(["hwclock", "--systohc", "--localtime"], check=True)
 
 
 class TimezoneFollowerTests(unittest.TestCase):

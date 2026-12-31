@@ -5,6 +5,9 @@
                                     beacons: only listened to), its zone (tzdata's zone.tab); set and kept
     x86-64-setup-timezone restore   At boot: the zone kept, set again (the system is rebuilt each boot),
                                     the hardware clock read again in it (it keeps local time)
+    x86-64-setup-timezone save      At shutdown: the system's time written into the hardware clock, in local
+                                    time, if the network's time came (nothing else writes it: with a clock
+                                    in local time, neither timesyncd nor the kernel does)
 
 A country of several zones (Canada, the US, ...): the zone stays if it is one of them; else the nearest of
 them to where GeoClue places the machine (the Wi-Fi networks it hears, sent to BeaconDB: only then), if
@@ -290,11 +293,24 @@ def restore() -> int:
     return 0
 
 
+SYNCHRONIZED = Path("/run/systemd/timesync/synchronized")  # systemd-timesyncd's: the network's time came
+
+
+def save() -> int:
+    if not SYNCHRONIZED.exists():
+        print("The network's time never came: the hardware clock stays")
+        return 0
+    subprocess.run(["hwclock", "--systohc", "--localtime"], check=True)
+    return 0
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else ""
     if action == "follow":
         sys.exit(follow())
     if action == "restore":
         sys.exit(restore())
+    if action == "save":
+        sys.exit(save())
     print(__doc__, file=sys.stderr)
     sys.exit(2)
