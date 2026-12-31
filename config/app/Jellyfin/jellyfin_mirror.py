@@ -19,8 +19,8 @@ What this repository decides is put back instead, whenever Jellyfin's differs
 custom.css, the custom CSS every client loads; settings.toml, the plugins, the
 libraries hidden from the user, some library settings, music's album artists
 (each album's and track's the artist folder it is in) and album names (its folder's).
-Music's lyrics and covers are files beside the tracks, which Waves writes as it downloads
-them (config/app/Waves/) and Jellyfin reads.
+Music's lyrics are inside the tracks and its covers files beside them, which Waves writes as
+it downloads them (config/app/Waves/) and Jellyfin reads.
 
 Commands:
     prepare   Run by the launcher before Jellyfin starts: on a fresh machine,

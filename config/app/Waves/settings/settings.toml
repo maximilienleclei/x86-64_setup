@@ -8,10 +8,11 @@
 # (config/app/Jellyfin/jellyfin_mirror.py).
 download_base_path = "/home/max/consume/listen/content"
 
-# Lyrics beside each track (<track>.lrc, synced; .txt when only plain ones exist), which
-# Jellyfin reads: Lavender's first (its sources, or its local copy of LRCLIB), then LRCLIB's
-# and TIDAL's. Jellyfin fetches none itself (config/app/Jellyfin/settings/settings.toml).
-lyrics_file = true
+# Lyrics inside each track (synced when there are), never in a file beside it, which Jellyfin
+# reads: Lavender's first (its sources, or its local copy of LRCLIB), then LRCLIB's and TIDAL's.
+# Jellyfin fetches none itself (config/app/Jellyfin/settings/settings.toml).
+lyrics_embed = true
+lyrics_file = false
 lyrics_use_lavender = true
 lyrics_prefer_lrclib = true
 
@@ -24,3 +25,7 @@ metadata_cover_file_dimension = "1280"
 # Track numbers of at least two digits (01. ...), as the library is laid out
 # (.claude/skills/clean-torrents/library-layout.md); the app's default is one
 album_track_num_pad_min = 2
+
+# Titles as the album prints them: no 🅴 added to an explicit track's (its explicit flag is a tag
+# of its own, which stays)
+mark_explicit = false

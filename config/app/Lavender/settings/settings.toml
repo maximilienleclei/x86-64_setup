@@ -1,0 +1,11 @@
+# Lavender's settings kept in this repository: its launcher puts them in its database
+# (~/app/Lavender/.local/share/io.github.iamprivacy.lrclocalget/db.sqlite3, table config_data)
+# before every start (apply_settings.py). Change them here, not in the app (they come back at its
+# next start). The rest stays the app's. Keys are config_data's columns; true and false are 1 and 0.
+
+# Lyrics saved inside each track, never in a file beside it (<track>.lrc, .txt), as Waves saves
+# them (config/app/Waves/settings/settings.toml): embedding is the gate, export what it writes.
+try_embed_lyrics = true
+export_embedded = true
+export_lrc = false
+export_txt = false

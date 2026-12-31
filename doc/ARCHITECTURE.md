@@ -295,8 +295,8 @@ hand over a change that depends on those.
   libraries hidden from `max`, some library settings, music's album artists (each
   album's and track's the artist folder it is in) and album names (the album folder's), set
   in Jellyfin's database and locked so that the audio files stay untouched
-  (`settings.toml`). Lyrics and covers are files beside the tracks (`.lrc`, `cover.jpg`), which
-  Waves writes as it downloads them (`config/app/Waves/`) and Jellyfin reads. The Jellyfin
+  (`settings.toml`). Lyrics are inside the tracks and covers files beside them (`cover.jpg`), which
+  Waves (and Lavender, for lyrics) writes as it downloads them (`config/app/Waves/`) and Jellyfin reads. The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
   decides, and the mirror keeps it in Proton Drive. A pass runs when something changed, never

@@ -8,7 +8,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 
 # Waves (config/app/Waves/package/waves, the desktop and legion): saves music from the
 # user's own TIDAL account into the music library, each album with its cover and each track
-# with its lyrics beside it (config/app/Waves/settings/). It sees ~/app/Waves as its home
+# with its lyrics inside it (config/app/Waves/settings/). It sees ~/app/Waves as its home
 # directory: its sign-in and settings are in ~/app/Waves/.config/Waves.
 app_home="/home/max/app/Waves"
 sandbox_home="/home/max"
@@ -25,8 +25,8 @@ sandbox_require_proton_drive "Waves"
 
 mkdir -p "$app_home" "$music" "$lavender_data"
 
-# The settings this repository keeps (config/app/Waves/settings/): where it saves, the lyrics
-# and cover files. Written before the app starts, which reads them then.
+# The settings this repository keeps (config/app/Waves/settings/): where it saves, the lyrics,
+# the cover files and the names. Written before the app starts, which reads them then.
 /usr/local/lib/x86-64-setup/waves/apply_settings.py ||
     printf 'Waves: the repository settings were not applied\n' >&2
 

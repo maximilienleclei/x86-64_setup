@@ -7,15 +7,15 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 # Lavender (config/app/Lavender/package/lavender, the desktop and legion): synced lyrics for
-# the whole music library, written beside each track as <track>.lrc, which Jellyfin reads
-# (for the albums Waves didn't save, or saved without them). Waves also runs it, inside its
+# the whole music library, written inside each track, which Jellyfin reads (for the albums
+# Waves didn't save, or saved without them). Waves also runs it, inside its
 # own sandbox, for each track it saves (config/app/Waves/Waves.sh). It sees ~/app/Lavender as
 # its home directory: its settings, library and local copy of LRCLIB are in
 # ~/app/Lavender/.local/share/io.github.iamprivacy.lrclocalget.
 app_home="/home/max/app/Lavender"
 sandbox_home="/home/max"
 # The music library in Proton Drive, writable at its real path (on the desktop: the HDD's
-# folder, mounted there): its lyrics files are written beside the tracks.
+# folder, mounted there): the lyrics are written into its tracks.
 music="/home/max/consume/listen/content"
 
 sandbox_require_session "Lavender"
@@ -23,6 +23,11 @@ sandbox_require_session "Lavender"
 sandbox_require_proton_drive "Lavender"
 
 mkdir -p "$app_home" "$music"
+
+# The settings this repository keeps (config/app/Lavender/settings/): lyrics inside the tracks,
+# no files beside them. Written before the app starts, which reads them then.
+/usr/local/lib/x86-64-setup/lavender/apply_settings.py ||
+    printf 'Lavender: the repository settings were not applied\n' >&2
 
 # GTK takes Wayland when WAYLAND_DISPLAY is set, X11 otherwise.
 display_binds=()
