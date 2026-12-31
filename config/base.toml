@@ -167,6 +167,7 @@ extra = [
     "qbittorrent",
     "python",
     "python-dbus",
+    "python-gobject", # GLib's main loop, D-Bus and file monitors: qBittorrent's speeds (config/app/qBittorrent/transfer_speed.py)
     "python-pyqt6", # The TV screensaver's window (config/service/tv_screensaver/)
     "python-pip",
     "rsync",
