@@ -60,7 +60,7 @@ class WavesSettingsTests(unittest.TestCase):
             self.assertTrue(build.path("/usr/local/lib/x86-64-setup/waves/apply_settings.py").stat().st_mode & 0o111)
         launcher = (PROJECT_ROOT / "config/app/Waves/Waves.sh").read_text()
         self.assertLess(launcher.index("/usr/local/lib/x86-64-setup/waves/apply_settings.py"),
-                        launcher.index("exec bwrap"))
+                        launcher.index("\nbwrap \\\n"))
 
 
 if __name__ == "__main__":

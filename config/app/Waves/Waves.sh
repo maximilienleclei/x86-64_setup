@@ -95,7 +95,8 @@ sandbox_namespace_args
 #
 # C.UTF-8: the library's en_US.UTF-8 is not generated on these machines, and in the C locale
 # it falls back to, its Python fails on the first file name that isn't ASCII ("·").
-exec bwrap \
+status=0
+bwrap \
     "${environment_args[@]}" \
     --setenv LC_ALL C.UTF-8 \
     "${usr_binds[@]}" \
@@ -119,4 +120,10 @@ exec bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- /opt/waves/Waves "$@"
+    -- /opt/waves/Waves "$@" || status=$?
+
+# Once it has quit: "Dolby Atmos" out of the titles and names of the tracks it saved, which it
+# has no setting for (config/app/Waves/atmos_titles.py)
+/usr/local/lib/x86-64-setup/waves/atmos_titles.py ||
+    printf 'Waves: the Dolby Atmos titles were not cleaned\n' >&2
+exit "$status"

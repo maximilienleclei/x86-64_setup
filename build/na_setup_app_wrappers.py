@@ -85,6 +85,12 @@ def install_app_wrappers() -> None:
             (PROJECT_ROOT / "config/app/Waves/settings" / name).read_text(),
             mode=mode,
         )
+    # The titles of the tracks Waves saved, without "Dolby Atmos": run by its launcher once it quits
+    write_file(
+        build_path("/usr/local/lib/x86-64-setup/waves/atmos_titles.py"),
+        (PROJECT_ROOT / "config/app/Waves/atmos_titles.py").read_text(),
+        mode=0o755,
+    )
     # Lavender's settings, put in its database by its launcher before it starts
     for name, mode in (("apply_settings.py", 0o755), ("settings.toml", 0o644)):
         write_file(
