@@ -8,9 +8,10 @@ lossless versions of one album, side by side in its folder, carry different name
 no setting for it: its launcher (config/app/Waves/Waves.sh) runs this once Waves has quit.
 
 The labels taken out (MARK): Dolby Atmos, Explicit, Explicit Version, Deluxe, Deluxe Edition,
-Deluxe Version, Digital Deluxe, Super Deluxe; as a bracket of their own, as one part of a
-longer one ("/", "-", "," between), or after a final " - ". Others ("Bonus Track Version",
-"Expanded Edition", "Original") stay.
+Deluxe Version, Digital Deluxe, Super Deluxe, Album Version, Main, Bonus Track; as a bracket of
+their own, as one part of a longer one ("/", "-", "," between), or after a final " - ". What
+names another recording ("Demo", "Acoustic Demo", "Remix", "Live", a year) or another edition
+("Bonus Track Version", "Expanded Edition", "Original") stays.
 
 Names hold the titles (<Artist>/<Album>/<NN>. <Title>.<ext>), so only what a name says is
 labelled is opened. An album folder so named gets the album tag of each of its tracks
@@ -26,7 +27,7 @@ from pathlib import Path
 
 LIBRARY = Path("/home/max/consume/listen/content")
 AUDIO = {".m4a", ".flac"}
-MARK = r"(?:Dolby Atmos|Explicit(?: Version)?|(?:Digital |Super )?Deluxe(?: Edition| Version)?)"
+MARK = r"(?:Dolby Atmos|Explicit(?: Version)?|(?:Digital |Super )?Deluxe(?: Edition| Version)?|Album Version|Main|Bonus Track)"
 _LABELS = [
     re.compile(rf"\s*[(\[]\s*{MARK}\s*[)\]]", re.IGNORECASE),  # "Gone (Dolby Atmos)"
     re.compile(rf"\s*(?:/|-|–|,)\s*{MARK}(?=\s*[)\]])", re.IGNORECASE),  # "(Album Version / Dolby Atmos)"

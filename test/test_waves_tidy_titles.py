@@ -26,8 +26,12 @@ class CleanTests(unittest.TestCase):
     def test_the_labels_go_whatever_their_form(self):
         for title, wanted in (
             ("Twenty Eight (Dolby Atmos)", "Twenty Eight"),
-            ("Man On The Moon (Album Version (Explicit) / Dolby Atmos)", "Man On The Moon (Album Version)"),
-            ("Man On The Moon (Album Version (Explicit) - Dolby Atmos)", "Man On The Moon (Album Version)"),
+            ("Man On The Moon (Album Version (Explicit) / Dolby Atmos)", "Man On The Moon"),
+            ("Man On The Moon (Album Version (Explicit) - Dolby Atmos)", "Man On The Moon"),
+            ("T.G.I.F. (Album Version - Dolby Atmos)", "T.G.I.F."),
+            ("Mr. Rager (Main - Dolby Atmos)", "Mr. Rager"),
+            ("Maniac (Bonus Track)", "Maniac"),
+            ("Ghost! (Acoustic Demo - Dolby Atmos)", "Ghost! (Acoustic Demo)"),
             ("Gone [Dolby Atmos]", "Gone"),
             ("Gone - Dolby Atmos", "Gone"),
             ("16. Soundtrack 2 My Life (dolby atmos)", "16. Soundtrack 2 My Life"),
@@ -43,6 +47,7 @@ class CleanTests(unittest.TestCase):
 
     def test_other_editions_and_titles_stay(self):
         for title in ("Death Race For Love (Bonus Track Version)", "Eyelid Movies (Expanded Edition)",
+                      "Ghost! (Rehearsal Demo)", "Anthem (2011)", "Main Street", "The Main Event",
                       "House Of Balloons (Original)", "Atmosphere", "Explicit Content", "The Deluxe Life",
                       "Born For One Thing"):
             self.assertEqual(tidy.clean(title), title)
