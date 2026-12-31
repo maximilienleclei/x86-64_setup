@@ -33,6 +33,10 @@ class AtmosSharesTests(unittest.TestCase):
                           ("Gojira/Fortitude/cover.jpg", b"art"),
                           ("Slayyyter/WOR$T GIRL IN AMERICA/01 - a.m4a", b"atmos"),
                           ("Linkin Park/Meteora/01 - Foreword.flac", b"stereo"),
+                          # Atmos and lossless in one folder: the FLAC comes first
+                          ("Kid Cudi/Free/01. Free.flac", b"stereo"),
+                          ("Kid Cudi/Free/01. Free.m4a", b"atmos"),
+                          ("Kid Cudi/Free/02. Two.m4a", b"atmos"),
                           ("(2024) INSANO/01 x.m4a", b"atmos")):
             (self.library / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.library / rel).write_bytes(data)
@@ -59,6 +63,7 @@ class AtmosSharesTests(unittest.TestCase):
             ("listen#content", str(self.library)),
             ("(2024) INSANO [Dolby Atmos]", str(self.library / "(2024) INSANO")),
             ("Gojira - Fortitude [Dolby Atmos]", str(self.library / "Gojira/Fortitude")),
+            ("Kid Cudi - Free [Dolby Atmos]", str(self.library / "Kid Cudi/Free")),
             ("Slayyyter - WOR$T GIRL IN AMERICA [Dolby Atmos]", str(self.library / "Slayyyter/WOR$T GIRL IN AMERICA")),
         ])
         text = self.config.read_text()
@@ -75,7 +80,7 @@ class AtmosSharesTests(unittest.TestCase):
         names = [s[0] for s in self.shared()]
         self.assertEqual(names[:2], ["listen#content", "Mine"])
         self.assertNotIn("Old - Album [Dolby Atmos]", names)
-        self.assertEqual(len(names), 5)
+        self.assertEqual(len(names), 6)
 
     def test_two_albums_of_the_same_name_get_names_of_their_own(self):
         other = self.root / "other"

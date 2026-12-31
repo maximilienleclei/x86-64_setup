@@ -14,7 +14,9 @@ config file: the shares named so are this script's, made again from what is on d
 (an album gone, its share goes); the others are the user's, kept as they are. Nothing is
 written while Nicotine+ runs: it writes its own shares back when it quits. An album is Atmos
 when its first track's audio says so (ffprobe: E-AC-3 or TrueHD "+ Dolby Atmos"), looked at
-once and remembered by the file's size and time (CACHE).
+once and remembered by the file's size and time (CACHE). An album saved in both Atmos and lossless
+shares one folder (`01. Title.flac` beside `01. Title.m4a`): the first track of each file type is
+looked at, and one Atmos is enough.
 """
 
 import ast
@@ -53,12 +55,15 @@ def is_atmos(track: Path, cache: dict) -> bool:
 
 
 def atmos_albums(root: Path, cache: dict) -> list[Path]:
-    """The folders under root holding audio tracks, the first of which is Atmos."""
+    """The folders under root holding audio tracks, the first of one file type at least Atmos."""
     found = []
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         tracks = sorted(f for f in files if Path(f).suffix.lower() in AUDIO and not f.startswith("."))
-        if tracks and is_atmos(Path(folder) / tracks[0], cache):
+        firsts = {}
+        for track in tracks:
+            firsts.setdefault(Path(track).suffix.lower(), track)
+        if any(is_atmos(Path(folder) / track, cache) for track in firsts.values()):
             found.append(Path(folder))
     return found
 
