@@ -17,12 +17,13 @@ lyrics_use_lavender = true
 lyrics_prefer_lrclib = true
 
 # Each album's cover beside its tracks as cover.jpg, which Jellyfin shows, and the one inside
-# each track, both at their original size (PxORIGIN; the app knows Px160 to Px1280 too, not a
-# bare number)
+# each track, both at their original size. The two settings spell it differently, as the app
+# writes them: the file's "PxORIGIN" (Px160 to Px1280 otherwise, not a bare number), the
+# embedded one's "origin" (any other value it resets to 320 at its start).
 cover_album_file = true
 cover_file_name = "cover"
 metadata_cover_file_dimension = "PxORIGIN"
-metadata_cover_dimension = "PxORIGIN"
+metadata_cover_dimension = "origin"
 
 # Track numbers of at least two digits (01. ...), as the library is laid out
 # (.claude/skills/clean-torrents/library-layout.md); the app's default is one
@@ -31,3 +32,7 @@ album_track_num_pad_min = 2
 # Titles as the album prints them: no 🅴 added to an explicit track's (its explicit flag is a tag
 # of its own, which stays)
 mark_explicit = false
+
+# The window's close button quits Waves, never leaving it running in the background ("ask" by
+# default; the other value is "background")
+close_action = "exit"
