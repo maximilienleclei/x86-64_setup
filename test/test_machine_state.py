@@ -153,7 +153,11 @@ class MachineStateTests(unittest.TestCase):
 class LegtopLinkTests(unittest.TestCase):
     def test_the_cable_is_a_connection_on_the_hosts_with_one(self) -> None:
         with fake_build() as build:
+            old = build.path("/etc/NetworkManager/system-connections/llm-direct.nmconnection")
+            old.parent.mkdir(parents=True, exist_ok=True)
+            old.write_text("[connection]\nid=llm-direct\n")
             j_configure_system._install_legtop_link("desktop", {"interface": "enp16s0", "address": "10.42.0.1/24"})
+            self.assertFalse(old.exists())  # Its former name: two files of one UUID otherwise
             path = "/etc/NetworkManager/system-connections/legtop.nmconnection"
             text = build.read(path)
             self.assertIn("interface-name=enp16s0", text)

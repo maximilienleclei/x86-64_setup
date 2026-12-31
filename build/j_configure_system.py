@@ -9,6 +9,7 @@ from util.shell import (
     chroot,
     copy_project_file,
     read_project_file,
+    remove_path,
     run_cmd,
     write_file,
 )
@@ -70,7 +71,10 @@ def _install_legtop_link(hostname: HostName, link: dict[str, str] | None) -> Non
     """The Ethernet cable between the desktop and the legion (config/app/LLM Serve), as
     a NetworkManager connection: written into its persisted folder, so it was
     lost with /persist on 2026-12-01 when it was made by hand."""
-    path = build_path("/etc/NetworkManager/system-connections/legtop.nmconnection")
+    folder = build_path("/etc/NetworkManager/system-connections")
+    path = folder / "legtop.nmconnection"
+    # Its file until 2026-12-30: the same UUID as this one, and the folder is persisted, so it stays unless removed
+    remove_path(folder / "llm-direct.nmconnection")
     if link is None:
         return
     # The same UUID at every build: NetworkManager sees one connection, changed (its seed is the
