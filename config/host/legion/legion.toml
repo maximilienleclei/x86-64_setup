@@ -41,6 +41,8 @@ core = [
 ]
 
 extra = [
+    "waves", # Music from the user's TIDAL account, with its covers and lyrics (config/app/Waves)
+    "lavender", # Synced lyrics for the music library, and Waves's (config/app/Lavender)
     "jellyfin-desktop", # The desktop's Jellyfin with Atmos passthrough to the TV (config/app/Jellyfin Desktop/package/, config/app/Jellyfin Desktop/Jellyfin Desktop.sh)
     "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
     "python-pyqt6-webengine", # FortiGate VPN's SAML login window

@@ -1,0 +1,22 @@
+# Waves's settings kept in this repository: its launcher puts them in its settings.json
+# (~/app/Waves/.config/Waves/settings.json) before every start (apply_settings.py). Change them
+# here, not in the app's settings (they come back at its next start). The rest stays the app's:
+# the folder and file names, the quality, the sign-in. Keys and values are settings.json's.
+
+# Into the music library, which Jellyfin reads (on the desktop: the HDD's; elsewhere through
+# Proton Drive). The desktop's Jellyfin finds new albums within two minutes
+# (config/app/Jellyfin/jellyfin_mirror.py).
+download_base_path = "/home/max/consume/listen/content"
+
+# Lyrics beside each track (<track>.lrc, synced; .txt when only plain ones exist), which
+# Jellyfin reads: Lavender's first (its sources, or its local copy of LRCLIB), then LRCLIB's
+# and TIDAL's. Jellyfin fetches none itself (config/app/Jellyfin/settings/settings.toml).
+lyrics_file = true
+lyrics_use_lavender = true
+lyrics_prefer_lrclib = true
+
+# Each album's cover beside its tracks as cover.jpg, which Jellyfin shows, at TIDAL's largest
+# (the embedded one keeps its own size)
+cover_album_file = true
+cover_file_name = "cover"
+metadata_cover_file_dimension = "1280"

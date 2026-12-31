@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Lavender
+Comment=Synced lyrics for the music library
+Exec=/usr/local/bin/x86-64-setup-lavender
+Icon=Lavender
+Categories=AudioVideo;Audio;Music;
+StartupWMClass=Lavender
+SingleMainWindow=true

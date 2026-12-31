@@ -189,8 +189,10 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Jellyfin server** in a rootless container, updated daily **(desktop)**.
 - **Jellyfin from the internet** behind a secret address, its administration refused there **(desktop)**.
 - **Jellyfin pared down** for every client: no "More from" or "More Like This", music with only Albums, Artists (the artist folders, not every featured artist), Playlists and Songs, movies, shows and Home with no tabs, no Playlists library, no favorites **(desktop)**.
-- **Lyrics for the music** from lrclib.net, most of them synced, fetched as soon as a song arrives, so they're there the first time it plays **(desktop)**.
-- **Official album covers** from Apple Music, written into each album's folder as soon as it arrives; albums named after their folder, a Singles folder showing the artist **(desktop)**.
+- **New music in Jellyfin within two minutes** of it arriving, however long the downloads keep going **(desktop)**.
+- **Albums named after their folder** in Jellyfin, each under its artist folder **(desktop)**.
+- **Waves for music**: a sandboxed app that saves albums from your own TIDAL account into the library, each with its cover and synced lyrics beside its tracks **(desktop, legion)**.
+- **Lavender for lyrics**: synced lyrics for the whole library, written beside each track; Waves asks it first **(desktop, legion)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
 - **qBittorrent gives the hard drives way**: nothing moves while they are repaired at night or Jellyfin plays; otherwise 8 MB/s up.

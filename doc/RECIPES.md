@@ -531,7 +531,7 @@ pass (one runs whenever Jellyfin changes something, and at least once a day). Ch
 | A plugin from Jellyfin's catalog | `plugins` in `settings.toml`, its catalog name; Jellyfin restarts to load it |
 | Hide a library from Home and the menu | `[user] hidden_libraries`, by name |
 | A library's setting | `[library.<name>]`, the key as in Jellyfin's `LibraryOptions` (`GET /Library/VirtualFolders`) |
-| Music's album artists, album names, lyrics and covers | `[music]` in `settings.toml`; a cover once written is left alone: to have one fetched again, delete its album's line in `~/app/Jellyfin/mirror/covers.json` on the desktop |
+| Music's album artists and album names | `[music]` in `settings.toml` (lyrics and covers are Waves's: `config/app/Waves/settings/settings.toml`) |
 | A setting of Jellyfin Desktop, the player on legion | `config/app/Jellyfin Desktop/settings/settings.toml`, section and key as in its `jellyfin-desktop.conf`; rebuild legion, it applies at the app's next start |
 
 To try a CSS rule before committing it, paste it in *Dashboard → General → Branding*: the

@@ -1,0 +1,6 @@
+# Lavender's newest release (build/he_upstream_packages.py): its Debian package, unpacked as it
+# comes (/usr/bin/Lavender, its menu entry and icons).
+github = "iamprivacy/Lavender"
+
+[files]
+"lavender.deb" = { asset = '^Lavender_.*_amd64\.deb$' }

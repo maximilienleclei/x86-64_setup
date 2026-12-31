@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Waves
+Comment=Save music from your TIDAL account into the music library
+Exec=/usr/local/bin/x86-64-setup-waves
+Icon=waves
+Categories=AudioVideo;Audio;Music;
+StartupWMClass=Waves
+SingleMainWindow=true

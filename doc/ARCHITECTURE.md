@@ -294,18 +294,19 @@ hand over a change that depends on those.
   CSS (`custom.css`, which hides parts of the interface in every client), the plugins, the
   libraries hidden from `max`, some library settings, music's album artists (each
   album's and track's the artist folder it is in) and album names (the album folder's), set
-  in Jellyfin's database and locked so that the audio files stay untouched, lyrics from
-  lrclib.net for every track without any, a few each pass and slowly, so a new album has them
-  before it is played, and each album's official cover from Apple Music's catalogue (a
-  Singles folder's: the artist's photo), written into the album's folder as `cover.jpg` once
-  (`settings.toml`). The Jellyfin
+  in Jellyfin's database and locked so that the audio files stay untouched
+  (`settings.toml`). Lyrics and covers are files beside the tracks (`.lrc`, `cover.jpg`), which
+  Waves writes as it downloads them (`config/app/Waves/`) and Jellyfin reads. The Jellyfin
   mirror (`jellyfin_mirror.py`, the user service `jellyfin-mirror.service`) puts each one back
   in every pass whenever Jellyfin's differs, through Jellyfin's API; everything else Jellyfin
   decides, and the mirror keeps it in Proton Drive. A pass runs when something changed, never
   on a timer but once a day: Jellyfin's Webhook plugin (which the mirror installs and points at
   itself, `127.0.0.1:47128`) posts each item added or deleted, watched state or favourite
   saved and playback stopped; Jellyfin's journal says when a task (a scan) is done or Jellyfin
-  has started; inotify, when the mirror's folder or Jellyfin's settings files change.
+  has started; inotify, when the mirror's folder or Jellyfin's settings files change. It also
+  watches every folder of the music libraries and has Jellyfin scan them 30 s after a file
+  arrives, at most every 2 minutes: Jellyfin's own watcher waits for a minute without a change,
+  which a download that keeps going (through Proton Drive) never leaves it.
   The plugin's other entry the mirror sets up posts each playback's start, progress and stop to
   qBittorrent's speeds (`config/app/qBittorrent/transfer_speed.py`, `127.0.0.1:47129`), which
   stop torrents while something plays; the upkeep's and Jellyfin's units' `ActiveState`

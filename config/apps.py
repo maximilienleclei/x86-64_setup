@@ -156,6 +156,15 @@ APPS: tuple[App, ...] = (
         wrappers={"x86-64-setup-jellyfin-desktop": "config/app/Jellyfin Desktop/Jellyfin Desktop.sh"},
         launcher="JellyfinDesktop",
     ),
+    # Synced lyrics for the music library (the desktop and legion; config/app/Lavender/package/lavender).
+    # Waves runs it too, for each track it saves: its data is bound into Waves's sandbox.
+    App(
+        "Lavender",
+        package="lavender",
+        wrappers={"x86-64-setup-lavender": "config/app/Lavender/Lavender.sh"},
+        launcher="Lavender",
+        vendor_desktop_files=("Lavender.desktop",),
+    ),
     App(
         "Lichii",
         package="lichii",
@@ -303,6 +312,14 @@ APPS: tuple[App, ...] = (
             "vscodium.desktop", "vscodium-uri-handler.desktop", "vscodium-wayland.desktop",
         ),
         app_home=False,
+    ),
+    # Music from the user's TIDAL account into the library (the desktop and legion;
+    # config/app/Waves/package/waves). The menu entry is ours: the package installs none.
+    App(
+        "Waves",
+        package="waves",
+        wrappers={"x86-64-setup-waves": "config/app/Waves/Waves.sh"},
+        launcher="Waves",
     ),
     App(
         "WeChat",

@@ -1,0 +1,17 @@
+# Built by build/he_upstream_packages.py from Lavender's newest release.
+pkgname=lavender
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Synced lyrics (LRC) for a music library, from LRCLIB online or a local copy (the project's Debian package)"
+arch=('x86_64')
+url="https://github.com/iamprivacy/Lavender"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
+options=('!strip' '!debug')
+@SOURCES@
+
+package() {
+  # makepkg unpacked the .deb: its files are in data.tar.*
+  bsdtar -xf "$srcdir"/data.tar.* -C "$pkgdir"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/usr"
+}

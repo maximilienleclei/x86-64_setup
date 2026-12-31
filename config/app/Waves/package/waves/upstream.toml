@@ -1,0 +1,6 @@
+# Waves's newest release (build/he_upstream_packages.py): its Linux build, a folder with
+# everything it needs (Python, Qt), installed as it comes under /opt/waves.
+github = "iamprivacy/Waves"
+
+[files]
+"waves.zip" = { asset = '^waves_linux-x64\.zip$' }

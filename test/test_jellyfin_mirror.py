@@ -213,8 +213,6 @@ class SettingsJellyfin:
         self.plugins = list(plugins)
         self.music = {}  # Item id -> music album or track
         self.locations = ["/media/listen"]
-        self.artists = {}  # Artist name -> (item id, photo bytes or None)
-        self.listed = {}  # Artist item id -> the photos its providers have (URLs)
         self.webhook = {"ServerUrl": "", "GenericOptions": [{"WebhookName": "Theirs", "WebhookUri": "http://x/"}],
                         "DiscordOptions": []}
         self.calls = []
@@ -241,32 +239,6 @@ class SettingsJellyfin:
             assert params["includeItemTypes"] in ("MusicAlbum,Audio", "Audio", "MusicAlbum") and params["userId"] == "user"
             types = params["includeItemTypes"].split(",")
             return {"Items": [dict(i) for i in self.music.values() if i["Type"] in types]}
-        if method == "GET" and path.startswith("/Artists/"):
-            name = urllib.parse.unquote(path.removeprefix("/Artists/"))
-            if name not in self.artists:
-                raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
-            jid, photo = self.artists[name]
-            return {"Id": jid, "Name": name, "ImageTags": {"Primary": "tag"} if photo else {}}
-        if method == "GET" and path.endswith("/Images/Primary/0"):
-            jid = path.split("/")[2]
-            return next(photo for i, photo in self.artists.values() if i == jid), "image/jpeg"
-        if method == "GET" and path.endswith("/RemoteImages"):
-            jid = path.split("/")[2]
-            return {"Images": [{"Url": url} for url in self.listed.get(jid, [])]}
-        if path.endswith("/RemoteImages/Download"):
-            jid = path.split("/")[2]
-            name = next(n for n, (i, _) in self.artists.items() if i == jid)
-            self.artists[name] = (jid, f"downloaded {params['imageUrl']}".encode())
-            return None
-        if path.startswith("/Audio/") and path.endswith("/Lyrics"):
-            self.lyrics = getattr(self, "lyrics", {})
-            self.lyrics[path.split("/")[2]] = (params["fileName"], body.decode(), content_type)
-            return None
-        if path.startswith("/Items/") and path.endswith("/Refresh"):
-            jid = path.split("/")[2]
-            self.refreshed = [*getattr(self, "refreshed", []), (jid, params)]
-            self.music[jid]["HasLyrics"] = jid in getattr(self, "lyrics", {})
-            return None
         if path.startswith("/Items/"):
             if method == "GET":
                 return {**self.music[path.split("/")[2]], "Genres": ["Rap"]}
@@ -389,150 +361,6 @@ class RepositorySettingsTests(unittest.TestCase):
         self.apply(jellyfin)
         self.assertEqual(jellyfin.calls, [])
 
-    def covers_jellyfin(self):
-        (self.settings / "settings.toml").write_text("[music]\ncovers_from_apple_music = true\n")
-        library = self.root / "listen"
-        jellyfin = SettingsJellyfin()
-        jellyfin.locations = [str(library)]
-        albums = {"meteora": "Linkin Park/Meteora", "course": "Linkin Park/Collision Course",
-                  "singles": "Linkin Park/Singles", "peep": "Lil Peep/Singles", "demo": "Linkin Park/Demos"}
-        for jid, rel in albums.items():
-            (library / rel).mkdir(parents=True)
-            jellyfin.music[jid] = {"Id": jid, "Type": "MusicAlbum", "Name": rel, "Path": str(library / rel), "ChildCount": 13}
-        (library / "Linkin Park/Meteora/Cover.jpg").write_bytes(b"cd photo")
-        (library / "Linkin Park/Meteora/folder.png").write_bytes(b"scan")
-        (library / "Linkin Park/Meteora/01 - Foreword.flac").write_bytes(b"audio")
-        (library / "Linkin Park/Demos/cover.jpg").write_bytes(b"their own")
-        jellyfin.artists = {"Linkin Park": ("lp", b"band photo")}  # Lil Peep isn't an artist Jellyfin has
-        releases = {"Linkin Park": [
-            {"collectionName": "Meteora (Deluxe Edition)", "trackCount": 15, "artworkUrl100": "https://a/deluxe/100x100bb.jpg"},
-            {"collectionName": "Meteora", "trackCount": 13, "collectionExplicitness": "cleaned",
-             "artworkUrl100": "https://a/clean/100x100bb.jpg"},
-            {"collectionName": "Meteora", "trackCount": 13, "artworkUrl100": "https://a/meteora/100x100bb.jpg"},
-            {"collectionName": "Collision Course - EP", "trackCount": 6, "artworkUrl100": "https://a/course/100x100bb.jpg"},
-        ]}
-        self.looked_up = []
-        def apple_albums(artist):
-            self.looked_up.append(artist)
-            return releases.get(artist, [])
-        for patch in (mock.patch.object(mirror, "apple_albums", apple_albums),
-                      mock.patch.object(mirror, "download", lambda url: (f"art {url}".encode(), "image/jpeg"))):
-            patch.start()
-            self.addCleanup(patch.stop)
-        return jellyfin, library
-
-    def test_each_album_gets_its_official_cover_in_its_folder_and_singles_the_artist_s_photo(self):
-        jellyfin, library = self.covers_jellyfin()
-        self.apply(jellyfin)
-        meteora = library / "Linkin Park/Meteora"
-        # The exact name, explicit, at its largest; the album's other cover files gone, its tracks kept
-        self.assertEqual(sorted(p.name for p in meteora.iterdir()), ["01 - Foreword.flac", "cover.jpg"])
-        self.assertEqual((meteora / "cover.jpg").read_bytes(), b"art https://a/meteora/3000x3000bb.jpg")
-        self.assertEqual((library / "Linkin Park/Collision Course/cover.jpg").read_bytes(),
-                         b"art https://a/course/3000x3000bb.jpg")  # " - EP" left out
-        self.assertEqual((library / "Linkin Park/Singles/cover.jpg").read_bytes(), b"band photo")
-        self.assertEqual(list((library / "Lil Peep/Singles").iterdir()), [])  # No such artist: nothing
-        self.assertEqual((library / "Linkin Park/Demos/cover.jpg").read_bytes(), b"their own")  # Not in the catalogue
-        self.assertEqual(self.looked_up, ["Linkin Park"])  # One lookup per artist
-        self.assertIn(("meteora", {"metadataRefreshMode": "Default", "imageRefreshMode": "FullRefresh",
-                                   "replaceAllImages": "true"}), jellyfin.refreshed)
-        # Done once: a cover changed by hand afterwards stays, and a miss waits a week
-        (meteora / "cover.jpg").write_bytes(b"mine")
-        jellyfin.calls.clear()
-        self.looked_up.clear()
-        self.apply(jellyfin)
-        self.assertEqual((jellyfin.calls, self.looked_up, (meteora / "cover.jpg").read_bytes()), ([], [], b"mine"))
-        covers = json.loads((self.root / "mirror/covers.json").read_text())
-        for folder in covers.values():
-            folder["at"] -= mirror.COVERS_RETRY
-        (self.root / "mirror/covers.json").write_text(json.dumps(covers))
-        self.apply(jellyfin)
-        self.assertEqual(self.looked_up, ["Linkin Park"])  # The Demos looked up again; Meteora not
-
-    def test_an_artist_without_a_photo_gets_the_first_its_providers_list(self):
-        jellyfin, library = self.covers_jellyfin()
-        jellyfin.artists["Lil Peep"] = ("peep", None)
-        jellyfin.listed = {"peep": ["https://theaudiodb/peep.jpg", "https://theaudiodb/other.jpg"]}
-        self.apply(jellyfin)
-        self.assertEqual((library / "Lil Peep/Singles/cover.jpg").read_bytes(), b"downloaded https://theaudiodb/peep.jpg")
-
-    def test_covers_wait_for_the_next_pass_when_the_catalogue_refuses(self):
-        jellyfin, library = self.covers_jellyfin()
-        with mock.patch.object(mirror, "apple_albums", side_effect=urllib.error.URLError("refused")):
-            self.apply(jellyfin)
-        self.assertEqual((library / "Linkin Park/Meteora/Cover.jpg").read_bytes(), b"cd photo")
-        self.assertNotIn(str(library / "Linkin Park/Meteora"), json.loads((self.root / "mirror/covers.json").read_text()))
-
-    def test_the_catalogue_s_names_are_matched_as_the_folders_spell_them(self):
-        self.assertEqual(mirror.normalized("JAŸ-Z & LINKIN PARK"), "jay z and linkin park")
-        self.assertEqual(mirror.normalized("WOR$T GIRL IN AMERICA"), mirror.normalized("wor$t girl in america"))
-        releases = [{"collectionName": "Come Over When You're Sober, Pt. 2", "artworkUrl100": "https://a/pt2/100x100bb.jpg"},
-                    {"collectionName": "Hybrid Theory (20th Anniversary Edition)", "artworkUrl100": "https://a/ht/100x100bb.jpg"}]
-        # A version the folder names is no edition of another: none found rather than the wrong cover
-        self.assertIsNone(mirror.apple_cover(releases, "Come Over When You're Sober, Pt. 2 (OG Version)", 10))
-        self.assertEqual(mirror.apple_cover(releases, "Hybrid Theory", 12), "https://a/ht/3000x3000bb.jpg")
-
-    def lyrics_jellyfin(self):
-        (self.settings / "settings.toml").write_text("[music]\nlyrics_from_lrclib = true\n")
-        jellyfin = SettingsJellyfin()
-        track = lambda jid, name, **extra: {"Id": jid, "Type": "Audio", "Name": name, "AlbumArtist": "Linkin Park",
-                                            "Album": "Hybrid Theory", "RunTimeTicks": 1_560_000_000,
-                                            "Path": f"/media/listen/Linkin Park/Hybrid Theory/{name}.flac", **extra}
-        jellyfin.music = {"a": track("a", "One Step Closer"), "b": track("b", "Cure for the Itch"),
-                          "c": track("c", "Unknown"), "d": track("d", "Papercut", HasLyrics=True)}
-        return jellyfin
-
-    def fake_lrclib(self, endpoint, **params):
-        self.asked.append((endpoint, params["track_name"]))
-        if params["track_name"] == "One Step Closer" and endpoint == "get":
-            return {"syncedLyrics": "[00:20.88] I cannot take this anymore", "plainLyrics": "I cannot take this anymore"}
-        if params["track_name"] == "Cure for the Itch" and endpoint == "search":
-            return [{"duration": 300, "plainLyrics": "far off"}, {"duration": 157, "instrumental": True}]
-        return None if endpoint == "get" else []
-
-    def test_lyrics_are_fetched_for_tracks_without_any_and_misses_wait_a_week(self):
-        jellyfin = self.lyrics_jellyfin()
-        self.asked = []
-        with mock.patch.object(mirror, "lrclib_get", self.fake_lrclib), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
-            self.apply(jellyfin)
-            self.assertEqual(jellyfin.lyrics, {"a": ("One Step Closer.lrc", "[00:20.88] I cannot take this anymore", "text/plain")})
-            self.assertTrue(jellyfin.music["a"]["HasLyrics"])
-            self.assertNotIn(("get", "Papercut"), self.asked)  # It has lyrics already
-            self.asked.clear()
-            self.apply(jellyfin)
-            self.assertEqual(self.asked, [])  # The instrumental and the unknown one: not asked again so soon
-            tried = json.loads((self.root / "mirror/lyrics.json").read_text())
-            self.assertEqual({k: v["result"] for k, v in tried.items()}, {"b": "instrumental", "c": "missing"})
-            tried["c"]["at"] -= mirror.LYRICS_RETRY + 1
-            tried["b"]["at"] -= mirror.LYRICS_RETRY + 1
-            (self.root / "mirror/lyrics.json").write_text(json.dumps(tried))
-            self.apply(jellyfin)
-            self.assertEqual(self.asked, [("get", "Unknown"), ("search", "Unknown")])  # A week later; never the instrumental
-
-    def test_another_artist_s_single_in_an_artist_folder_is_asked_by_its_own_artist(self):
-        asked = []
-        def lrclib(endpoint, **params):
-            asked.append((endpoint, params["artist_name"], params["track_name"]))
-            if endpoint == "search" and params["artist_name"] == "Big E" and params["track_name"] == "Cocaina Pearls":
-                return [{"duration": 160, "syncedLyrics": "[00:01.00] la"}]
-            return None if endpoint == "get" else []
-        item = {"Name": "Cocaina Pearls (feat. Lil Peep)", "Artists": ["Big E", "916Frosty", "Lil Peep"],
-                "AlbumArtist": "Lil Peep", "Album": "Cocaina Pearls", "RunTimeTicks": 1_610_000_000}
-        with mock.patch.object(mirror, "lrclib_get", lrclib), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
-            self.assertEqual(mirror.lrclib_lyrics(item), ("[00:01.00] la", True))
-        self.assertEqual([a for a in asked if a[0] == "get"], [("get", "Big E", "Cocaina Pearls (feat. Lil Peep)"),
-                                                               ("get", "Big E", "Cocaina Pearls")])
-        self.assertNotIn("Lil Peep", {a[1] for a in asked})  # Found before the album artist's turn
-
-    def test_lyrics_wait_for_the_next_pass_when_lrclib_refuses(self):
-        jellyfin = self.lyrics_jellyfin()
-        def refused(endpoint, **params):
-            raise OSError("HTTP Error 429: Too Many Requests")
-        with mock.patch.object(mirror, "lrclib_get", refused), mock.patch.object(mirror, "LRCLIB_PAUSE", 0):
-            self.apply(jellyfin)
-        self.assertFalse(getattr(jellyfin, "lyrics", {}))
-        self.assertEqual(json.loads((self.root / "mirror/lyrics.json").read_text()), {})  # Nothing marked missing
-
     def test_a_missing_plugin_is_installed_then_jellyfin_restarts_once_it_has_it(self):
         jellyfin = SettingsJellyfin(plugins=())
         with mock.patch.object(mirror.subprocess, "run") as run:
@@ -576,7 +404,7 @@ class RepositorySettingsTests(unittest.TestCase):
         for name in ("custom.css", "settings.toml"):
             (self.settings / name).write_text((PROJECT_ROOT / "config/app/Jellyfin/settings" / name).read_text())
         settings = mirror.read_settings()
-        self.assertTrue(settings["music"]["lyrics_from_lrclib"])
+        self.assertTrue(settings["music"]["album_name_from_folder"])
         self.assertEqual(settings["css"].count("{"), settings["css"].count("}"))
         with fake_build() as build:
             app_services.setup_jellyfin("max")
@@ -700,20 +528,6 @@ class WatchTests(unittest.TestCase):
         api.post.assert_called_once_with("/Items/m1/Refresh", {}, recursive="true", metadataRefreshMode="Default",
                                          imageRefreshMode="Default", replaceAllMetadata="false",
                                          replaceAllImages="false")
-
-    def test_a_pass_with_work_left_is_followed_by_another_at_once(self):
-        passes = [mock.Mock(more=True), mock.Mock(more=False)]
-        watch = mock.Mock()
-        watch.wait.side_effect = SystemExit  # The loop's end, for the test
-        with mock.patch.object(mirror, "Watch", return_value=watch), \
-                mock.patch.object(mirror, "one_pass", side_effect=passes) as one_pass, \
-                mock.patch.object(mirror, "watched_folders", return_value=[]), \
-                mock.patch.object(mirror, "mirror_dir", return_value=Path("/nonexistent")):
-            with self.assertRaises(SystemExit):
-                mirror.run()
-        self.assertEqual(one_pass.call_count, 2)
-        watch.wait.assert_called_once_with()
-
 
 class MirrorKeyTests(unittest.TestCase):
     def test_an_entry_is_found_by_any_of_its_ids_or_its_path(self):

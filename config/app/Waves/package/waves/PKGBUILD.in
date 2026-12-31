@@ -1,0 +1,22 @@
+# Built by build/he_upstream_packages.py from Waves's newest release.
+pkgname=waves
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Saves music from your own TIDAL account for offline listening (the project's Linux build)"
+arch=('x86_64')
+url="https://github.com/iamprivacy/Waves"
+license=('AGPL-3.0-only')
+# The build brings its own Python and Qt; only the GPU drivers, the fonts and ffmpeg (FLAC and
+# Dolby Atmos files are remuxed with it: its "system" ffmpeg) come from the system.
+depends=('ffmpeg' 'fontconfig' 'libglvnd')
+options=('!strip' '!debug' '!emptydirs')
+@SOURCES@
+
+package() {
+  # The launcher (config/app/Waves/Waves.sh) starts /opt/waves/Waves, which finds the rest beside it.
+  install -dm755 "$pkgdir/opt"
+  cp -a "$srcdir/Waves" "$pkgdir/opt/waves"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/waves"
+  install -Dm644 "$srcdir/Waves/ui/icon256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/waves.png"
+  install -Dm644 "$srcdir/Waves/LICENSE" "$pkgdir/usr/share/licenses/waves/LICENSE"
+}

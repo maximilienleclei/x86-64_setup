@@ -78,6 +78,13 @@ def install_app_wrappers() -> None:
             (PROJECT_ROOT / "config/app/Jellyfin Desktop/settings" / name).read_text(),
             mode=mode,
         )
+    # Waves's settings, put in its settings.json by its launcher before it starts
+    for name, mode in (("apply_settings.py", 0o755), ("settings.toml", 0o644)):
+        write_file(
+            build_path(f"/usr/local/lib/x86-64-setup/waves/{name}"),
+            (PROJECT_ROOT / "config/app/Waves/settings" / name).read_text(),
+            mode=mode,
+        )
     # Nicotine+'s shares of the Dolby Atmos albums, made by its launcher before it starts
     write_file(
         build_path("/usr/local/lib/x86-64-setup/nicotine/atmos_shares.py"),
