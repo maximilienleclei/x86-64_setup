@@ -70,12 +70,13 @@ def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) ->
     """The Ethernet cable between the desktop and the legion (config/app/LLM Serve), as
     a NetworkManager connection: written into its persisted folder, so it was
     lost with /persist on 2026-12-01 when it was made by hand."""
-    path = build_path("/etc/NetworkManager/system-connections/llm-direct.nmconnection")
+    path = build_path("/etc/NetworkManager/system-connections/legtop.nmconnection")
     if link is None:
         return
-    # The same UUID at every build: NetworkManager sees one connection, changed
+    # The same UUID at every build: NetworkManager sees one connection, changed (its seed is the
+    # connection's name until 2026-12-30, llm-direct: kept, so the renamed one stays the same)
     connection_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"llm-direct.{hostname}")
-    template = read_project_file("config/system/llm_direct_link/llm-direct.nmconnection")
+    template = read_project_file("config/system/llm_direct_link/legtop.nmconnection")
     write_file(
         path,
         template.format(uuid=connection_uuid, interface=link["interface"], address=link["address"]),

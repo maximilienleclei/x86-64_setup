@@ -698,16 +698,16 @@ def check_cable_link(config: dict) -> list[Result]:
     interface, address = link["interface"], link["address"].split("/")[0]
     connections = run("nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active", timeout=10).stdout
     known = run("nmcli", "-t", "-f", "NAME", "connection", "show", timeout=10).stdout.split()
-    if "llm-direct" not in known:
-        return [problem("llm-direct", "no such NetworkManager connection", "rebuild (step j writes it)")]
+    if "legtop" not in known:
+        return [problem("legtop", "no such NetworkManager connection", "rebuild (step j writes it)")]
     carrier = (readable_text(Path(f"/sys/class/net/{interface}/carrier")) or "").strip()
     if carrier != "1":
-        return [unknown("llm-direct", f"{interface}: no cable plugged in")]
-    if f"llm-direct:{interface}" not in connections.splitlines():
-        return [problem("llm-direct", f"not active on {interface}", "nmcli connection up llm-direct")]
+        return [unknown("legtop", f"{interface}: no cable plugged in")]
+    if f"legtop:{interface}" not in connections.splitlines():
+        return [problem("legtop", f"not active on {interface}", "nmcli connection up legtop")]
     if address not in run("ip", "-4", "-o", "addr", "show", "dev", interface, timeout=10).stdout:
-        return [problem("llm-direct", f"{interface} lacks {address}", "nmcli connection up llm-direct")]
-    return [ok("llm-direct", f"{interface} up, {address}")]
+        return [problem("legtop", f"{interface} lacks {address}", "nmcli connection up legtop")]
+    return [ok("legtop", f"{interface} up, {address}")]
 
 
 # The hub (desktop): Headscale, Jellyfin, Syncthing, Clipboard Sync, Pi Remote, media ranking

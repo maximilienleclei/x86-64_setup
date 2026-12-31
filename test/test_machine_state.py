@@ -154,7 +154,7 @@ class LlmDirectLinkTests(unittest.TestCase):
     def test_the_cable_is_a_connection_on_the_hosts_with_one(self) -> None:
         with fake_build() as build:
             j_configure_system._install_llm_direct_link("desktop", {"interface": "enp16s0", "address": "10.42.0.1/24"})
-            path = "/etc/NetworkManager/system-connections/llm-direct.nmconnection"
+            path = "/etc/NetworkManager/system-connections/legtop.nmconnection"
             text = build.read(path)
             self.assertIn("interface-name=enp16s0", text)
             self.assertIn("address1=10.42.0.1/24", text)
@@ -163,7 +163,7 @@ class LlmDirectLinkTests(unittest.TestCase):
 
         with fake_build() as build:
             j_configure_system._install_llm_direct_link("deck", None)
-            self.assertFalse(build.path("/etc/NetworkManager/system-connections/llm-direct.nmconnection").exists())
+            self.assertFalse(build.path("/etc/NetworkManager/system-connections/legtop.nmconnection").exists())
 
 
 if __name__ == "__main__":
