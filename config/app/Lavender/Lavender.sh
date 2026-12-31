@@ -66,9 +66,11 @@ fi
 sandbox_audio_binds
 
 # /usr/lib with WebKitGTK and its helper processes (/usr/lib/webkit2gtk-4.1); from /usr/bin,
-# Lavender and what opening links needs.
+# Lavender and what opening links needs, and bwrap: GTK loads its icons through glycin
+# (/usr/share/glycin-loaders), which runs each image loader in a bwrap sandbox of its own;
+# without them Lavender crashes at its first icon.
 sandbox_usr_binds \
-    basename bash cut dbus-send dirname env gdbus gio grep head \
+    basename bash bwrap cut dbus-send dirname env gdbus gio grep head \
     Lavender readlink realpath sed tail tr xdg-mime
 
 sandbox_url_opener_binds
@@ -76,7 +78,7 @@ sandbox_url_opener_binds
 sandbox_share_binds \
     /usr/share/fonts /usr/share/icons /usr/share/pixmaps /usr/share/fontconfig \
     /usr/share/X11/xkb /usr/share/zoneinfo /usr/share/alsa /usr/share/pipewire \
-    /usr/share/mime /usr/share/glib-2.0 /usr/share/gtk-3.0 /usr/share/themes \
+    /usr/share/mime /usr/share/glib-2.0 /usr/share/glycin-loaders /usr/share/gtk-3.0 /usr/share/themes \
     /usr/share/gstreamer-1.0 /usr/share/drirc.d /usr/share/locale
 
 # Filtered session bus: the portal (the music folder chosen, links), notifications, the
