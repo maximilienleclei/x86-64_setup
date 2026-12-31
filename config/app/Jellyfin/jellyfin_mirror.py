@@ -663,7 +663,7 @@ class Pass:
 
     def apply_covers(self) -> None:
         """Each music album's official cover, from Apple Music's catalogue (a Singles folder's: the
-        artist's photo, as Jellyfin has it), written into its folder as cover.<ext>, its other cover
+        artist's photo, Jellyfin's or one its providers list), written into its folder as cover.<ext>, its other cover
         files deleted, then the album refreshed to show it. A few albums per pass, slowly. Once an
         album has its official cover it is left alone, even if the file is changed by hand; one
         the catalogue doesn't have keeps its cover and is looked up again a week later."""
@@ -718,7 +718,12 @@ class Pass:
                 return None
             raise
         if not (found.get("ImageTags") or {}).get("Primary"):
-            return None
+            # Jellyfin lists the photos its providers have (TheAudioDB) without fetching one for an
+            # artist made from the album artists: the first is downloaded
+            listed = self.api.get(f"/Items/{found['Id']}/RemoteImages", type="Primary").get("Images") or []
+            if not listed:
+                return None
+            self.api.post(f"/Items/{found['Id']}/RemoteImages/Download", None, type="Primary", imageUrl=listed[0]["Url"])
         return self.api.request("GET", f"/Items/{found['Id']}/Images/Primary/0", raw=True)
 
     def apply_lyrics(self) -> None:

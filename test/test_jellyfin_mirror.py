@@ -211,6 +211,7 @@ class SettingsJellyfin:
         self.music = {}  # Item id -> music album or track
         self.locations = ["/media/listen"]
         self.artists = {}  # Artist name -> (item id, photo bytes or None)
+        self.listed = {}  # Artist item id -> the photos its providers have (URLs)
         self.calls = []
 
     def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
@@ -244,6 +245,14 @@ class SettingsJellyfin:
         if method == "GET" and path.endswith("/Images/Primary/0"):
             jid = path.split("/")[2]
             return next(photo for i, photo in self.artists.values() if i == jid), "image/jpeg"
+        if method == "GET" and path.endswith("/RemoteImages"):
+            jid = path.split("/")[2]
+            return {"Images": [{"Url": url} for url in self.listed.get(jid, [])]}
+        if path.endswith("/RemoteImages/Download"):
+            jid = path.split("/")[2]
+            name = next(n for n, (i, _) in self.artists.items() if i == jid)
+            self.artists[name] = (jid, f"downloaded {params['imageUrl']}".encode())
+            return None
         if path.startswith("/Audio/") and path.endswith("/Lyrics"):
             self.lyrics = getattr(self, "lyrics", {})
             self.lyrics[path.split("/")[2]] = (params["fileName"], body.decode(), content_type)
@@ -385,7 +394,7 @@ class RepositorySettingsTests(unittest.TestCase):
         (library / "Linkin Park/Meteora/folder.png").write_bytes(b"scan")
         (library / "Linkin Park/Meteora/01 - Foreword.flac").write_bytes(b"audio")
         (library / "Linkin Park/Demos/cover.jpg").write_bytes(b"their own")
-        jellyfin.artists = {"Linkin Park": ("lp", b"band photo")}  # Lil Peep's has no photo
+        jellyfin.artists = {"Linkin Park": ("lp", b"band photo")}  # Lil Peep isn't an artist Jellyfin has
         releases = {"Linkin Park": [
             {"collectionName": "Meteora (Deluxe Edition)", "trackCount": 15, "artworkUrl100": "https://a/deluxe/100x100bb.jpg"},
             {"collectionName": "Meteora", "trackCount": 13, "collectionExplicitness": "cleaned",
@@ -413,7 +422,7 @@ class RepositorySettingsTests(unittest.TestCase):
         self.assertEqual((library / "Linkin Park/Collision Course/cover.jpg").read_bytes(),
                          b"art https://a/course/3000x3000bb.jpg")  # " - EP" left out
         self.assertEqual((library / "Linkin Park/Singles/cover.jpg").read_bytes(), b"band photo")
-        self.assertEqual(list((library / "Lil Peep/Singles").iterdir()), [])  # No photo: nothing
+        self.assertEqual(list((library / "Lil Peep/Singles").iterdir()), [])  # No such artist: nothing
         self.assertEqual((library / "Linkin Park/Demos/cover.jpg").read_bytes(), b"their own")  # Not in the catalogue
         self.assertEqual(self.looked_up, ["Linkin Park"])  # One lookup per artist
         self.assertIn(("meteora", {"metadataRefreshMode": "Default", "imageRefreshMode": "FullRefresh",
@@ -430,6 +439,13 @@ class RepositorySettingsTests(unittest.TestCase):
         (self.root / "mirror/covers.json").write_text(json.dumps(covers))
         self.apply(jellyfin)
         self.assertEqual(self.looked_up, ["Linkin Park"])  # The Demos looked up again; Meteora not
+
+    def test_an_artist_without_a_photo_gets_the_first_its_providers_list(self):
+        jellyfin, library = self.covers_jellyfin()
+        jellyfin.artists["Lil Peep"] = ("peep", None)
+        jellyfin.listed = {"peep": ["https://theaudiodb/peep.jpg", "https://theaudiodb/other.jpg"]}
+        self.apply(jellyfin)
+        self.assertEqual((library / "Lil Peep/Singles/cover.jpg").read_bytes(), b"downloaded https://theaudiodb/peep.jpg")
 
     def test_covers_wait_for_the_next_pass_when_the_catalogue_refuses(self):
         jellyfin, library = self.covers_jellyfin()
