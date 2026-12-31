@@ -65,8 +65,12 @@ content/
 
 ## Music
 
-`<Artist>/<Album>/<NN> - <Track>.<ext>`, two-digit track numbers, no year in the album's folder,
-the cover beside the tracks. Loose singles: `<Artist>/Singles/`.
+`<Artist>/<Album>/<NN>. <Track>.<ext>`, two-digit track numbers, no year, quality labels or artist
+in the names, the cover beside the tracks. An album of several discs puts the disc first:
+`<D>-<NN>. <Track>.<ext>`. Loose singles: `<Artist>/Singles/`.
+
+- Two releases of one album (say Dolby Atmos `.m4a` and lossless `.flac`) share its folder, side by
+  side; one cover.
 
 - Nicotine+ saves a download as the sharer named its folder: the artist goes in the folder, not in
   each track's name, except on a compilation.

@@ -1,7 +1,7 @@
 # Waves's settings kept in this repository: its launcher puts them in its settings.json
 # (~/app/Waves/.config/Waves/settings.json) before every start (apply_settings.py). Change them
 # here, not in the app's settings (they come back at its next start). The rest stays the app's:
-# the folder and file names, the quality, the sign-in. Keys and values are settings.json's.
+# the folder and file names' format, the quality, the sign-in. Keys and values are settings.json's.
 
 # Into the music library, which Jellyfin reads (on the desktop: the HDD's; elsewhere through
 # Proton Drive). The desktop's Jellyfin finds new albums within two minutes
@@ -20,3 +20,7 @@ lyrics_prefer_lrclib = true
 cover_album_file = true
 cover_file_name = "cover"
 metadata_cover_file_dimension = "1280"
+
+# Track numbers of at least two digits (01. ...), as the library is laid out
+# (.claude/skills/clean-torrents/library-layout.md); the app's default is one
+album_track_num_pad_min = 2
