@@ -801,12 +801,15 @@ A file deleted from `/persist` keeps its disk space until the last snapshot
 holding it is deleted, at most 48 hours later. While the disk has less than
 50 GiB free, each hourly run deletes the oldest snapshots, down to the one it
 just took, so the snapshots never fill it. The game library
-(`~/consume/play/digital/content`) is not in the snapshots: it is a btrfs
+(`~/consume/play/digital/content`) and the music library
+(`~/consume/listen/content`) are not in the snapshots: each is a btrfs
 subvolume of its own (`proton_drive_unsnapshotted` in `config/base.toml`), as
-a new machine makes it before its first sync. On a machine whose library is a
+a new machine makes it before its first sync. On a machine where one is a
 plain folder, `x86-64-setup-proton-drive-unsnapshot` makes it one, once
-(Proton Drive stopped meanwhile; close the Digital Play Interface,
-qBittorrent and any game from it first).
+(Proton Drive stopped meanwhile; close what uses it first: the Digital Play
+Interface, qBittorrent and any game; Jellyfin, Nicotine+ and any player). A
+folder mounted from another drive (the desktop's music, on its HDD) is in no
+snapshot already and stays as it is.
 
 ## Check a machine after an install or a rebuild
 

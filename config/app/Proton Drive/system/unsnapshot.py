@@ -2,15 +2,16 @@
 """Keep folders of Proton Drive out of the hourly snapshots of /persist (config/setup/persist_snapshot/).
 
 A btrfs snapshot never holds a subvolume inside the one it is taken of, so a folder made a subvolume of its own
-is left out. The game library is (config/base.toml, proton_drive_unsnapshotted): a deleted, moved or unsynced
-game otherwise keeps its room for the 48 hours the snapshots are kept, and comes back from Proton Drive, Steam
-or a torrent anyway.
+is left out. The game and music libraries are (config/base.toml, proton_drive_unsnapshotted): a deleted, moved
+or unsynced game or album otherwise keeps its room for the 48 hours the snapshots are kept, and comes back from
+Proton Drive, Steam or a download anyway. A folder another drive is mounted at (the desktop's music) is in no
+snapshot already: it is not in this machine's list.
 
 A new machine's folder is made one before the first sync (proton_drive_ready.py, ensure_own_subvolumes()).
 An existing one is turned into one by this command (x86-64-setup-proton-drive-unsnapshot), once per machine:
 
 1. Proton Drive is stopped (its client, which would otherwise take the folder gone for a while for a mass
-   deletion), and nothing in the folder may be open (a game, qBittorrent, a copy).
+   deletion), and nothing in the folder may be open (a game, a player, qBittorrent, a copy).
 2. The folder is renamed aside, outside what syncs (beside the synced folders in /persist, never seen by the
    client), a subvolume is made in its place, and everything is copied into it with reflinks (no room taken:
    the same data), dates and modes kept: to the client each file is the one it has a record of (it tells a

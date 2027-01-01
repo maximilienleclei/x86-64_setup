@@ -117,7 +117,9 @@ class Config:
             list(self.proton_drive_include), list(self.proton_drive_listed), always,
             list(self.proton_drive_sync_only), list(self.proton_drive_frozen), list(self.android_platforms),
             list(self.android_platforms_chosen), publishable=list(self.proton_drive_publishable),
-            unsnapshotted=list(self.proton_drive_unsnapshotted), mounted=list(self.proton_drive_on_drive),
+            # A folder another drive is mounted at is in no snapshot of /persist: never made a subvolume
+            unsnapshotted=[path for path in self.proton_drive_unsnapshotted if path not in self.proton_drive_on_drive],
+            mounted=list(self.proton_drive_on_drive),
         )
 
     def __post_init__(self):

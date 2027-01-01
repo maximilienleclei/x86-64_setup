@@ -125,7 +125,6 @@ class ProtonDriveTests(unittest.TestCase):
             with fake_build():
                 setup = load_config(host).proton_drive
             self.assertEqual(setup.publishable, ["consume/play/digital/content/*"], host)
-            self.assertEqual(setup.unsnapshotted, ["consume/play/digital/content"], host)  # The game library
             self.assertTrue(set(setup.publishable) <= set(setup.frozen), host)  # The client refuses any other
 
     def test_only_the_desktop_keeps_a_folder_on_another_drive(self) -> None:
@@ -138,6 +137,18 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertIn("consume/listen/content", config.proton_drive.always)
             else:
                 self.assertEqual(config.proton_drive.mounted, [], host)
+
+    def test_game_and_music_libraries_are_out_of_the_snapshots_unless_on_another_drive(self) -> None:
+        # The desktop's music is on its HDD, in no snapshot of /persist: never made a subvolume there
+        for host in HOSTS:
+            with fake_build():
+                setup = load_config(host).proton_drive
+            expected = ["consume/play/digital/content"]
+            if "consume/listen/content" not in setup.mounted:
+                expected.append("consume/listen/content")
+            self.assertEqual(setup.unsnapshotted, expected, host)
+            if host == "desktop":
+                self.assertEqual(setup.unsnapshotted, ["consume/play/digital/content"])
 
     def test_service_syncs_the_chosen_folder_with_what_it_includes(self) -> None:
         with fake_build() as build:
