@@ -1,0 +1,19 @@
+# Jellyfin's Atmos entrance, on port 8095 (config/app/Jellyfin/atmos_proxy.py): for the players on the
+# soundbar, a track's Dolby Atmos version while its rear speakers are on.
+[Unit]
+Description=Jellyfin's Atmos entrance (port 8095)
+After=jellyfin.service x86-64-setup-adb-server.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/x86-64-setup-jellyfin-atmos
+Restart=on-failure
+RestartSec=5
+# It writes nothing: the library, the API key and adb's own files are only read
+ProtectSystem=strict
+ReadOnlyPaths=/home/max
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

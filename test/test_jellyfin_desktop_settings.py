@@ -31,30 +31,30 @@ class JellyfinDesktopSettingsTests(unittest.TestCase):
     def test_the_repository_values_are_set_and_the_app_s_own_kept(self):
         self.conf.write_text(json.dumps({"sections": {"main": {"layout": "desktop", "fullscreen": True},
                                                       "cec": {"enable": True}}, "version": 7}))
-        apply_settings.main([])
+        apply_settings.main()
         data = json.loads(self.conf.read_text())
         self.assertEqual(data["sections"]["main"], {"layout": "desktop-legacy", "fullscreen": True,
-                                                   "userWebClient": "http://127.0.0.1:8097"})
+                                                   "userWebClient": "http://desktop.tailnet.leclei.net:8095"})
         self.assertTrue(data["sections"]["audio"]["passthrough.eac3"])
         self.assertEqual(data["sections"]["cec"], {"enable": True})
         self.assertEqual(data["version"], 7)
 
     def test_a_conf_already_right_is_not_rewritten(self):
         self.conf.write_text("{}")
-        apply_settings.main([])
+        apply_settings.main()
         written = self.conf.read_text()
         self.conf.touch()
         mtime = self.conf.stat().st_mtime_ns
-        apply_settings.main([])
+        apply_settings.main()
         self.assertEqual(self.conf.read_text(), written)
         self.assertEqual(self.conf.stat().st_mtime_ns, mtime)
 
     def test_a_broken_conf_is_left_alone_and_no_profile_yet_is_fine(self):
         self.conf.write_text("{not json")
-        apply_settings.main([])
+        apply_settings.main()
         self.assertEqual(self.conf.read_text(), "{not json")
         self.conf.unlink()
-        apply_settings.main([])
+        apply_settings.main()
 
     def test_the_settings_are_installed_and_the_launcher_applies_them(self):
         with fake_build() as build:
@@ -65,17 +65,7 @@ class JellyfinDesktopSettingsTests(unittest.TestCase):
             self.assertTrue(build.path("/usr/local/lib/x86-64-setup/jellyfin-desktop/apply_settings.py").stat().st_mode & 0o111)
         launcher = (PROJECT_ROOT / "config/app/Jellyfin Desktop/Jellyfin Desktop.sh").read_text()
         self.assertLess(launcher.index("/usr/local/lib/x86-64-setup/jellyfin-desktop/apply_settings.py"),
-                        launcher.index("\nbwrap \\\n"))
-        self.assertNotIn("exec bwrap", launcher)
-
-    def test_the_web_client_s_address_can_be_given_instead(self):
-        self.conf.write_text("{}")
-        apply_settings.main(["--web-client", "http://jellyfin.example:8096"])
-        self.assertEqual(json.loads(self.conf.read_text())["sections"]["main"]["userWebClient"],
-                         "http://jellyfin.example:8096")
-        apply_settings.main([])
-        self.assertEqual(json.loads(self.conf.read_text())["sections"]["main"]["userWebClient"],
-                         "http://127.0.0.1:8097")
+                        launcher.index("exec bwrap"))
 
 
 if __name__ == "__main__":

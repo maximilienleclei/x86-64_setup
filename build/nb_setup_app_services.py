@@ -169,6 +169,18 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
     # Also when Proton Drive is ready: at login Jellyfin is often there first.
     for target in ("jellyfin.service", _PROTON_DRIVE_READY):
         enable_unit(home / ".config/systemd/user", target, "jellyfin-mirror.service")
+    # Its Atmos entrance, port 8095, for the players on the soundbar: a track's Dolby Atmos version
+    # while the rear speakers are on (config/app/Jellyfin/atmos_proxy.py)
+    copy_project_file(
+        "config/app/Jellyfin/atmos_proxy.py",
+        build_path("/usr/local/bin/x86-64-setup-jellyfin-atmos"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/app/Jellyfin/x86-64-setup-jellyfin-atmos.service",
+        home / ".config/systemd/user/x86-64-setup-jellyfin-atmos.service",
+    )
+    enable_unit(home / ".config/systemd/user", "default.target", "x86-64-setup-jellyfin-atmos.service")
     # Its updates: a daily pull of the image, and a restart when it changed
     # (config/app/Jellyfin/jellyfin_update.sh)
     copy_project_file(

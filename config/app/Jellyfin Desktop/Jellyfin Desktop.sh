@@ -19,32 +19,9 @@ sandbox_require_session "Jellyfin Desktop"
 
 mkdir -p "$app_home"
 
-# Jellyfin through a proxy of legion's (config/app/Jellyfin Desktop/atmos_proxy.py), which plays a
-# track's Dolby Atmos version while the soundbar's rear speakers are on. Started before the app,
-# stopped with it. It prints "ready" once it listens; if it doesn't within proxy_seconds, the app
-# goes straight to Jellyfin instead (its address then in the settings, below).
-proxy=/usr/local/lib/x86-64-setup/jellyfin-desktop/atmos_proxy.py
-proxy_seconds=10
-web_client_args=()
-coproc atmos_proxy { exec "$proxy"; }
-proxy_ready=
-if [ -n "${atmos_proxy[0]:-}" ]; then
-    read -r -t "$proxy_seconds" -u "${atmos_proxy[0]}" proxy_ready || true
-fi
-if [ "$proxy_ready" != ready ]; then
-    printf 'Jellyfin Desktop: its Atmos proxy did not start, Jellyfin is reached directly\n' >&2
-    web_client_args=(--web-client "$("$proxy" --upstream)")
-fi
-stop_proxy() {
-    if [ -n "${atmos_proxy_PID:-}" ]; then
-        kill "$atmos_proxy_PID" 2>/dev/null || true
-    fi
-}
-trap stop_proxy EXIT
-
 # The settings this repository keeps (config/app/Jellyfin Desktop/settings/): passthrough,
-# the classic layout, the proxy's address. Written before the app starts, which reads them then.
-/usr/local/lib/x86-64-setup/jellyfin-desktop/apply_settings.py "${web_client_args[@]}" ||
+# the classic layout. Written before the app starts, which reads them then.
+/usr/local/lib/x86-64-setup/jellyfin-desktop/apply_settings.py ||
     printf 'Jellyfin Desktop: the repository settings were not applied\n' >&2
 
 # Qt takes Wayland when WAYLAND_DISPLAY is set, X11 otherwise.
@@ -105,14 +82,13 @@ sandbox_etc_binds
 sandbox_namespace_args
 
 # The network is the host's: the desktop's Jellyfin is reached on the tailnet
-# (http://desktop:8096), through the proxy on 127.0.0.1. Chromium's own sandbox is off (AppRun sets
+# (http://desktop.tailnet.leclei.net:8095, its Atmos proxy). Chromium's own sandbox is off (AppRun sets
 # QTWEBENGINE_DISABLE_SANDBOX): bwrap is the sandbox.
 #
 # XDG_DATA_DIRS: AppRun puts its own folder in front of it; left unset, the
 # system's /usr/share is missing behind it, Chromium can't tell the web
 # client's page is HTML (/usr/share/mime), and the window stays black.
-status=0
-bwrap \
+exec bwrap \
     "${environment_args[@]}" \
     --setenv XDG_DATA_DIRS /usr/share \
     "${usr_binds[@]}" \
@@ -133,5 +109,4 @@ bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- /opt/jellyfin-desktop/AppRun "$@" || status=$?
-exit "$status"
+    -- /opt/jellyfin-desktop/AppRun "$@"

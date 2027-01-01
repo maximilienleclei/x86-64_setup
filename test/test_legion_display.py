@@ -221,78 +221,10 @@ class LegionDisplayTests(unittest.TestCase):
             patch.object(display_tv.socket, "create_connection", return_value=Connection()),
             patch.object(display_tv.stop_requested, "wait", return_value=False),
             patch.object(display_tv, "recover") as recover,
-            patch.object(display_tv, "SoundbarFollower") as follower,
         ):
             display_tv._follow_tv("192.0.2.7", display_tv.TvPower())
         recover.assert_called_once_with()
         self.assertFalse(display_tv.tv_connected.is_set())
-        follower.assert_called_once_with("192.0.2.7")
-        follower.return_value.start.assert_called_once_with()
-        follower.return_value.stop.assert_called_once_with()
-
-    def test_the_rear_speakers_are_read_from_the_soundbar_s_reports(self) -> None:
-        display_tv = self._load_script_module()
-        lines = [
-            "I/HdmiCecController( 3107): [R]:<Give Device Power Status> 50:8F",
-            "I/HdmiCecController( 3107): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:03",
-            "I/HdmiCecController( 3107): [S]:<Feature Abort> 05:00:A0:00",
-            "I/HdmiCecController( 3107): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:07",
-            "I/HdmiCecController( 3107): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:05",
-            "I/HdmiCecController( 3107): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:01",
-            "I/HdmiCecController( 3107): [R]:<Vendor Command With Id> 50:A0:12:34:56:B9:07:07",
-        ]
-        self.assertEqual(list(display_tv.rear_speaker_states(lines)), [False, True, False, False])
-
-    def test_the_soundbar_follower_writes_the_tv_s_log_s_last_state(self) -> None:
-        display_tv = self._load_script_module()
-        with tempfile.TemporaryDirectory() as temporary:
-            temporary_path = Path(temporary)
-            fake_bin = temporary_path / "bin"
-            fake_bin.mkdir()
-            calls = temporary_path / "calls"
-            adb = fake_bin / "adb"
-            adb.write_text(
-                "#!/bin/sh\n"
-                f"echo \"$*\" >> '{calls}'\n"
-                "[ \"$1\" = connect ] && exit 0\n"
-                "echo 'I/HdmiCecController( 1): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:03'\n"
-                "echo 'I/HdmiCecController( 1): [R]:<Vendor Command With Id> 50:A0:A8:82:00:B9:07:07'\n"
-            )
-            adb.chmod(0o755)
-            state = temporary_path / "rear-speakers"
-
-            class Server:
-                def close(self):
-                    pass
-
-            with (
-                patch.dict(os.environ, {"PATH": f"{fake_bin}:{os.environ['PATH']}"}),
-                patch.object(display_tv, "REAR_SPEAKERS", state),
-                patch.object(display_tv.socket, "create_connection", return_value=Server()),
-            ):
-                follower = display_tv.SoundbarFollower("192.0.2.26")
-                follower.start()
-                follower.thread.join(10)
-                self.assertEqual(state.read_text(), "on\n")
-                display_tv.write_rear_speakers(False)
-                self.assertEqual(state.read_text(), "off\n")
-            self.assertEqual(calls.read_text().splitlines(), [
-                "connect 192.0.2.26:5555",
-                "-s 192.0.2.26:5555 logcat -v brief -s HdmiCecController:I",
-            ])
-
-    def test_without_the_adb_server_no_adb_command_runs(self) -> None:
-        display_tv = self._load_script_module()
-        with (
-            patch.object(display_tv.socket, "create_connection", side_effect=OSError("refused")),
-            patch.object(display_tv.subprocess, "run") as run,
-            patch.object(display_tv.subprocess, "Popen") as popen,
-        ):
-            follower = display_tv.SoundbarFollower("192.0.2.26")
-            follower.start()
-            follower.thread.join(10)
-        run.assert_not_called()
-        popen.assert_not_called()
 
     def test_the_tv_is_found_by_its_ip_control_port(self) -> None:
         display_tv = self._load_script_module()

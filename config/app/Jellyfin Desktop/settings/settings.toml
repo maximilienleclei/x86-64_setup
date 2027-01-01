@@ -9,10 +9,9 @@
 # Playlists view asks for those inside the library, and there are none: they all live in
 # Jellyfin's own Playlists folder). The app hands it to Jellyfin's web interface as its default.
 layout = "desktop-legacy"
-# Jellyfin through legion's proxy (config/app/Jellyfin Desktop/atmos_proxy.py, started by the
-# launcher): a track's Dolby Atmos version when the soundbar's rear speakers are on. The launcher
-# puts Jellyfin's own address here instead when the proxy doesn't start.
-userWebClient = "http://127.0.0.1:8097"
+# Jellyfin through the desktop's Atmos proxy (config/app/Jellyfin/atmos_proxy.py): a track's Dolby
+# Atmos version while the soundbar's rear speakers are on, its stereo one otherwise.
+userWebClient = "http://desktop.tailnet.leclei.net:8095"
 
 [audio]
 # Dolby and DTS to the TV untouched (Atmos included), through the HDMI output's passthrough

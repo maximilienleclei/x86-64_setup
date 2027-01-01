@@ -21,10 +21,10 @@ table inet x86_64_setup {
         tcp dport { 8443, 1765, 8920, 22000 } accept
     }
 
-    # From the local network: Jellyfin itself and its discovery, Syncthing's
-    # QUIC and local discovery
+    # From the local network: Jellyfin itself, its Atmos entrance (the TV's app)
+    # and its discovery, Syncthing's QUIC and local discovery
     chain host_lan_input {
-        tcp dport 8096 accept
+        tcp dport { 8095, 8096 } accept
         udp dport { 7359, 22000, 21027 } accept
         udp dport @upnp_search accept
     }

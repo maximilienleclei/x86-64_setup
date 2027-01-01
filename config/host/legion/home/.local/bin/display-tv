@@ -28,15 +28,6 @@ that drops is tried again a few times, then again at the next network change (ip
 on a timer. While the TV can't be reached, someone coming back after AWAY_SECONDS without a key
 or mouse move restarts the link instead (KWin's ext-idle-notify, through swayidle; a controller's
 input isn't counted, nor is a video or a game holding the screen on an absence).
-
-While the TV's IP control answers, `--watch` also follows what the soundbar says of its speakers,
-for Jellyfin Desktop's Dolby Atmos (config/app/Jellyfin Desktop/atmos_proxy.py). The soundbar
-(Hisense AX5140Q, on the TV's eARC) sends the TV a vendor command each time a wireless rear speaker
-pairs or goes, "<Vendor Command With Id> 50:A0:A8:82:00:B9:07:XX" (2026-12-31: 03, 07 as they were
-plugged in, 05, 01 as they were unplugged): XX's bits 1 and 2 are the rears. The TV ignores it, but
-its log has it, which adb's logcat follows (the TV's adb, authorised with the adb server's key,
-config/app/Android Debug Bridge/). REAR_SPEAKERS then says "on" (both rears there) or "off"; the
-log's lines from before the start give the last state. Until the soundbar has said, no file: off.
 """
 
 from __future__ import annotations
@@ -45,8 +36,6 @@ import argparse
 import ipaddress
 import json
 import logging
-import os
-import re
 import select
 import signal
 import socket
@@ -79,13 +68,6 @@ RECONNECT_TRIES = 6  # A dropped connection: tried again this many times ...
 RECONNECT_SECONDS = 10  # ... this far apart, then at the next network change
 MAX_SCANNED_PREFIX = 22  # Networks of at most 1022 hosts are searched for the TV
 NET_ROOT = Path("/sys/class/net")  # An interface with a device/ is a card, not a VPN's
-ADB_PORT = 5555  # The TV's adb, on its network address
-ADB_SERVER = ("127.0.0.1", 5037)  # The adb server (x86-64-setup-adb-server.service), which holds the key
-ADB_CONNECT_SECONDS = 15
-# The soundbar's (CEC address 5, Hisense's vendor ID A8:82:00) report of its speakers, to the TV
-SOUNDBAR_SPEAKERS = re.compile(r"<Vendor Command With Id> 50:A0:A8:82:00:B9:07:([0-9A-Fa-f]{2})\b")
-REAR_BITS = 0x06  # Bits 1 and 2: the two wireless rear speakers
-REAR_SPEAKERS = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000")) / "x86-64-setup-rear-speakers"
 
 log = logging.getLogger("legion-display")
 stop_requested = threading.Event()
@@ -344,74 +326,6 @@ def find_tv(last: str | None = None) -> str | None:
     return None
 
 
-def rear_speaker_states(lines: Iterable[str]) -> Iterator[bool]:
-    """Yield, for each report of the soundbar's speakers, whether both rears are there."""
-    for line in lines:
-        match = SOUNDBAR_SPEAKERS.search(line)
-        if match:
-            yield int(match.group(1), 16) & REAR_BITS == REAR_BITS
-
-
-def write_rear_speakers(on: bool) -> None:
-    """REAR_SPEAKERS says on or off, rewritten only when it changes."""
-    wanted = "on\n" if on else "off\n"
-    try:
-        if REAR_SPEAKERS.read_text(encoding="ascii") == wanted:
-            return
-    except (OSError, UnicodeDecodeError):
-        pass
-    temporary = REAR_SPEAKERS.with_name(REAR_SPEAKERS.name + ".new")
-    temporary.write_text(wanted, encoding="ascii")
-    temporary.replace(REAR_SPEAKERS)
-    log.info("The soundbar's rear speakers: %s", wanted.strip())
-
-
-class SoundbarFollower:
-    """The soundbar's speakers, from the TV's log, while the TV's IP control is connected."""
-
-    def __init__(self, address: str) -> None:
-        self.serial = f"{address}:{ADB_PORT}"
-        self.stopped = threading.Event()
-        self.process: subprocess.Popen[str] | None = None
-        self.thread = threading.Thread(target=self._follow, daemon=True)
-
-    def start(self) -> None:
-        self.thread.start()
-
-    def stop(self) -> None:
-        self.stopped.set()
-        process = self.process
-        if process is not None and process.poll() is None:
-            process.terminate()
-
-    def _follow(self) -> None:
-        # Without the adb server, an adb command would start one of its own, with another key
-        try:
-            socket.create_connection(ADB_SERVER, timeout=CONNECT_SECONDS).close()
-        except OSError:
-            log.warning("No adb server: the soundbar's speakers are not followed")
-            return
-        try:
-            subprocess.run(["adb", "connect", self.serial], capture_output=True, text=True,
-                           timeout=ADB_CONNECT_SECONDS, check=False)
-            if self.stopped.is_set():
-                return
-            with subprocess.Popen(
-                ["adb", "-s", self.serial, "logcat", "-v", "brief", "-s", "HdmiCecController:I"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace",
-            ) as process:
-                self.process = process
-                if self.stopped.is_set():
-                    process.terminate()
-                assert process.stdout is not None
-                for on in rear_speaker_states(process.stdout):
-                    write_rear_speakers(on)
-            if not self.stopped.is_set():
-                log.info("The TV's log ended: the soundbar's speakers are followed again at its next connection")
-        except (OSError, subprocess.SubprocessError) as error:
-            log.warning("Could not follow the TV's log: %s", error)
-
-
 def _follow_tv(address: str, power: TvPower) -> None:
     """Restart the HDMI link each time the TV at address wakes, until the connection drops."""
     with socket.create_connection((address, IP_CONTROL_PORT), timeout=CONNECT_SECONDS) as connection:
@@ -423,8 +337,6 @@ def _follow_tv(address: str, power: TvPower) -> None:
         connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
         log.info("Following the TV's power at %s", address)
         tv_connected.set()
-        soundbar = SoundbarFollower(address)
-        soundbar.start()
         try:
             for on in power_states(connection.makefile("r", encoding="ascii", errors="replace")):
                 if power.woke(on):
@@ -434,7 +346,6 @@ def _follow_tv(address: str, power: TvPower) -> None:
                     with display_lock:
                         recover()
         finally:
-            soundbar.stop()
             tv_connected.clear()
             power.dropped()
 
