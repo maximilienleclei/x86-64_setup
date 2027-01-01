@@ -195,6 +195,7 @@ Third-party, built on [kosidhar/proton-drive](https://github.com/kosidhar/proton
 - **Waves for music**: a sandboxed app that saves albums from your own TIDAL account into the library, each with its cover at its original size beside its tracks and inside them, synced lyrics inside them too, track numbers of two digits and no 🅴 or edition labels ("Dolby Atmos", "Explicit", "Deluxe", "5 Year Anniversary Edition", "Bonus Track Version", ...) in titles **(desktop, legion)**.
 - **Lavender for lyrics**: synced lyrics for the whole library, written inside each track; Waves asks it first **(desktop, legion)**.
 - **Atmos passthrough** to the TV, with a desktop player **(legion)**.
+- **Dolby Atmos music while the soundbar's rear speakers are on**: Jellyfin Desktop plays the Atmos version of a track also saved in stereo, the stereo one otherwise; the soundbar says when the rears come and go, through the TV **(legion)**.
 - **qBittorrent follows moved games**, so that they keep seeding.
 - **qBittorrent gives the hard drives way**: nothing moves while they are repaired at night or Jellyfin plays; otherwise 8 MB/s up.
 - **Torrent search** inside qBittorrent, switched on by the build; the search plugins are yours to choose.

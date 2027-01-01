@@ -5,8 +5,10 @@ Run by its launcher (config/app/Jellyfin Desktop/Jellyfin Desktop.sh) while the 
 stopped: each profile's jellyfin-desktop.conf gets the values of settings.toml (installed
 beside this script), every other setting is left as the app wrote it. A profile not made
 yet (the app's first start) gets them at the next start. Never stops the app from starting.
+--web-client replaces settings.toml's web client address (the launcher's, when its proxy didn't start).
 """
 
+import argparse
 import json
 import os
 import sys
@@ -35,8 +37,13 @@ def apply(conf: Path, wanted: dict[str, dict]) -> bool:
     return changed
 
 
-def main() -> None:
+def main(arguments: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--web-client", help="the web client's address, instead of settings.toml's")
+    args = parser.parse_args(arguments)
     wanted = tomllib.loads(SETTINGS.read_text(encoding="utf-8"))
+    if args.web_client:
+        wanted.setdefault("main", {})["userWebClient"] = args.web_client
     for conf in sorted(PROFILES.glob("*/jellyfin-desktop.conf")):
         try:
             if apply(conf, wanted):

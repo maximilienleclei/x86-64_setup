@@ -78,6 +78,13 @@ def install_app_wrappers() -> None:
             (PROJECT_ROOT / "config/app/Jellyfin Desktop/settings" / name).read_text(),
             mode=mode,
         )
+    # Jellyfin Desktop's way to Jellyfin, which plays the Dolby Atmos version of a track when the
+    # soundbar's rear speakers are on: run by its launcher while the app runs
+    write_file(
+        build_path("/usr/local/lib/x86-64-setup/jellyfin-desktop/atmos_proxy.py"),
+        (PROJECT_ROOT / "config/app/Jellyfin Desktop/atmos_proxy.py").read_text(),
+        mode=0o755,
+    )
     # Waves's settings, put in its settings.json by its launcher before it starts
     for name, mode in (("apply_settings.py", 0o755), ("settings.toml", 0o644)):
         write_file(
