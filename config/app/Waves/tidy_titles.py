@@ -8,11 +8,12 @@ lossless versions of one album, side by side in its folder, carry different name
 no setting for it: its launcher (config/app/Waves/Waves.sh) runs this once Waves has quit.
 
 A label (MARK) is a part of a bracket that holds one of the keywords: Dolby Atmos, MQA,
-Explicit, Deluxe, Album Version, Anniversary, Bonus, Expanded, og version; or is just "Main".
+Explicit, Deluxe, Album Version, Anniversary, Bonus, Expanded, Édition ultime; or is just "Main".
 A part is a whole bracket, or one piece of it between "/", ",", " - "; a final " - " part of
-the title counts too. So "(5 Year Anniversary Edition)" goes, and "(Acoustic Demo - Dolby
-Atmos)" becomes "(Acoustic Demo)". What names another recording ("Demo", "Remix", "Live", a
-year) or the "Original" of a remastered album stays.
+the title counts too, and a final " édition ultime" in no bracket ("Civilisation édition
+ultime"). So "(5 Year Anniversary Edition)" goes, and "(Acoustic Demo - Dolby Atmos)" becomes
+"(Acoustic Demo)". What names another recording ("Demo", "Remix", "Live", "og version", a year)
+or the "Original" of a remastered album stays.
 
 Names hold the titles (<Artist>/<Album>/<NN>. <Title>.<ext>), so only what a name says is
 labelled is opened. An album folder so named gets the album tag of each of its tracks
@@ -28,7 +29,7 @@ from pathlib import Path
 
 LIBRARY = Path("/home/max/consume/listen/content")
 AUDIO = {".m4a", ".flac"}
-KEYWORD = r"(?:Dolby Atmos|MQA|Explicit|Deluxe|Album Version|Anniversary|Bonus|Expanded|og version)"
+KEYWORD = r"(?:Dolby Atmos|MQA|Explicit|Deluxe|Album Version|Anniversary|Bonus|Expanded|[ÉE]dition ultime)"
 _PART = r"(?:(?!\s[-–]\s)[^()\[\]/,])"  # A character of one part of a bracket
 MARK = rf"(?:{_PART}*?\b{KEYWORD}\b{_PART}*?|Main)"
 _SEP = r"(?:/|,|\s[-–]\s)"
@@ -37,6 +38,7 @@ _LABELS = [
     re.compile(rf"\s*{_SEP}\s*{MARK}(?=\s*[)\]])", re.IGNORECASE),  # "(Album Version / Dolby Atmos)"
     re.compile(rf"(?<=[(\[])\s*{MARK}\s*{_SEP}\s*", re.IGNORECASE),  # "(Explicit - Remastered)"
     re.compile(rf"\s+[-–]\s+{MARK}$", re.IGNORECASE),  # "Gone - Dolby Atmos"
+    re.compile(r"\s+[ÉE]dition ultime$", re.IGNORECASE),  # "Civilisation édition ultime", in no bracket
 ]
 _LABELLED = re.compile(KEYWORD + '|Main', re.IGNORECASE)
 

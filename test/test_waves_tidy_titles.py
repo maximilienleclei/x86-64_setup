@@ -46,14 +46,17 @@ class CleanTests(unittest.TestCase):
             ("Death Race For Love (Bonus Track Version)", "Death Race For Love"),
             ("Perdu d'avance (bonus version)", "Perdu d'avance"),
             ("Eyelid Movies (Expanded Edition)", "Eyelid Movies"),
-            ("Come Over When You're Sober, Pt. 2 (og version)", "Come Over When You're Sober, Pt. 2"),
+            ("Civilisation édition ultime", "Civilisation"),
+            ("Civilisation Édition Ultime", "Civilisation"),
+            ("Civilisation (Édition ultime)", "Civilisation"),
             ("House Of Balloons (Original - MQA)", "House Of Balloons (Original)"),
             ("Thriller (25th Anniversary - Remastered)", "Thriller (Remastered)"),
         ):
             self.assertEqual(tidy.clean(title), wanted, title)
 
     def test_other_editions_and_titles_stay(self):
-        for title in ("Ghost! (Rehearsal Demo)", "Self-Titled (Re-Recorded)", "Bonus - Round",
+        for title in ("Come Over When You're Sober, Pt. 2 (og version)", "L'édition ultime de la vie",
+                      "Ghost! (Rehearsal Demo)", "Self-Titled (Re-Recorded)", "Bonus - Round",
                       "Song (feat. Someone)", "Dog (Logo Version)", "Anthem (2011)", "Main Street", "The Main Event",
                       "House Of Balloons (Original)", "Atmosphere", "Explicit Content", "The Deluxe Life",
                       "Born For One Thing"):
