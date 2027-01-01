@@ -91,6 +91,13 @@ def install_app_wrappers() -> None:
         (PROJECT_ROOT / "config/app/Waves/tidy_titles.py").read_text(),
         mode=0o755,
     )
+    # The Dolby Atmos versions of tracks saved in stereo too, left out of Jellyfin by a .ignore: run
+    # by Waves's launcher after the titles; legion's Jellyfin Desktop proxy finds them with it too
+    write_file(
+        build_path("/usr/local/lib/x86-64-setup/waves/atmos_twins.py"),
+        (PROJECT_ROOT / "config/app/Waves/atmos_twins.py").read_text(),
+        mode=0o755,
+    )
     # Lavender's settings, put in its database by its launcher before it starts
     for name, mode in (("apply_settings.py", 0o755), ("settings.toml", 0o644)):
         write_file(

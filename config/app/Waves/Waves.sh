@@ -127,4 +127,8 @@ bwrap \
 # (config/app/Waves/tidy_titles.py)
 /usr/local/lib/x86-64-setup/waves/tidy_titles.py ||
     printf 'Waves: the titles were not tidied\n' >&2
+# Then the Dolby Atmos versions of the tracks saved in stereo too, left out of Jellyfin
+# (a .ignore in their album's folder, config/app/Waves/atmos_twins.py)
+/usr/local/lib/x86-64-setup/waves/atmos_twins.py ||
+    printf 'Waves: the Atmos versions were not left out of Jellyfin\n' >&2
 exit "$status"
