@@ -1078,8 +1078,9 @@ class Watch:
                             continue
                     if folder is not None and mask & IN_ISDIR and mask & (IN_CREATE | IN_MOVED_TO):
                         self.watch_music_tree(folder / name)
-                    # A file being written (Proton Drive's .proton-drive-tmp-*) is not there yet
-                    if mask & IN_Q_OVERFLOW or not name.startswith((".", "~")):
+                    # A file being written (Proton Drive's .proton-drive-tmp-*) is not there yet; a
+                    # .ignore (config/app/Waves/atmos_twins.py's) changes what Jellyfin has
+                    if mask & IN_Q_OVERFLOW or not name.startswith((".", "~")) or name == ".ignore":
                         self.music_arrived()
         threading.Thread(target=read, daemon=True).start()
 

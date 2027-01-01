@@ -17,11 +17,14 @@ Twins are matched inside the album's folder, in this order, each track paired on
 An .m4a is a twin only if it is Dolby's (E-AC-3): an AAC one is a track of its own. A track in
 one version only is not a twin, and stays listed.
 
-Run as a script (by Waves's launcher once it has quit, config/app/Waves/Waves.sh), it writes in
-each album folder with twins a .ignore that hides the .m4a twins from Jellyfin, which reads
-.ignore files (Jellyfin 12: gitignore patterns, matched against the full path by the Ignore 0.2.1
-library). A folder without twins gets none, and loses one this script wrote; any other .ignore
-is someone's own and is left as it is. Written only when it changes: Proton Drive syncs it.
+Run as a script (by Waves's launcher once it has quit, config/app/Waves/Waves.sh), it writes the
+library's .ignore, which hides the .m4a twins from Jellyfin: Jellyfin 12 reads the nearest .ignore
+above a file (gitignore patterns, matched against the file's full path by the Ignore 0.2.1 library).
+One file at the library's top, always there, even with no twin: Jellyfin remembers for good which
+folders it found no .ignore above (DotIgnoreIgnoreRule's directory cache, never cleared), so one
+that appears later goes unseen until Jellyfin restarts; a .ignore it found is read again whenever it
+changes. Written only when it changes (Proton Drive syncs it), never if it isn't this script's own;
+the album folders' .ignore files of its first version are deleted.
 """
 
 import re
@@ -30,7 +33,8 @@ from pathlib import Path
 
 LIBRARY = Path("/home/max/consume/listen/content")
 IGNORE = ".ignore"
-HEADER = "# The Dolby Atmos versions of the tracks beside them, left out of Jellyfin (config/app/Waves/atmos_twins.py)"
+HEADER = "# The Dolby Atmos versions of tracks saved in stereo too, left out of Jellyfin (config/app/Waves/atmos_twins.py)"
+OLD_HEADER = "# The Dolby Atmos versions of the tracks beside them, left out of Jellyfin (config/app/Waves/atmos_twins.py)"
 _NAME = re.compile(r"^((?:\d+-)?\d+)\. (.+)$")  # "1-07. Title" or "07. Title"
 LENGTH_SECONDS = 2.0
 
@@ -96,15 +100,8 @@ def twins(folder: Path) -> dict[str, str]:
     return {flac: m4a for flac, m4a in sorted(pairs.items()) if is_atmos(folder / m4a)}
 
 
-def pattern(name: str) -> str:
-    """A .ignore line matching the file name alone, in any folder below the .ignore.
-
-    The Ignore library turns a pattern into a regular expression escaping only "." and "+", and a
-    "?" or "*" there brings in a "/", after which it no longer anchors the name at a folder's start
-    ("1-01. A.m4a" would hide "2-01. A.m4a" too). So every character but an ASCII letter, digit or
-    space is written as the regular expression's \\uXXXX escape (UTF-16, as .NET's strings are):
-    no glob or regex character is left, and the pattern matches (^|/)<name>(/.*)?$ exactly.
-    """
+def _escaped(name: str) -> str:
+    """The name with every character but an ASCII letter, digit or space as a \\uXXXX escape."""
     out = []
     for char in name:
         if char.isascii() and (char.isalnum() or char == " "):
@@ -115,43 +112,56 @@ def pattern(name: str) -> str:
     return "".join(out)
 
 
-def ignore_text(pairs: dict[str, str]) -> str:
+def pattern(artist: str, album: str, name: str) -> str:
+    """A .ignore line matching the file <artist>/<album>/<name> alone, whatever is above the artist.
+
+    The Ignore library turns a pattern into a regular expression escaping only "." and "+", and a
+    "?" or "*" brings in a "/" ("[^/]"), which then moves its anchors. So each name's characters but
+    ASCII letters, digits and spaces are written as the regular expression's \\uXXXX escapes
+    (UTF-16, as .NET's strings are), and the line is **//<artist>/<album>/<name>: "**/" becomes ".*"
+    and the line is anchored at its start, ^.*/<artist>/<album>/<name>(/.*)?$, the artist's folder
+    starting at a "/" ("Cudi" is not "Kid Cudi").
+    """
+    return "**//" + "/".join(_escaped(part) for part in (artist, album, name))
+
+
+def ignore_text(twins_found: list[tuple[str, str, str]]) -> str:
     # ".ignore" matches only the file itself: one valid pattern always there, since a .ignore
-    # without any hides everything below it.
-    lines = [HEADER, IGNORE] + [pattern(m4a) for m4a in sorted(pairs.values())]
+    # without any hides everything below it (the whole library).
+    lines = [HEADER, IGNORE] + [pattern(*twin) for twin in sorted(twins_found)]
     return "\n".join(lines) + "\n"
 
 
-def update(folder: Path) -> None:
-    """Write, rewrite or remove the folder's .ignore as its twins say."""
-    ignore = folder / IGNORE
+def _ours(ignore: Path, header: str) -> bool | None:
+    """True if the .ignore is this script's, False if someone else's, None if there is none."""
     try:
-        current = ignore.read_text(encoding="utf-8")
+        return ignore.read_text(encoding="utf-8").startswith(header)
     except FileNotFoundError:
-        current = None
-    if current is not None and not current.startswith(HEADER):
-        return  # Someone's own
-    pairs = twins(folder)
-    if not pairs:
-        if current is not None:
-            ignore.unlink()
-        return
-    wanted = ignore_text(pairs)
-    if current != wanted:
-        temporary = folder / (IGNORE + ".new")
-        temporary.write_text(wanted, encoding="utf-8")
-        temporary.replace(ignore)
+        return None
 
 
 def main() -> int:
     if not LIBRARY.is_dir():
         return 0
+    ignore = LIBRARY / IGNORE
+    if _ours(ignore, HEADER) is False:
+        print(f"Waves: {ignore} is someone's own: the Atmos versions stay in Jellyfin", file=sys.stderr)
+        return 0
+    found = []
     for artist in sorted(p for p in LIBRARY.iterdir() if p.is_dir()):
         for album in sorted(p for p in artist.iterdir() if p.is_dir()):
-            try:
-                update(album)
-            except OSError as error:
-                print(f"Waves: left the .ignore of {album} as it is: {error}", file=sys.stderr)
+            if _ours(album / IGNORE, OLD_HEADER):
+                (album / IGNORE).unlink()  # The first version's, one in each album
+            found += [(artist.name, album.name, m4a) for m4a in twins(album).values()]
+    wanted = ignore_text(found)
+    try:
+        current = ignore.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        current = None
+    if current != wanted:
+        temporary = LIBRARY / (IGNORE + ".new")
+        temporary.write_text(wanted, encoding="utf-8")
+        temporary.replace(ignore)
     return 0
 
 

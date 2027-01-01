@@ -68,39 +68,42 @@ def ignored(ignore_text: str, path: str) -> bool:
 
 
 class PatternTests(unittest.TestCase):
-    ALBUM = "/home/max/mnt/SATA_HDD_8000GB/listen#content/Some Artist/Some Album (2011)"
-    NAMES = [
-        "07. Plain Title.m4a",
-        "1-01. Song (Remix) [Live].m4a",
-        "03. Ghost! (Acoustic Demo - Live).m4a",
-        "!Leading Bang.m4a",
-        "#Leading Hash.m4a",
-        "05. What's Up? * $money$ ^ | {x} \\ back + plus.m4a",
-        "09. Café – été, naïve 🅴 ☆.m4a",
-        "10. A.B.C..m4a",
-        "11.  Two  Spaces.m4a",
+    ROOT = "/home/max/mnt/SATA_HDD_8000GB/listen#content"
+    TWINS = [
+        ("Kid Cudi", "Man On The Moon · The End Of Day", "07. Plain Title.m4a"),
+        ("Artist", "Album (2011) [Live]", "1-01. Song (Remix) [Live].m4a"),
+        ("Artist", "Album (2011) [Live]", "03. Ghost! (Acoustic Demo - Live).m4a"),
+        ("!Bang & #Hash", "$Money$ ^ | {x}", "!Leading Bang.m4a"),
+        ("Artist", "Album", "05. What's Up? * $money$ ^ | {x} \\ back + plus.m4a"),
+        ("Café", "été, naïve 🅴 ☆", "09. Café – été 🅴 ☆.m4a"),
+        ("Artist", "A.B.C.", "10. A.B.C..m4a"),
+        ("Artist", "Two  Spaces", "11.  Two  Spaces.m4a"),
     ]
 
     def test_each_pattern_hides_its_file_and_nothing_else(self):
-        pairs = {name[:-4] + ".flac": name for name in self.NAMES}
-        text = twins.ignore_text(pairs)
-        for name in self.NAMES:
-            self.assertTrue(ignored(text, f"{self.ALBUM}/{name}"), name)
-            self.assertFalse(ignored(text, f"{self.ALBUM}/{name[:-4]}.flac"), name)
-            self.assertFalse(ignored(text, f"{self.ALBUM}/x{name}"), name)
-            self.assertFalse(ignored(text, f"{self.ALBUM}/{name}x"), name)
-        self.assertFalse(ignored(text, f"{self.ALBUM}/2-01. Song (Remix) [Live].m4a"))
-        self.assertFalse(ignored(text, f"{self.ALBUM}/cover.jpg"))
-        self.assertFalse(ignored(text, f"{self.ALBUM}/"))  # The album's folder itself
-        self.assertTrue(ignored(text, f"{self.ALBUM}/.ignore"))
+        text = twins.ignore_text(self.TWINS)
+        for artist, album, name in self.TWINS:
+            folder = f"{self.ROOT}/{artist}/{album}"
+            self.assertTrue(ignored(text, f"{folder}/{name}"), name)
+            self.assertTrue(ignored(text, f"/home/max/consume/listen/content/{artist}/{album}/{name}"), name)
+            for other in (f"{folder}/{name[:-4]}.flac", f"{folder}/x{name}", f"{folder}/{name}x",
+                          f"{self.ROOT}/x{artist}/{album}/{name}", f"{self.ROOT}/{artist}/{album}x/{name}",
+                          f"{self.ROOT}/{artist}/Other/{name}", f"{self.ROOT}/Other/{album}/{name}",
+                          f"{folder}/cover.jpg", f"{folder}/", f"{self.ROOT}/{artist}/"):
+                self.assertFalse(ignored(text, other), other)
+        self.assertFalse(ignored(text, f"{self.ROOT}/Artist/Album (2011) [Live]/2-01. Song (Remix) [Live].m4a"))
+        self.assertFalse(ignored(text, f"{self.ROOT}/Cudi/Man On The Moon · The End Of Day/07. Plain Title.m4a"))
+        self.assertFalse(ignored(text, f"{self.ROOT}/"))  # The library itself
+        self.assertTrue(ignored(text, f"{self.ROOT}/.ignore"))
 
-    def test_the_patterns_hold_no_glob_or_regex_character(self):
-        for name in self.NAMES:
-            self.assertRegex(twins.pattern(name), r"^[A-Za-z0-9 ]*(\\u[0-9A-F]{4}[A-Za-z0-9 ]*)*$")
+    def test_the_patterns_hold_no_glob_or_regex_character_but_their_start(self):
+        for twin in self.TWINS:
+            self.assertRegex(twins.pattern(*twin), r"^\*\*//([A-Za-z0-9 ]|\\u[0-9A-F]{4}|/)*$")
 
     def test_a_ignore_always_holds_a_pattern(self):
-        # Without any, Jellyfin hides the whole folder
-        self.assertIn("\n.ignore\n", twins.ignore_text({}))
+        # Without any, Jellyfin hides the whole library
+        self.assertEqual(twins.ignore_text([]), twins.HEADER + "\n.ignore\n")
+        self.assertFalse(ignored(twins.ignore_text([]), f"{self.ROOT}/Artist/Album/01. Song.m4a"))
 
 
 class TwinTests(unittest.TestCase):
@@ -148,25 +151,31 @@ class TwinTests(unittest.TestCase):
         self.not_atmos = {"03. Song.m4a"}
         self.assertEqual(twins.twins(folder), {"1-01. Intro.flac": "1-01. Intro.m4a"})
 
-    def test_the_ignore_is_written_rewritten_removed_and_someone_s_own_kept(self):
+    def test_the_library_s_ignore_is_written_rewritten_and_kept_with_no_twin(self):
         folder = self.album("01. A.flac", "01. A.m4a", "02. B.flac")
+        old = self.album("01. C.flac", album="Old")
+        (old / ".ignore").write_text(twins.OLD_HEADER + "\n.ignore\n")  # The first version's
+        ignore = self.library / ".ignore"
         twins.main()
-        written = (folder / ".ignore").read_text()
-        self.assertEqual(written, twins.ignore_text({"01. A.flac": "01. A.m4a"}))
-        mtime = (folder / ".ignore").stat().st_mtime_ns
+        self.assertEqual(ignore.read_text(), twins.ignore_text([("Artist", "Album", "01. A.m4a")]))
+        self.assertFalse((old / ".ignore").exists())
+        mtime = ignore.stat().st_mtime_ns
         twins.main()
-        self.assertEqual((folder / ".ignore").stat().st_mtime_ns, mtime)  # Unchanged: not rewritten
+        self.assertEqual(ignore.stat().st_mtime_ns, mtime)  # Unchanged: not rewritten
         (folder / "02. B.m4a").write_bytes(b"")
         twins.main()
-        self.assertIn(twins.pattern("02. B.m4a"), (folder / ".ignore").read_text())
+        self.assertIn(twins.pattern("Artist", "Album", "02. B.m4a"), ignore.read_text())
         for name in ("01. A.flac", "02. B.flac"):
             (folder / name).unlink()
         twins.main()
-        self.assertFalse((folder / ".ignore").exists())
-        own = self.album("01. A.flac", "01. A.m4a", album="Own")
-        (own / ".ignore").write_text("*.flac\n")
-        twins.main()
-        self.assertEqual((own / ".ignore").read_text(), "*.flac\n")
+        self.assertEqual(ignore.read_text(), twins.ignore_text([]))  # Still there: Jellyfin keeps reading it
+
+    def test_someone_s_own_ignore_is_left_alone(self):
+        self.album("01. A.flac", "01. A.m4a")
+        (self.library / ".ignore").write_text("*.flac\n")
+        with mock.patch("sys.stderr"):
+            twins.main()
+        self.assertEqual((self.library / ".ignore").read_text(), "*.flac\n")
 
 
 class InstallTests(unittest.TestCase):

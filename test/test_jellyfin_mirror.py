@@ -517,6 +517,11 @@ class WatchTests(unittest.TestCase):
             self.assertEqual(watch.wait(timeout=5, settle=0.01), ["music"])
             time.sleep(0.1)
             self.assertIn(renamed, watch.music_watched.values())
+            # The library's .ignore changed: what Jellyfin has, too
+            time.sleep(1.0)
+            (music / ".ignore.new").write_text("# x\n.ignore\n")
+            (music / ".ignore.new").rename(music / ".ignore")
+            self.assertEqual(watch.wait(timeout=5, settle=0.01), ["music"])
             watch.watch_music([])
             self.assertEqual(watch.music_watched, {})
 
