@@ -42,12 +42,19 @@ class CleanTests(unittest.TestCase):
             ("Fighting Demons (Digital Deluxe)", "Fighting Demons"),
             ("Song (Explicit - Remastered)", "Song (Remastered)"),
             ("After Hours (Deluxe) [Explicit]", "After Hours"),
+            ("Legends Never Die (5 Year Anniversary Edition)", "Legends Never Die"),
+            ("Death Race For Love (Bonus Track Version)", "Death Race For Love"),
+            ("Perdu d'avance (bonus version)", "Perdu d'avance"),
+            ("Eyelid Movies (Expanded Edition)", "Eyelid Movies"),
+            ("Come Over When You're Sober, Pt. 2 (og version)", "Come Over When You're Sober, Pt. 2"),
+            ("House Of Balloons (Original - MQA)", "House Of Balloons (Original)"),
+            ("Thriller (25th Anniversary - Remastered)", "Thriller (Remastered)"),
         ):
             self.assertEqual(tidy.clean(title), wanted, title)
 
     def test_other_editions_and_titles_stay(self):
-        for title in ("Death Race For Love (Bonus Track Version)", "Eyelid Movies (Expanded Edition)",
-                      "Ghost! (Rehearsal Demo)", "Anthem (2011)", "Main Street", "The Main Event",
+        for title in ("Ghost! (Rehearsal Demo)", "Self-Titled (Re-Recorded)", "Bonus - Round",
+                      "Song (feat. Someone)", "Dog (Logo Version)", "Anthem (2011)", "Main Street", "The Main Event",
                       "House Of Balloons (Original)", "Atmosphere", "Explicit Content", "The Deluxe Life",
                       "Born For One Thing"):
             self.assertEqual(tidy.clean(title), title)

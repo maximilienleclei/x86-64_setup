@@ -7,11 +7,12 @@ Dolby Atmos)", "After Hours (Deluxe)". Waves copies titles as they are, so the A
 lossless versions of one album, side by side in its folder, carry different names. Waves has
 no setting for it: its launcher (config/app/Waves/Waves.sh) runs this once Waves has quit.
 
-The labels taken out (MARK): Dolby Atmos, Explicit, Explicit Version, Deluxe, Deluxe Edition,
-Deluxe Version, Digital Deluxe, Super Deluxe, Album Version, Main, Bonus Track; as a bracket of
-their own, as one part of a longer one ("/", "-", "," between), or after a final " - ". What
-names another recording ("Demo", "Acoustic Demo", "Remix", "Live", a year) or another edition
-("Bonus Track Version", "Expanded Edition", "Original") stays.
+A label (MARK) is a part of a bracket that holds one of the keywords: Dolby Atmos, MQA,
+Explicit, Deluxe, Album Version, Anniversary, Bonus, Expanded, og version; or is just "Main".
+A part is a whole bracket, or one piece of it between "/", ",", " - "; a final " - " part of
+the title counts too. So "(5 Year Anniversary Edition)" goes, and "(Acoustic Demo - Dolby
+Atmos)" becomes "(Acoustic Demo)". What names another recording ("Demo", "Remix", "Live", a
+year) or the "Original" of a remastered album stays.
 
 Names hold the titles (<Artist>/<Album>/<NN>. <Title>.<ext>), so only what a name says is
 labelled is opened. An album folder so named gets the album tag of each of its tracks
@@ -27,14 +28,17 @@ from pathlib import Path
 
 LIBRARY = Path("/home/max/consume/listen/content")
 AUDIO = {".m4a", ".flac"}
-MARK = r"(?:Dolby Atmos|Explicit(?: Version)?|(?:Digital |Super )?Deluxe(?: Edition| Version)?|Album Version|Main|Bonus Track)"
+KEYWORD = r"(?:Dolby Atmos|MQA|Explicit|Deluxe|Album Version|Anniversary|Bonus|Expanded|og version)"
+_PART = r"(?:(?!\s[-–]\s)[^()\[\]/,])"  # A character of one part of a bracket
+MARK = rf"(?:{_PART}*?\b{KEYWORD}\b{_PART}*?|Main)"
+_SEP = r"(?:/|,|\s[-–]\s)"
 _LABELS = [
     re.compile(rf"\s*[(\[]\s*{MARK}\s*[)\]]", re.IGNORECASE),  # "Gone (Dolby Atmos)"
-    re.compile(rf"\s*(?:/|-|–|,)\s*{MARK}(?=\s*[)\]])", re.IGNORECASE),  # "(Album Version / Dolby Atmos)"
-    re.compile(rf"(?<=[(\[])\s*{MARK}\s*(?:/|-|–|,)\s*", re.IGNORECASE),  # "(Explicit - Remastered)"
-    re.compile(rf"\s+(?:-|–)\s*{MARK}$", re.IGNORECASE),  # "Gone - Dolby Atmos"
+    re.compile(rf"\s*{_SEP}\s*{MARK}(?=\s*[)\]])", re.IGNORECASE),  # "(Album Version / Dolby Atmos)"
+    re.compile(rf"(?<=[(\[])\s*{MARK}\s*{_SEP}\s*", re.IGNORECASE),  # "(Explicit - Remastered)"
+    re.compile(rf"\s+[-–]\s+{MARK}$", re.IGNORECASE),  # "Gone - Dolby Atmos"
 ]
-_LABELLED = re.compile(MARK, re.IGNORECASE)
+_LABELLED = re.compile(KEYWORD + '|Main', re.IGNORECASE)
 
 
 def clean(title: str) -> str:
