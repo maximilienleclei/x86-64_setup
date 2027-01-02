@@ -228,6 +228,61 @@ class RewriteTests(unittest.TestCase):
         self.assertLess(upkeep.time.monotonic() - start, 10)
         self.assertEqual(upkeep.run_until(["false"], None), 1)
 
+    def test_a_copy_no_better_is_dropped_the_original_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            item = Path(tmp) / "Game"
+            _put(item / "a", b"1")
+            inode = (item / "a").stat().st_ino
+            with mock.patch.object(upkeep, "measure", lambda path: upkeep.Measure([1, 1, 0], 80.0)):
+                self.assertEqual(upkeep.rewrite(item, None, was=100.0), upkeep.UNIMPROVED)
+            self.assertEqual((item / "a").stat().st_ino, inode)
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["Game"])
+            with mock.patch.object(upkeep, "measure", lambda path: upkeep.Measure([1, 1, 0], 3.0)):
+                self.assertEqual(upkeep.rewrite(item, None, was=100.0), "rewritten (100 s of jumps, 3 s now)")
+            self.assertNotEqual((item / "a").stat().st_ino, inode)
+
+    def test_a_copy_is_written_with_the_allocator_packing_then_put_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ext4 = Path(tmp) / "ext4"
+            _put(ext4 / "sdz1/mb_stream_req", b"16\n")
+            _put(ext4 / "sdz1/mb_group_prealloc", b"512\n")
+            item = _put(Path(tmp) / "drive/Game/a").parent
+            seen = []
+
+            def run(cmd, until):
+                seen.append((cmd[0], (ext4 / "sdz1/mb_stream_req").read_text().strip()))
+                (item.parent / ".Game.upkeep/Game").mkdir(parents=True)
+                _put(item.parent / ".Game.upkeep/Game/a")
+                return 0
+            with mock.patch.object(upkeep, "EXT4", ext4), mock.patch.object(upkeep, "_disk_of", lambda p: "sdz1"), \
+                    mock.patch.object(upkeep, "run_until", run):
+                self.assertEqual(upkeep.rewrite(item), "rewritten")
+            self.assertEqual(seen, [("taskset", "65536")])  # On one CPU, packed
+            self.assertEqual((ext4 / "sdz1/mb_stream_req").read_text(), "16\n")
+            self.assertEqual((ext4 / "sdz1/mb_group_prealloc").read_text(), "512\n")
+
+    def test_an_allocator_a_crash_left_packed_is_put_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ext4 = Path(tmp) / "ext4"
+            _put(ext4 / "sdz1/mb_stream_req", b"65536\n")
+            _put(ext4 / "sdz1/mb_group_prealloc", b"32768\n")
+            drive = Path(tmp) / "drive"
+            drive.mkdir()
+            with mock.patch.object(upkeep, "EXT4", ext4), mock.patch.object(upkeep, "_disk_of", lambda p: "sdz1"):
+                self.assertEqual(len(upkeep.recover(drive)), 1)
+                self.assertEqual(upkeep.recover(drive), [])
+            self.assertEqual((ext4 / "sdz1/mb_stream_req").read_text(), "16\n")
+            self.assertEqual((ext4 / "sdz1/mb_group_prealloc").read_text(), "512\n")
+
+    def test_a_command_stopped_at_until_takes_the_processes_it_started_along(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "pid"
+            now = upkeep.datetime.datetime.now()
+            self.assertIsNone(upkeep.run_until(["sh", "-c", f"sleep 30 & echo $! > {pidfile}; wait"],
+                                               now + upkeep.datetime.timedelta(seconds=0.5)))
+            stat = Path(f"/proc/{pidfile.read_text().strip()}/stat")
+            self.assertTrue(not stat.exists() or stat.read_text().split(") ")[1].startswith("Z"))
+
     def test_a_copy_of_an_item_no_longer_scattered_goes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             drive = Path(tmp)
@@ -275,8 +330,8 @@ class WorkTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.rewrite_result, self.defrag_result = "rewritten", True
-        patcher = mock.patch.object(upkeep, "rewrite", lambda item, until=None: self.done.append(("rewrite", item))
-                                    or self.rewrite_result)
+        patcher = mock.patch.object(upkeep, "rewrite", lambda item, until=None, was=None:
+                                    self.done.append(("rewrite", item)) or self.rewrite_result)
         patcher.start()
         self.addCleanup(patcher.stop)
         patcher = mock.patch.object(upkeep, "defrag", lambda f, until=None: self.done.append(("defrag", f))
@@ -298,6 +353,21 @@ class WorkTests(unittest.TestCase):
         self._work(client, scattered=[(100.0, self.scattered, 1), (50.0, self.other, 1)])
         self.assertEqual(self.done, [("rewrite", self.scattered)])
         self.assertEqual(client.calls, [("stop", ["h1"]), ("start", ["h1"])])
+
+    def test_an_item_a_copy_didnt_improve_is_left_until_it_changes(self) -> None:
+        self.rewrite_result = upkeep.UNIMPROVED
+        measured = upkeep.Measured(self.drive / "state.json")
+        measured.items[str(self.scattered)] = upkeep.Measure(upkeep.signature(upkeep.files_of(self.scattered)), 100.0)
+        upkeep._work(self.drive, [], [(100.0, self.scattered, 1)], measured, None, None, self.drive / "stopped.json")
+        self.assertTrue(measured.items[str(self.scattered)].unimproved)
+        measured.save()
+        again = upkeep.Measured(self.drive / "state.json")
+        with mock.patch.object(upkeep, "items", lambda drive: [self.scattered]), \
+                mock.patch.object(upkeep, "mounted_elsewhere", lambda drive: []):
+            self.assertEqual(upkeep.plan(self.drive, again, None)[1], [])
+            _put(self.scattered / "new")  # Changed: measured again, tried again
+            with mock.patch.object(upkeep, "measure", lambda item: upkeep.Measure([2, 2, 0], 100.0)):
+                self.assertEqual(len(upkeep.plan(self.drive, again, None)[1]), 1)
 
     def test_a_copy_stopped_before_goes_on_first(self) -> None:
         _put(self.drive / "play#digital#content/19851120 Windows/.Other.upkeep/Other/b")

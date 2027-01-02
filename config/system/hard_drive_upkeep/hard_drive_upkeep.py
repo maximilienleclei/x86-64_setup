@@ -20,11 +20,12 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    read in path order, cost over 10 s of jumps between them, and over 5% of reading it (a huge game's
    few jumps are left), is rewritten in one go: copied into a hidden
    folder next to it (.<name>.upkeep), checked against the original (bytes and files, and the original
-   unchanged meanwhile), swapped by renaming (the original to .<name>.upkeep-old), then the old one
+   unchanged meanwhile) and measured (PACKED: at most IMPROVED of the original's jumps), swapped by renaming (the original to .<name>.upkeep-old), then the old one
    deleted. Only with room for the copy and KEEP_FREE of the drive left over. A copy stopped by --until
    (or a crash) is kept and goes on the next night, before any other item (rsync skips what it has); one
    whose item is gone or no longer scattered is deleted. A run first finishes or undoes what an
-   interrupted one left (recover()). The torrents of this machine's qBittorrent that hold
+   interrupted one left (recover()). A copy measured no better is deleted and its item left until it changes.
+   The torrents of this machine's qBittorrent that hold
    some of it (seeding or queued) are stopped first, until their files are closed, and started again
    after (those it stopped, noted until then in a STOPPED file of the drive's: a run started again after a
    crash starts them).
@@ -33,6 +34,13 @@ The drives: every ext4 mount under ~/mnt whose disk the kernel says is rotationa
    at risk, in use or not), worst first; not those of an item just rewritten (in one piece already).
    One e4defrag can't improve (no gap large enough yet) is left for a later night; one stopped by --until
    has done part of it (the kernel moves a file's blocks a stretch at a time), the rest is left too.
+
+How a copy comes out packed: ext4 places each file of 64 KB or more by itself, anywhere on the disk a gap of
+its size is (the desktop's USB HDD at 88%, December 2026: 13 GB of a game rewritten came out spread over 1.99 TB,
+as scattered as before, night after night). During a copy the drive's allocator takes every file under 256 MB
+from big chunks it sets aside for the CPU writing it (its "locality group": mb_stream_req and mb_group_prealloc
+of /sys/fs/ext4/<disk>, put back after), and the copy runs on one CPU: the files come out in the order written,
+side by side (600 files of it: 476 jumps over 1.7 TB before, 15 within 3 GB).
 
 A folder of the drive also mounted elsewhere (a bind mount: the music library mounted at Proton Drive's folder, which
 syncs it) has its items' files put in one piece (2.), never the items rewritten (1.): a rewrite's swap is, to the
@@ -44,11 +52,13 @@ and says what would be done, changing nothing. Everything goes to the journal.
 """
 
 import argparse
+import contextlib
 import datetime
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -77,6 +87,10 @@ JUMP_BLOCKS = 2048              # The next file starting more than this many 4 K
 KEEP_FREE = 0.05                # What a rewrite leaves free of the drive (the Digital Play Interface's too)
 BUSY = 0.2                      # Over this share of the time busy, a drive isn't idle
 CONTENT_MARKER = "consume#play#digital#content#"
+IMPROVED = 0.5                  # A copy is swapped in with at most this share of the original's jumps
+EXT4 = Path("/sys/fs/ext4")     # Each ext4 file system's allocator settings, by disk
+PACKED = {"mb_stream_req": 65536, "mb_group_prealloc": 32768}  # During a copy (How a copy comes out packed)
+ALLOCATOR_DEFAULTS = {"mb_stream_req": 16, "mb_group_prealloc": 512}  # The kernel's, at each mount
 
 
 _printing = threading.Lock()
@@ -223,6 +237,7 @@ class Measure:
     signature: list               # [files, bytes, newest mtime ns]: changed, measured again
     jumps_s: float                # Jumps between its files, in seconds
     files: dict = field(default_factory=dict)  # Its files over FILE_SLOWER (str path -> [bytes, how much slower])
+    unimproved: bool = False      # A copy of it came out no better: left until it changes
 
     @property
     def size(self) -> int:
@@ -453,19 +468,57 @@ def released(item: Path, wait: float = RELEASE_WAIT) -> bool:
 # --- The work ---
 
 def run_until(cmd: list[str], until: datetime.datetime | None) -> int | None:
-    """cmd run to its end (its exit code), or stopped at until (None)."""
-    process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """cmd run to its end (its exit code), or stopped at until (None): it and the processes it started (rsync's
+    own), which are gone when this returns (or the service would end with one still writing, killed by systemd)."""
+    process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     timeout = None if until is None else max(0.0, (until - datetime.datetime.now()).total_seconds())
     try:
         return process.wait(timeout)
     except subprocess.TimeoutExpired:
-        process.terminate()
+        os.killpg(process.pid, signal.SIGTERM)
         try:
             process.wait(30)
         except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+            pass
+        for _ in range(60):  # The rest of its group, a write under way finished (30 s at most)
+            try:
+                os.killpg(process.pid, signal.SIGKILL if process.poll() is not None else signal.SIGTERM)
+            except ProcessLookupError:
+                break
+            time.sleep(0.5)
+        process.wait()
         return None
+
+
+def _allocator(path: Path) -> Path | None:
+    """The ext4 allocator settings of the file system path is on (None: not ext4)."""
+    folder = EXT4 / (_disk_of(path) or "-")
+    return folder if all((folder / name).exists() for name in PACKED) else None
+
+
+def _set_allocator(folder: Path, values: dict):
+    for name, value in values.items():
+        (folder / name).write_text(f"{value}\n")
+
+
+@contextlib.contextmanager
+def packed(path: Path):
+    """The file system path is on, set meanwhile to write files side by side (How a copy comes out packed)."""
+    folder = _allocator(path)
+    if folder is None:
+        yield
+        return
+    before = {name: int((folder / name).read_text()) for name in PACKED}
+    _set_allocator(folder, PACKED)
+    try:
+        yield
+    finally:
+        _set_allocator(folder, before)
+
+
+def _one_cpu() -> list[str]:
+    """A command's prefix running it on one CPU (its files written from one locality group)."""
+    return ["taskset", "-c", str(min(os.sched_getaffinity(0)))]
 
 
 def defrag(file: Path, until: datetime.datetime | None = None) -> bool | None:
@@ -486,6 +539,7 @@ def _tree(path: Path) -> tuple[int, int]:
 
 
 PARTLY_COPIED = "copied in part, the rest left for the next night"
+UNIMPROVED = "a copy no better (its jumps as many), left as it is until it changes"
 
 
 def copied(item: Path) -> int:
@@ -494,9 +548,10 @@ def copied(item: Path) -> int:
     return _tree(container)[1] if container.exists() else 0
 
 
-def rewrite(item: Path, until: datetime.datetime | None = None) -> str:
+def rewrite(item: Path, until: datetime.datetime | None = None, was: float | None = None) -> str:
     """Copy it in one go next to itself (or go on with a copy stopped before), check, swap, delete the old
-    one. Returns what happened."""
+    one. Returns what happened. was: the original's jumps (s); the copy then swapped in only with at most
+    IMPROVED of them."""
     container = _hidden(item, "upkeep")
     old = _hidden(item, "upkeep-old")
     before = signature(files_of(item))
@@ -504,7 +559,9 @@ def rewrite(item: Path, until: datetime.datetime | None = None) -> str:
     kept = False
     try:
         # --delete: what the original lost since a copy stopped before goes from the copy too
-        code = run_until(["rsync", "-a", "--delete", "--no-inc-recursive", str(item), f"{container}/"], until)
+        with packed(item.parent):
+            code = run_until([*_one_cpu(), "rsync", "-a", "--delete", "--no-inc-recursive", str(item),
+                              f"{container}/"], until)
         if code is None:
             kept = True
             return PARTLY_COPIED
@@ -515,13 +572,18 @@ def rewrite(item: Path, until: datetime.datetime | None = None) -> str:
             return "the original changed or was opened meanwhile"
         if _tree(copy) != _tree(item):
             return "the copy differs from the original"
+        now = None
+        if was is not None:
+            now = measure(copy).jumps_s
+            if now > IMPROVED * was:
+                return UNIMPROVED
         item.rename(old)
         copy.rename(item)
     finally:
         if container.exists() and not kept:
             shutil.rmtree(container, ignore_errors=True)
     _delete(old)
-    return "rewritten"
+    return "rewritten" if now is None else f"rewritten ({was:.0f} s of jumps, {now:.0f} s now)"
 
 
 def _delete(path: Path):
@@ -533,8 +595,13 @@ def _delete(path: Path):
 
 def recover(drive: Path) -> list[str]:
     """What an interrupted run left: an old copy is deleted if its item is there (the swap was done), else
-    put back; then a copy under way is kept to go on with, unless its item is gone."""
+    put back; then a copy under way is kept to go on with, unless its item is gone. The drive's allocator
+    left set for a copy (packed()) is put back."""
     done = []
+    folder = _allocator(drive)
+    if folder is not None and all(int((folder / n).read_text()) == v for n, v in PACKED.items()):
+        _set_allocator(folder, ALLOCATOR_DEFAULTS)
+        done.append("put the drive's allocator back as the kernel sets it")
     for parent in {i.parent for i in items(drive)} | {drive}:
         try:
             names = os.listdir(parent)
@@ -578,7 +645,7 @@ def plan(drive: Path, measured: Measured, until: datetime.datetime | None) -> tu
             log(f"{item}: not measured: {e}")
             continue
         files += [(slower, Path(f), size) for f, (size, slower) in m.files.items()]
-        if scattered_enough(m) and not any(item == f or f in item.parents for f in synced):
+        if scattered_enough(m) and not m.unimproved and not any(item == f or f in item.parents for f in synced):
             scattered.append((m.jumps_s, item, m.size))
     return sorted(files, reverse=True, key=lambda x: x[0]), sorted(scattered, reverse=True, key=lambda x: x[0])
 
@@ -658,7 +725,7 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
     stopped = stopped or stopped_file(drive)
     rewritten: list[Path] = []
     begun = sorted(scattered, key=lambda s: not _hidden(s[1], "upkeep").exists())  # A copy stopped before first
-    for _, item, size in begun:
+    for jumps_s, item, size in begun:
         if not wait_idle():
             return
         if not item.exists():
@@ -674,7 +741,7 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
             if not released(item, RELEASE_WAIT if holding else 0):
                 log(f"{item}: in use, left for another night")
                 continue
-            result = rewrite(item, until)
+            result = rewrite(item, until, jumps_s)
         finally:
             if holding:
                 try:
@@ -685,8 +752,11 @@ def _work(drive: Path, files: list, scattered: list, measured: Measured, until, 
         log(f"{item}: {result}" + (f" ({len(holding)} torrent(s) stopped meanwhile)" if holding else ""))
         if result == PARTLY_COPIED:  # The night is over; the item is as it was
             return
+        if result == UNIMPROVED and str(item) in measured.items:
+            measured.items[str(item)].unimproved = True  # Kept with its signature: tried again once it changes
+            continue
         measured.forget(item)
-        if result == "rewritten":
+        if result.startswith("rewritten"):
             rewritten.append(item)
     all_items = items(drive)
     for _, f, _ in files:
