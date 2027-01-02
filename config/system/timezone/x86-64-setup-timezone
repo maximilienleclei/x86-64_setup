@@ -296,7 +296,7 @@ def restore() -> int:
 SYNCHRONIZED = Path("/run/systemd/timesync/synchronized")  # systemd-timesyncd's: the network's time came
 
 
-def save() -> int:
+def save_clock() -> int:
     if not SYNCHRONIZED.exists():
         print("The network's time never came: the hardware clock stays")
         return 0
@@ -311,6 +311,6 @@ if __name__ == "__main__":
     if action == "restore":
         sys.exit(restore())
     if action == "save":
-        sys.exit(save())
+        sys.exit(save_clock())
     print(__doc__, file=sys.stderr)
     sys.exit(2)

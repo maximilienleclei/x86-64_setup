@@ -42,10 +42,10 @@ class HardwareClockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             flag = Path(tmp) / "synchronized"
             with mock.patch.object(script, "SYNCHRONIZED", flag), mock.patch.object(script.subprocess, "run") as run:
-                script.save()
+                script.save_clock()
                 run.assert_not_called()  # The clock's own time, wrong or not, is kept
                 flag.touch()
-                script.save()
+                script.save_clock()
                 run.assert_called_once_with(["hwclock", "--systohc", "--localtime"], check=True)
 
 
@@ -100,6 +100,14 @@ class TimezoneFollowerTests(unittest.TestCase):
         script = _timezone_script()
         self.assertAlmostEqual(script._coordinate("+4339", 2), 43.65)
         self.assertAlmostEqual(script._coordinate("-0791523", 3), -(79 + 15 / 60 + 23 / 3600))
+
+    def test_a_zone_set_is_saved_the_clock_saved_apart(self) -> None:
+        script = _timezone_script()
+        with tempfile.TemporaryDirectory() as tmp:
+            script.SAVED, script.ASKED = Path(tmp) / "zone", Path(tmp) / "asked"
+            with mock.patch.object(script, "current_zone", lambda: "America/Toronto"):
+                script.set_zone("America/Toronto")
+            self.assertEqual(script.SAVED.read_text(), "America/Toronto\n")
 
     def test_its_saved_zone_is_persisted(self) -> None:
         script = _timezone_script()
